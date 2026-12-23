@@ -1,0 +1,382 @@
+"""Beispiel-Workplace für Website-Bilder und Filme: erfundene Firmen aus der Wirtschaft.
+
+Aufruf: python website/beispiel_wirtschaft.py <zielordner> [--daten <datenordner>] [--lang de|en]
+
+1. erzeugt den Beispiel-Workplace aus werkzeuge/workplace_demo.py,
+2. ersetzt die Beispiele aus dem öffentlichen Bereich durch erfundene Firmen und ergänzt ein Jahr erfundene Arbeit,
+3. baut die Kern-Datenbank,
+4. legt einen Beispiel-Kalender (System/calendar.ics, Woche von heute) und eine fertige
+   Terminvorbereitung für heute an,
+5. mit --daten: schreibt config.json (falls sie fehlt). Der Tageshinweis („Birken Bau KG ist still geworden“)
+   ergibt sich aus den Notizen.
+
+Alle Namen sind erfunden. Der Zielordner muss leer sein oder fehlen.
+"""
+import datetime as dt
+import json
+import os
+import random
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+REPO = HERE.parent
+
+# Reihenfolge zählt: lange Wendungen zuerst
+SWAP = [
+    ("kurz: Musterstadt", "kurz: Muster Logistik"), ("kurz: LK Beispiel", "kurz: BMA"), ("kurz: NDK", "kurz: MNB"),
+    ("Netzwerk Digitale Kommune", "Mittelstandsnetz Beispiel"),
+    ("Meeting Digitalisierung", "Meeting Digitalisierung"),
+    ("Lenkungskreis", "Meeting"),
+    ("Austauschnetzwerk für kommunale Digitalisierung", "Austauschnetzwerk für Digitalisierung im Mittelstand"),
+    ("Stadt Musterstadt", "Muster Logistik GmbH"),
+    ("Landkreis Beispiel", "Beispiel Maschinenbau AG"),
+    ("Gemeinde Probe", "Probe Handel KG"),
+    ("Kreisfreie Stadt, Fachbereich Digitalisierung", "Logistikunternehmen, Bereich Digitalisierung"),
+    ("Landkreis mit 34 Gemeinden", "Maschinenbauer mit vier Werken"),
+    ("Kleine Gemeinde, erstes gemeinsames Projekt", "Großhändler, erstes gemeinsames Projekt"),
+    ("Fachbereichsleitung IT", "Leitung IT"),
+    ("Stadtbaurätin", "Geschäftsführerin"),
+    ("Fördermittelmanagement", "Einkauf"),
+    ("Stabsstelle Strategie", "Unternehmensentwicklung"),
+    ("Kreisrat", "Vorstand"),
+    ("Bürgermeisterin", "Inhaberin"),
+    ("Digitale Bürgerdienste", "Onlineshop-Relaunch"),
+    ("digitale Bürgerdienste", "den Relaunch des Onlineshops"),
+    ("Workshop Bürgerdienste", "Workshop Onlineshop"),
+    ("Bürgerdienste", "Onlineshop"),
+    ("Förderantrag", "Rahmenvertrag"),
+    ("Förderung", "Vertrag"),
+    ("Förderaufruf gesichtet. Passt zum Vorhaben des Landkreises.", "Ausschreibung gesichtet. Passt zum Vorhaben des Kunden."),
+    ("über Förderprogramme", "über Branchentrends"),
+    ("klärt den Eigenanteil mit der Kämmerei", "klärt das Budget mit dem Controlling"),
+    ("Eigenanteil und Zeitplan", "Budget und Zeitplan"),
+    ("für den Ausschuss", "für den Vorstand"),
+    ("Ausschussvorlage", "Vorstandsvorlage"),
+    ("bis zum Ausschuss", "bis zur Vorstandssitzung"),
+    ("tagt der Ausschuss", "tagt der Vorstand"),
+    ("Fachbereichen", "Abteilungen"),
+    ("Fachbereiche", "Abteilungen"),
+    ("Fachbereich", "Abteilung"),
+    ("Smart Region Süd", "Plattform Süd"),
+    ("Kreishaus", "Werk Nord"),
+    ("Rathaus", "Zentrale"),
+    ("region: Musterland", "region: Niedersachsen"),
+    ("region: Beispielland", "region: Nordrhein-Westfalen"),
+]
+
+FIRMEN = [  # weitere erfundene Firmen für Kontakte und Landkarte: Name, Beziehung, Bundesland, Person, Funktion, letzter Kontakt vor … Tagen
+    ("Ahorn Möbel GmbH", "kunde", "Bayern", "Clara Ahrens", "Einkauf", 9),
+    ("Birken Bau KG", "kunde", "Bayern", "Bernd Christ", "Geschäftsführung", 74),
+    ("Dorn Elektronik GmbH", "partner", "Baden-Württemberg", "Emma Dorn", "Leitung Vertrieb", 31),
+    ("Eichen Verlag", "kunde", "Berlin", "Faith Eberle", "Redaktion", 16),
+    ("Falken Energie AG", "kunde", "Hamburg", "Nils Falk", "Projektleitung", 95),
+    ("Grünland Werke GmbH", "kunde", "Niedersachsen", "Ida Grün", "Leitung Produktion", 44),
+    ("Kiesel Transport KG", "kunde", "Nordrhein-Westfalen", "Paul Kiesel", "Inhaber", 23),
+    ("Linden Technik GmbH", "partner", "Niedersachsen", "Marta Linden", "Leitung IT", 130),
+    ("Moor Textil GmbH", "kunde", "Schleswig-Holstein", "Ole Moor", "Geschäftsführung", 58),
+    ("Quellwasser Muster GmbH", "kunde", "Hessen", "Rita Quell", "Marketing", 12),
+    ("Tannen Software GmbH", "partner", "Sachsen", "Timo Tann", "Entwicklung", 37),
+]
+
+CAL = [  # (Tag ab Montag, von, bis, Titel)
+    (0, "0900", "1000", "Jour fixe Team"),
+    (0, "1300", "1430", "Workshop Datenplattform Muster Logistik GmbH"),
+    (1, "1000", "1100", "Abstimmung Rahmenvertrag Beispiel Maschinenbau AG"),
+    (1, "1500", "1600", "Telefonat Erika Musterfrau"),
+    (2, "0930", "1200", "Strategie 2030 Beispiel Maschinenbau AG"),
+    (3, "1100", "1200", "Probe Handel KG: Onlineshop-Relaunch"),
+    (3, "1400", "1500", "Vortrag Datenkultur vorbereiten"),
+    (4, "0900", "0930", "Wochenplanung"),
+    (4, "1030", "1130", "Abstimmung Datenplattform Muster Logistik GmbH"),
+    (4, "1230", "1315", "Mittagspause"),
+    (4, "1400", "1530", "Vorbereitung Meeting"),
+    (4, "1600", "1630", "Telefonat Tom Schulz Rahmenvertrag"),
+    (7, "0900", "1100", "Meeting Digitalisierung"),
+    (8, "1000", "1100", "Kurzgespräch Rahmenvertrag"),
+    (9, "1300", "1500", "Workshop Onlineshop Probe Handel KG"),
+]
+
+PREP = {
+ "de": """## Ziel
+Freigabe der Datenkatalog-Struktur für die Vorstandsvorlage.
+
+## Stand
+Der Workshop hat die Datenquellen gesammelt. Anna Weber wünscht eine kurze Entscheidungsvorlage für den Vorstand. Die Liste der Abteilungen ist zu zwei Dritteln geprüft.
+
+## Wer sitzt am Tisch
+- Anna Weber, Muster Logistik GmbH, Leitung Digitalisierung
+- Jan Hofmann, Muster Logistik GmbH, Leitung IT
+
+## Gesprächspunkte
+1. Struktur des Datenkatalogs freigeben
+2. Zeitplan bis zur Vorstandssitzung
+3. Offene Abteilungen klären
+
+## Ich bringe ein
+- Entwurf der Entscheidungsvorlage
+- Protokoll des Workshops
+
+## Ich erwarte
+- Freigabe der Struktur
+- Liste der Datenquellen von Jan Hofmann bis Freitag
+""",
+ "en": """## Ziel
+Approval of the data catalogue structure for the board paper.
+
+## Stand
+The workshop collected the data sources. Anna Weber would like a short decision paper for the board. Two thirds of the departments have been checked.
+
+## Wer sitzt am Tisch
+- Anna Weber, Muster Logistik GmbH, Head of Digital
+- Jan Hofmann, Muster Logistik GmbH, Head of IT
+
+## Gesprächspunkte
+1. Approve the data catalogue structure
+2. Timeline up to the board meeting
+3. Clarify open departments
+
+## Ich bringe ein
+- Draft decision paper
+- Workshop minutes
+
+## Ich erwarte
+- Approval of the structure
+- List of data sources from Jan Hofmann by Friday
+""",
+}
+
+
+DOCS = [  # Vorlagen (eigene und vom Kunden) und frühere Dokumente, damit „Dokument erstellen“ etwas zeigt
+    ("System/Vorlagen/Beratungshaus Muster Folienvorlage.potx", "Beratungshaus Muster"),
+    ("System/Vorlagen/Beratungshaus Muster Konzept.dotx", "Beratungshaus Muster · Konzept"),
+    ("System/Vorlagen/Beratungshaus Muster Angebot.dotx", "Beratungshaus Muster · Angebot"),
+    ("Projekte/Muster Logistik GmbH/Vorlagen/Muster Logistik Folienmaster.potx", "Muster Logistik GmbH"),
+    ("Projekte/Muster Logistik GmbH/Vorlagen/Muster Logistik Protokoll.dotx", "Muster Logistik GmbH · Protokoll"),
+    ("Projekte/Muster Logistik GmbH/Datenplattform/Dokumente/Projektstand Datenplattform November.pptx", "Projektstand Datenplattform"),
+    ("Projekte/Muster Logistik GmbH/Datenplattform/Dokumente/Protokoll Workshop Datenquellen.docx", "Protokoll Workshop Datenquellen"),
+    ("Projekte/Probe Handel KG/Onlineshop-Relaunch/Dokumente/Angebot Onlineshop-Relaunch.docx", "Angebot Onlineshop-Relaunch"),
+    ("Projekte/Beispiel Maschinenbau AG/Rahmenvertrag/Dokumente/Konzept Rahmenvertrag.docx", "Konzept Rahmenvertrag"),
+]
+
+
+SLIDES = {  # Folieninhalt für die Vorschau im Dokument-Fenster (erfundene Angaben)
+    "Projektstand Datenplattform": [
+        ("Ziel", ["Ein gemeinsamer Datenkatalog für alle Abteilungen", "Freigabe der Struktur durch den Vorstand", "Start der Pilotphase im ersten Quartal"]),
+        ("Stand", ["Workshop mit sechs Abteilungen durchgeführt", "42 Datenquellen gesammelt und beschrieben", "Zwei Drittel der Abteilungen geprüft"]),
+        ("Datenquellen", ["Lager und Versand: 14 Quellen", "Einkauf: 9 Quellen", "Vertrieb und Kundendienst: 19 Quellen"]),
+        ("Offene Punkte", ["Zuständigkeit für Stammdaten klären", "Zugriffsrechte je Abteilung festlegen", "Budget für die Pilotphase bestätigen"]),
+        ("Nächste Schritte", ["Entscheidungsvorlage bis 20.12.", "Liste der Datenquellen von Jan Hofmann bis Freitag", "Meeting Digitalisierung am 21.12."]),
+    ],
+}
+
+
+def docs(root):
+    """Schreibt kleine, gültige Office-Dateien (falls python-docx/python-pptx fehlen: leere Platzhalter)."""
+    for rel, title in DOCS:
+        p = root / rel
+        if p.exists():
+            continue
+        p.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            if p.suffix in (".pptx", ".potx"):
+                from pptx import Presentation
+                from pptx.util import Inches, Pt
+                from pptx.dml.color import RGBColor
+                pr = Presentation()
+                pr.slide_width, pr.slide_height = Inches(13.333), Inches(7.5)
+                sl = pr.slides.add_slide(pr.slide_layouts[0])
+                sl.shapes.title.text = title
+                if sl.placeholders and len(sl.placeholders) > 1:
+                    sl.placeholders[1].text = "Muster Logistik GmbH · Beispieldaten"
+                for h, pts in SLIDES.get(title, []):
+                    s2 = pr.slides.add_slide(pr.slide_layouts[1])
+                    bar = s2.shapes.add_shape(1, 0, 0, pr.slide_width, Inches(0.35))
+                    bar.fill.solid(); bar.fill.fore_color.rgb = RGBColor(0x3B, 0x5B, 0xDB); bar.line.fill.background()
+                    s2.shapes.title.text = h
+                    tf = s2.placeholders[1].text_frame
+                    tf.text = pts[0]
+                    for x in pts[1:]:
+                        tf.add_paragraph().text = x
+                    for para in tf.paragraphs:
+                        for r in para.runs:
+                            r.font.size = Pt(26)
+                pr.save(str(p))
+            else:
+                from docx import Document
+                d = Document()
+                d.add_heading(title, 0)
+                d.add_paragraph("Beispieldokument mit erfundenen Angaben.")
+                d.save(str(p))
+        except ImportError:
+            p.write_bytes(b"")
+
+
+def firmen(root):
+    """Weitere Organisationen und Personen samt kurzer Daily Note, aus der work/place den letzten Kontakt liest."""
+    for org, art, land, name, funktion, tage in FIRMEN:
+        (root / "Organisationen" / (org + ".md")).write_text(
+            "---\ntyp: organisation\nart: %s\nkurz: %s\naliases: []\nregion: %s\n---\n# %s\n" % (art, org.split()[0], land, org), encoding="utf-8")
+        (root / "Personen" / (name + ".md")).write_text(
+            "---\ntyp: person\norganisation: \"[[%s]]\"\nfunktion: %s\naliases: []\nstatus: aktiv\n---\n# %s\n" % (org, funktion, name), encoding="utf-8")
+        d = dt.date.today() - dt.timedelta(days=tage)
+        f = root / "Tage" / str(d.year) / d.strftime("%Y-%m") / ("%s.md" % d)
+        f.parent.mkdir(parents=True, exist_ok=True)
+        alt = f.read_text(encoding="utf-8").rstrip("\n") if f.exists() else "---\ntyp: daily\ndatum: %s\n---\n# %s" % (d, d)
+        f.write_text(alt + "\n\n## [[%s]]\n\nTelefonat mit [[%s]].\n" % (org, name), encoding="utf-8")
+
+
+JAHR = {  # Projekt: Menschen, Zeiten mit Häufigkeit (Tage vor heute), Entscheidungen, Dokumente mit Datum der letzten Änderung
+    "Datenplattform": (["Anna Weber", "Jan Hofmann"], [(-200, -140, .35), (-90, -1, .6)],
+                       [(-185, "Pilot mit einer Abteilung"), (-80, "Offene Plattform statt Einzellösung")],
+                       [("Zielbild Datenplattform.docx", -150), ("Datenkatalog.xlsx", -55), ("Projektstand Datenplattform Oktober.pptx", -41)]),
+    "Rahmenvertrag": (["Tom Schulz"], [(-360, -290, .5), (-120, -75, .5)], [(-100, "Laufzeit auf zwei Jahre begrenzt")], [("Rahmenvertrag Endfassung.pdf", -85)]),
+    "Strategie 2030": (["Lea Kraus", "Mehmet Arslan"], [(-330, -250, .5), (-45, -1, .25)], [(-300, "Beteiligung in drei Werkstätten")], [("Werkstattbericht.pdf", -20)]),
+    "Onlineshop-Relaunch": (["Sophie Brandt"], [(-250, -170, .4), (-130, -44, .45)], [(-95, "Zuerst der Bestellweg")], [("Seitenplan.docx", -60)]),
+    "Meeting Digitalisierung": (["Petra Lang", "Anna Weber"], [(-260, -240, .3), (-140, -110, .35)], [], []),
+    "Vortrag Datenkultur": (["Jonas Berg"], [(-190, -170, .45), (-28, -1, .4)], [], [("Vortrag Datenkultur.pptx", -6)]),
+}
+SATZ = ["Nächste Schritte abgestimmt", "Rückfragen geklärt", "Entwurf besprochen", "Zeitplan angepasst", "Ergebnisse zusammengefasst"]
+TUN = ["Protokoll verschicken", "Entwurf prüfen", "Zahlen ergänzen", "Einladung schreiben", "Rückmeldung einholen", "Folien überarbeiten"]
+
+
+def jahr(root):
+    """Ein Jahr erfundene Arbeit (Daily Notes, Gespräche, Entscheidungen, Dokumente) für Verlaufsleiste, Zeitreise, Projektweg und Arbeitsbilanz."""
+    rnd, today = random.Random(7), dt.date.today()
+    hub = {p.stem: p for p in (root / "Projekte").rglob("*.md") if p.stem == p.parent.name}
+    for n in range(-364, 0):
+        d = today + dt.timedelta(days=n)
+        if d.weekday() > 4:
+            continue
+        teile = []
+        for name, (leute, zeiten, _, _) in JAHR.items():
+            w = max([w for a, b, w in zeiten if a <= n <= b] or [0]) * (1.3 if d.weekday() == 3 else 0.7 if d.weekday() == 4 else 1)
+            if rnd.random() >= w:
+                continue
+            wer = rnd.choice(leute)
+            t = "## [[%s]]\n\n%s mit [[%s]].\n" % (name, rnd.choice(SATZ), wer)
+            if rnd.random() < .35:
+                t += "- [x] %s ✅ %s\n" % (rnd.choice(TUN), d + dt.timedelta(days=min(-n, rnd.randint(0, 3))))
+            teile.append(t)
+            if rnd.random() < .12:
+                g = hub[name].parent / "Gespräche" / ("%s – %s.md" % (d, rnd.choice(["Abstimmung", "Projektrunde", "Arbeitstreffen"])))
+                g.parent.mkdir(exist_ok=True)
+                g.write_text("---\ntyp: gespraech\ndatum: %s\nprojekt: \"[[%s]]\"\npersonen: [\"[[%s]]\"]\n---\n# Gespräch\n\nKurz besprochen.\n" % (d, name, wer), encoding="utf-8")
+        if not teile:
+            continue
+        f = root / "Tage" / str(d.year) / d.strftime("%Y-%m") / ("%s.md" % d)
+        f.parent.mkdir(parents=True, exist_ok=True)
+        alt = f.read_text(encoding="utf-8").rstrip("\n") if f.exists() else "---\ntyp: daily\ndatum: %s\n---\n# %s" % (d, d)
+        f.write_text(alt + "\n\n" + "\n".join(teile), encoding="utf-8")
+    for name, (_, _, entschieden, dateien) in JAHR.items():
+        t = hub[name].read_text(encoding="utf-8")
+        zeilen = "".join("- Entschieden %s: %s\n" % ((today + dt.timedelta(days=n)).strftime("%d.%m.%Y"), x) for n, x in entschieden)
+        t = t.replace("## Logbuch\n\n", "## Logbuch\n\n" + zeilen, 1) if "## Logbuch\n\n" in t else t.rstrip("\n") + "\n\n## Logbuch\n\n" + zeilen
+        if zeilen:
+            hub[name].write_text(t, encoding="utf-8")
+        for datei, n in dateien:
+            f = hub[name].parent / "Dokumente" / datei
+            f.parent.mkdir(exist_ok=True)
+            f.write_bytes(b"")
+            z = time.time() + n * 86400
+            os.utime(f, (z, z))
+
+
+def stilles_projekt(root):
+    """Laufendes Projekt ohne Gespräch seit zehn Wochen: daraus entsteht der Tageshinweis auf der Heute-Seite."""
+    d = root / "Projekte" / "Birken Bau KG" / "Lagerplanung"
+    d.mkdir(parents=True, exist_ok=True)
+    (d / "Lagerplanung.md").write_text("""---
+typ: projekt
+kunde: "[[Birken Bau KG]]"
+phase: Beauftragt
+beteiligte: ["[[Bernd Christ]]"]
+---
+# Lagerplanung
+
+## Pinnwand
+
+- Ziel: Lagerwege um ein Drittel verkürzen
+
+## Aufgaben
+
+- [ ] Grundriss mit Bernd Christ abgleichen
+
+## Logbuch
+""", encoding="utf-8")
+
+
+def swap(s):
+    for a, b in SWAP:
+        s = s.replace(a, b)
+    return s
+
+
+def main():
+    args = sys.argv[1:]
+    opt = lambda k, d=None: args[args.index(k) + 1] if k in args else d
+    pos = [a for i, a in enumerate(args) if not a.startswith("--") and (i == 0 or args[i - 1] not in ("--daten", "--lang"))]
+    if len(pos) != 1:
+        sys.exit(__doc__)
+    root, lang, data = Path(pos[0]), opt("--lang", "de"), opt("--daten")
+    if not (root / "System" / "kern.db").exists():
+        subprocess.run([sys.executable, str(REPO / "werkzeuge" / "workplace_demo.py"), str(root), "--ohne-datenbank"], check=True)
+        for p in sorted(root.rglob("*"), key=lambda p: -len(p.parts)):   # tiefste zuerst, damit Umbenennen klappt
+            if p.is_file() and p.suffix in (".md", ".txt"):
+                p.write_text(swap(p.read_text(encoding="utf-8")), encoding="utf-8")
+            if swap(p.name) != p.name:
+                p.rename(p.with_name(swap(p.name)))
+        firmen(root)
+        jahr(root)
+        stilles_projekt(root)
+        sys.path.insert(0, str(REPO))
+        import cockpit
+        import kern
+        with kern.Kern(root, quelle="beispiel", create=True) as k:
+            k.import_files(cockpit.frontmatter, apply=True)
+            k.mirror(trash=lambda rel, label: None)
+            k.write_project_heads(cockpit.frontmatter)
+    docs(root)
+    today = dt.date.today()
+    mon = today - dt.timedelta(days=today.weekday())
+    ev = []
+    for i, (n, a, b, t) in enumerate(CAL):
+        d = (mon + dt.timedelta(days=n)).strftime("%Y%m%d")
+        ev.append(f"BEGIN:VEVENT\nUID:demo-{i}@example.org\nDTSTART:{d}T{a}00\nDTEND:{d}T{b}00\nSUMMARY:{t}\nEND:VEVENT")
+    (root / "System").mkdir(exist_ok=True)
+    (root / "System" / "calendar.ics").write_text("BEGIN:VCALENDAR\nVERSION:2.0\nPRODID:-//Beispiel//DE\n" + "\n".join(ev) + "\nEND:VCALENDAR\n", encoding="utf-8")
+    # Terminvorbereitung für das Gespräch heute 10:30 (nur sinnvoll, wenn heute ein Freitag ist wie im Kalender)
+    body = PREP[lang]
+    fr = mon + dt.timedelta(days=4)
+    bd = root / "System" / "Briefings" / fr.strftime("%Y-%m")
+    bd.mkdir(parents=True, exist_ok=True)
+    for f in bd.glob("* – Vorbereitung Weber.md"):
+        f.unlink()
+    (bd / f"{fr.isoformat()} – Vorbereitung Weber.md").write_text(f"""---
+typ: terminvorbereitung
+termin: {fr.isoformat()}T10:30
+date: {fr.isoformat()}
+projekt: "Datenplattform"
+kontakte: [Anna Weber, Jan Hofmann]
+---
+# Vorbereitung Abstimmung Datenplattform
+
+{body}""", encoding="utf-8")
+    if data:
+        dd = Path(data)
+        dd.mkdir(parents=True, exist_ok=True)
+        cf = dd / "config.json"
+        cfg = json.loads(cf.read_text(encoding="utf-8")) if cf.exists() else {
+            "vault_path": str(root), "vault_name": "Beispiel", "port": 8799, "self_names": ["Alex Beispiel"],
+            "app": {"user_name": "Alex Beispiel", "theme": "klassisch", "setup_done": True, "logo_anim": True, "stamm_web": False}}
+        cfg["app"]["user_role"] = "Beratung für den Mittelstand" if lang == "de" else "Consulting for mid-sized companies"
+        cfg["app"]["lang"] = lang
+        cfg["app"]["avatar"] = "a7"     # gezeichneter Avatar (Pferdeschwanz) statt Initialen
+        cf.write_text(json.dumps(cfg, ensure_ascii=False, indent=1), encoding="utf-8")
+    print("Beispiel-Workplace (Wirtschaft):", root)
+
+
+if __name__ == "__main__":
+    main()

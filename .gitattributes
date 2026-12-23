@@ -1,0 +1,5 @@
+# Dateien unverändert speichern (die .cmd- und .ps1-Dateien brauchen Windows-Zeilenenden)
+* -text
+*.jpg binary
+*.png binary
+*.ico binary

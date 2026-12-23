@@ -1,0 +1,55 @@
+# ---------------------------------------------------------------
+# Persönliches bleibt auf dem eigenen Rechner. Nie ins Repository.
+# ---------------------------------------------------------------
+
+# Einstellungen und Zustand (Vault-Pfad, Kalender-Links, Name, Profil)
+config.json
+config.*.json
+!config.beispiel.json
+state.json
+/aliases.json
+UMZUG.txt
+
+# Bilder und Symbole aus dem eigenen Profil
+profilbild.jpg
+firmenlogo.png
+gesicht.png
+gesicht.ico
+
+# Laufzeitdaten, Sicherungen, Protokolle, Sprachmodelle, Export-Pakete
+data/
+logs/
+backup/
+models/
+export/
+*.log
+*.ics
+
+# Eigene Liste verbotener Wörter für die Datenschutz-Prüfung
+.privat-woerter.txt
+
+# Alte Oberflächen
+_Archiv/
+
+# Python und Werkzeuge
+.venv/
+__pycache__/
+*.pyc
+.vscode/
+.idea/
+Thumbs.db
+desktop.ini
+.DS_Store
+website/site/
+website/live/
+website/film/
+
+# Persönliche Angaben für Impressum und Datenschutz (nie ins Repo)
+website/recht.local.json
+
+# Handy-App: Zugang und Ablage vom Webspace nie ins Repository
+unterwegs.json
+unterwegs/konfig.php
+unterwegs/.htaccess
+unterwegs/daten/*
+!unterwegs/daten/.htaccess

@@ -1,0 +1,1394 @@
+"""Regeln der Aufgabenlogik und des Papierkorbs, ohne Oberfläche und ohne laufende App.
+
+    python werkzeuge/tests/regeltest.py
+
+Jeder Fall ist ein Fehler, der schon einmal aufgetreten ist. Alle Namen sind erfunden.
+"""
+import datetime as dt
+import os
+import re
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+os.environ.setdefault("BRIEFING_DATA", tempfile.mkdtemp(prefix="wp-regeltest-"))
+os.environ.setdefault("WORKPLACE_DATA", os.environ["BRIEFING_DATA"])
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+import aufgaben  # noqa: E402
+import bilanz  # noqa: E402
+import cockpit as c  # noqa: E402
+import daten  # noqa: E402
+import einrichtung  # noqa: E402
+import einsortieren as es  # noqa: E402
+import hinweis  # noqa: E402
+import kern as K  # noqa: E402
+import neu  # noqa: E402
+import quellen  # noqa: E402
+import quellenvorschlag as qv  # noqa: E402
+import server  # noqa: E402
+import unterwegs  # noqa: E402
+import vorschlag  # noqa: E402
+import workplace  # noqa: E402
+
+A, B, T = "Projekte/Stadt Musterstadt/Strategie", "Projekte/Landkreis Beispiel/Leitbild", "Tage/2026/2026-12"
+CFG = {"app": {}}
+
+
+class Basis(unittest.TestCase):
+    def setUp(self):
+        self.pfade = dict(c.PATHS)
+        c.PATHS.update(c.WP_PATHS)
+        self.v = Path(tempfile.mkdtemp(prefix="wp-regel-"))
+        for d in ("System", "Inbox", "Tage", "Projekte", "Organisationen", "Personen"):
+            (self.v / d).mkdir()
+
+    def tearDown(self):
+        c.PATHS.clear()
+        c.PATHS.update(self.pfade)
+
+    def notiz(self, rel, text):
+        p = self.v / rel
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_bytes(text.encode("utf-8"))
+        return p
+
+    def plan(self):
+        return aufgaben.plan(self.v, CFG)
+
+
+class AeltereAufgaben(Basis):
+    def test_aeltere_ohne_datum_werden_gezaehlt(self):
+        self.notiz("Tage/2026-01-05.md", "# Tag\n\n- [ ] ohne Datum\n- [ ] mit Frist 📅 2026-12-30\n- [x] fertig\n- [ ] weg #archiv\n")
+        self.notiz("Tage/2026-12-20.md", "# Tag\n\n- [ ] frisch\n")
+        alt, neu = c.load_daily(self.v, dt.date(2026, 12, 22), {"daily_todo_days": 21})
+        self.assertEqual((alt["alt"], [x["text"] for x in alt["todos"]]), (1, ["mit Frist"]))
+        self.assertEqual((neu["alt"], len(neu["todos"])), (0, 1))
+
+
+class Einrichten(unittest.TestCase):
+    def setUp(self):
+        self.v = Path(tempfile.mkdtemp(prefix="wp-neu-"))
+
+    def test_neuer_und_leerer_ordner_bekommen_den_heutigen_aufbau(self):
+        for name, da in (("Noch nicht da", False), ("Leer", True)):
+            with self.subTest(name):
+                p = self.v / name
+                if da:
+                    p.mkdir()
+                r = einrichtung.scan(str(p))
+                self.assertTrue(r["workplace"] and r["neu"])
+                p.mkdir(exist_ok=True)
+                einrichtung.apply_wp(str(p))
+                self.assertTrue(einrichtung.ist_wp(p))
+                self.assertFalse(einrichtung.ist_neu(p))
+
+    def test_ordner_mit_eigenem_inhalt_wird_nicht_umgestellt(self):
+        (self.v / "Meine Notizen").mkdir()
+        self.assertFalse(einrichtung.ist_neu(self.v))
+        self.assertNotIn("neu", einrichtung.scan(str(self.v)))
+        with self.assertRaises(c.Conflict):
+            einrichtung.scan(str(self.v / "a" / "b" / "c"))
+
+
+class ProjektNeu(Basis):
+    def test_schwierige_namen(self):
+        for name, sagt in (("NUL", "gesperrt"), ("con.x", "gesperrt")):
+            with self.assertRaisesRegex(c.Conflict, sagt):
+                workplace.project_new(self.v, CFG, "Stadt Musterstadt", name)
+        self.assertEqual(list((self.v / "Projekte").iterdir()), [])
+
+
+class Events(Basis):
+    def test_status_gleich_noch_einmal_aendern(self):
+        self.notiz(c.EV_FILE, "# Events\n\n## Veranstaltungen\n\n| Von | Bis | Veranstaltung | Ort | Status | Link |\n|---|---|---|---|---|---|\n")
+        ev = {"von": "2027-01-10", "title": "Fachtag Beispiel", "link": "https://beispiel.invalid/1"}
+        a, b = sorted(c.EV_STATUS)[:2]
+        c.event_add(self.v, ev, a)
+        c.event_add(self.v, ev, b)
+        c.event_add(self.v, ev, "")
+        c.event_add(self.v, ev, a)
+        z = [x for x in c.read(self.v / c.EV_FILE).splitlines() if "Fachtag" in x]
+        self.assertEqual(len(z), 1)
+        self.assertIn("| %s |" % a, z[0])
+
+
+class Aufraeumen(Basis):
+    def test_ein_projekt_und_daily(self):
+        self.notiz(A + "/! Strategie.md", "- [ ] Bericht an den Rat schicken\n")
+        self.notiz(T + "/2026-12-20.md", "- [ ] Bericht an den Rat schicken\n")
+        g = self.plan()["groups"]
+        self.assertEqual([(x["home"]["kind"], [r["kind"] for r in x["refs"]]) for x in g], [("haupt", ["daily"])])
+
+    def test_zwei_projekte_bleiben_getrennt(self):
+        for p, n in ((A, "Strategie"), (B, "Leitbild")):
+            self.notiz("%s/! %s.md" % (p, n), "- [ ] Bericht an den Rat schicken\n")
+        self.notiz(T + "/2026-12-20.md", "- [ ] Bericht an den Rat schicken\n")
+        self.assertEqual(self.plan()["groups"], [])
+
+    def test_verschiedene_fristen(self):
+        self.notiz(A + "/! Strategie.md", "- [ ] Monatsbericht schreiben 📅 2026-12-31\n- [ ] Monatsbericht schreiben 📅 2027-01-31\n- [ ] Monatsbericht schreiben\n")
+        self.assertEqual(self.plan()["groups"], [])
+
+    def test_frueher_erledigt_ist_nicht_heute_erledigt(self):
+        self.notiz(A + "/! Strategie.md", "- [x] Monatsbericht schreiben ✅ 2026-09-30\n")
+        self.notiz(T + "/2026-12-20.md", "- [ ] Monatsbericht schreiben\n")
+        self.assertEqual(self.plan()["groups"], [])
+
+    def test_danach_erledigt(self):
+        self.notiz(A + "/! Strategie.md", "- [x] Monatsbericht schreiben ✅ 2026-12-21\n")
+        self.notiz(T + "/2026-12-20.md", "- [ ] Monatsbericht schreiben\n")
+        self.assertEqual([x["done"] for x in self.plan()["groups"]], [True])
+
+    def test_juengste_daily_ist_heimat(self):
+        self.notiz(T + "/2026-12-01.md", "- [ ] Drucker in der Beispielstraße abholen\n")
+        self.notiz(T + "/2026-12-20.md", "- [ ] Drucker in der Beispielstraße abholen\n")
+        self.assertIn("2026-12-20", self.plan()["groups"][0]["home"]["path"])
+
+    def test_unteraufgaben_verschiedener_oberpunkte(self):
+        self.notiz(A + "/! Strategie.md", "- [ ] Workshop eins vorbereiten\n  - [ ] Einladung verschicken\n- [ ] Workshop zwei vorbereiten\n  - [ ] Einladung verschicken\n")
+        self.assertEqual(self.plan()["groups"], [])
+
+    def test_gleiche_id_verschiedene_projekte(self):
+        self.notiz(A + "/! Strategie.md", "- [ ] Bericht an den Rat schicken 🆔 A-7\n")
+        self.notiz(B + "/! Leitbild.md", "- [ ] Bericht an den Rat schicken 🆔 A-7\n")
+        p = self.plan()
+        self.assertEqual((p["groups"], p["kollision"]), ([], 1))
+
+
+    def getrennt(self, **notizen):
+        for rel, text in notizen.items():
+            self.notiz({"p": A + "/! Strategie.md", "g": A + "/Gespräche/2026-12-19 Runde.md", "d": T + "/2026-12-20.md", "d2": T + "/2026-12-19.md",
+                        "morgen": "Tage/2099/2099-01/2099-01-05.md"}[rel], text)
+        self.assertEqual(self.plan()["groups"], [])
+
+    def test_oberpunkte_ohne_kaestchen(self):
+        self.getrennt(p="- Workshop Nord\n  - [ ] Einladung verschicken\n- Workshop Süd\n  - [ ] Einladung verschicken\n")
+
+    def test_zwei_ueberschriften(self):
+        self.getrennt(p="## Los Nord\n- [ ] Angebot einholen\n## Los Süd\n- [ ] Angebot einholen\n")
+
+    def test_kapitel_und_zwischentitel(self):
+        for n, s in (("# Nord\n## Offen", "# Süd\n## Offen"), ("**Nord**", "**Süd**"), ("Los Nord:", "Los Süd:"), ("- Nord\n  - Mail", "- Süd\n  - Mail")):
+            e = "    " if n.startswith("-") else ""
+            self.getrennt(p="%s\n%s- [ ] Angebot einholen\n%s\n%s- [ ] Angebot einholen\n" % (n, e, s, e))
+
+    def test_geparkt_und_offen(self):
+        self.getrennt(p="- [ ] Bericht an den Rat schicken #hold\n", d="- [ ] Bericht an den Rat schicken\n")
+
+    def test_oberaufgaben_in_zwei_notizen(self):
+        self.getrennt(d="- [ ] Workshop Nord\n  - [ ] Einladung verschicken\n", d2="- [ ] Workshop Süd\n  - [ ] Einladung verschicken\n")
+
+    def test_schlagwort_geplanter_tag_zeichen_verweis(self):
+        for x, y in (("Bericht abstimmen #musterstadt", "Bericht abstimmen #beispielkreis"), ("Bericht abstimmen ⏳ 2027-01-05", "Bericht abstimmen ⏳ 2027-02-05"),
+                     ("Kurs für C++ planen", "Kurs für C# planen"), ("Budget um +5 % ändern", "Budget um -5 % ändern"),
+                     ("[[2026-01 Termin|Protokoll]] prüfen", "[[2026-02 Termin|Protokoll]] prüfen")):
+            self.getrennt(p="- [ ] %s\n" % x, d="- [ ] %s\n" % y)
+
+    def test_schnelle_folgeaenderung_gleicher_laenge(self):
+        for i in range(300):
+            p = self.notiz(T + "/2026-12-20.md", "Stand %03d\n" % i)
+            self.assertEqual(c.read(p), "Stand %03d\n" % i)
+
+    def test_pausiertes_projekt(self):
+        self.getrennt(p="---\ntyp: projekt\nphase: pausiert\n---\n- [ ] Bericht an den Rat schicken\n", d="- [ ] Bericht an den Rat schicken\n")
+
+    def test_kuenftige_daily(self):
+        self.getrennt(d="- [ ] Drucker in der Beispielstraße abholen\n", morgen="- [ ] Drucker in der Beispielstraße abholen\n")
+
+    def test_gleiche_id_drei_fristen(self):
+        self.getrennt(p="- [ ] Bericht schreiben 🆔 A-7\n", d="- [ ] Bericht schreiben 📅 2026-12-31 🆔 A-7\n", d2="- [ ] Bericht schreiben 📅 2027-01-31 🆔 A-7\n")
+
+    def test_heimat_mit_fremder_id(self):
+        p = self.notiz(A + "/! Strategie.md", "- [ ] Bericht an den Rat schicken 🆔 A-7\n- [ ] Angebot für den Druck einholen 🆔 A-7\n")
+        t = self.notiz(T + "/2026-12-20.md", "- [ ] Angebot für den Druck einholen 📅 2026-12-31\n")
+        aufgaben.apply(self.v, CFG, lambda rows: ["A-%d" % (90 + n) for n in range(len(rows))])
+        self.assertEqual(p.read_text("utf-8").split("\n")[:2], ["- [ ] Bericht an den Rat schicken 🆔 A-7", "- [ ] Angebot für den Druck einholen 📅 2026-12-31 🆔 A-90"])
+        self.assertIn("🆔 A-90", t.read_text("utf-8"))
+
+    def test_umbenannter_ordner(self):
+        self.notiz(A + "/Alter Name.md", "---\ntyp: projekt\n---\n- [ ] Bericht an den Rat schicken\n")
+        self.assertEqual(c.main_note(self.v / A).name, "Alter Name.md")
+        self.assertEqual(self.plan()["offen"], 1)
+
+
+class Kopien(Basis):
+    def daten(self, *zeilen):
+        for p in {p for p, _ in zeilen}:
+            self.notiz(p, "".join(r + "\n" for q, r in zeilen if q == p))
+        return {"x": [{"path": p, "line": 1, "raw": r, "text": r} for p, r in zeilen]}
+
+    def kopien(self, d, rel, raw, line=0):
+        return [x["path"] for x in server.task_copies(d, rel, raw, line, self.v)]
+
+    def test_daily_mit_zwei_projekten(self):
+        r = "- [ ] Bericht an den Rat schicken"
+        d = self.daten((A + "/! Strategie.md", r), (B + "/! Leitbild.md", r), (T + "/2026-12-20.md", r))
+        self.assertEqual(self.kopien(d, T + "/2026-12-20.md", r), [])
+        self.assertEqual(self.kopien(d, A + "/! Strategie.md", r), [])
+
+    def test_daily_mit_einem_projekt(self):
+        r = "- [ ] Bericht an den Rat schicken"
+        d = self.daten((A + "/! Strategie.md", r), (T + "/2026-12-20.md", r))
+        self.assertEqual(self.kopien(d, T + "/2026-12-20.md", r), [A + "/! Strategie.md"])
+
+    def test_andere_frist(self):
+        d = self.daten((A + "/! Strategie.md", "- [ ] Monatsbericht schreiben 📅 2027-01-31"), (T + "/2026-12-20.md", "- [ ] Monatsbericht schreiben 📅 2026-12-31"))
+        self.assertEqual(self.kopien(d, T + "/2026-12-20.md", "- [ ] Monatsbericht schreiben 📅 2026-12-31"), [])
+
+
+    def test_anderer_oberpunkt_und_anderes_schlagwort(self):
+        r = "- [ ] Einladung verschicken"
+        self.notiz(A + "/! Strategie.md", "- [ ] Workshop eins\n  - [ ] Einladung verschicken\n")
+        self.notiz(T + "/2026-12-20.md", "- Workshop zwei\n  - [ ] Einladung verschicken\n")
+        d = {"x": [{"path": p, "line": 2, "raw": "  " + r} for p in (A + "/! Strategie.md", T + "/2026-12-20.md")]}
+        self.assertEqual(self.kopien(d, T + "/2026-12-20.md", "  " + r, 2), [])
+        d = self.daten((A + "/! Strategie.md", r + " #musterstadt"), (T + "/2026-12-20.md", r + " #beispielkreis"))
+        self.assertEqual(self.kopien(d, T + "/2026-12-20.md", r + " #beispielkreis"), [])
+
+    def test_zweimal_im_projekt(self):
+        r = "- [ ] Einladung verschicken"
+        self.notiz(A + "/! Strategie.md", "## Nord\n%s\n## Süd\n%s\n" % (r, r))
+        self.notiz(T + "/2026-12-20.md", r + "\n")
+        d = {"x": [{"path": p, "line": 2, "raw": r} for p in (A + "/! Strategie.md", T + "/2026-12-20.md")]}
+        self.assertEqual(self.kopien(d, T + "/2026-12-20.md", r), [])
+
+
+class Aendern(Basis):
+    def test_text_behaelt_verweise(self):
+        raw = "- [ ] **Antwort** von [[Personen/Erika Musterfrau|Erika Musterfrau]] einholen #hold ➕ 2026-12-01 📅 2026-12-24 🆔 A-3"
+        p = self.notiz(A + "/! Strategie.md", raw + "\n")
+        workplace.task_edit(self.v, CFG, A + "/! Strategie.md", 1, raw, "Antwort von Erika Musterfrau einholen, schriftlich", "2026-12-24")
+        t = p.read_text("utf-8")
+        for x in ("**Antwort**", "[[Personen/Erika Musterfrau|Erika Musterfrau]]", "schriftlich", "#hold", "➕ 2026-12-01", "📅 2026-12-24", "🆔 A-3"):
+            self.assertIn(x, t)
+
+    def test_oberpunkt_loeschen(self):
+        z = ["- [ ] Vorher", "- [ ] Oberpunkt", "  - [ ] Unterpunkt", "    - Notiz dazu", "- [ ] Nachher"]
+        p = self.notiz(A + "/! Strategie.md", "\n".join(z) + "\n")
+        workplace.task_delete(self.v, CFG, A + "/! Strategie.md", 2, z[1])
+        self.assertEqual(p.read_text("utf-8").split("\n")[:4], ["- [ ] Vorher", "- [ ] Unterpunkt", "  - Notiz dazu", "- [ ] Nachher"])
+
+    def test_loeschen_zurueck_trotz_anderer_aenderung(self):
+        z = ["# Aufgaben", "- [ ] Erste Sache", "- [ ] Zweite Sache", "- [ ] Dritte Sache", ""]
+        p = self.notiz(A + "/! Strategie.md", "\r\n".join(z))
+        r = workplace.task_delete(self.v, CFG, A + "/! Strategie.md", 3, z[2])
+        p.write_bytes(p.read_bytes().replace("- [ ] Erste".encode(), "- [x] Erste".encode()))
+        res = neu.trash_undo(self.v, CFG, r["trash"])
+        self.assertEqual(res["restored"], 1)
+        self.assertEqual(p.read_bytes().decode("utf-8"), "\r\n".join(z).replace("- [ ] Erste", "- [x] Erste"))
+
+    def test_papierkorb_name_mit_punkten(self):
+        p = self.notiz(A + "/! Strategie.md", "- [ ] Erste Sache\n")
+        r = quellen._edit(self.v, CFG, A + "/! Strategie.md", "Notiz bearbeitet: Und dann .. weiter", lambda l: ["neu"])
+        self.assertEqual(neu.trash_undo(self.v, CFG, r["trash"])["restored"], 1)
+        self.assertEqual(p.read_text("utf-8"), "- [ ] Erste Sache\n")
+
+
+class Zurueck(Basis):
+    REL = A + "/! Strategie.md"
+
+    def aendern(self, text, fn):
+        p = self.notiz(self.REL, text)
+        return p, quellen._edit(self.v, CFG, self.REL, "Test", fn)["trash"]
+
+    def abgelehnt(self, trash):
+        with self.assertRaises(c.Conflict):
+            neu.trash_undo(self.v, CFG, trash)
+
+    def test_verschobene_notiz_entsteht_nicht_neu(self):
+        p, t = self.aendern("- [ ] Eins\n- [ ] Zwei\n", lambda L: L[1:])
+        p.parent.rename(p.parent.with_name("Strategie neu"))
+        self.abgelehnt(t)
+        self.assertFalse(p.exists())
+
+    def test_falsche_reihenfolge(self):
+        p, t = self.aendern("a\nb\nc\nd\ne\n", lambda L: [x for x in L if x != "b"])
+        quellen._edit(self.v, CFG, self.REL, "Test", lambda L: [x for x in L if x != "c"])
+        self.abgelehnt(t)
+
+    def test_nachbar_abgehakt_und_doppelt(self):
+        p, t = self.aendern("## Nord\n- [ ] Angebot\n- [ ] Vertrag\n\n## Süd\n- [ ] Angebot\n", lambda L: [x for x in L if x != "- [ ] Vertrag"])
+        p.write_text(p.read_text("utf-8").replace("- [ ] Angebot", "- [x] Angebot ✅ 2026-12-22", 1), "utf-8")
+        neu.trash_undo(self.v, CFG, t)
+        self.assertEqual(p.read_text("utf-8"), "## Nord\n- [x] Angebot ✅ 2026-12-22\n- [ ] Vertrag\n\n## Süd\n- [ ] Angebot\n")
+
+    def test_fremde_gleiche_zeile_bleibt(self):
+        p, t = self.aendern("## Nord\n- [ ] Alt\n## Süd\n- [ ] Neu\n", lambda L: ["- [ ] Neu" if x == "- [ ] Alt" else x for x in L])
+        p.write_text("## Nord\n## Süd\n- [ ] Neu\n", "utf-8")
+        self.abgelehnt(t)
+
+    def test_unterpunkte_dazugekommen(self):
+        p, t = self.aendern("- [ ] Eins\n- [ ] Zwei\n- [ ] Drei\n", lambda L: [x for x in L if x != "- [ ] Zwei"])
+        p.write_text("- [ ] Eins\n  - [ ] Unterpunkt\n- [ ] Drei\n", "utf-8")
+        self.abgelehnt(t)
+
+
+    def test_nachbar_verschoben_oder_dazugekommen(self):
+        p, t = self.aendern("- [ ] Eins\n- [ ] Zwei\n- [ ] Drei\n", lambda L: [x for x in L if x != "- [ ] Zwei"])
+        p.write_text("- [ ] Eins ⏳ 2026-12-28\n- [ ] Drei 📅 2026-12-31 #hold\n", "utf-8")
+        neu.trash_undo(self.v, CFG, t)
+        self.assertEqual(p.read_text("utf-8").split("\n")[1], "- [ ] Zwei")
+        p, t = self.aendern("- [ ] Eins\n- [ ] Zwei\n", lambda L: [x for x in L if x != "- [ ] Zwei"])
+        p.write_text("- [ ] Eins\n- [ ] Neu dazu\n", "utf-8")
+        neu.trash_undo(self.v, CFG, t)
+        self.assertEqual(p.read_text("utf-8"), "- [ ] Eins\n- [ ] Zwei\n- [ ] Neu dazu\n")
+
+    def test_sammelaktion_mit_verschobener_notiz(self):
+        heute = dt.date(2026, 12, 22)
+        self.notiz(self.REL, "- [ ] Eins\n")
+        q = self.notiz(B + "/! Leitbild.md", "- [ ] Zwei\n")
+        r = neu.bulk(self.v, CFG, "done", [{"path": self.REL, "line": 1, "raw": "- [ ] Eins"}, {"path": B + "/! Leitbild.md", "line": 1, "raw": "- [ ] Zwei"}], heute)
+        q.rename(q.with_name("Anders.md"))
+        x = neu.trash_undo(self.v, CFG, r["trash"])
+        self.assertEqual((x["restored"], len(x["skipped"])), (1, 1))
+
+
+class Sicherungen(Basis):
+    def plan_fuer(self, *stuecke, gb=0, kaputt=()):
+        import zipfile
+        d = self.v / "Sich"
+        d.mkdir()
+        for tage, kb in stuecke:
+            t = dt.datetime.now() - dt.timedelta(days=tage)
+            f = d / ("%s Sicherung %s.zip" % (self.v.name, t.strftime("%Y-%m-%d %H-%M-%S")))
+            if tage in kaputt:
+                f.write_bytes(b"x" * kb * 1000)
+            else:
+                with zipfile.ZipFile(f, "w") as z:
+                    z.writestr("a", b"x" * kb * 1000)
+        r = server.backup_clean_plan({"vault_path": str(self.v), "app": dict(server.APP_DEFAULTS, backup_dir=str(d), backup_keep_full=30, backup_keep_min=2, backup_max_gb=gb)})
+        heute = dt.date.today()
+        return sorted((heute - dt.date.fromisoformat(x["datum"][:10])).days for x in r["files"])
+
+    def test_zwei_kleine_verdraengen_die_guten_nicht(self):
+        self.assertEqual(self.plan_fuer((1, 5), (2, 5), (60, 100), (70, 100), (80, 100)), [80])
+
+    def test_alte_ausreisserin_verdraengt_nichts(self):
+        self.assertEqual(self.plan_fuer((1, 40), (2, 40), (3, 40), (4, 40), (200, 100)), [200])
+
+    def test_beschaedigte_zaehlt_nicht(self):
+        self.assertEqual(self.plan_fuer((1, 100), (40, 100), (60, 100), (80, 100), kaputt=(40,)), [40, 80])
+
+
+class Kontakte(unittest.TestCase):
+    """Eine Person ist der Bezugspunkt und kann zu mehreren Organisationen gehören (ab 2.0.89)."""
+    def setUp(self):
+        self.v = Path(tempfile.mkdtemp(prefix="wp-kontakte-"))
+        for d in ("Organisationen", "Personen", "Projekte", "System"):
+            (self.v / d).mkdir()
+        self.k = K.Kern(self.v, create=True)
+        for n in ("Stadt Musterstadt", "Stadtwerke Beispiel", "Verband Muster"):
+            self.k.save("organisation", {"name": n, "art": "kunde"})
+        self.p = self.k.save("person", {"name": "Alex Beispiel", "organisation": "Stadt Musterstadt", "funktion": "Amtsleitung", "notiz": "Alter Text"})
+        self.k.mirror(trash=self.weg)
+        self.alt = c.WORKPLACE
+        c.WORKPLACE = True
+
+    def tearDown(self):
+        c.WORKPLACE = self.alt
+        self.k.close()
+
+    def weg(self, rel, why):
+        (self.v / rel).unlink()
+
+    def karte(self, name, **f):
+        return workplace.wp_person_save(self.v, CFG, name, f)
+
+    def sicht(self):
+        return self.k.view("person", self.k.get("person", self.p))
+
+    def test_viele_beteiligte_rolle_bleibt(self):
+        namen = ["Person%02d Beispiel" % i for i in range(25)]
+        for n in namen:
+            self.k.save("person", {"name": n})
+        j = self.k.save("projekt", {"name": "Datenplattform", "kunde": "Stadt Musterstadt", "phase": "Beauftragt", "beteiligte": namen[:3]})
+        self.k.rolle("Datenplattform", namen[1], "Leitung Technik")
+        self.k.save("projekt", {"beteiligte": namen}, j)
+        self.assertEqual(self.k.view("projekt", self.k.get("projekt", j))["beteiligte"], namen)
+        rollen = lambda: [r[0] for r in self.k.db.execute("SELECT rolle FROM beteiligt WHERE projekt_id = ? AND rolle <> ''", (j,))]
+        self.assertEqual(rollen(), ["Leitung Technik"])
+        self.k.save("projekt", {"beteiligte": [n for n in namen if n != namen[1]]}, j)
+        self.assertEqual(rollen(), [])
+
+    def test_beteiligte_neu_anlegen_und_reihenfolge(self):
+        self.assertEqual(server.personen_anlegen(self.k, ["Alex Beispiel", "Kim Neu", "Kim Neu", ""]), ["Kim Neu"])
+        server.nicht_ueberholt({"beteiligte": ["Alex Beispiel", "Kim Neu"]}, {"beteiligte": ["Kim Neu", "Alex Beispiel"]}, {"beteiligte": ["Alex Beispiel"]})
+        with self.assertRaises(c.Conflict):
+            server.nicht_ueberholt({"beteiligte": ["Alex Beispiel", "Kim Neu"]}, {"beteiligte": ["Alex Beispiel"]}, {"beteiligte": []})
+
+    def test_vorschlaege_fuer_beteiligte(self):
+        kim, eva = self.k.save("person", {"name": "Kim Termin"}), self.k.save("person", {"name": "Eva Ehemalig", "organisation": "Stadt Musterstadt", "status": "ehemalig"})
+        j = self.k.save("projekt", {"name": "Datenplattform", "kunde": "Stadt Musterstadt", "phase": "Beauftragt"})
+        for d in ("2026-12-01", "2026-12-08"):
+            self.k.save("termin", {"titel": "Runde " + d, "beginn": d + "T10:00", "projekt": "Datenplattform", "teilnehmende": "Kim Termin; Eva Ehemalig"})
+        alle = lambda t: [dict(self.k.view(t, r), id=r["id"]) for r in self.k.rows(t)]
+        self.assertEqual(server.beteiligte_vorschlag(self.k, alle("person"), alle("projekt"))[j], [{"name": "Kim Termin", "grund": "in 2 Terminen"}, {"name": "Alex Beispiel", "grund": "beim Kunden"}])
+        self.k.save("projekt", {"beteiligte": "Kim Termin"}, j)
+        self.assertEqual([x["name"] for x in server.beteiligte_vorschlag(self.k, alle("person"), alle("projekt"))[j]], ["Alex Beispiel"])
+
+    def test_zweite_organisation_kommt_dazu(self):
+        vorher = self.k._snapshot("person", self.p)
+        self.k.zuordnen("Alex Beispiel", "Stadtwerke Beispiel", "Aufsichtsrat")
+        s = self.sicht()
+        self.assertEqual((s["organisation"], s["funktion"], s["weitere"]), ("Stadt Musterstadt", "Amtsleitung", ["Stadtwerke Beispiel: Aufsichtsrat"]))
+        self.k.undo(self.k.protokoll(1)[0]["nr"])
+        nachher = self.k._snapshot("person", self.p)
+        self.assertEqual({a: b for a, b in vorher.items() if a != "geaendert"}, {a: b for a, b in nachher.items() if a != "geaendert"})
+
+    def test_hauptorganisation_loesen_laesst_die_weitere_nachruecken(self):
+        self.k.zuordnen("Alex Beispiel", "Stadtwerke Beispiel", "Aufsichtsrat")
+        self.k.zuordnen("Alex Beispiel", "Stadt Musterstadt", add=False)
+        s = self.sicht()
+        self.assertEqual((s["organisation"], s["funktion"], s["weitere"]), ("Stadtwerke Beispiel", "Aufsichtsrat", []))
+
+    def test_organisation_mit_weiterer_person_nicht_loeschbar(self):
+        self.k.zuordnen("Alex Beispiel", "Verband Muster")
+        with self.assertRaises(K.KernFehler):
+            self.k.delete("organisation", self.k.find("Verband Muster")[1]["id"])
+
+    def test_seite_der_organisation_zeigt_die_funktion_dort(self):
+        self.k.zuordnen("Alex Beispiel", "Stadtwerke Beispiel", "Aufsichtsrat")
+        self.k.mirror(trash=self.weg)
+        ix = daten.Index(self.v)
+        f = {o: [(p["name"], p["funktion"]) for p in ix.org_view("Organisationen/%s.md" % o)["personen"]] for o in ("Stadt Musterstadt", "Stadtwerke Beispiel", "Verband Muster")}
+        self.assertEqual(f, {"Stadt Musterstadt": [("Alex Beispiel", "Amtsleitung")], "Stadtwerke Beispiel": [("Alex Beispiel", "Aufsichtsrat")], "Verband Muster": []})
+
+    def test_name_aendern_haelt_alte_verweise(self):
+        r = self.karte("Alex Beispiel", neuer_name="Alex Muster-Beispiel", alias=[])
+        self.assertEqual((r["name"], r["alt"]), ("Alex Muster-Beispiel", "Alex Beispiel"))
+        self.assertTrue((self.v / "Personen/Alex Muster-Beispiel.md").is_file())
+        self.assertFalse((self.v / "Personen/Alex Beispiel.md").exists())
+        self.assertEqual(daten.Index(self.v).find("[[Alex Beispiel]]", "person")["name"], "Alex Muster-Beispiel")
+
+    def test_name_schon_vergeben(self):
+        self.k.save("person", {"name": "Erika Musterfrau"})
+        with self.assertRaises(c.Conflict):
+            self.karte("Alex Beispiel", neuer_name="Erika Musterfrau")
+
+    def test_text_aus_obsidian_geht_nicht_verloren(self):
+        f = self.v / "Personen/Alex Beispiel.md"
+        f.write_text(f.read_text(encoding="utf-8").replace("Alter Text", "Alter Text\nNeu aus Obsidian"), encoding="utf-8")
+        with self.assertRaises(c.Conflict):       # Karte war mit dem alten Text offen
+            self.karte("Alex Beispiel", notiz="Aus der App", notiz_alt="Alter Text")
+        self.karte("Alex Beispiel", funktion="Dezernat", notiz="Alter Text", notiz_alt="Alter Text")      # Notiz unberührt: anderes Feld geht
+        self.assertEqual((self.sicht()["notiz"], self.sicht()["funktion"]), ("Alter Text\nNeu aus Obsidian", "Dezernat"))
+        self.karte("Alex Beispiel", notiz="Beides", notiz_alt="Alter Text\nNeu aus Obsidian")
+        self.assertEqual(self.sicht()["notiz"], "Beides")
+
+    def test_text_aus_obsidian_mit_jedem_zeilenende(self):
+        f = self.v / "Personen/Alex Beispiel.md"
+        for nl, bom in (("\n", b""), ("\r\n", b""), ("\r\n", b"\xef\xbb\xbf")):
+            with self.subTest(nl=nl, bom=bom):
+                t = K.read_text(f).replace("\r\n", "\n").rstrip("\n") + "\nSatz %r %d\n" % (nl, len(bom))
+                f.write_bytes(bom + t.replace("\n", nl).encode("utf-8"))
+                weg = []
+                self.k.mirror(trash=lambda rel, label: weg.append(rel))
+                self.assertIn("Satz %r %d" % (nl, len(bom)), self.sicht()["notiz"])
+                self.assertIn("Satz %r %d" % (nl, len(bom)), K.read_text(f))
+                self.assertEqual(weg, [])
+
+    def test_abgleich_schreibt_ueberall_dasselbe_zeilenende(self):
+        self.karte("Alex Beispiel", funktion="Dezernat")
+        self.assertNotIn(b"\r", (self.v / "Personen/Alex Beispiel.md").read_bytes())
+
+    def test_projektdatei_umbenannt_ordner_heisst_noch_wie_vorher(self):
+        p = self.k.save("projekt", {"name": "Neuer Name", "kunde": "Stadt Musterstadt", "notiz_pfad": "Projekte/Stadt Musterstadt/Alter Name/Neuer Name.md"})
+        self.assertEqual(self.k.project_frontmatter(p).get("projektname"), 'projektname: "Neuer Name"')
+        self.k.save("projekt", {"notiz_pfad": "Projekte/Stadt Musterstadt/Neuer Name/Neuer Name.md"}, p)
+        self.assertNotIn("projektname", self.k.project_frontmatter(p))
+
+    def test_umlaut_aus_dem_mac(self):
+        import unicodedata
+        mac = unicodedata.normalize("NFD", "Jörg Müller")
+        self.k.save("person", {"name": "Jörg Müller"})
+        self.assertEqual(self.k.find(mac, "person")[1]["name"], "Jörg Müller")
+        with self.assertRaises(K.KernFehler):
+            self.k.save("person", {"name": mac})
+
+    def test_altes_fenster_dreht_umbenennung_nicht_zurueck(self):
+        self.k.save("person", {"name": "Kim Muster", "telefon": "1"})
+        alt = {"telefon": "1", "email": "", "status": "aktiv", "alias": []}
+        def sichern(name, neu_, telefon, vorher=alt):
+            _, hit = self.k.find(name, "person")
+            return workplace._karte_speichern(self.k, "person", hit, {"telefon": telefon, "email": "", "status": "aktiv", "alias": []},
+                                              {"neuer_name": neu_, "vorher": vorher, "bisher": name})
+        sichern("Kim Muster", "Kim Beispiel", "1")
+        r = sichern("Kim Muster", "Kim Muster", "2")          # zweites Fenster, noch mit dem alten Namen offen
+        self.assertEqual(r["name"], "Kim Beispiel")
+        with self.assertRaises(c.Conflict):
+            sichern("Kim Beispiel", "Kim Beispiel", "3")      # Telefon steht inzwischen auf 2
+        self.assertEqual(self.k.view("person", self.k.find("Kim Beispiel", "person")[1])["telefon"], "2")
+
+    def test_maske_ueberschreibt_keine_neuere_aenderung(self):
+        server.nicht_ueberholt({"notiz": "A", "telefon": "1"}, {"telefon": "1"}, {"telefon": "2"})
+        server.nicht_ueberholt({"beteiligte": ["X Y", "Z W"]}, {"beteiligte": "X Y; Z W"}, {"beteiligte": ""})
+        with self.assertRaises(c.Conflict):
+            server.nicht_ueberholt({"notiz": "aus Fenster A"}, {"notiz": ""}, {"notiz": "aus Fenster B"})
+
+    def test_alte_datenbank_wird_gesichert_und_bleibt_vollstaendig(self):
+        self.k.db.execute("DROP TABLE zugehoerig")      # Stand bis 2.0.88
+        vorher = [tuple(r) for r in self.k.db.execute("SELECT * FROM person")]
+        self.k.close()
+        self.k = K.Kern(self.v)
+        kopie = self.v / "System" / "kern vor 2.0.89.db"
+        self.assertTrue(kopie.is_file())
+        import sqlite3
+        db = sqlite3.connect(str(kopie))
+        self.assertEqual([tuple(r) for r in db.execute("SELECT * FROM person")], vorher)
+        self.assertEqual(db.execute("SELECT count(*) FROM sqlite_master WHERE name = 'zugehoerig'").fetchone()[0], 0)
+        db.close()
+        self.assertEqual([tuple(r) for r in self.k.db.execute("SELECT * FROM person")], vorher)
+        self.k.undo(self.k.protokoll(1)[0]["nr"])      # alte Protokolleinträge bleiben rücknehmbar
+
+    def test_csv_hin_und_zurueck(self):
+        self.k.zuordnen("Alex Beispiel", "Stadtwerke Beispiel", "Aufsichtsrat")
+        r = self.k.import_csv("person", self.k.export_csv("person"), True)
+        self.assertEqual((r["gleich"], r["geaendert"], r["fehler"]), (1, 0, []))
+
+
+class Karten(Basis):
+    """Was auf der Kontaktkarte als letzter Kontakt zählt (ab 2.0.89)."""
+    def test_diktat_zu_einer_organisation_zaehlt_als_kontakt(self):
+        heute = dt.date.today()
+        self.notiz("Organisationen/Stadt Musterstadt.md", "---\ntyp: organisation\nart: kunde\n---\n# Stadt Musterstadt\n")
+        self.notiz("Personen/Alex Beispiel.md", "---\ntyp: person\norganisation: \"[[Organisationen/Stadt Musterstadt|Stadt Musterstadt]]\"\ntelefon: 0123\n---\n# Alex Beispiel\n")
+        self.notiz("Tage/%s/%s/%s.md" % (heute.strftime("%Y"), heute.strftime("%Y-%m"), heute.isoformat()),
+                   "---\ntyp: daily\ndatum: %s\n---\n# Tag\n\n## Diktat 09:00 · Kontakt Stadt Musterstadt\n\nKontakt: [[Organisationen/Stadt Musterstadt|Stadt Musterstadt]]\n\nNeuer Ansprechpartner ab Januar.\n" % heute.isoformat())
+        ix = daten.Index(self.v)
+        o = ix.org_view("Organisationen/Stadt Musterstadt.md")
+        self.assertEqual(o["letzter"], heute.isoformat())
+        self.assertTrue(any("Neuer Ansprechpartner" in str(a["text"]) for a in o["abschnitte"]))
+        self.assertEqual(ix.people()[0]["telefon"], "0123")
+
+
+class Farben(unittest.TestCase):
+    def test_nur_bekannte_farben(self):
+        self.assertTrue(server.THEME_FARBE_RE.fullmatch("blau+blau") and server.THEME_FARBE_RE.fullmatch("+pink") and server.THEME_FARBE_RE.fullmatch("weiss+"))
+        self.assertFalse(server.THEME_FARBE_RE.fullmatch("blau") or server.THEME_FARBE_RE.fullmatch("x;}+blau"))
+
+    def test_auswahl_und_pruefung_passen_zusammen(self):
+        html = (Path(__file__).resolve().parents[2] / "web" / "cockpit.html").read_text(encoding="utf-8")
+        for name, muster in (("FB_B", "%s+"), ("FB_H", "+%s")):
+            block = html.split("const %s = {" % name, 1)[1].split("};", 1)[0]
+            for k in re.findall(r"(\w+): \[\"", block):
+                self.assertTrue(server.THEME_FARBE_RE.fullmatch(muster % k), k)
+
+
+class Kleines(Basis):
+    def test_verweis_nur_ganze_woerter(self):
+        f = workplace._text_mit_verweisen
+        self.assertEqual(f("Mit [[Rat]] sprechen", "Ratssitzung vorbereiten"), "Ratssitzung vorbereiten")
+        self.assertEqual(f("Dokument [[Leitbild Alpha]] und [[Alpha]] lesen", "Dokument Leitbild Alpha lesen"), "Dokument [[Leitbild Alpha]] lesen")
+
+    def test_listen_im_kopf_bleiben(self):
+        self.assertEqual(c.frontmatter("---\na: [true, 2024.10]\n---\n")[0]["a"], ["true", "2024.10"])
+
+    def test_nullzeichen(self):
+        self.assertEqual(workplace._text_mit_verweisen("Mit [[Rat]]", "Mit \x007\x00 Rat"), "Mit 7 [[Rat]]")
+
+    def test_eintrag_mit_leerzeile(self):
+        self.notiz("Inbox/Brain Dump.md", "- Absatz eins\n\n  Absatz zwei\n- Zweiter Eintrag\n")
+        self.assertEqual(c.load_inbox(self.v)["braindump"], ["- Absatz eins\nAbsatz zwei", "- Zweiter Eintrag"])
+
+    def test_anfuehrungszeichen_im_kopf(self):
+        t = '---\nfunktion: "Leitung \\"Digital\\""\nalias: ["a, b", "c \\"d\\""]\nart: \'kunde\'\n---\n'
+        for fm in (c.frontmatter(t)[0], daten.frontmatter(t)[0]):
+            self.assertEqual(fm["funktion"], 'Leitung "Digital"')
+            self.assertEqual(fm["alias"], ["a, b", 'c "d"'])
+            self.assertEqual(fm["art"], "kunde")
+
+    def test_brain_dump_mehrzeilig(self):
+        self.notiz("Inbox/Brain Dump.md", "# Brain Dump\n\n- 20.12. Idee\n  zweite Zeile\n  dritte Zeile\n- Nächste\n" + "".join("- Punkt %d\n" % i for i in range(60)))
+        L = c.load_inbox(self.v)["braindump"]
+        self.assertEqual((len(L), L[0]), (62, "- 20.12. Idee\nzweite Zeile\ndritte Zeile"))
+
+    def test_fassung(self):
+        self.assertEqual(server.version_key("\ufeffv2.0.86\r\n"), server.version_key("2.0.86"))
+
+    def test_umbenannter_ordner_faellt_auf(self):
+        self.notiz(A + "/! Strategie.md", "- [ ] Erste Sache\n")
+        s = server.vault_sig(self.v)
+        (self.v / A).rename(self.v / (A + " neu"))
+        self.assertNotEqual(s, server.vault_sig(self.v))
+
+
+class Inbox(Basis):
+    """Ergebnis vom Aufräumen auf der Inbox-Seite."""
+
+    def test_meldung_und_ordner_verglichen(self):
+        self.notiz("Projekte/Stadt Musterstadt/Strategie/Dokumente/Bericht.pdf", "x")
+        text = ("Fertig.\nABGELEGT | Bericht.pdf | Projekte/Stadt Musterstadt/Strategie/Dokumente/Bericht.pdf\n- ABGELEGT | Bild.png | Projekte/Gibt es nicht\n"
+                "ABGELEGT | Liegt noch.txt | Projekte\nOFFEN | Vorlage.pptx | Zuordnung unklar.")
+        r = neu.aufr_ergebnis(self.v, "eingang", text, ["Bericht.pdf", "Bild.png", "Liegt noch.txt", "Vorlage.pptx", "Still weg.txt"], ["Liegt noch.txt", "Vorlage.pptx"])
+        self.assertEqual(r["text"], "Fertig.")
+        self.assertEqual([(x["name"], x["da"]) for x in r["abgelegt"]], [("Bericht.pdf", True), ("Bild.png", False), ("Still weg.txt", False)])
+        self.assertEqual([x["name"] for x in r["offen"]], ["Vorlage.pptx", "Liegt noch.txt"])
+
+    def test_ziel_ausserhalb_bekommt_keinen_link(self):
+        r = neu.aufr_ergebnis(self.v, "sprachnotizen", "ABGELEGT | Notiz | ../../etc", [], [])
+        self.assertFalse(r["abgelegt"][0]["da"])
+
+    def test_antwort_ohne_vereinbarte_zeilen(self):
+        r = neu.aufr_ergebnis(self.v, "eingang", "Alles einsortiert.", [], [])
+        self.assertEqual((r["text"], r["abgelegt"], r["offen"]), ("Alles einsortiert.", [], []))
+
+    def test_protokoll_auch_ohne_umbruch(self):
+        rel = c.PATHS["cockpit"] + "/Briefings/Protokoll Routinen.md"
+        self.notiz(rel, "- 2026-12-21 20:06 · Inbox Upload: „a.pdf“ abgelegt in X/a.pdf- 2026-12-22 09:16 · Morgenbriefing: fertig\n- 2026-12-22 15:00 · Eingang: 0 Einträge\n")
+        z, _ = neu.aufr_protokoll(self.v)
+        self.assertEqual([(x["at"], x["art"], x["text"]) for x in z], [("2026-12-22T15:00", "Eingang", "0 Einträge"),
+                                                                         ("2026-12-21T20:06", "Inbox Upload", "„a.pdf“ abgelegt in X/a.pdf")])
+
+    def test_lauf_steht_nicht_doppelt(self):
+        self.notiz(c.PATHS["cockpit"] + "/Briefings/Protokoll Routinen.md", "- 2026-12-22 15:00 · Eingang: 0 Einträge\n- 2026-12-20 10:00 · Eingang: 2 Dateien\n")
+        r = neu.aufr_stand(self.v, {"inbox_log": [{"art": "eingang", "von": "2026-12-22T14:58", "at": "2026-12-22T15:01"}]})
+        self.assertEqual([x["at"] for x in r["frueher"]], ["2026-12-20T10:00"])
+
+
+class InboxDateien(Basis):
+    """Dateien im Inbox Upload: Die KI entscheidet, work/place verschiebt und prüft nach."""
+
+    def setUp(self):
+        super().setUp()
+        self.up = self.v / c.PATHS["inbox"] / "Inbox Upload"
+        self.up.mkdir(parents=True)
+        for d in (A, B):
+            self.notiz(d + "/%s.md" % d.rsplit("/", 1)[-1], "# Projekt\n")
+        self.P = [{"name": d.rsplit("/", 1)[-1], "dir": d, "is_dir": True, "kunde": d.split("/")[1], "group": "active"} for d in (A, B)]
+
+    def test_ziel_ist_immer_dokumente_im_projekt(self):
+        z = es.ziel(self.v, self.P, "Strategie")
+        self.assertEqual((z["ordner"], z["projekt"]), (A + "/Dokumente", "Strategie"))
+        self.assertEqual(es.ziel(self.v, self.P, "Strategie (Stadt Musterstadt)")["ordner"], A + "/Dokumente")
+        self.assertEqual(es.ziel(self.v, self.P, "", A)["ordner"], A + "/Dokumente")
+
+    def test_nur_kunde_oder_ausserhalb_ist_kein_ziel(self):
+        self.assertIsNone(es.ziel(self.v, self.P, "", "Projekte/Stadt Musterstadt"))
+        self.assertIsNone(es.ziel(self.v, self.P, "", "../.."))
+        self.assertIsNone(es.ziel(self.v, self.P, "", c.PATHS["inbox"] + "/Inbox Upload", True))
+        self.assertIsNone(es.ziel(self.v, self.P, "Gibt es nicht"))
+        self.assertEqual(es.ziel(self.v, self.P, "", "Projekte/Stadt Musterstadt", True)["projekt"], "")      # selbst gewählt: erlaubt
+
+    def test_antwort_mit_fehlern(self):
+        gut = es.antwort('Text\nEINSORTIERT:\n[{"name": "a.pdf", "projekt": "Strategie", "sicher": true, "notizen": "Eins"}]')
+        self.assertEqual((gut["a.pdf"]["sicher"], gut["a.pdf"]["notizen"]), (True, ["Eins"]))
+        halb = es.antwort('EINSORTIERT:\n[{"name": "a.pdf", "sicher": "ja"}, {"name": "b.pdf", "projekt": "Str')
+        self.assertEqual((list(halb), halb["a.pdf"]["sicher"]), (["a.pdf"], False))
+        self.assertEqual(es.antwort("Ich konnte nichts lesen."), {})
+
+    def test_ohne_antwort_gibt_es_trotzdem_einen_eintrag(self):
+        (self.up / "a.txt").write_text("x", encoding="utf-8")
+        v = es.vorschlag(self.v, self.P, self.up, "a.txt", None)
+        self.assertEqual((v["sicher"], v["ziel"], v["gelesen"]), (False, "", False))
+        self.assertTrue(v["grund"])
+
+    def test_sicher_ohne_gueltiges_ziel_wird_zur_frage(self):
+        (self.up / "a.txt").write_text("x", encoding="utf-8")
+        r = es.antwort('EINSORTIERT: [{"name": "a.txt", "projekt": "Gibt es nicht", "sicher": true, "alternativen": ["Leitbild"]}]')["a.txt"]
+        v = es.vorschlag(self.v, self.P, self.up, "a.txt", dict(r, sicher=False))
+        self.assertEqual((v["sicher"], v["projekt"]), (False, "Leitbild"))
+        self.assertFalse(es.vorschlag(self.v, self.P, self.up, "a.txt", dict(r, alternativen=[]))["sicher"])
+        self.assertFalse(es.vorschlag(self.v, self.P, self.up, "a.txt", r)["sicher"])      # die Alternative war nur zweite Wahl
+
+    def test_verschieben_ueberschreibt_nie(self):
+        ziel = self.v / A / "Dokumente"
+        for t in ("eins", "zwei"):
+            (self.up / "a.txt").write_text(t, encoding="utf-8")
+            es.verschieben(self.up / "a.txt", ziel)
+        self.assertEqual([(ziel / n).read_text(encoding="utf-8") for n in ("a.txt", "a (2).txt")], ["eins", "zwei"])
+        self.assertEqual(list(self.up.iterdir()), [])
+
+    def test_geaenderte_datei_verliert_den_vorschlag(self):
+        f = self.up / "a.txt"
+        f.write_text("x", encoding="utf-8")
+        st = {"inbox_vorschlag": {"a.txt": {"ziel": A, "gelesen": True, "stand": es.stand(f)}, "weg.txt": {"ziel": A, "stand": "d1-1"}}}
+        self.assertEqual(list(neu.inbox_vorschlaege(self.v, st)), ["a.txt"])
+        f.write_text("anderer Inhalt", encoding="utf-8")
+        self.assertEqual(neu.inbox_vorschlaege(self.v, st), {})
+
+    def test_systemdateien_und_leere_ordner_zaehlen_nicht(self):
+        (self.up / "desktop.ini").write_text("x", encoding="utf-8")
+        (self.up / "Leer").mkdir()
+        (self.up / "_to_delete").mkdir()
+        (self.up / "a.txt").write_text("x", encoding="utf-8")
+        ib = c.load_inbox(self.v)
+        self.assertEqual((ib["upload"], ib["upload_files"], [f["rel"] for f in ib["upload_all"]]), (["a.txt"], 1, ["a.txt"]))
+
+
+class Handy(unittest.TestCase):
+    def test_notiz_zum_projekt(self):
+        key = b"k" * 32
+        try:
+            blob = unterwegs.verschluesseln(key, "eingang", "g", '{"typ":"text","text":"Hallo","zweck":"notiz","projekt":"Lange  Projektbezeichnung"}'.encode())
+        except RuntimeError as ex:
+            self.skipTest(str(ex))
+        d = unterwegs.eingang_lesen(key, "g", blob)
+        self.assertEqual((d["zweck"], d["projekt"], d["person"]), ("notiz", "Lange Projektbezeichnung", ""))
+
+    def test_personen(self):
+        L = unterwegs._personen([{"name": "Erika Musterfrau", "org": "Stadt Musterstadt", "telefon": "0000 1", "email": "e@example.org", "letzter": "2026-12-01"},
+                                 {"name": "Alex Beispiel", "orgs": [{"name": "Muster GmbH"}, {"name": "Verein Beispiel"}]},
+                                 {"name": "Erika Musterfrau", "org": "Stadt Musterstadt"}], [{"person": "Erika Musterfrau", "text": "Plan senden", "mine": True}])
+        self.assertEqual([p["name"] for p in L], ["Alex Beispiel", "Erika Musterfrau"])
+        self.assertEqual(L[0]["orgs"], ["Muster GmbH", "Verein Beispiel"])
+        self.assertEqual((L[1]["tel"], L[1]["zusagen"][0]["text"]), ("0000 1", "Plan senden"))
+
+    def test_verweis_auf_die_kontaktkarte(self):
+        class Ix:
+            def people(self):
+                return [{"name": "Alex Beispiel"}, {"name": "Erika Musterfrau"}, {"name": "Erika Musterfrau"}]
+
+            def find(self, name, art):
+                return {"rel": "Personen/%s.md" % name, "name": name} if name != "Unbekannt" else None
+        alt = server.ix_now, server.load_cfg         # load_cfg stellt die Ordnernamen für alle Tests um
+        server.ix_now, server.load_cfg = lambda cfg: Ix(), dict
+        try:
+            self.assertIn("Kontakt: [[Personen/Alex Beispiel|Alex Beispiel]]", server.uw_karte({"person": "Alex Beispiel"}))
+            self.assertEqual(server.uw_karte({"person": "Erika Musterfrau"}), "")      # Name doppelt: nicht raten
+            self.assertEqual(server.uw_karte({"kunde": "Unbekannt"}), "")
+        finally:
+            server.ix_now, server.load_cfg = alt
+
+
+class Datenbank(Basis):
+    """2.0.91: Aufgaben und Kalendertermine stehen mit fester Nummer in der Datenbank."""
+    VON, BIS = "2026-12-01", "2027-03-31"
+
+    def setUp(self):
+        super().setUp()
+        self.wp, c.WORKPLACE = c.WORKPLACE, True
+        self.k = K.Kern(self.v, create=True)
+        self.org = self.k.save("organisation", {"name": "Stadt Musterstadt", "art": "kunde"})
+        self.k.save("organisation", {"name": "Landkreis Beispiel", "art": "kunde"})
+        self.per = self.k.save("person", {"name": "Erika Musterfrau", "organisation": "Stadt Musterstadt"})
+        self.p1 = self.k.save("projekt", {"name": "Strategie", "kunde": "Stadt Musterstadt", "phase": "Beauftragt"})
+        self.p2 = self.k.save("projekt", {"name": "Leitbild", "kunde": "Landkreis Beispiel", "phase": "Beauftragt"})
+        for pid, pf in ((self.p1, A + "/! Strategie.md"), (self.p2, B + "/! Leitbild.md")):
+            self.k.db.execute("UPDATE projekt SET notiz_pfad = ? WHERE id = ?", (pf, pid))
+        self.notiz(B + "/! Leitbild.md", "# Leitbild\n\n## Aufgaben\n\n- [ ] Vorhandene Aufgabe 🆔 A-50\n")
+        self.alt = server.load_cfg, server.STATE_PATH
+        server.load_cfg = lambda: {"vault_path": str(self.v), "app": {}}
+        server.STATE_PATH = self.v / "state-test.json"
+
+    def tearDown(self):
+        self.k.close()
+        server.load_cfg, server.STATE_PATH = self.alt
+        c.WORKPLACE = self.wp
+        super().tearDown()
+
+    def ev(self, start, title, kid="", **kw):
+        e = {"start": start, "end": start[:11] + "23:00" if len(start) > 10 else start, "title": title, "loc": "", "allday": False, "recurring": False, "kid": kid}
+        e.update(kw)
+        return e
+
+    def sync(self, *evs, frisch=True):
+        return self.k.kalender_sync(list(evs), self.VON, self.BIS, frisch)
+
+    def nr(self, m, key):
+        return m[key]["nr"]
+
+    # ---- Kalender
+    def test_termin_behaelt_nummer_beim_verschieben(self):
+        for kid in ("", "o:abc"):
+            with self.subTest(kid=kid):
+                a, b = "2026-12-28T10:00|Lenkungskreis " + kid, "2027-01-08T14:00|Lenkungskreis " + kid
+                n1 = self.sync(self.ev(a[:16], a[17:], kid))[0][a]
+                self.k.save("termin", {"projekt": "Strategie", "teilnehmende": "Erika Musterfrau", "notiz": "Plan mitnehmen"}, n1["id"])
+                m, rep = self.sync(self.ev(b[:16], b[17:], kid))
+                self.assertEqual(m[b]["nr"], n1["nr"])
+                self.assertEqual((m[b]["projekt"], m[b]["personen"], m[b]["notiz"]), ("Strategie", ["Erika Musterfrau"], "Plan mitnehmen"))
+                self.assertEqual(rep["verschoben"], [(a, b)])
+                self.assertEqual(m[b]["frueher"], [a])
+
+    def test_umbenannt_nur_mit_gemeinsamem_wort(self):
+        n = self.nr(self.sync(self.ev("2026-12-28T10:00", "Workshop Leitbild"))[0], "2026-12-28T10:00|Workshop Leitbild")
+        m = self.sync(self.ev("2026-12-28T10:00", "Leitbild, zweiter Teil"))[0]
+        self.assertEqual(self.nr(m, "2026-12-28T10:00|Leitbild, zweiter Teil"), n)
+        m, rep = self.sync(self.ev("2026-12-28T10:00", "Zahnarzt"))
+        self.assertNotEqual(self.nr(m, "2026-12-28T10:00|Zahnarzt"), n)
+        self.assertEqual((rep["neu"], rep["entfallen"]), (1, 1))
+
+    def test_kennung_mit_neuem_titel_und_neuer_zeit(self):
+        n = self.nr(self.sync(self.ev("2026-12-28T10:00", "Alt", "i:x"))[0], "2026-12-28T10:00|Alt")
+        self.assertEqual(self.nr(self.sync(self.ev("2027-01-05T09:00", "Ganz anders", "i:x"))[0], "2027-01-05T09:00|Ganz anders"), n)
+
+    def test_serie_ohne_kennung_rutscht_nicht(self):
+        ev = lambda d: self.ev(d + "T09:00", "Wochenrunde", recurring=True)
+        m1 = self.sync(ev("2026-12-07"), ev("2026-12-14"), ev("2026-12-21"))[0]
+        m2, rep = self.sync(ev("2026-12-07"), ev("2026-12-21"), ev("2026-12-28"))
+        self.assertEqual(self.nr(m2, "2026-12-21T09:00|Wochenrunde"), self.nr(m1, "2026-12-21T09:00|Wochenrunde"))
+        self.assertNotIn(self.nr(m2, "2026-12-28T09:00|Wochenrunde"), [x["nr"] for x in m1.values()])
+        self.assertEqual((rep["neu"], rep["entfallen"], rep["verschoben"]), (1, 1, []))
+
+    def test_gleiche_kennung_fuer_ganze_serie_wird_ignoriert(self):
+        m, rep = self.sync(self.ev("2026-12-07T09:00", "Runde", "o:s"), self.ev("2026-12-14T09:00", "Runde", "o:s"))
+        self.assertEqual((len({x["nr"] for x in m.values()}), rep["mit_id"]), (2, 0))
+
+    def test_entfallen_und_wieder_da(self):
+        e, f = self.ev("2026-12-28T10:00", "Abstimmung"), self.ev("2026-12-29T10:00", "Anderes")
+        n = self.sync(e, f)[0]["2026-12-28T10:00|Abstimmung"]
+        self.k.save("termin", {"projekt": "Strategie"}, n["id"])
+        self.sync(f)
+        self.assertTrue(self.k.get("termin", n["id"])["entfallen"])
+        self.assertIn("entfallen", [i["art"] for i in self.k.pruefen()])
+        m = self.sync(e, f)[0]
+        self.assertEqual((m["2026-12-28T10:00|Abstimmung"]["nr"], self.k.get("termin", n["id"])["entfallen"]), (n["nr"], None))
+
+    def test_leerer_oder_alter_kalender_aendert_nichts(self):
+        L = [self.ev("2026-12-%02dT10:00" % d, "Termin %d" % d) for d in range(10, 28)]
+        self.sync(*L)
+        self.assertEqual(self.sync()[1]["unsicher"], 18)
+        self.assertEqual(self.sync(*L[:3])[1]["unsicher"], 15)
+        self.sync(self.ev("2026-12-30T10:00", "Neu"), frisch=False)
+        self.assertEqual([x for x in self.k.rows("termin") if x["entfallen"]], [])
+        self.assertEqual(len(self.k.rows("termin")), 18)
+
+    def test_privates_bleibt_draussen(self):
+        m = self.sync(self.ev("2026-12-28T10:00", "Arzt", private=True), self.ev("2026-12-28T11:00", "Privater Termin"), self.ev("2026-12-28T12:00", "Sport", cats=["Privat"]),
+                      self.ev("2026-12-28T13:00", "Sie folgen: Team", follow=True), self.ev("2026-12-28T14:00", "Privatisierung Stadtwerke"))[0]
+        self.assertEqual(list(m), ["2026-12-28T14:00|Privatisierung Stadtwerke"])
+        self.assertEqual(len(self.k.rows("termin")), 1)
+
+    def test_mehrtaegig_ein_eintrag(self):
+        m = self.sync(*[self.ev("2026-12-%dT00:00" % d, "Messe", allday=True) for d in (28, 29, 30)])[0]
+        self.assertEqual((len(m), len({x["nr"] for x in m.values()})), (3, 1))
+        r = self.k.rows("termin")[0]
+        self.assertEqual((r["beginn"], r["ende"]), ("2026-12-28", "2026-12-30"))
+
+    def test_zeit_gehoert_dem_kalender(self):
+        n = self.sync(self.ev("2026-12-28T10:00", "Abstimmung"))[0]["2026-12-28T10:00|Abstimmung"]
+        with self.assertRaises(K.KernFehler):
+            self.k.save("termin", {"beginn": "2026-12-29T10:00"}, n["id"])
+        with self.assertRaises(K.KernFehler):
+            self.k.delete("termin", n["id"])
+        self.k.save("termin", {"titel": "Abstimmung", "beginn": "2026-12-28T10:00", "projekt": "Strategie"}, n["id"])
+        self.sync(self.ev("2026-12-28T15:00", "Abstimmung"))          # danach verschoben: Zurücknehmen geht trotzdem, die Zeit bleibt
+        self.k.undo(next(p["nr"] for p in self.k.protokoll() if p["ref_id"] == n["id"]))
+        r = self.k.get("termin", n["id"])
+        self.assertEqual((r["projekt_id"], r["beginn"]), (None, "2026-12-28T15:00"))
+
+    def test_kalendertermine_ohne_spiegel(self):
+        self.sync(self.ev("2026-12-28T10:00", "Abstimmung"))
+        self.k.save("termin", {"titel": "Eigener Termin", "beginn": "2026-12-29T10:00"})
+        self.assertEqual([p for p in self.k._want() if "Abstimmung" in p], [])
+        self.assertEqual(len([p for p in self.k._want() if "Eigener Termin" in p]), 1)
+
+    def test_zweiter_lauf_schreibt_nichts(self):
+        L = [self.ev("2026-12-28T10:00", "A-Termin", "o:1"), self.ev("2026-12-28T10:00", "B-Termin")]
+        self.sync(*L)
+        vor = self.k.db.total_changes
+        self.sync(*L)
+        self.assertEqual(self.k.db.total_changes, vor)
+
+    # ---- Aufgaben
+    def lauf(self):
+        return server.aufr_sync(self.v)
+
+    def do(self, op, tid="", **data):
+        return server.aufgabe_do(CFG, self.v, op, tid, data)
+
+    def test_verzeichnis_mit_allen_angaben(self):
+        self.notiz(A + "/! Strategie.md", "- [ ] Mit [[Erika Musterfrau]] sprechen ⏳ 2026-12-29 📅 2026-12-31 🆔 A-7\n")
+        self.lauf()
+        r = next(x for x in self.k.aufgaben() if x["nr"] == "A-7")
+        self.assertEqual((r["projekt"], r["person"], r["frist"], r["geplant"], r["status"]), ("Strategie", "Erika Musterfrau", "2026-12-31", "2026-12-29", "offen"))
+        self.notiz(A + "/! Strategie.md", "- [x] Mit [[Erika Musterfrau]] sprechen ✅ 2026-12-22 🆔 A-7\n")     # Haken aus der Notiz
+        self.lauf()
+        self.assertEqual(self.k.aufgabe("A-7")["status"], "erledigt")
+
+    def test_verbleib(self):
+        self.notiz(A + "/! Strategie.md", "".join("- [ ] Aufgabe Nummer %d erledigen 🆔 A-%d\n" % (i, i) for i in range(1, 6)))
+        self.lauf()
+        self.notiz(A + "/! Strategie.md", "- [ ] Aufgabe Nummer 1 erledigen #archiv 🆔 A-1\n- [-] Aufgabe Nummer 2 erledigen 🆔 A-2\n- [ ] Aufgabe Nummer 3 erledigen 🆔 A-33\n- [ ] Aufgabe Nummer 5 erledigen 🆔 A-5\n")
+        r = self.lauf()
+        self.assertEqual([self.k.aufgabe("A-%d" % i)["status"] for i in range(1, 6)], ["archiviert", "abgesagt", "ersetzt", "fehlt", "offen"])
+        self.assertEqual([x["nr"] for x in r["fehlt"]], [4])
+        self.do("weg", "A-4")
+        self.assertEqual(self.lauf()["fehlt"], [])
+
+    # ---- Jede Angabe überall gleich (Lücken aus dem Kreislauftest)
+    def test_daily_abschnitt_bestimmt_das_projekt(self):
+        self.notiz(T + "/2026-12-20.md", "## [[Strategie]]\n\n- [ ] Im Abschnitt des Projekts 🆔 A-7\n\n## Privat\n\n- [ ] Ohne Projekt 🆔 A-8\n- [ ] \n")
+        self.lauf()
+        L = {x["nr"]: x["projekt"] for x in self.k.aufgaben()}
+        self.assertEqual((L["A-7"], L["A-8"]), ("Strategie", ""))
+        self.assertFalse([x for x in aufgaben.scan(self.v, CFG) if not x["text"].strip()])     # leeres Kästchen aus einer Vorlage
+
+    def test_aufgaben_eines_geloeschten_projekts(self):
+        self.notiz(A + "/! Strategie.md", "- [ ] Erste Aufgabe 🆔 A-7\n")
+        self.lauf()
+        (self.v / A / "! Strategie.md").unlink()
+        self.k.delete("projekt", self.p1)
+        self.lauf()
+        self.assertEqual(self.k.aufgabe("A-7")["status"], "gelöscht")
+
+    def test_eigener_termin_merkt_fruehere_zeit(self):
+        t = self.k.save("termin", {"titel": "Runde", "beginn": "2026-12-28T10:00", "ende": "2026-12-28T11:00"})
+        self.k.save("termin", {"beginn": "2026-12-29T10:00", "ende": "2026-12-29T11:00"}, t)
+        self.assertEqual([(x[1], x[2]) for x in self.k.termin_schluessel()], [("2026-12-29T10:00|Runde", ["2026-12-28T10:00|Runde"])])
+
+    def test_termin_und_notiz_nur_bei_gleichem_titel(self):
+        self.assertTrue(K.titel_gleich("Lenkungskreis Digitalisierung", "Lenkungskreis"))
+        self.assertFalse(K.titel_gleich("Lenkungskreis", "Zahnarzt"))
+        self.assertFalse(K.titel_gleich("", ""))
+
+    def test_eingeplante_zeit(self):
+        a = self.k.block_neu("2026-12-28", "10:00", "11:00", "Vorbereiten", "2026-12-29T10:00|Runde")
+        self.assertEqual(self.k.block_neu("2026-12-28", "10:00", "11:00", "Vorbereiten"), a)     # kein zweites Mal
+        self.sync(self.ev("2026-12-28T10:00", "Kundentermin", "o:1"))
+        self.k.fuer_umziehen([("2026-12-29T10:00|Runde", "2026-12-30T10:00|Runde")])
+        self.assertEqual([(b["title"], b["for_key"]) for b in self.k.bloecke()], [("Vorbereiten", "2026-12-30T10:00|Runde")])
+
+    def test_kundenstatus_in_beide_richtungen(self):
+        spaeter = (dt.date.today() + dt.timedelta(days=9)).isoformat()
+        server.state_update(lambda s: s.update(kunde_status={"Stadt Musterstadt": "ruht", "Landkreis Beispiel": "unbekannt"}))
+        server.neben_sync(self.v, self.k)
+        self.assertEqual(self.k.get("organisation", self.org)["kundenstatus"], "ruht")
+        self.k.save("organisation", {"kundenstatus": "", "wiedervorlage": spaeter}, self.org)
+        server.neben_sync(self.v, self.k)
+        self.assertEqual((server.state_get()["kunde_status"], server.state_get()["kunde_wv"]), ({"Landkreis Beispiel": "unbekannt"}, {"Stadt Musterstadt": spaeter}))
+
+    def test_frueherer_name_fuehrt_zum_eintrag(self):
+        self.k.save("projekt", {"name": "Strategie 2031"}, self.p1)
+        self.assertEqual(self.k.find("Strategie", "projekt")[1]["name"], "Strategie 2031")
+        self.k.undo(self.k.protokoll()[0]["nr"])
+        self.assertIsNone(self.k.find("Strategie 2031", "projekt")[1])
+        self.assertEqual(self.k.hiess("Strategie 2031", "projekt"), "Strategie")
+        self.assertEqual(self.k.hiess("Gibt es nicht", "projekt"), "")
+
+    def test_projekte_nicht_erreichbar(self):
+        self.notiz(A + "/! Strategie.md", "".join("- [ ] Aufgabe Nummer %d erledigen 🆔 A-%d\n" % (i, i) for i in range(1, 40)))
+        self.lauf()
+        self.notiz(A + "/! Strategie.md", "")
+        self.assertTrue(self.lauf()["unvollstaendig"])
+        self.assertEqual(self.k.aufgabe("A-3")["status"], "offen")
+
+    def test_aendern_in_einem_schritt_und_zurueck(self):
+        p = self.notiz(A + "/! Strategie.md", "## Aufgaben\n\n- [ ] Bericht [[Alte Quelle|prüfen]] 📅 2026-12-24 🆔 A-7\n    - Unterpunkt\n- [ ] Bleibt 🆔 A-8\n")
+        q = self.v / B / "! Leitbild.md"
+        vor = p.read_text(encoding="utf-8"), q.read_text(encoding="utf-8")
+        self.lauf()
+        self.do("save", "A-7", text="Bericht prüfen und senden", frist="2027-01-10", person="Erika Musterfrau", projekt="Leitbild", spalte="arbeit")
+        self.assertEqual(p.read_text(encoding="utf-8"), "## Aufgaben\n\n- [ ] Bleibt 🆔 A-8\n")
+        self.assertIn("- [ ] Bericht [[Alte Quelle|prüfen]] und senden [[Erika Musterfrau]] 📅 2027-01-10 🆔 A-7\n    - Unterpunkt\n", q.read_text(encoding="utf-8"))
+        r = next(x for x in self.k.aufgaben() if x["nr"] == "A-7")
+        self.assertEqual((r["projekt"], r["person"], r["frist"], r["spalte"]), ("Leitbild", "Erika Musterfrau", "2027-01-10", "arbeit"))
+        e = next(x for x in self.k.protokoll() if x["ref_id"] == "A-7")
+        server.aufgabe_zurueck(CFG, self.v, self.k.protokoll_eintrag(e["nr"]))
+        self.assertEqual((p.read_text(encoding="utf-8"), q.read_text(encoding="utf-8")), vor)
+        r = next(x for x in self.k.aufgaben() if x["nr"] == "A-7")
+        self.assertEqual((r["projekt"], r["person"], r["frist"], r["spalte"]), ("Strategie", "", "2026-12-24", ""))
+
+    def test_aus_daily_bleibt_verweis(self):
+        d = self.notiz(T + "/2026-12-20.md", "- [ ] Angebot schreiben 🆔 A-9\n")
+        self.lauf()
+        self.do("save", "A-9", projekt="Strategie") if (self.v / A).exists() else (self.notiz(A + "/! Strategie.md", "# Strategie\n"), self.do("save", "A-9", projekt="Strategie"))
+        self.assertEqual(d.read_text(encoding="utf-8"), "- ↪ Angebot schreiben → [[! Strategie]] 🆔 A-9\n")
+        self.assertEqual(self.k.aufgabe("A-9")["pfad"], A + "/! Strategie.md")
+
+    def test_erledigen_oeffnen_loeschen(self):
+        p = self.notiz(A + "/! Strategie.md", "- [ ] Bericht prüfen 📅 2026-12-24 🆔 A-7\n")
+        self.lauf()
+        self.do("save", "A-7", status="erledigt")
+        self.assertRegex(p.read_text(encoding="utf-8"), r"^- \[x\] Bericht prüfen 📅 2026-12-24 ✅ \d{4}-\d\d-\d\d 🆔 A-7\n$")
+        self.do("save", "A-7", status="offen")
+        self.assertEqual(p.read_text(encoding="utf-8"), "- [ ] Bericht prüfen 📅 2026-12-24 🆔 A-7\n")
+        self.do("delete", "A-7")
+        self.assertEqual((p.read_text(encoding="utf-8").strip(), self.k.aufgabe("A-7")["status"]), ("", "gelöscht"))
+        self.assertEqual(self.lauf()["fehlt"], [])
+
+    def test_person_entfernen_und_ohne_projekt(self):
+        p = self.notiz(A + "/! Strategie.md", "- [ ] Anruf bei [[Erika Musterfrau]] wegen Plan 🆔 A-7\n")
+        self.lauf()
+        with self.assertRaises(c.Conflict):
+            self.do("save", "A-7", projekt="")
+        with self.assertRaises(c.Conflict):
+            self.do("save", "A-7", person="Unbekannte Person")
+        self.do("save", "A-7", person="")
+        self.assertEqual(p.read_text(encoding="utf-8"), "- [ ] Anruf bei Erika Musterfrau wegen Plan 🆔 A-7\n")
+
+    # ---- Umstellung, Prüfung, Sicherung
+    def test_alte_datenbank_wird_ergaenzt(self):
+        for sp in ("quelle", "entfallen", "kal_key", "frueher"):
+            self.k.db.execute("ALTER TABLE termin DROP COLUMN %s" % sp)
+        for sp in ("frist", "geplant", "projekt_id", "person_id", "spalte"):
+            self.k.db.execute("ALTER TABLE aufgabe DROP COLUMN %s" % sp)
+        self.k.db.execute("INSERT INTO aufgabe (nr, pfad, text) VALUES (3, 'x.md', 'Alt')")
+        self.k.close()
+        self.k = K.Kern(self.v)
+        self.assertEqual((self.k.aufgabe("A-3")["text"], self.k.aufgabe("A-3")["frist"]), ("Alt", ""))
+        self.assertTrue((K.db_path(self.v).with_name("kern vor 2.0.91.db")).exists())
+
+    def test_zeitblock_gehoert_zum_projekt(self):
+        self.k.save("organisation", {"name": "Stadt Probe", "art": "kunde"})
+        pid = self.k.save("projekt", {"name": "Fahrplan", "kunde": "Stadt Probe"})
+        rid = self.k.block_neu("2026-12-23", "09:00", "10:30", "Arbeitsblock: Fahrplan · Entwurf", "", "Fahrplan")
+        self.assertEqual(self.k.get("termin", rid)["projekt_id"], pid)
+        self.k.save("projekt", {"name": "Fahrplan 2030"}, pid)
+        self.assertEqual(self.k.bloecke()[0]["title"], "Arbeitsblock Fahrplan 2030 · Entwurf")
+        nr = self.k.db.execute("SELECT max(nr) FROM protokoll WHERE ref_id = ?", (pid,)).fetchone()[0]
+        self.k.undo(nr)
+        self.assertEqual(self.k.bloecke()[0]["title"], "Arbeitsblock Fahrplan · Entwurf")
+
+    def test_aus_dem_archiv_in_die_fruehere_phase(self):
+        self.k.save("organisation", {"name": "Stadt Probe", "art": "kunde"})
+        pid = self.k.save("projekt", {"name": "Fahrplan", "phase": "Angebot", "kunde": "Stadt Probe"})
+        self.k.save("projekt", {"phase": "abgeschlossen"}, pid)
+        self.assertEqual(self.k.phase_vor_archiv(pid), "Angebot")
+
+    def test_feiertage_sind_nicht_frei(self):
+        tage = {(2026, 12, 25): "1. Weihnachtstag", (2027, 1, 1): "Neujahr", (2027, 3, 29): "Ostermontag", (2027, 5, 6): "Christi Himmelfahrt", (2026, 12, 24): ""}
+        self.assertEqual({k: c.feiertag(dt.date(*k)) for k in tage}, tage)
+        frei = {x["date"]: x["free_h"] for x in c.capacity([], dt.date(2099, 12, 24), {"workday_start": 8, "workday_end": 18})}
+        self.assertEqual(frei.get("2099-12-25"), 0)
+        self.assertGreater(frei["2099-12-24"], 0)
+
+    def test_titel_behaelt_worttrennung(self):
+        self.assertEqual([K.trenn(x) for x in ("Fahrplan/Budget", "Prüfung: A/B", "um 12:30", "A / B")],
+                         ["Fahrplan-Budget", "Prüfung: A-B", "um 12-30", "A - B"])
+        rid = self.k.save("projekt", {"name": "Fahrplan/Budget: Teil 2", "kunde": self.k.rows("organisation")[0]["name"]})
+        self.assertEqual(self.k.get("projekt", rid)["name"], "Fahrplan-Budget Teil 2")
+
+    def test_eingeplante_zeit_ist_nicht_frei(self):
+        cfg, tag = {"workday_start": 8, "workday_end": 18}, dt.date(2099, 12, 21)
+        frei = lambda s: c.capacity(neu.slots_als_termine(s), tag, cfg)[0]["free_h"]
+        s = {"date": "2099-12-21", "start": "10:00", "end": "12:00", "title": "Probe", "status": "eingeplant"}
+        self.assertEqual((frei([]), frei([s]), frei([dict(s, status="verworfen")])), (10, 8, 10))
+
+    def test_vorschlag_am_termintag(self):
+        tag = dt.date.today() + dt.timedelta(days=1)
+        while tag.weekday() >= 5 or c.feiertag(tag):
+            tag += dt.timedelta(days=1)
+        iso = lambda h, d=tag: "%sT%02d:00:00" % (d.isoformat(), h)
+        ev = lambda a, b, t, d=tag, **k: dict({"start": iso(a, d), "end": iso(b, d), "title": t, "allday": False, "busy": "BUSY", "follow": False,
+                                               "meeting": True, "recurring": False}, **k)
+        L, d = [ev(12, 14, "Workshop Probe", talk=True)], dt.date.today()
+        while d < tag:
+            L.append(ev(0, 23, "Belegt", d, meeting=False))
+            d += dt.timedelta(days=1)
+        p = next(x for x in neu.prepplan(L, dt.date.today(), {"workday_start": 8, "workday_end": 18}, []) if x["title"] == "Workshop Probe")
+        self.assertTrue(p["suggest"])
+        self.assertTrue(all(s["date"] == tag.isoformat() and s["end"] <= "12:00" for s in p["suggest"]), p["suggest"])
+
+    def test_zusage_auf_morgen_verschiebt_die_frist(self):
+        heute = dt.date(2026, 12, 22)
+        p = self.notiz(T + "/2026-12-22.md", "- [ ] Unterlagen senden #zusage 📅 2026-12-22 ⏳ 2026-12-22 🆔 A-7\n")
+        rel = p.relative_to(self.v).as_posix()
+        neu_ = server.zusage_change(self.v, {"path": rel, "line": 1, "raw": "- [ ] Unterlagen senden #zusage 📅 2026-12-22 ⏳ 2026-12-22 🆔 A-7", "target": "tomorrow"}, heute)
+        self.assertEqual(neu_, "- [ ] Unterlagen senden #zusage 📅 2026-12-23 🆔 A-7")
+
+    def test_text_unter_windows_zeilenenden(self):
+        rid = self.k.save("person", {"name": "Zara Beispiel", "notiz": "Alt"})
+        self.k.mirror(trash=None)
+        p = self.v / "Personen" / "Zara Beispiel.md"
+        p.write_bytes(p.read_bytes().replace(b"\r\n", b"\n").replace(b"\n", b"\r\n") + "\r\nAus Obsidian.\r\n".encode("utf-8"))
+        self.k.mirror(trash=None)
+        self.assertEqual(self.k.get("person", rid)["notiz"], "Alt\n\nAus Obsidian.")
+
+    def test_sicherung_ohne_geheimes(self):
+        x = server.ohne_geheimes({"calendar_url": "https://example.org/geheim.ics", "app": {"user_name": "Alex", "unterwegs_url": "https://example.org", "hotkeys_on": True, "tokens": {"a": 1}},
+                                  "kanban": {"map": {"Projekte/X.md|Kalender-URL prüfen": "arbeit"}}, "msgs": [{"text": "siehe https://example.org/a?k=1 heute"}]})
+        self.assertEqual(x, {"calendar_url": "", "app": {"user_name": "Alex", "unterwegs_url": "", "hotkeys_on": True, "tokens": {}},
+                             "kanban": {"map": {"Projekte/X.md|Kalender-URL prüfen": "arbeit"}}, "msgs": [{"text": "siehe [entfernt] heute"}]})
+
+    def test_verweis_ersetzen(self):
+        p = self.notiz(T + "/2026-12-20.md", "## [[Strategi]]\n[[Strategi|die Strategie]] und [[Strategien]]\n")
+        workplace.wp_link_ersetzen(self.v, CFG, T + "/2026-12-20.md", "Strategi", "Strategie")
+        self.assertEqual(p.read_text(encoding="utf-8"), "## [[Strategie]]\n[[Strategie|die Strategie]] und [[Strategien]]\n")
+
+    def test_hinweis_zaehlt_wie_die_seite(self):
+        """„In der Inbox liegen 38 Dinge“, die Inbox zeigte eine Datei: 37 Aufgaben ohne Datum waren mitgezählt."""
+        tag = dt.date(2026, 12, 23)
+        tasks = [{"id": str(i), "col": "inbox"} for i in range(37)]
+        daten_ = lambda up, tk: {"eingang": {"voice": "", "braindump": [], "upload": ["x%d" % i for i in range(up)]}, "boardT": tk, "inbox": tk, "upload": up, "braindump": 0}
+        L = {x["art"]: x for x in hinweis.kandidaten(daten_(1, tasks), tag)}
+        self.assertNotIn("Inbox", L)
+        self.assertTrue(L["Aufgaben"]["t"].startswith("37 "))
+        L = {x["art"]: x for x in hinweis.kandidaten(daten_(12, []), tag)}
+        self.assertEqual((L["Inbox"]["t"], "Aufgaben" in L), ("In der Inbox liegen 12 Dinge", False))
+        h = dict(L["Inbox"], date=tag.isoformat(), v=hinweis.V)
+        self.assertEqual(hinweis.auffrischen(h, hinweis.kandidaten(daten_(23, []), tag))["t"], "In der Inbox liegen 23 Dinge")
+        self.assertIsNone(hinweis.auffrischen(h, hinweis.kandidaten(daten_(1, []), tag)))
+
+    def test_meldung_auf_dem_spickzettel_bleibt_aktuell(self):
+        jetzt = dt.datetime(2026, 12, 23, 9, 0)
+        z = lambda wer, tag: {"mine": True, "due": tag, "text": "Zahlen liefern", "person": wer}
+        m = {"at": "2026-12-23T08:30", "title": "Zusagen: 2 heute fällig, 0 überfällig", "body": "· Zahlen liefern (an Anna Weber)", "action": "tasks", "id": "x", "art": "zusagen"}
+        x = server.meldungen_aktuell([m], {"zusall": [z("Anna Webex", "2026-12-23")]}, jetzt)[0]
+        self.assertEqual((x["title"], x["body"], x["id"]), ("Zusagen: 1 heute fällig, 0 überfällig", "· Zahlen liefern (an Anna Webex)", "x"))
+        self.assertEqual(server.meldungen_aktuell([m], {"zusall": []}, jetzt), [])
+        self.assertEqual(server.meldungen_aktuell([{"title": "Sicherung fertig"}], {}, jetzt), [{"title": "Sicherung fertig"}])
+
+
+class Doppelte(Basis):
+    """Ein beim Diktat falsch verstandener Name stand trotz „Entfernen“ weiter in den Kontakten: Entfernen löst nur die Zuordnung."""
+    def setUp(self):
+        super().setUp()
+        self.k = K.Kern(self.v, create=True)
+        s = self.k.save
+        self.o = s("organisation", {"name": "Stadt Musterstadt", "art": "kunde"})
+        self.o2 = s("organisation", {"name": "Verein Beispiel"})
+        self.gut = s("person", {"name": "Erik Muhsam", "organisation": "Stadt Musterstadt", "funktion": "Leitung IT", "notiz": "Kennt sich aus."})
+        self.falsch = s("person", {"name": "Erik Mussem", "notiz": "Aus dem Diktat.", "telefon": "0000 1"})
+        self.p = s("projekt", {"name": "Strategie", "kunde": "Stadt Musterstadt"})
+        self.p2 = s("projekt", {"name": "Leitbild", "kunde": "Stadt Musterstadt"})
+        self.k.link("Strategie", "Erik Mussem", rolle="Experte")
+        self.k.link("Leitbild", "Erik Mussem")
+        self.k.link("Leitbild", "Erik Muhsam")
+        self.t = s("termin", {"titel": "Abstimmung", "beginn": "2026-12-28T10:00", "teilnehmende": ["Erik Mussem"]})
+
+    def tearDown(self):
+        self.k.close()
+        super().tearDown()
+
+    def stand(self):
+        t = lambda q: [tuple(r) for r in self.k.db.execute(q)]
+        return (t("SELECT id, name, organisation_id, funktion, email, notiz, geloescht IS NULL FROM person ORDER BY id"), t("SELECT * FROM beteiligt ORDER BY 1, 2"),
+                t("SELECT * FROM teilnahme ORDER BY 1, 2"), t("SELECT * FROM alias ORDER BY 1, 3"), t("SELECT * FROM zugehoerig ORDER BY 1, 2"))
+
+    def test_vorschlag_nur_fuer_wirklich_aehnliche(self):
+        self.assertEqual([(a["name"], b["name"]) for a, b in self.k.doppelte()], [("Erik Mussem", "Erik Muhsam")])
+        self.assertTrue(K.namen_aehnlich("Dr. Alex Beispiel", "Alex Beispiehl"))
+        self.assertFalse(K.namen_aehnlich("Alex Beispiel", "Erika Beispiel", leer=True))
+        self.assertFalse(K.namen_aehnlich("Katrin Schmitz", "Katrin Seifert", leer=False))
+
+    def test_zusammenfuehren_nimmt_alles_mit(self):
+        self.k.zusammenfuehren("Erik Mussem", "Erik Muhsam")
+        self.assertEqual([p["name"] for p in self.k.rows("person")], ["Erik Muhsam"])
+        g = self.k.get("person", self.gut)
+        self.assertEqual((g["funktion"], g["telefon"], g["notiz"]), ("Leitung IT", "0000 1", "Kennt sich aus.\n\nAus dem Diktat."))
+        for p in (self.p, self.p2):
+            self.assertEqual(self.k.beteiligte(p), [self.gut])
+        self.assertEqual(self.k.teilnehmende(self.t), [self.gut])
+        self.assertEqual(self.k.find("Erik Mussem", "person")[1]["id"], self.gut, "der falsche Name führt zur richtigen Person")
+        with self.assertRaises(K.KernFehler):
+            self.k.save("person", {"name": "Erik Mussem"})
+
+    def test_rueckgaengig_stellt_alles_her(self):
+        vorher = self.stand()
+        self.k.zusammenfuehren("Erik Mussem", "Erik Muhsam")
+        self.k.undo(self.k.protokoll(1)[0]["nr"])
+        self.assertEqual(self.stand(), vorher)
+
+    def test_ki_legt_geloeschte_und_aehnliche_nicht_an(self):
+        with self.assertRaises(K.KernFehler):
+            self.k.neu_pruefen("Erik Mussam")
+        self.k.delete("person", self.falsch)
+        with self.assertRaises(K.KernFehler):
+            self.k.neu_pruefen("Erik Mussem")
+        self.k.neu_pruefen("Alex Beispiel")
+
+
+class KontaktSuche(Basis):
+    """Kontakte im Internet prüfen: nur öffentliche Quellen, je Angabe ein Vorschlag, gespeichert erst nach dem Ja."""
+    def setUp(self):
+        super().setUp()
+        with K.Kern(self.v, create=True) as k:
+            self.o = k.save("organisation", {"name": "Stadt Musterstadt", "art": "kunde", "ort": "Musterstadt", "website": "https://www.musterstadt.example.org"})
+            self.a = k.save("person", {"name": "Alex Müller", "organisation": "Stadt Musterstadt", "funktion": "Referent"})
+            self.b = k.save("person", {"name": "Erika Musterfrau"})
+        self.cfg = {"vault_path": str(self.v), "app": {}}
+        self.st = {}
+        self.wp, c.WORKPLACE = c.WORKPLACE, True
+        self.alt = (server.state_get, server.state_update, server.ui_refresh_soon, server.neben_jetzt, server.log_protocol)
+        server.state_get, server.state_update = lambda: self.st, lambda f: f(self.st)
+        server.ui_refresh_soon = server.neben_jetzt = server.log_protocol = lambda *a, **k: None
+        self.pay = {"orgs": [], "people": [{"id": self.a}, {"id": self.b}]}
+
+    def tearDown(self):
+        server.state_get, server.state_update, server.ui_refresh_soon, server.neben_jetzt, server.log_protocol = self.alt
+        c.WORKPLACE = self.wp
+        super().tearDown()
+
+    def antwort(self, **a):
+        q = "https://www.musterstadt.example.org/team"
+        return {self.a: {f: {"wert": w, "quelle": q, "hinweis": ""} for f, w in a.items()}}
+
+    def offen(self):
+        return {(x["daten"]["feld"], x["daten"]["wert"]) for x in self.st.get("vorschlaege", []) if x["status"] == "offen"}
+
+    def person(self, i):
+        with K.Kern(self.v) as k:
+            return k.view("person", k.get("person", i))
+
+    def test_nur_oeffentliche_quellen(self):
+        ok = vorschlag.quelle_erlaubt
+        self.assertTrue(ok("https://www.musterstadt.example.org/team"))
+        for u in ("https://de.linkedin.com/in/x", "https://www.xing.com/profile/x", "https://rocketreach.co/x", "Impressum", "", "ftp://a.example.org"):
+            self.assertFalse(ok(u), u)
+
+    def test_nur_dienstliche_adressen_der_person(self):
+        m = vorschlag.mail_passt
+        self.assertTrue(m("a.mueller@example.org", "Alex Müller") and m("alex.muller@example.org", "Alex Müller") and m("beispiel-muster@example.org", "Eva Beispiel-Muster"))
+        self.assertFalse(m("info@example.org", "Alex Müller") or m("alex.mueller@" + "web.de", "Alex Müller"))
+
+    def test_antwort_lesen(self):
+        t = 'Text STAMMDATEN: kaputt\nSTAMMDATEN: {"personen": [{"id": "per-1", "angaben": {"funktion": {"wert": "Leitung", "quelle": "https://a.example.org"}, "email": {"wert": "x@example.org"}}}, {"id": "per-2", "angaben": {}}]} Ende'
+        r = vorschlag.parse_stamm(t)
+        self.assertEqual((sorted(r), sorted(r["per-1"])), (["per-1", "per-2"], ["funktion"]))
+        self.assertIsNone(vorschlag.parse_stamm("Leider nichts gefunden."))
+
+    def test_nichts_wird_ohne_ja_gespeichert(self):
+        n, leer = server.stamm_einordnen(self.cfg, self.antwort(funktion="Leitung Digitalisierung", email="alex.mueller@example.org", organisation="stadt musterstadt"), self.pay)
+        self.assertEqual((n, leer), (2, 1))
+        self.assertEqual(self.offen(), {("funktion", "Leitung Digitalisierung"), ("email", "alex.mueller@example.org")})
+        self.assertEqual((self.person(self.a)["funktion"], self.person(self.a)["email"]), ("Referent", ""))
+        self.assertIn(self.b, self.st["stamm_geprueft"])
+
+    def test_uebernehmen_aendern_verwerfen(self):
+        server.stamm_einordnen(self.cfg, self.antwort(funktion="Leitung Digitalisierung", email="alex.mueller@example.org"), self.pay)
+        v = {x["daten"]["feld"]: x["id"] for x in self.st["vorschlaege"]}
+        r = server.vs_set(self.cfg, {"ids": [v["funktion"]], "mode": "ok", "daten": {v["funktion"]: {"wert": "Leitung Digitales"}}})
+        self.assertEqual((r["errors"], self.person(self.a)["funktion"]), ([], "Leitung Digitales"))
+        server.vs_set(self.cfg, {"ids": [v["email"]], "mode": "no"})
+        server.stamm_einordnen(self.cfg, self.antwort(email="alex.mueller@example.org"), self.pay)
+        self.assertEqual((self.offen(), self.person(self.a)["email"]), (set(), ""), "Verworfenes kommt nicht wieder")
+
+    def test_von_hand_geaendert_gilt(self):
+        server.stamm_einordnen(self.cfg, self.antwort(funktion="Leitung Digitalisierung"), self.pay)
+        with K.Kern(self.v) as k:
+            k.save("person", {"funktion": "Amtsleitung"}, self.a)
+        i = self.st["vorschlaege"][0]["id"]
+        self.assertTrue(server.vs_set(self.cfg, {"ids": [i], "mode": "ok"})["errors"])
+        self.assertEqual(self.person(self.a)["funktion"], "Amtsleitung")
+        z = next(x for x in server.luecken(self.cfg)["person"] if x["id"] == self.a)
+        self.assertEqual((z["vs"], self.st["vorschlaege"][0]["status"]), ([], "überholt"))
+
+    def test_neue_organisation_nur_aus_vorschlag_oder_klar_neu(self):
+        r = server.luecken_save(self.cfg, {"rows": [{"typ": "person", "id": self.b, "data": {"organisation": "Stadt Mustrstadt"}}]})
+        self.assertIn("Stadt Musterstadt", r["errors"][0]["text"])
+        r = server.luecken_save(self.cfg, {"rows": [{"typ": "person", "id": self.b, "data": {"organisation": "Verein Neuland", "email": "kaputt"}}]})
+        self.assertTrue(r["errors"])
+        with K.Kern(self.v) as k:
+            self.assertIsNone(k.find("Verein Neuland")[1], "scheitert die Zeile, entsteht auch keine Organisation")
+        r = server.luecken_save(self.cfg, {"rows": [{"typ": "person", "id": self.b, "data": {"organisation": "Verein Neuland"}}]})
+        self.assertEqual((r["errors"], self.person(self.b)["organisation"]), ([], "Verein Neuland"))
+
+    def test_kuerzel_ohne_ki(self):
+        z = vorschlag.kurz_vorschlag
+        self.assertEqual([z("Landkreis Beispiel"), z("Gemeinde Musterdorf"), z("Verband Kommunaler Dienste (VKD)"), z("Institut für Digitale Bildung")], ["LK Beispiel", "Musterdorf", "VKD", "IDB"])
+        self.assertEqual(z("Landkreis Beispiel", ["LK Beispiel"]), "", "vergebene Kürzel werden nicht vorgeschlagen")
+
+
+class Quellenvorschlaege(Basis):
+    HEUTE = "2026-12-23"
+
+    def netz(self, seiten):
+        def holen(url):
+            if url not in seiten:
+                raise OSError("404")
+            return seiten[url]
+        alt = qv._holen
+        qv._holen = holen
+        self.addCleanup(lambda: setattr(qv, "_holen", alt))
+
+    def test_antwort_lesen(self):
+        self.assertIsNone(qv.parse("Ich habe nichts gefunden."))
+        self.assertIsNone(qv.parse("QUELLEN: {kaputt}"))
+        r = qv.parse('Text\nQUELLEN: {"news": [{"name": "A", "url": "javascript:x"}, {"name": "B", "url": "https://b.example.org/f", "art": "exe"}, 7], '
+                     '"suche": [{"begriff": "Stadt Musterstadt"}], "event": "x", "thema": [{"name": "T: *", "begriffe": ["ab", "Daten, Kultur"]}]}')
+        self.assertEqual([(x["typ"], x["name"]) for x in r], [("news", "B"), ("news", "Google News: Stadt Musterstadt"), ("thema", "T")])
+        self.assertEqual((r[0]["art"], r[2]["begriffe"]), ("web", ["Daten  Kultur"]))
+        self.assertIn("q=%22Stadt+Musterstadt%22&", r[1]["url"])
+
+    def test_nur_oeffentliche_adressen(self):
+        for u in ("http://localhost/x", "http://127.0.0.1/x", "http://192.168.0.1/", "http://[::1]/", "http://fritz/", "http://nas.local/", "file:///etc/passwd", "ftp://example.org/"):
+            self.assertFalse(qv.oeffentlich(u), u)
+        self.assertTrue(qv.oeffentlich("https://1.1.1.1/"))
+
+    def test_pruefung_laesst_unbrauchbares_weg(self):
+        rss = lambda d: ("<?xml version='1.0'?><rss><item><title>M</title><pubDate>%s</pubDate></item></rss>" % d, "text/xml", "")
+        ics = lambda d: "BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nDTSTART;VALUE=DATE:%s\r\nSUMMARY:T\r\nEND:VEVENT\r\nEND:VCALENDAR" % d
+        o = "https://www.example.org"
+        self.netz({o + "/neu": rss("2026-12-20"), o + "/alt": rss("2024-01-01"), o + "/seite": ("<html></html>", "text/html", o + "/seite"),
+                   o + "/termine": ('<a href="/k.ics">x</a>', "text/html", o + "/termine"), o + "/k.ics": (ics("20270110"), "text/calendar", ""), o + "/vorbei": (ics("20260110"), "text/calendar", "")})
+        n = lambda typ, pfad, art="rss": {"typ": typ, "name": pfad, "url": o + pfad, "art": art, "bezug": "", "grund": ""}
+        gut, raus = qv.pruefen([n("news", "/neu"), n("news", "/alt"), n("news", "/tot"), n("news", "/seite"), n("event", "/termine", "ics"), n("event", "/vorbei", "ics"), n("news", "/da")],
+                               {qv.schluessel("http://example.org/da/")}, self.HEUTE)
+        self.assertEqual([(x["name"], x["art"]) for x in gut], [("/neu", "rss"), ("/seite", "web"), ("/termine", "ics")])
+        self.assertEqual((raus, gut[2]["url"], gut[2]["test"]), (3, o + "/k.ics", "1 kommender Termin"))
+
+    def test_grundlage_ohne_personen_und_ehemalige(self):
+        tag = dt.date.today().isoformat()
+        data = {"kunden": [{"name": "Stadt Musterstadt", "proj": [{"name": "Strategie", "group": "active"}, {"name": "Fertig", "group": "done"}]}, {"name": "Altkunde"}],
+                "dailyAll": [{"date": tag, "heads": ["Erika Musterfrau", "Datenkultur"], "tags": ["#foerderung"], "kontakte": ["Erika Musterfrau"]}] * 2}
+        p = qv.profil(data, [{"name": "Beispiel-Fachportal", "url": "https://www.example.org/feed/"}], {"themen": [{"name": "Dein erstes Thema", "terms": ["Begriff"]}], "region": []}, [], {}, ["Altkunde"])
+        self.assertEqual((p["kunden"], p["projekte"], sorted(p["notizen"]), p["quellen"], p["themen"]), (["Stadt Musterstadt"], ["Strategie (Stadt Musterstadt)"], ["Datenkultur", "foerderung"], [], []))
+        self.assertNotIn("Erika", qv.prompt(p))
+
+    def test_uebernehmen_schreibt_in_die_notizen(self):
+        einrichtung.apply_wp(str(self.v))
+        alt = (c.NEWS_FILE, c.EV_FILE)
+        c.NEWS_FILE, c.EV_FILE = "System/Quellen.md", "System/Veranstaltungen.md"
+        self.addCleanup(lambda: (setattr(c, "NEWS_FILE", alt[0]), setattr(c, "EV_FILE", alt[1])))
+        for d in ({"typ": "news", "name": "Portal", "url": "https://p.example.org/f", "art": "rss", "bezug": "Datenkultur"},
+                  {"typ": "news", "name": "Google News: X", "url": qv.suche_url("X"), "art": "rss", "suche": True},
+                  {"typ": "event", "name": "Verband (Beispiel)", "url": "https://p.example.org/k.ics"}, {"typ": "thema", "name": "Datenkultur", "begriffe": ["Daten", "Kultur"]}):
+            server.quelle_uebernehmen(self.v, CFG, d)
+        q = {x["name"]: x["section"] for x in quellen.sources(self.v)["items"]}
+        self.assertEqual((q["Portal"], q["Google News: X"]), ("Deine Medien", "Kunden"))
+        self.assertEqual([(f["label"], f["url"]) for f in quellen.ev_feeds(self.v)["items"]], [("Verband Beispiel", "https://p.example.org/k.ics")])
+        self.assertEqual([t["name"] for t in quellen.terms(self.v)["themen"]], ["Datenkultur"])
+        with self.assertRaises(c.Conflict):
+            server.quelle_uebernehmen(self.v, CFG, {"typ": "news", "name": "Portal", "url": "https://p.example.org/f", "art": "rss"})
+
+
+class Arbeitsbilanz(unittest.TestCase):
+    """Einträge zählen nur mit festem Datum, Dokumente nur einmal je Fassung."""
+    HEUTE = dt.date(2026, 1, 14)
+
+    def setUp(self):
+        t = tempfile.TemporaryDirectory()
+        self.addCleanup(t.cleanup)
+        self.v = Path(t.name)
+        self.d = self.v / "Projekte" / "Stadt Musterstadt" / "Datenplattform"
+        (self.d / "Dokumente" / "_Archiv").mkdir(parents=True)
+        alt, wp = dict(c.LAST), c.WORKPLACE
+        self.addCleanup(lambda: (c.LAST.clear(), c.LAST.update(alt), setattr(c, "WORKPLACE", wp)))
+        rel = "Projekte/Stadt Musterstadt/Datenplattform"
+        self.rel = rel + "/Datenplattform.md"
+        c.LAST.update(projects=[{"name": "Datenplattform", "dir": rel, "path": self.rel, "is_dir": True, "kunde": "Stadt Musterstadt", "group": "active"}])
+
+    def datei(self, name, tag):
+        f = self.d / "Dokumente" / name
+        f.write_bytes(b"x")
+        z = dt.datetime.fromisoformat(tag + "T12:00").timestamp()
+        os.utime(f, (z, z))
+
+    def test_datum(self):
+        self.assertEqual(bilanz.fest({}, "2026-01-02 Runde"), "2026-01-02")
+        self.assertEqual(bilanz.fest({"datum": "2026-01-03"}, "Runde"), "2026-01-03")
+        self.assertEqual(bilanz.fest({"datum": "2026-02-30"}, "Runde"), "")
+
+    def test_dokumente(self):
+        self.assertEqual(bilanz.stamm("2026-01-02 Konzept V2"), bilanz.stamm("Konzept V3 final"))
+        for n, t in (("Konzept V1.docx", "2026-01-02"), ("Konzept V2.docx", "2026-01-05"), ("~$Konzept V2.docx", "2026-01-05"), ("_Archiv/Alt.docx", "2026-01-05"),
+                     ("Notiz.md", "2026-01-05"), ("2025-12-01 Bericht.pdf", "2026-01-05")):
+            self.datei(n, t)
+        for i in range(bilanz.MASSE + 1):      # an einem Tag hineinkopiert, sagt nichts über Arbeit
+            self.datei("Kopie von Unterlage %s.pdf" % chr(65 + i), "2026-01-07")
+        L = bilanz.dokumente(self.v, c.LAST["projects"], "2024-01-01", "2026-01-14")
+        self.assertEqual([(x["t"], x["d"]) for x in L], [("Konzept V2", "2026-01-05"), ("2025-12-01 Bericht", "2025-12-01")])
+
+    def test_eintraege_im_workplace(self):
+        c.WORKPLACE = True
+        s = lambda d, p, h="x": {"projekt": p, "datum": d, "daily": "Tage/%s.md" % d, "h": h, "personen": ["a"]}
+        c.LAST["ix"] = type("Ix", (), {
+            "items": {"a": {"name": "Anna Weber"}}, "sections": [s("2026-01-12", self.rel), s("2026-01-12", self.rel), s("2026-01-13", None), s("2026-01-20", self.rel)],
+            "decisions": [{"projekt": self.rel, "datum": "20.12.", "text": "Pilot", "path": self.rel}, {"projekt": self.rel, "datum": "31.12.2025", "text": "Start", "path": self.rel}],
+            "tasks": [{"done": True, "raw": "- [x] A ✅ 2026-01-10", "text": "A", "projekt": self.rel, "path": self.rel}, {"done": True, "raw": "- [x] B", "text": "B", "projekt": self.rel, "path": self.rel}]})()
+        notes = [{"id": self.rel.rsplit("/", 1)[0] + "/Gespräche/2026-01-09 – Runde.md", "k": "gespraech", "t": "2026-01-09 – Runde", "fd": "2026-01-09", "kont": ["Alex Beispiel", "Anna Weber"]},
+                 {"id": self.rel.rsplit("/", 1)[0] + "/Artefakte/Ohne Datum.md", "k": "notiz", "t": "Ohne Datum", "kont": []},
+                 {"id": "Personen/Anna Weber.md", "k": "notiz", "t": "Anna Weber", "fd": "2026-01-09", "db": 1, "kont": []}]
+        b = bilanz.build(self.v, notes, {"self_names": ["Alex Beispiel"]}, self.HEUTE)
+        L = [(x[0], x[1], x[2]) for x in b["items"]]
+        self.assertIn(("2025-12-31", 0, "b"), L)
+        self.assertIn(("2026-01-10", 0, "e"), L)
+        self.assertEqual([x for x in L if x[2] in "tg"], [("2026-01-09", 0, "g"), ("2026-01-12", 0, "t"), ("2026-01-13", -1, "t")])   # Daily Note je Projekt einmal, Zukunft nie
+        self.assertEqual(b["leute"], ["Anna Weber"])
+        self.assertFalse([x for x in L if x[0] > "2026-01-14"])
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=1)

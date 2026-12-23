@@ -1,0 +1,696 @@
+"""Datenschicht ab 2.0: liest einen Workplace-Ordner (eine Markdown-Datei je Ding) in ein Verzeichnis
+aller Dinge und Beziehungen.
+
+Grundregeln (siehe CLAUDE.md im Workplace-Ordner):
+- Jede Datei hat `typ:` im Frontmatter.
+- Beziehungen stehen nur als Verweis [[Name]] und nur in eine Richtung. Die Gegenrichtung rechnet dieses Modul aus.
+- Aus Fließtext wird nichts erraten. Namen ohne Verweis meldet die Datenprüfung.
+
+Das Modul liest nur. Es schreibt nichts.
+"""
+import datetime as dt
+import functools
+import json
+import os
+import re
+import sqlite3
+import time
+from pathlib import Path
+
+TYPES = ("organisation", "person", "projekt", "termin", "notiz", "gespraech", "daily", "klaeren")
+SKIP_DIRS = {".git", ".obsidian", ".trash", ".claude", "node_modules", "Papierkorb"}
+FM_RE = re.compile(r"^---\s*\n(.*?)\n---\s*(?:\n|$)", re.S)
+LINK_RE = re.compile(r"\[\[([^\]|#]+)(?:#[^\]|]*)?(?:\|([^\]]+))?\]\]")
+TASK_RE = re.compile(r"^(\s*)[-*]\s+\[(.)\]\s+(.*)$")
+DUE_RE = re.compile(r"📅\s*(\d{4}-\d{2}-\d{2})")
+SCHED_RE = re.compile(r"⏳\s*(\d{4}-\d{2}-\d{2})")
+DONE_RE = re.compile(r"✅\s*(\d{4}-\d{2}-\d{2})")
+MARK_RE = re.compile(r"\s*🆔\s*[A-Za-z0-9_-]+|\s*(?:⏳|📅|✅|🛫)\s*\d{4}-\d{2}-\d{2}|\s*#zusage\b|\s+(?:an|von)\s+\[\[[^\]]+\]\]")
+DECIDE_RE = re.compile(r"^\s*[-*]\s+Entschieden\s+(\d{1,2}\.\d{1,2}\.(?:\d{2,4})?)\s*:\s*(.+)$", re.I)
+PHASES = ("Idee", "Gespräch", "Angebot", "Beauftragt", "pausiert", "abgeschlossen")
+
+
+# ======================================================================= Lesen
+PROJ = "Projekte"       # Projektordner; im Vault mit nummerierten Ordnern „03 Projekte“ (setzt cockpit.load_config)
+DAILY = "Tage"          # Ordner der Daily Notes („01 Daily Notes“ im bisherigen Vault)
+
+
+def vault_layout():
+    return PROJ != "Projekte"
+
+
+def _infer_typ(rel, stem):
+    """Bisheriger Vault: Notizen haben meist kein typ-Feld. Aus dem Ort ableiten, damit Dailies und Gespräche zählen."""
+    if rel.startswith(DAILY + "/") and re.match(r"^\d{4}-\d{2}-\d{2}$", stem):
+        return "daily"
+    if rel.startswith(PROJ + "/"):
+        if "/Gespräche/" in rel:
+            return "gespraech"
+        if "/Artefakte/" in rel:
+            return "notiz"
+    return ""
+
+
+def is_workplace(root):
+    """Ein Workplace-Ordner hat Organisationen/ und Personen/ (Struktur ab 2.0)."""
+    root = Path(root)
+    return (root / "Organisationen").is_dir() and (root / "Personen").is_dir()
+
+
+def frontmatter(text):
+    m = FM_RE.match(text)
+    if not m:
+        return {}, text, 0
+    fm, key = {}, None
+    for line in m.group(1).splitlines():
+        km = re.match(r"^([A-Za-zÄÖÜäöüß_][\wÄÖÜäöüß-]*):\s*(.*)$", line)
+        if km:
+            key, val = km.group(1), km.group(2).strip()
+            if val.startswith("[") and val.endswith("]"):
+                fm[key] = _split_list(val[1:-1])
+            elif val == "":
+                fm[key] = []
+            else:
+                fm[key] = _unq(val)
+        elif key and re.match(r"^\s*-\s+", line):
+            if not isinstance(fm.get(key), list):
+                fm[key] = [fm[key]] if fm.get(key) else []
+            fm[key].append(_unq(re.sub(r"^\s*-\s+", "", line)))
+    return fm, text[m.end():], m.group(0).count("\n")
+
+
+def _unq(s):
+    s = s.strip()
+    if len(s) >= 2 and s[0] == s[-1] and s[0] in "'\"":
+        if s[0] == '"' and "\\" in s:      # \" und \\ stehen für die Zeichen selbst
+            try:
+                return str(json.loads(s)).strip()
+            except ValueError:
+                pass
+        s = s[1:-1]
+    return s.strip()
+
+
+def _split_list(s):
+    if "\\" in s:
+        try:
+            L = json.loads("[" + s + "]")
+            if all(isinstance(x, (str, int, float)) for x in L):
+                return [str(x) for x in L if str(x).strip()]
+        except ValueError:
+            pass
+    out, cur, q, depth = [], "", None, 0
+    for ch in s:
+        if q:
+            cur += ch
+            if ch == q:
+                q = None
+        elif ch in "'\"":
+            q = ch
+            cur += ch
+        elif ch == "[":
+            depth += 1
+            cur += ch
+        elif ch == "]":
+            depth -= 1
+            cur += ch
+        elif ch == "," and depth == 0:
+            out.append(_unq(cur))
+            cur = ""
+        else:
+            cur += ch
+    if cur.strip():
+        out.append(_unq(cur))
+    return [x for x in out if x]
+
+
+def as_list(v):
+    if v is None or v == "":
+        return []
+    return [x for x in v if x] if isinstance(v, list) else [v]
+
+
+def link_target(v):
+    """'[[Name|Anzeige]]' oder 'Name' → 'Name' (ohne Pfad)."""
+    v = str(v or "").strip()
+    m = LINK_RE.search(v)
+    if m:
+        v = m.group(1)
+    return Path(v.strip()).name.removesuffix(".md").strip()
+
+
+def key(name):
+    return re.sub(r"\s+", " ", str(name or "")).strip().casefold()
+
+
+# Gelesene Dateien bleiben zwischen zwei Durchläufen im Speicher; neu gelesen wird nur, was sich geändert hat.
+_CACHE = {}
+
+
+def _walk(root):
+    if vault_layout():
+        # Im bisherigen Vault nur die Bereiche, die Workplace braucht (nicht Bücher, Ressourcen, Profil …)
+        tops = [x for x in dict.fromkeys(["Organisationen", "Personen", "Termine", PROJ, DAILY]) if (Path(root) / x).is_dir()]
+        roots = [Path(root) / x for x in tops]
+    else:
+        roots = [Path(root)]
+    for r in roots:
+        yield from _walk1(r)
+
+
+def _walk1(root):
+    for dp, dns, fns in os.walk(root):
+        dns[:] = [d for d in dns if d not in SKIP_DIRS and not d.startswith(".")]
+        for fn in fns:
+            if fn.lower().endswith(".md"):
+                yield Path(dp) / fn
+
+
+# ======================================================================= Verzeichnis
+class Index:
+    def __init__(self, root, today=None):
+        self.root = Path(root)
+        self.today = today or dt.date.today().isoformat()
+        self.items = {}       # rel → Eintrag
+        self.names = {}       # key(Name/Alias) → [rel]
+        self.tasks = []
+        self.decisions = []
+        self.sections = []    # Abschnitte aus Daily Notes
+        self.issues = []
+        self.kal = []         # Kalendertermine mit Zuordnung aus der Datenbank (haben keine eigene Datei)
+        self._load()
+        self._resolve()
+        self.kal_laden()
+        self._derive()
+        self._check()
+
+    # ------------------------------------------------------------------ Laden
+    def _load(self):
+        for p in _walk(self.root):
+            rel = p.relative_to(self.root).as_posix()
+            if rel.startswith("System/") or rel == "CLAUDE.md":
+                continue
+            try:
+                st = p.stat()
+                ck = (st.st_mtime_ns, st.st_size)
+                hit = _CACHE.get(str(p))
+                if hit and hit[0] == ck:
+                    fm, body, off = hit[1]
+                else:
+                    text = p.read_text(encoding="utf-8", errors="replace").lstrip("\ufeff")
+                    fm, body, off = frontmatter(text)
+                    if abs(time.time() - st.st_mtime) > 0.1:      # gerade erst geschrieben: noch nicht merken (siehe cockpit.read)
+                        _CACHE[str(p)] = (ck, (fm, body, off))
+            except OSError:
+                continue
+            fm = dict(fm)
+            typ = str(fm.get("typ") or "").strip().lower() or (_infer_typ(rel, p.stem) if vault_layout() else "")
+            nm = p.stem[2:] if p.stem.startswith("! ") else p.stem      # Projektnotiz im Vault: „! Projekt.md“
+            datei = nm
+            if typ == "projekt" and fm.get("id") and str(fm.get("projektname") or "").strip():      # in der Datenbank umbenannt
+                nm = str(fm["projektname"]).strip()
+            it = {"rel": rel, "name": nm, "typ": typ, "fm": fm, "body": body, "off": off,
+                  "mtime": dt.datetime.fromtimestamp(st.st_mtime).isoformat(timespec="minutes"),
+                  "alias": list(dict.fromkeys(str(a) for a in as_list(fm.get("aliases")) + as_list(fm.get("alias"))))}
+            self.items[rel] = it
+            if typ in ("organisation", "person", "projekt"):
+                for n in [it["name"], datei] + it["alias"]:
+                    L = self.names.setdefault(key(n), [])
+                    if rel not in L:      # nach dem Umbenennen steht der bisherige Name auch als weiterer Name da: kein Doppel
+                        L.append(rel)
+
+    def find(self, name, typ=None):
+        """Eindeutiger Treffer für einen Namen oder Alias, sonst None."""
+        n = link_target(name)
+        L = [r for r in self.names.get(key(n), []) if not typ or self.items[r]["typ"] == typ]
+        if not L and n.startswith("!"):   # Projekt-Hauptnotiz „! Name“ (Vault-Aufbau): Verweis auf die Datei meint das Projekt
+            L = [r for r in self.names.get(key(n.lstrip("! ")), []) if not typ or self.items[r]["typ"] == typ]
+        return self.items[L[0]] if len(L) == 1 else None
+
+    def _ref(self, it, field, typ):
+        """Liest einen Verweis aus dem Frontmatter; meldet leere oder unbekannte Ziele."""
+        out = []
+        for v in as_list(it["fm"].get(field)):
+            t = self.find(v, typ)
+            if t:
+                out.append(t["rel"])
+            elif link_target(v):
+                self._issue("leer", "Verweis ins Leere: %s → %s" % (field, link_target(v)), it["rel"], target=link_target(v))
+        return out
+
+    # ------------------------------------------------------------------ Beziehungen (gespeicherte Richtung)
+    def _resolve(self):
+        for it in list(self.items.values()):
+            t = it["typ"]
+            if t == "person":
+                orgs = self._ref(it, "organisation", "organisation")
+                it["org"] = orgs[0] if orgs else None
+                wo, wf = as_list(it["fm"].get("weitere_organisationen")), as_list(it["fm"].get("weitere_funktionen"))
+                it["weitere"] = []       # [(Organisation, Funktion dort)]
+                for i, v in enumerate(wo):
+                    o = self.find(v, "organisation")
+                    if o and o["rel"] != it["org"]:
+                        it["weitere"].append((o["rel"], str(wf[i]) if len(wf) == len(wo) and str(wf[i]) != "–" else ""))
+                    elif not o and link_target(v):
+                        self._issue("leer", "Verweis ins Leere: weitere_organisationen → %s" % link_target(v), it["rel"], target=link_target(v))
+            elif t == "projekt":
+                k = self._ref(it, "kunde", "organisation")
+                it["kunde"] = k[0] if k else None
+                it["beteiligte"] = self._ref(it, "beteiligte", "person")
+                it["phase"] = str(it["fm"].get("phase") or "")
+                it["erkennung"] = [str(x) for x in as_list(it["fm"].get("termin_erkennung"))]
+                it["dir"] = str(Path(it["rel"]).parent.as_posix())
+            elif t in ("termin", "notiz", "gespraech"):
+                p = self._ref(it, "projekt", "projekt")
+                it["projekt"] = p[0] if p else self._project_of_path(it["rel"])
+                it["personen"] = self._ref(it, "teilnehmende" if t == "termin" else "personen", "person")
+                it["datum"] = str(it["fm"].get("datum") or "")[:16]
+            elif t == "daily":
+                it["datum"] = str(it["fm"].get("datum") or it["name"])[:10]
+        # Erst wenn alle Verweise im Frontmatter aufgelöst sind, die Texte lesen (Kunde eines Projekts muss bekannt sein)
+        for it in list(self.items.values()):
+            self._scan_body(it)
+
+    def termine(self):
+        """Termin-Notizen als Kalendereinträge (für Heute, Woche, Workplace). Datum ohne Uhrzeit = ganztägig."""
+        out = []
+        for it in self.items.values():
+            if it["typ"] != "termin" or not it.get("datum"):
+                continue
+            d = it["datum"].replace(" ", "T")
+            m = re.search(r"^#\s+(.+)$", it["body"], re.M)
+            title = m.group(1).strip() if m else re.sub(r"^\d{4}-\d{2}-\d{2}( \d{4})? ", "", it["name"])
+            try:
+                if len(d) >= 16:
+                    st = dt.datetime.fromisoformat(d[:16])
+                    du = re.match(r"\d+", str(it["fm"].get("dauer") or ""))   # dauer: 90 (Minuten)
+                    mins = int(du.group()) if du else 60
+                    en = str(it["fm"].get("ende") or "")
+                    end = dt.datetime.fromisoformat(en[:16].replace(" ", "T")) if len(en) >= 16 else st + dt.timedelta(minutes=mins)
+                    allday = False
+                else:
+                    st = dt.datetime.fromisoformat(d[:10]); end = st + dt.timedelta(days=1); allday = True
+            except ValueError:
+                self._issue("datum", "Termin mit unlesbarem Datum: %s" % it["datum"], it["rel"])
+                continue
+            pr = it.get("projekt")
+            out.append({"start": st.isoformat(timespec="minutes"), "end": end.isoformat(timespec="minutes"), "allday": allday,
+                        "title": title, "loc": str(it["fm"].get("ort") or ""), "kid": str(it["fm"].get("kalender_id") or ""),
+                        "project": self.items[pr]["name"] if pr in self.items else None,
+                        "project_path": self.items[pr]["dir"] if pr in self.items else None,
+                        "persons": [self.items[x]["name"] for x in it.get("personen") or [] if x in self.items],
+                        "note": it["rel"], "tnr": str(it["fm"].get("nr") or "") if it["fm"].get("id") else ""})
+        return sorted(out, key=lambda x: x["start"])
+
+    def _project_of_path(self, rel):
+        parts = Path(rel).parts
+        for i in range(len(parts) - 1, 0, -1):
+            cand = "/".join(parts[:i]) + "/" + parts[i - 1] + ".md"
+            if cand in self.items and self.items[cand]["typ"] == "projekt":
+                return cand
+        return None
+
+    def _ctx_of(self, it, heading_link):
+        """Projekt und Organisation für eine Zeile: Ort der Datei, sonst Abschnittsverweis der Daily Note."""
+        if it["typ"] == "projekt":
+            return it["rel"], it.get("kunde")
+        if it["typ"] in ("termin", "notiz", "gespraech") and it.get("projekt"):
+            p = self.items[it["projekt"]]
+            return p["rel"], p.get("kunde")
+        if heading_link:
+            t = self.find(heading_link)
+            if t and t["typ"] == "projekt":
+                return t["rel"], t.get("kunde")
+            if t and t["typ"] == "organisation":
+                return None, t["rel"]
+        return None, None
+
+    def _scan_body(self, it):
+        # Schnellprüfungen vor den regulären Ausdrücken: die meisten Zeilen sind Fließtext (Neuaufbau schneller)
+        lines = it["body"].split("\n")
+        head, head_link, sec, section = "", None, None, None
+        in_log = False
+        for i, line in enumerate(lines):
+            no = i + it["off"]
+            hm = _HEAD_RE.match(line) if line.startswith("#") else None
+            if hm:
+                head = hm.group(2).strip()
+                lm = LINK_RE.search(head) if len(hm.group(1)) == 2 else None
+                head_link = link_target(lm.group(0)) if lm else None
+                if not head_link and it["typ"] == "daily" and len(hm.group(1)) == 2:
+                    # Überschrift ohne Verweis, aber genau der Name eines Projekts oder einer Organisation (so schreibt es auch das Diktat)
+                    t = self.find(head, "projekt") or self.find(head, "organisation")
+                    if t:
+                        head_link = t["name"]
+                in_log = head.lower().startswith("logbuch")
+                if it["typ"] == "daily" and len(hm.group(1)) == 2:
+                    proj, org = self._ctx_of(it, head_link)
+                    ziel = self.find(head_link) if head_link else None      # nach einer Umbenennung: aktueller Name, nicht der Wortlaut des Verweises
+                    section = {"daily": it["rel"], "datum": it.get("datum", ""), "h": (ziel["name"] if ziel and ziel["typ"] in ("projekt", "organisation") else head_link) or head, "line": no,
+                               "projekt": proj, "org": org, "personen": [], "text": [], "linked": bool(head_link),
+                               "target": head_link}
+                    self.sections.append(section)
+                    if head_link and not self.find(head_link):
+                        self._issue("leer", "Abschnitt verweist ins Leere: %s" % head_link, it["rel"], line=no, target=head_link)
+                continue
+            if section is not None and not section["linked"] and section["projekt"] is None:
+                pm = _PROJ_RE.match(line) if "Projekt" in line else None
+                if pm:   # „Projekt: [[…]]“ direkt unter der Überschrift (Diktat zum Projekt) ordnet den Abschnitt zu
+                    lk = pm.group(1)[2:-2].split("|")
+                    t = self.find(lk[0], "projekt") or self.find(link_target(lk[0]).lstrip("! "), "projekt") or (self.find(lk[1], "projekt") if len(lk) > 1 else None)
+                    if t:
+                        head_link = t["name"]
+                        section.update(projekt=t["rel"], org=t.get("kunde"), linked=True, target=t["name"])
+            if section is not None and not section["linked"] and section["org"] is None and "Kontakt" in line:
+                km = _KONT_RE.match(line)
+                t = self.find(link_target(km.group(1)), "organisation") if km else None
+                if t:        # „Kontakt: [[…]]“ (Diktat zu einer Organisation); bei Personen reicht der Verweis selbst
+                    section["org"] = t["rel"]
+            if section is not None and line.strip():
+                section["text"].append(line.strip())
+                for m in (LINK_RE.finditer(line) if "[[" in line else ()):
+                    t = self.find(m.group(1), "person")
+                    if t and t["rel"] not in section["personen"]:
+                        section["personen"].append(t["rel"])
+            tm = TASK_RE.match(line) if "[" in line else None
+            if tm and it["typ"] in ("projekt", "daily", "notiz", "gespraech", "termin"):
+                raw = tm.group(3)
+                proj, org = self._ctx_of(it, head_link if it["typ"] == "daily" else None)
+                z = "#zusage" in raw
+                who = _WHO_RE.search(raw)
+                person = self.find(who.group(2), "person") if who else None
+                # Zeilennummer wie in cockpit.parse_todos (ab 1 gezählt), damit Erledigen/Ändern dieselbe Zeile trifft
+                self.tasks.append({"id": "%s:%d" % (it["rel"], no + 1), "path": it["rel"], "line": no + 1, "raw": line,
+                                   "text": _clean(MARK_RE.sub("", raw)), "done": tm.group(2).lower() == "x",
+                                   "due": _m(DUE_RE, raw), "sched": _m(SCHED_RE, raw), "projekt": proj, "org": org,
+                                   "zusage": z, "mine": bool(who and who.group(1) == "an"),
+                                   "person": person["rel"] if person else None})
+                continue
+            dm = DECIDE_RE.match(line) if in_log else None
+            if dm:
+                self.decisions.append({"path": it["rel"], "line": no, "datum": dm.group(1), "text": _clean(dm.group(2)),
+                                       "projekt": it["rel"] if it["typ"] == "projekt" else None})
+
+    # ------------------------------------------------------------------ Gegenrichtung
+    def kal_laden(self):
+        """Kalendertermine, denen in der Datenbank ein Projekt oder Teilnehmende zugeordnet sind."""
+        self.kal, self.frueher = [], {}      # frueher: Nummer eines selbst angelegten Termins → frühere Schlüssel „Beginn|Titel“
+        f = self.root / "System" / "kern.db"
+        if not f.is_file():
+            return
+        ids = {str(it["fm"].get("id")): it["rel"] for it in self.items.values() if it["typ"] in ("person", "projekt") and it["fm"].get("id")}
+        try:
+            db = sqlite3.connect(f.as_uri() + "?mode=ro", uri=True, timeout=5)
+            try:
+                tn = {}
+                for nr, fr in db.execute("SELECT nr, frueher FROM termin WHERE quelle NOT IN ('kalender', 'block') AND geloescht IS NULL AND frueher NOT IN ('', '[]')"):
+                    self.frueher["T-%s" % nr] = json.loads(fr)
+                for t, p in db.execute("SELECT termin_id, person_id FROM teilnahme"):
+                    if p in ids:
+                        tn.setdefault(t, []).append(ids[p])
+                for i, nr, titel, beginn, pid in db.execute("SELECT id, nr, titel, beginn, projekt_id FROM termin WHERE quelle IN ('kalender', 'block') "
+                                                            "AND geloescht IS NULL AND entfallen IS NULL ORDER BY beginn"):
+                    if pid in ids or i in tn:
+                        self.kal.append({"rel": "", "nr": "T-%s" % nr, "name": titel, "datum": beginn, "projekt": ids.get(pid), "personen": tn.get(i, [])})
+            finally:
+                db.close()
+        except (sqlite3.Error, ValueError):       # alte oder beschädigte Datenbank: Kontakte und Projekte gehen auch ohne Kalendertermine
+            self.kal = []
+
+    def _derive(self):
+        for it in self.items.values():
+            if it["typ"] == "organisation":
+                it.update(personen=[], projekte=[])
+            elif it["typ"] == "person":
+                it.update(projekte=[], kontakte=[], letzter=None)
+            elif it["typ"] == "projekt":
+                it.update(notizen=[], termine=[], erwaehnt=[], letzter=None)
+        for it in self.items.values():
+            if it["typ"] == "person":
+                for o in ([it["org"]] if it.get("org") else []) + [x for x, _ in it.get("weitere") or []]:
+                    if it["rel"] not in self.items[o]["personen"]:
+                        self.items[o]["personen"].append(it["rel"])
+            elif it["typ"] == "projekt":
+                if it.get("kunde"):
+                    self.items[it["kunde"]]["projekte"].append(it["rel"])
+                for b in it["beteiligte"]:
+                    self.items[b]["projekte"].append(it["rel"])
+            elif it["typ"] in ("termin", "notiz", "gespraech"):
+                d = it.get("datum", "")
+                if it.get("projekt"):
+                    p = self.items[it["projekt"]]
+                    p["termine" if it["typ"] == "termin" else "notizen"].append(it["rel"])
+                    for pr in it["personen"]:
+                        if pr not in p["beteiligte"] and pr not in p["erwaehnt"]:
+                            p["erwaehnt"].append(pr)
+                    if d[:10] <= self.today:
+                        p["letzter"] = max(p["letzter"] or "", d[:10])
+                for pr in it["personen"]:
+                    self._contact(pr, d[:10], it["rel"], it.get("projekt"))
+        for t in self.kal:
+            if t["projekt"] and t["datum"][:10] <= self.today:
+                p = self.items[t["projekt"]]
+                p["letzter"] = max(p["letzter"] or "", t["datum"][:10])
+            for pr in t["personen"]:
+                self._contact(pr, t["datum"][:10], "", t["projekt"])
+        for s in self.sections:
+            if s["projekt"]:
+                p = self.items[s["projekt"]]
+                p["letzter"] = max(p["letzter"] or "", s["datum"])
+                for pr in s["personen"]:
+                    if pr not in p["beteiligte"] and pr not in p["erwaehnt"]:
+                        p["erwaehnt"].append(pr)
+            for pr in s["personen"]:
+                self._contact(pr, s["datum"], s["daily"], s["projekt"])
+
+    def _contact(self, person, datum, rel, projekt):
+        if not person or not datum or datum > self.today:
+            return
+        p = self.items[person]
+        p["kontakte"].append({"datum": datum, "rel": rel, "projekt": projekt})
+        p["letzter"] = max(p["letzter"] or "", datum)
+
+    # ------------------------------------------------------------------ Datenprüfung
+    def _issue(self, art, text, rel, line=None, target=None):
+        self.issues.append({"art": art, "text": text, "rel": rel, "line": line, "target": target})
+
+    def _check(self):
+        # Doppelte Namen und Aliasse
+        for k, L in self.names.items():
+            if len(L) > 1:
+                self._issue("doppelt", "Name oder Alias mehrfach vergeben: %s (%s)" % (
+                    self.items[L[0]]["name"] if key(self.items[L[0]]["name"]) == k else k, ", ".join(self.items[r]["name"] for r in L)), L[0])
+        # Sehr ähnliche Personennamen (Tippfehler, andere Schreibweise)
+        pers = sorted((it for it in self.items.values() if it["typ"] == "person"), key=lambda x: x["name"])
+        for a in range(len(pers)):
+            for b in range(a + 1, len(pers)):
+                if _similar(pers[a]["name"], pers[b]["name"]):
+                    self._issue("aehnlich", "Ähnliche Namen, vielleicht dieselbe Person: %s / %s" % (pers[a]["name"], pers[b]["name"]),
+                                pers[b]["rel"], target=pers[a]["name"])
+        for it in self.items.values():
+            t = it["typ"]
+            if not t:
+                if not vault_layout() and not it["rel"].startswith(("System/", "Inbox/")) and it["rel"] != "CLAUDE.md":
+                    self._issue("typ", "Datei ohne typ im Frontmatter", it["rel"])
+            elif t not in TYPES and not vault_layout():
+                self._issue("typ", "Unbekannter typ: %s" % t, it["rel"])
+            elif t == "person" and not it.get("org"):
+                self._issue("ohne", "Person ohne Organisation: %s" % it["name"], it["rel"])
+            elif t == "projekt":
+                if not it.get("kunde"):
+                    self._issue("ohne", "Projekt ohne Kunde: %s" % it["name"], it["rel"])
+                else:
+                    folder = Path(it["rel"]).parts[1] if it["rel"].startswith(PROJ + "/") and len(Path(it["rel"]).parts) > 2 else None
+                    ko = self.items[it["kunde"]]
+                    if folder and key(folder.strip(" .")) not in {key(str(n).strip(" .")) for n in [ko["name"]] + ko.get("alias", [])}:   # Ordner ohne Punkt am Ende (Windows)
+                        self._issue("ort", "Projekt liegt im Ordner %s, Kunde ist aber %s" % (folder, self.items[it["kunde"]]["name"]), it["rel"])
+                if it["phase"] and it["phase"] not in PHASES:
+                    self._issue("phase", "Unbekannte Phase „%s“ bei %s" % (it["phase"], it["name"]), it["rel"])
+        for s in ([] if vault_layout() else self.sections):    # im bisherigen Vault wären das Hunderte Hinweise
+            if not s["linked"] and s["text"] and s["h"].lower() not in ("notizen", "privat", "allgemein"):
+                self._issue("abschnitt", "Abschnitt ohne Verweis: %s" % s["h"], s["daily"], line=s["line"])
+        # Bekannte Namen im Fließtext ohne Verweis
+        known = {}
+        for it in self.items.values():
+            if it["typ"] == "person":
+                for n in [it["name"]] + it["alias"]:
+                    if " " in n.strip():
+                        known[n.strip()] = it["name"]
+        if known and not vault_layout():
+            rx = re.compile(r"(?<![\[\w])(" + "|".join(re.escape(n) for n in sorted(known, key=len, reverse=True)) + r")(?![\w\]])")
+            for it in self.items.values():
+                if it["typ"] in ("daily", "notiz", "gespraech", "termin", "projekt"):
+                    for i, line in enumerate(it["body"].split("\n")):
+                        if line.startswith("## Diktat "):       # Überschrift schreibt work/place selbst, der Verweis steht darunter
+                            continue
+                        plain = LINK_RE.sub("", line)
+                        for m in rx.finditer(plain):
+                            self._issue("name", "Name ohne Verweis: %s" % m.group(1), it["rel"], line=i + it["off"], target=known[m.group(1)])
+
+    # ------------------------------------------------------------------ Ausgabe
+    def brief(self, rel):
+        it = self.items.get(rel)
+        return {"rel": rel, "name": it["name"], "typ": it["typ"]} if it else None
+
+    def org_view(self, rel):
+        o = self.items[rel]
+        ppl = [self.person_row(p, rel) for p in o["personen"]]
+        extra = {}
+        for prj in o["projekte"]:
+            p = self.items[prj]
+            for pr in p["beteiligte"] + p["erwaehnt"]:
+                if pr not in o["personen"]:
+                    extra.setdefault(pr, set()).add(p["name"])
+        body = re.sub(r"^#\s+.*$", "", o["body"], count=1, flags=re.M)
+        body = re.sub(r"^> Diese Datei erzeugt Workplace.*$", "", body, flags=re.M).strip()   # Hinweis der Spiegel-Datei
+        return dict(self.org_fields(rel), notiz=body[:200000], letzter=self.org_letzter(rel), **{
+                "personen": sorted(ppl, key=lambda x: (x["letzter"] or "") , reverse=True),
+                "extern": [dict(self.person_row(pr), via=sorted(v)) for pr, v in extra.items()],
+                "projekte": [self.project_row(p) for p in o["projekte"]],
+                "aufgaben": [t for t in self.tasks if not t["done"] and t["org"] == rel],
+                "abschnitte": sorted([s for s in self.sections if s["org"] == rel], key=lambda s: s["datum"], reverse=True)[:30],
+                "entscheidungen": [d for d in self.decisions if d["projekt"] in o["projekte"]]})
+
+    ORG_FIELDS = ("art", "kurz", "region", "ort", "adresse", "website", "telefon", "email")
+    KUNDE_ARTEN = ("kunde", "interessent")
+
+    def org_fields(self, rel):
+        o = self.items[rel]
+        return dict({k: str(o["fm"].get(k) or "") for k in self.ORG_FIELDS}, rel=rel, name=o["name"], alias=o["alias"])
+
+    def person_row(self, rel, bei=None):
+        """Eine Person als Zeile. bei = Organisation, deren Seite gerade gezeigt wird: dann gilt die Funktion dort."""
+        p = self.items[rel]
+        f = str(p["fm"].get("funktion") or "")
+        orgs = ([{"name": self.items[p["org"]]["name"], "funktion": f, "haupt": True}] if p.get("org") else []) + \
+               [{"name": self.items[o]["name"], "funktion": x, "haupt": False} for o, x in p.get("weitere") or []]
+        dort = next((x for o, x in p.get("weitere") or [] if o == bei), None) if bei else None
+        o = self.items[p["org"]] if p.get("org") else None
+        return {"rel": rel, "name": p["name"], "funktion": f if dort is None else dort,
+                "org": o["name"] if o else "", "orgs": orgs, "region": str(o["fm"].get("region") or "") if o else "",
+                "status": str(p["fm"].get("status") or "aktiv"), "email": str(p["fm"].get("email") or ""), "telefon": str(p["fm"].get("telefon") or ""), "letzter": p.get("letzter"),
+                "projekte": [self.items[x]["name"] for x in p.get("projekte", [])], "alias": p["alias"]}
+
+    def person_view(self, rel):
+        """Kontaktkarte: Stammdaten aus der Personendatei, alles andere aus Verweisen auf diese Person."""
+        p = self.items[rel]
+        row = self.person_row(rel)
+        names = {key(n) for n in [p["name"]] + p["alias"]}
+        linked = lambda raw: any(self.find(m.group(1), "person") is p for m in LINK_RE.finditer(raw))
+        tasks = [t for t in self.tasks if not t["done"] and (t["person"] == rel or linked(t["raw"]))]
+        pn = lambda r: self.items[r]["name"] if r and r in self.items else ""
+        body = re.sub(r"^#\s+.*$", "", p["body"], count=1, flags=re.M)
+        body = re.sub(r"^> Diese Datei erzeugt Workplace.*$", "", body, flags=re.M).strip()   # Hinweis der Spiegel-Datei
+        row.update(
+            email=str(p["fm"].get("email") or ""), telefon=str(p["fm"].get("telefon") or ""),
+            notiz=body[:200000],
+            org_rel=p.get("org"),
+            zusagen=[dict(t, projekt_name=pn(t["projekt"])) for t in tasks if t["zusage"]],
+            aufgaben=[dict(t, projekt_name=pn(t["projekt"])) for t in tasks if not t["zusage"]],
+            termine=sorted([{"rel": it["rel"], "name": it["name"], "datum": it["datum"], "projekt": pn(it.get("projekt"))}
+                            for it in self.items.values() if it["typ"] == "termin" and rel in (it.get("personen") or [])] +
+                           [{"rel": "", "nr": t["nr"], "name": t["name"], "datum": t["datum"], "projekt": pn(t["projekt"])} for t in self.kal if rel in t["personen"]],
+                           key=lambda x: x["datum"], reverse=True),
+            notizen=sorted(({"rel": it["rel"], "name": it["name"], "datum": it["datum"], "projekt": pn(it.get("projekt"))}
+                            for it in self.items.values() if it["typ"] in ("notiz", "gespraech") and rel in (it.get("personen") or [])),
+                           key=lambda x: x["datum"], reverse=True),
+            abschnitte=[{"daily": s["daily"], "datum": s["datum"], "h": s["h"], "projekt": pn(s["projekt"]), "text": (" ".join(s["text"]) if isinstance(s["text"], list) else s["text"])[:600]}
+                        for s in sorted((s for s in self.sections if rel in s["personen"]), key=lambda s: s["datum"], reverse=True)[:20]],
+            projekte_info=[self.project_row(x) for x in p.get("projekte", [])],
+            probleme=[i for i in self.issues if i["rel"] == rel or (i.get("target") and key(i["target"]) in names)])
+        return row
+
+    def project_row(self, rel):
+        p = self.items[rel]
+        open_ = [t for t in self.tasks if t["projekt"] == rel and not t["done"]]
+        nxt = sorted((self.items[t]["datum"], self.items[t]["name"]) for t in p["termine"] if self.items[t]["datum"][:10] >= self.today)
+        nxt = sorted(nxt + [(t["datum"], t["name"]) for t in self.kal if t["projekt"] == rel and t["datum"][:10] >= self.today])
+        return {"rel": rel, "name": p["name"], "phase": p["phase"], "kunde": self.items[p["kunde"]]["name"] if p.get("kunde") else "",
+                "dir": p["dir"], "offen": len(open_), "letzter": p.get("letzter"),
+                "naechster": {"datum": nxt[0][0], "titel": nxt[0][1]} if nxt else None}
+
+    def project_view(self, rel):
+        p = self.items[rel]
+        row = self.project_row(rel)
+        row.update(beteiligte=[self.person_row(x) for x in p["beteiligte"]], erwaehnt=[self.person_row(x) for x in p["erwaehnt"]],
+                   aufgaben=[t for t in self.tasks if t["projekt"] == rel and not t["done"] and not t["zusage"]],
+                   zusagen=[t for t in self.tasks if t["projekt"] == rel and not t["done"] and t["zusage"]],
+                   entscheidungen=[d for d in self.decisions if d["projekt"] == rel],
+                   notizen=sorted([{"rel": n, "name": self.items[n]["name"], "datum": self.items[n]["datum"], "typ": self.items[n]["typ"]}
+                                   for n in p["notizen"]], key=lambda x: x["datum"], reverse=True),
+                   termine=sorted([{"rel": n, "name": self.items[n]["name"], "datum": self.items[n]["datum"]} for n in p["termine"]],
+                                  key=lambda x: x["datum"]),
+                   abschnitte=sorted([s for s in self.sections if s["projekt"] == rel], key=lambda s: s["datum"], reverse=True))
+        return row
+
+    def summary(self):
+        cnt = {}
+        for it in self.items.values():
+            cnt[it["typ"] or "ohne typ"] = cnt.get(it["typ"] or "ohne typ", 0) + 1
+        arts = {}
+        for i in self.issues:
+            arts[i["art"]] = arts.get(i["art"], 0) + 1
+        return {"anzahl": cnt, "aufgaben": sum(1 for t in self.tasks if not t["done"]),
+                "zusagen": sum(1 for t in self.tasks if not t["done"] and t["zusage"]), "probleme": arts}
+
+    def org_letzter(self, rel):
+        """Letzter Kontakt mit einer Organisation: jüngster Daily-Abschnitt, jüngster Kontakt mit einer ihrer Personen oder in ihren Projekten."""
+        o = self.items[rel]
+        ds = [self.items[x].get("letzter") for x in o["personen"] + o["projekte"]] + \
+             [s["datum"] for s in self.sections if s["org"] == rel and s["datum"] <= self.today]
+        return max((d for d in ds if d), default="")
+
+    def orgs(self):
+        return sorted((dict(self.org_fields(o["rel"]), personen=len(o["personen"]), projekte=len(o["projekte"]), letzter=self.org_letzter(o["rel"]))
+                       for o in self.items.values() if o["typ"] == "organisation"),
+                      key=lambda x: x["name"].casefold())
+
+    def people(self):
+        return sorted((self.person_row(p["rel"]) for p in self.items.values() if p["typ"] == "person"), key=lambda x: x["name"].casefold())
+
+
+# ======================================================================= Helfer
+def _m(rx, s):
+    m = rx.search(s)
+    return m.group(1) if m else None
+
+
+def _clean(s):
+    s = LINK_RE.sub(lambda m: m.group(2) or Path(m.group(1)).name, s)
+    return re.sub(r"\s+", " ", s).strip()
+
+
+_HEAD_RE = re.compile(r"^(#{1,6})\s+(.*)$")
+_PROJ_RE = re.compile(r"^\s*(?:\*\*)?Projekt(?:\*\*)?\s*:\s*(?:\*\*)?\s*(\[\[[^\]]+\]\])")
+_KONT_RE = re.compile(r"^\s*(?:\*\*)?Kontakt(?:\*\*)?\s*:\s*(\[\[[^\]]+\]\])")
+_WHO_RE = re.compile(r"\b(an|von)\s+(\[\[[^\]]+\]\])")
+
+
+@functools.lru_cache(maxsize=50000)
+def _similar(a, b):
+    a, b = key(a), key(b)
+    if a == b or abs(len(a) - len(b)) > 2:
+        return a == b
+    # Levenshtein-Abstand höchstens 2 bei Namen ab 8 Zeichen
+    if min(len(a), len(b)) < 8:
+        return False
+    prev = list(range(len(b) + 1))
+    for i, ca in enumerate(a, 1):
+        cur = [i]
+        for j, cb in enumerate(b, 1):
+            cur.append(min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (ca != cb)))
+        prev = cur
+    return prev[-1] <= 2
+
+
+def load(root, today=None):
+    return Index(root, today)
+
+
+if __name__ == "__main__":
+    import json
+    import sys
+    ix = Index(sys.argv[1])
+    print(json.dumps(ix.summary(), ensure_ascii=False, indent=1))
+    for i in ix.issues:
+        print("-", i["art"], "|", i["text"], "|", i["rel"], i["line"] or "")

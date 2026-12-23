@@ -1,0 +1,8259 @@
+#!/usr/bin/env python3
+"""
+Workplace – Server der Desktop-App.
+
+Baut auf cockpit.py (Vault lesen, eng begrenzt schreiben) auf und ergänzt:
+Daten für die neue Oberfläche, Hinweise je Termin, Einstellungen, Ampel,
+Zeitplan der Claude-Routinen, automatische Terminvorbereitung, Erinnerungen
+und Sprachaufnahme. Läuft nur lokal auf http://127.0.0.1:<port>.
+
+Ohne Desktop-Hülle startbar zum Testen:  python server.py
+"""
+import base64
+import datetime as dt
+import difflib
+import hashlib
+import json
+import os
+import re
+import shutil
+import sqlite3
+import subprocess
+import sys
+import threading
+import time
+import traceback
+import urllib.parse
+import zlib
+from http.server import ThreadingHTTPServer
+from pathlib import Path
+
+import cockpit as c
+import neu
+import einrichtung
+import einsortieren
+import analyse
+import quellen
+import quellenvorschlag
+import vorlagen
+import daten
+import kern as K
+import workplace
+import mobil
+import unterwegs
+import hinweis
+import vorschlag
+import lernen
+import aufgaben
+import office
+import secrets
+import social
+import mimetypes
+
+APP_DIR = c.APP_DIR
+DATA_DIR = c.DATA_DIR
+STATE_PATH = DATA_DIR / "state.json"
+HINTS_PATH = DATA_DIR / "hints.json"
+VERSION = (APP_DIR / "version.txt").read_text(encoding="utf-8").strip() if (APP_DIR / "version.txt").exists() else "dev"
+IS_WIN = os.name == "nt"
+IS_MAC = sys.platform == "darwin"
+NO_WINDOW = 0x08000000 if IS_WIN else 0
+for sub in ("data", "logs", "backup", "models"):
+    (DATA_DIR / sub).mkdir(parents=True, exist_ok=True)
+
+# Die Desktop-Hülle (app.py) hängt hier ihre Funktionen ein. Ohne Hülle passiert nichts.
+HOOKS = {k: (lambda *a, **kw: None) for k in (
+    "show_main", "toggle_float", "show_float", "notify", "float_opacity", "float_flags", "float_size", "float_hover", "float_drag", "quit", "reload",
+    "settings_changed", "status_changed", "set_autostart", "apply_update", "icon_changed")}
+HOOKS["autostart_state"] = lambda: None
+HOOKS["hotkeys_state"] = lambda: {}
+HOOKS["pick_folder"] = lambda start="": None      # Ordner-Auswahl der Desktop-Hülle
+HOOKS["doc_window"] = lambda rel: False             # Dokument in eigenem Fenster (ab 2.0.63); ohne Hülle öffnet der Browser es
+HOOKS["doc_window_close"] = lambda rel: False
+
+# ======================================================================= Einstellungen
+APP_DEFAULTS = {
+    "float_on_start": True, "float_opacity": 0.82, "float_hide_share": True, "float_hide_meeting": False,
+    "main_hide_share": True,
+    "avatar": "", "avatar_anim": "dezent", "avatar_every": 14, "avatar_eyes": True, "avatar_me": {}, "photo_anim": True, "photo_ring": True,
+    "setup_done": False,
+    "theme": "siebdruck", "theme_dark": False,     # Design-Set (Einstellungen › Darstellung)
+    "theme_farben": {},     # je Set „hintergrund+hauptfarbe“, leer = wie im Set
+    "logo_anim": True,                             # Bewegtes Logo (Einstellungen › Darstellung)
+    "stamm_web": True,
+    "quellen_auto": False,                         # einmal im Monat selbst nach neuen News- und Event-Quellen suchen
+    "lang": "auto",                                # Sprache der Oberfläche: auto (Windows-Sprache), de oder en
+    "avatar_icon": True,
+    "leser": [],                                   # Leserrollen für „Wie Zielgruppe lesen“ (leer = LESER_START)
+    "dev_mode": False,
+    "workspaces": [],
+    "energy": {},
+    "lunch": "",
+    "backup_on": False, "backup_dir": "", "backup_every": "täglich", "backup_time": "18:00", "backup_day": 4, "backup_scope": "alles",
+    # Alte Sicherungen löschen: erst nach Einschalten; Tage für volle und für reine Notiz-Sicherungen, dazu eine Mindestzahl, die immer bleibt
+    "backup_clean": False, "backup_keep_full": 30, "backup_keep_notes": 90, "backup_keep_min": 2,
+    "backup_max_gb": 0,             # Obergrenze für alle Sicherungen dieses Vaults zusammen, 0 = keine
+    "mobil_on": False, "mobil_dir": "", "mobil_every": 5,
+    "unterwegs_on": False, "unterwegs_url": "", "unterwegs_vorbereitung": True, "unterwegs_kontakte": True,     # Handy-App über die eigene Webadresse, Ende-zu-Ende verschlüsselt (unterwegs.py)
+    "linkedin_dir": "",      # Ordner mit dem LinkedIn-Datenexport (Connections.csv) für den Abgleich im Radar; nur gelesen     # Status und Eingang fürs Handy über einen Cloud-Ordner (mobil.py)
+    "whisper_vocab": True,
+    "open_with": "",            # "obsidian" oder "cockpit"; leer = Obsidian, wenn installiert
+    "float_clickthrough": False, "float_x": None, "float_y": None, "float_px": None, "float_py": None, "float_compact": False,
+    "remind_before_on": True, "remind_before_min": 15, "remind_after_on": True, "remind_zusagen_on": True,
+    "remind_warten_on": True, "remind_evening_on": True, "quiet_in_meetings": True,
+    "prep_auto": True, "prep_evening": "17:30", "prep_from": "06:30", "prep_until": "21:00",
+    "whisper_model": "small", "claude_target": "cowork", "hotkeys_on": True,
+    "update_source": "", "routines": {},
+    # Profil und Gewohnheiten (bei der Einrichtung gesetzt)
+    "user_name": "", "user_role": "",
+    "doc_hint_pptx": "Nimm Folien und Gestaltung aus meinen Vorlagen im Vault, falls vorhanden.",
+    "doc_hint_docx": "Nimm die passende Vorlage aus meinem Vault, falls vorhanden, und schreib in meinem Stil.",
+    "style_file": "", "daily_subfolders": True,
+    # Vorlagen und Werkstatt
+    "company": "", "tpl_dir": "", "tpl_roles": {}, "doc_pdf": True, "doc_model": "sonnet",
+    "no_client_folders": ["Eigene Projekte", "Intern", "Privat"],
+    "internal_series": ["wochenplanung", "jour fixe", "weekly", "^abgesagt", "^sie folgen"],
+}
+ROUTINES = [
+    {"name": "morgenbriefing", "label": "Morgenbriefing", "days": [0, 1, 2, 3, 4], "times": ["06:45"], "web": False},
+    {"name": "sprachnotizen", "label": "Sprachnotizen einordnen", "days": [0, 1, 2, 3, 4, 5, 6], "times": ["13:00", "18:00", "21:00"], "web": False},
+    {"name": "wochenabschluss", "label": "Wochenabschluss", "days": [4], "times": ["16:00"], "web": False},
+    {"name": "lagebriefing", "label": "Lage-Briefing", "days": [0], "times": ["06:15"], "web": True},
+    {"name": "umfeldradar", "label": "Umfeld-Radar (alle 4 Wochen)", "days": [0], "times": ["07:30"], "web": True, "every_days": 27},
+    {"name": "beitraege", "label": "Beitrags-Ideen (wöchentlich)", "days": [0], "times": ["08:15"], "web": False},
+]
+DAYNAMES = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"]
+_cfg_lock = threading.Lock()
+
+
+def load_cfg():
+    cfg = c.load_config()
+    app = dict(APP_DEFAULTS)
+    app.update(cfg.get("app") or {})
+    r = {}
+    for R in ROUTINES:
+        mine = (app.get("routines") or {}).get(R["name"]) or {}
+        r[R["name"]] = {"on": mine.get("on", True), "times": mine.get("times") or R["times"]}
+    app["routines"] = r
+    cfg["app"] = app
+    return cfg
+
+
+def save_cfg_patch(patch_app=None, patch_root=None):
+    """Schreibt Änderungen in config.json, ohne andere Einträge (z. B. den Kalender-Link) anzufassen."""
+    with _cfg_lock:
+        raw = {}
+        if c.CONFIG_PATH.exists():
+            raw = json.loads(c.CONFIG_PATH.read_text(encoding="utf-8-sig") or "{}")
+        if patch_root:
+            raw.update(patch_root)
+        if patch_app:
+            app = raw.get("app") or {}
+            app.update(patch_app)
+            raw["app"] = app
+        tmp = c.CONFIG_PATH.with_suffix(".tmp")
+        tmp.write_text(json.dumps(raw, ensure_ascii=False, indent=2), encoding="utf-8")
+        c.safe_replace(tmp, c.CONFIG_PATH)
+
+
+# ======================================================================= Zustand (klein, als JSON)
+_state_lock = threading.Lock()
+
+
+def load_json_kept(path: Path):
+    """JSON-Datei lesen. Ist sie beschädigt, wird sie erst als Kopie im Sicherungsordner abgelegt
+    (…-beschaedigt-<Zeit>.json), bevor mit einem leeren Stand weitergearbeitet wird."""
+    if not path.exists():
+        return {}
+    for i in range(40):      # kurz gesperrt (Virenscanner, Sicherung) heißt nicht beschädigt: warten, notfalls Fehler melden
+        try:
+            roh = path.read_bytes()
+            break
+        except FileNotFoundError:
+            return {}
+        except OSError:
+            if i == 39:
+                raise
+            time.sleep(0.05)
+    try:
+        v = json.loads(roh.decode("utf-8"))
+        return v if isinstance(v, dict) else {}
+    except Exception:
+        try:
+            bak = DATA_DIR / "backup"
+            bak.mkdir(exist_ok=True)
+            dst = bak / ("%s-beschaedigt-%s%s" % (path.stem, time.strftime("%Y%m%d-%H%M%S"), path.suffix))
+            if not dst.exists():
+                shutil.copy2(path, dst)
+                print("Beschädigte Datei gesichert:", dst)
+        except Exception as ex:
+            print("Sicherung der beschädigten Datei:", ex)
+        return {}
+
+
+def state_get():
+    with _state_lock:
+        return load_json_kept(STATE_PATH)
+
+
+def state_update(fn):
+    with _state_lock:
+        st = load_json_kept(STATE_PATH)
+        fn(st)
+        tmp = STATE_PATH.with_suffix(".tmp")
+        tmp.write_text(json.dumps(st, ensure_ascii=False, indent=1), encoding="utf-8")
+        c.safe_replace(tmp, STATE_PATH)
+        return st
+
+
+KANBAN_COLS = [{"id": "backlog", "name": "Backlog", "role": "", "wip": 0}, {"id": "woche", "name": "Diese Woche", "role": "", "wip": 0},
+               {"id": "arbeit", "name": "In Arbeit", "role": "arbeit", "wip": 3}, {"id": "wartet", "name": "Wartet auf", "role": "wartet", "wip": 0}]
+KANBAN_ROLES = ("", "arbeit", "wartet")
+
+
+def _kb_col(x):
+    """Spalte mit fester Rolle (zählt als „in Arbeit“ oder „wartet“, unabhängig vom Namen) und Grenze (nur Warnung)."""
+    role = x.get("role") if x.get("role") in KANBAN_ROLES else ("arbeit" if x["id"] == "arbeit" else "wartet" if x["id"] == "wartet" else "")
+    try:
+        wip = max(0, min(99, int(x.get("wip") or 0)))
+    except (TypeError, ValueError):
+        wip = 0
+    return {"id": x["id"], "name": x["name"], "role": role, "wip": wip}
+
+
+def kanban_get():
+    """Eigene Board-Spalten, Zuordnung und Bewegungsprotokoll (nur im Datenordner, der Vault bleibt unverändert)."""
+    k = state_get().get("kanban") or {}
+    cols = [_kb_col(x) for x in (k.get("cols") or []) if isinstance(x, dict) and x.get("id") and x.get("name")] or [dict(x) for x in KANBAN_COLS]
+    return {"cols": cols, "map": {a: b for a, b in (k.get("map") or {}).items() if isinstance(a, str) and isinstance(b, str)},
+            "log": [x for x in (k.get("log") or []) if isinstance(x, dict)][-600:]}
+
+
+def kanban_set(req):
+    now = dt.datetime.now().isoformat(timespec="minutes")
+
+    def fn(st):
+        k = st.setdefault("kanban", {})
+        log = k.setdefault("log", [])
+        if isinstance(req.get("cols"), list):
+            cols, seen = [], set()
+            for x in req["cols"][:12]:
+                cid = re.sub(r"[^a-z0-9_-]", "", str((x or {}).get("id") or "").lower())[:24]
+                nm = str((x or {}).get("name") or "").strip()[:40]
+                if cid and nm and cid not in seen:
+                    seen.add(cid); cols.append(_kb_col({"id": cid, "name": nm, "role": (x or {}).get("role"), "wip": (x or {}).get("wip")}))
+            if not cols:
+                raise ValueError("Mindestens eine Spalte nötig")
+            k["cols"] = cols
+            ids = {x["id"] for x in cols}
+            k["map"] = {a: (b if b in ids else cols[0]["id"]) for a, b in (k.get("map") or {}).items()}
+        for m in (req.get("move") or [])[:500]:
+            key, col = str((m or {}).get("key") or "")[:400], str((m or {}).get("col") or "")[:24]
+            if key:
+                mp = k.setdefault("map", {})
+                if col:
+                    mp[key] = col
+                    log.append({"k": key, "c": col, "t": now})
+                else:
+                    mp.pop(key, None)
+        for key in (req.get("done") or [])[:500]:
+            key = str(key or "")[:400]
+            if key:
+                log.append({"k": key, "c": "__done", "t": now})
+        for key in (req.get("undone") or [])[:500]:      # „Rückgängig“: der Haken zählt nicht mehr als erledigt
+            i = next((n for n in range(len(log) - 1, -1, -1) if log[n].get("k") == str(key) and log[n].get("c") == "__done"), None)
+            if i is not None:
+                del log[i]
+        if len(log) > 2000:
+            k["log"] = log[-2000:]
+        if len(k.get("map") or {}) > 3000:     # alte Einträge kappen
+            k["map"] = dict(list(k["map"].items())[-3000:])
+    state_update(fn)
+    if isinstance(req.get("cols"), list):
+        _aufr["sig"] = None         # Spalten umgebaut: Verzeichnis beim nächsten Laden neu abgleichen
+    spalten_in_db(req.get("move") or [])
+    return kanban_get()
+
+
+def spalten_in_db(moves):
+    """Board-Spalte auch in der Datenbank führen (Schlüssel „id:A-12“), damit sie mit dem Vault gesichert wird."""
+    L = [(str(m.get("key"))[3:], str(m.get("col") or "")[:24]) for m in moves if isinstance(m, dict) and str(m.get("key") or "").startswith("id:A-")]
+    if not L:
+        return
+    try:
+        v = Path(load_cfg().get("vault_path") or "")
+        if workplace.kern_on(v):
+            with workplace.kern_of(v) as k:
+                for tid, col in L:
+                    if k.aufgabe(tid):
+                        k.aufgabe_setzen(tid, spalte=col)
+    except Exception as ex:
+        print("Board-Spalte in die Datenbank:", ex)
+
+
+# Vorschläge von Claude für das Board: eine Datei, die Claude schreibt; erst ein Klick macht daraus eine Aufgabe
+SUG_FILE = "System/Board-Vorschläge.md"
+SUG_RE = re.compile(r"^\s*[-*]\s+\[ \]\s+(.+?)\s*$")
+
+
+def board_sug(vault):
+    f = vault / SUG_FILE
+    if not c.WORKPLACE or not f.is_file():
+        return []
+    out = []
+    lines = (c.read(f) or "").replace("\r", "").split("\n")
+    for i, l in enumerate(lines):
+        m = SUG_RE.match(l)
+        if not m:
+            continue
+        txt = m.group(1)
+        col = ""
+        mc = re.search(r"\s*→\s*([^\[\]→]+)$", txt)
+        if mc:
+            col, txt = mc.group(1).strip(), txt[:mc.start()].strip()
+        mp = re.search(r"\[\[([^\]|#]+)(?:\|[^\]]*)?\]\]", txt)
+        proj = mp.group(1).strip() if mp else ""
+        why = ""
+        if i + 1 < len(lines):
+            mw = re.match(r"^\s+[-*]\s+(?:Grund|Warum):\s*(.+)$", lines[i + 1])
+            if mw:
+                why = mw.group(1).strip()
+        clean = re.sub(r"\s+", " ", re.sub(r"\[\[([^\]|#]+)(?:\|([^\]]*))?\]\]", lambda m_: m_.group(2) or m_.group(1), txt)).strip()
+        out.append({"line": i, "raw": l, "text": clean, "task": re.sub(r"\s+", " ", re.sub(r"\[\[([^\]|#]+)(?:\|([^\]]*))?\]\]", lambda m_: m_.group(2) or m_.group(1),
+                                                                   re.sub(r"\s*\[\[[^\]]+\]\]\s*$", "", txt))).strip() or clean,
+                    "project": proj, "col": col, "why": why})
+    return out[:40]
+
+
+def board_sug_act(cfg, req):
+    vault = Path(cfg["vault_path"])
+    op, line, raw = req.get("op"), req.get("line"), str(req.get("raw") or "")
+    cur = next((x for x in board_sug(vault) if x["line"] == line and x["raw"] == raw), None)
+    if not cur:
+        raise c.Conflict("Der Vorschlag hat sich inzwischen geändert. Bitte neu laden.")
+    res = {"ok": True}
+    if op == "accept":
+        rel = ""
+        if cur["project"]:
+            try:
+                rel = workplace.project(cur["project"])["path"]
+            except c.Conflict:
+                rel = ""
+        task = cur["task"]
+        if not rel:     # Projekt unbekannt: in die Daily, dann aber mit dem Namen im Text, sonst ginge der Bezug verloren
+            rel = daily_today()["path"]
+            task = cur["text"]
+        r_ = workplace.task_add(vault, cfg, rel, task, str(req.get("due") or ""))
+        res["path"] = rel
+        col = str(req.get("col") or "")
+        if col and isinstance(r_, dict) and r_.get("tid"):
+            kanban_set({"move": [{"key": "id:" + r_["tid"], "col": col}]})
+    elif op != "drop":
+        raise c.Conflict("Unbekannte Aktion")
+
+    def fn(lines):
+        if line < len(lines) and lines[line] == raw:
+            nxt = line + 1 if line + 1 < len(lines) and re.match(r"^\s+[-*]\s+(?:Grund|Warum):", lines[line + 1]) else line
+            return lines[:line] + lines[nxt + 1:]
+        raise c.Conflict("Der Vorschlag hat sich inzwischen geändert. Bitte neu laden.")
+    quellen._edit(vault, cfg, SUG_FILE, "Board-Vorschlag " + ("angenommen" if op == "accept" else "verworfen"), fn)
+    ui_refresh_soon()
+    return res
+
+
+# ======================================================================= Hinweise je Termin
+_hints_lock = threading.Lock()
+
+
+def ev_key(e):
+    return (e.get("start") or "")[:16] + "|" + (e.get("title") or "")
+
+
+_hints_rw = threading.Lock()    # Lesen + Ändern + Schreiben als ein Schritt (sonst gehen Hinweise bei gleichzeitigen Aufrufen verloren)
+
+
+def hints_all():
+    with _hints_lock:
+        return load_json_kept(HINTS_PATH)
+
+
+def hints_save(h):
+    with _hints_lock:
+        tmp = HINTS_PATH.with_suffix(".tmp")
+        tmp.write_text(json.dumps(h, ensure_ascii=False, indent=1), encoding="utf-8")
+        c.safe_replace(tmp, HINTS_PATH)
+    try:
+        export_hints(h)
+    except Exception as ex:
+        print("Hinweise-Export:", ex)
+
+
+def hint_add(key, text, source="Sprache"):
+    with _hints_rw:
+        return _hint_add(key, text, source)
+
+
+def _hint_add(key, text, source="Sprache"):
+    text = (text or "").strip()
+    if not text or "|" not in key:
+        raise c.Conflict("Hinweis leer")
+    h = hints_all()
+    h.setdefault(key, []).append({"at": dt.datetime.now().isoformat(timespec="minutes"), "text": text[:4000], "src": source})
+    hints_save(h)
+
+
+def hints_umziehen(moves):
+    """Termin im Kalender verschoben oder umbenannt: Die Hinweise ziehen mit um. moves: [(alter, neuer Schlüssel)]."""
+    if not moves:
+        return
+    with _hints_rw:
+        h, n = hints_all(), 0
+        for alt, neu_k in moves:
+            if h.get(alt) and alt != neu_k:
+                h[neu_k] = h.get(neu_k, []) + h.pop(alt)
+                n += 1
+        if n:
+            hints_save(h)
+    ziel = dict(moves)
+    vault = Path(load_cfg()["vault_path"])
+    if workplace.kern_on(vault):
+        with workplace.kern_of(vault) as k:
+            k.fuer_umziehen(moves)
+    elif any(x.get("for_key") in ziel for x in state_get().get("slots") or []):       # geblockte Vorbereitungszeit gehört weiter zum selben Termin
+        state_update(lambda st: [x.__setitem__("for_key", ziel[x["for_key"]]) for x in st.get("slots") or [] if x.get("for_key") in ziel])
+
+
+FIELD_LBL = {"bring": "Ich bringe ein", "expect": "Ich erwarte"}
+
+
+def hint_set(key, kind, text):
+    with _hints_rw:
+        return _hint_set(key, kind, text)
+
+
+def _hint_set(key, kind, text):
+    """Feld „Ich bringe ein“ / „Ich erwarte“ zu einem Termin: genau ein Eintrag je Feld, leer = entfernen."""
+    if kind not in FIELD_LBL or "|" not in key:
+        raise c.Conflict("Unbekanntes Feld")
+    h = hints_all()
+    L = [x for x in h.get(key, []) if x.get("kind") != kind]
+    text = (text or "").strip()
+    if text:
+        L.append({"at": dt.datetime.now().isoformat(timespec="minutes"), "text": text[:2000], "src": "Feld", "kind": kind})
+    if L:
+        h[key] = L
+    else:
+        h.pop(key, None)
+    hints_save(h)
+
+
+def hint_line(x):
+    return (FIELD_LBL[x["kind"]] + ": " if x.get("kind") in FIELD_LBL else "") + x["text"].replace("\n", " · ")
+
+
+def hint_del(key, idx):
+    with _hints_rw:
+        return _hint_del(key, idx)
+
+
+def _hint_del(key, idx):
+    h = hints_all()
+    if key in h and 0 <= idx < len(h[key]):
+        h[key].pop(idx)
+        if not h[key]:
+            del h[key]
+        hints_save(h)
+
+
+def export_hints(h):
+    """Schreibt die Hinweise kommender Termine in den Vault, damit die Routinen sie lesen."""
+    cfg = load_cfg()
+    vault = Path(cfg["vault_path"])
+    today = dt.date.today().isoformat()
+    rows = sorted((k, v) for k, v in h.items() if k[:10] >= today and v)
+    lines = ["---", "typ: hinweise", "stand: " + dt.datetime.now().isoformat(timespec="minutes"), "---", "",
+             "# Hinweise für Vorbereitungen", "",
+             "Von Workplace erzeugt, nicht von Hand bearbeiten. Hinweise, die zu kommenden Terminen eingesprochen oder notiert wurden.", ""]
+    for k, v in rows:
+        start, title = k.split("|", 1)
+        lines += ["## %s · %s" % (start.replace("T", " "), title), "termin: " + start, ""]
+        lines += ["- " + hint_line(x) for x in v] + [""]
+    if not rows:
+        lines += ["Derzeit keine Hinweise.", ""]
+    p = vault / c.PATHS["cockpit"] / "Hinweise für Vorbereitungen.md"
+    c.write_text(p, "\n".join(lines), False)
+
+
+# ======================================================================= Termine einordnen
+INTERNAL = re.compile(r"wochenplanung|jour fixe|weekly|^sie folgen|^abgesagt", re.I)
+
+
+def set_internal(words):
+    """Interne Serien (Jour fixe, Weekly …) werden nicht vorbereitet; Liste in den Einstellungen."""
+    global INTERNAL
+    try:
+        INTERNAL = re.compile("|".join(w for w in words if str(w).strip()) or "^$", re.I)
+    except re.error:
+        INTERNAL = re.compile("|".join(re.escape(w) for w in words if str(w).strip()) or "^$", re.I)
+BLOCK = re.compile(r"vorbereit|blocker|fokuszeit|arbeitsblock|^fahrt|^rückfahrt|mittagspause|^anreise|^abreise", re.I)
+
+
+def ev_kind(e):
+    t = e.get("title") or ""
+    if re.search(r"privat", t, re.I) or e.get("private"):
+        return "priv"
+    if e.get("optional") or e.get("recurring"):
+        return "ser"
+    dur = (dt.datetime.fromisoformat(e["end"]) - dt.datetime.fromisoformat(e["start"])).total_seconds() / 3600
+    if BLOCK.search(t) or dur > 5:
+        return "blk"
+    if (e.get("meeting") or e.get("talk")) and not INTERNAL.search(t):
+        return "prep"
+    return "blk"
+
+
+SEC_RE = re.compile(r"^##\s+(.+?)\s*\n(.*?)(?=^##\s|\Z)", re.M | re.S)
+
+
+def prep_sections(body):
+    return {m.group(1).strip(): m.group(2).strip() for m in SEC_RE.finditer(body or "")}
+
+
+def due_iso(s, today):
+    m = re.match(r"(\d{1,2})\.(\d{1,2})\.(\d{2,4})?", s or "")
+    if not m:
+        return None
+    y = int(m.group(3)) if m.group(3) else today.year
+    if y < 100:
+        y += 2000
+    try:
+        d = dt.date(y, int(m.group(2)), int(m.group(1)))
+    except ValueError:
+        return None
+    if not m.group(3):
+        if (d - today).days > 180:
+            d = d.replace(year=y - 1)
+        elif (today - d).days > 180:
+            d = d.replace(year=y + 1)
+    return d.isoformat()
+
+
+def workdays(today, n=10):
+    d = today
+    if d.weekday() >= 5:
+        d += dt.timedelta(days=7 - d.weekday())
+    d -= dt.timedelta(days=d.weekday())        # Montag dieser Woche
+    out = []
+    while len(out) < n:
+        if d.weekday() < 5:
+            out.append(d)
+        d += dt.timedelta(days=1)
+    return out
+
+
+# ======================================================================= Daten für die Oberfläche
+_ui = {"data": None, "built": 0, "building": False, "error": None}
+_ui_lock = threading.Lock()
+
+
+def summ(body):
+    out = []
+    for l in (body or "").splitlines():
+        t = l.strip()
+        if not t or t.startswith(("---", "|", "<!--")):
+            continue
+        if t.startswith("#"):
+            h = t.lstrip("#").strip()
+            if h and not re.match(r"^\d{4}-\d{2}-\d{2}", h):
+                out.append({"h": c.clean_md(h)})
+            continue
+        t = c.clean_md(re.sub(r"^[-*>]\s+(\[.\]\s+)?", "", t))
+        if len(t) > 2:
+            out.append({"p": t[:400]})
+        if len(out) >= 80:
+            break
+    return out
+
+
+_kern_auto = set()
+
+
+def zugang_schreiben(v_):
+    """System/Claude-Zugang.md: wie Claude den Kern über die Kommandozeile ändert, mit den Pfaden dieses Rechners.
+    Eigene Datei der App, wird nur neu geschrieben, wenn sich der Inhalt ändert."""
+    py = Path(sys.executable)
+    if py.name.lower() == "pythonw.exe" and (py.parent / "python.exe").exists():
+        py = py.parent / "python.exe"
+    f = v_ / "System" / "Claude-Zugang.md"
+    txt = K.zugang_text(str(v_), str(py), str(APP_DIR / "kern.py"))
+    try:
+        if not f.exists() or f.read_text(encoding="utf-8") != txt:
+            f.parent.mkdir(parents=True, exist_ok=True)
+            f.write_text(txt, encoding="utf-8")
+    except OSError:
+        pass
+
+
+def _zusage_name(t):
+    """Zusage in einer Notiz: Wurde die Person inzwischen umbenannt, zeigt die Liste den heutigen Namen. Die Notiz behält ihren Wortlaut."""
+    m = re.search(r"\b(an|von)\s+\[\[([^\]|]+)(?:\|([^\]]*))?\]\]", t.get("raw") or "") if c.WORKPLACE and "#zusage" in (t.get("raw") or "") else None
+    if not m:
+        return t.get("text")
+    neu_ = c.aktueller_name(m.group(2), "person")
+    return t["text"].replace("%s %s" % (m.group(1), m.group(3) or m.group(2)), "%s %s" % (m.group(1), neu_), 1)
+
+
+def build_ui():
+    cfg = load_cfg()
+    set_internal(cfg["app"]["internal_series"])
+    try:   # Workplace mit Datenbank: Spiegel-Dateien und Projektköpfe vor dem Lesen abgleichen
+        v_ = Path(cfg.get("vault_path") or "")
+        if daten.is_workplace(v_) and c.WORKPLACE and not K.exists(v_) and str(v_) not in _kern_auto:
+            _kern_auto.add(str(v_))           # einmal je Ordner und Sitzung versuchen
+            probe = workplace.kern_build(v_, cfg)
+            if not probe.get("fehler"):       # ohne Fehler gleich aufbauen; sonst zeigt Einstellungen › Datenbank die Funde
+                rep = workplace.kern_build(v_, cfg, apply=True)
+                log_protocol("Datenbank automatisch aufgebaut: " + ", ".join("%d %s" % (n, t) for t, n in rep["angelegt"].items()))
+                push_msg("Datenbank angelegt", "Organisationen, Personen, Projekte und Termine stehen jetzt in der Datenbank.", "einstellungen")
+        if daten.is_workplace(v_) and workplace.kern_on(v_):
+            workplace.kern_sync(v_, cfg)      # Hinweise merkt sich die Datenbank selbst (Datenprüfung)
+            zugang_schreiben(v_)
+    except Exception:
+        traceback.print_exc()
+    d = c.build_data(cfg)
+    if d.get("error"):
+        raise RuntimeError(d["error"])
+    today = dt.date.fromisoformat(d["today"])
+    now = dt.datetime.now()
+    days = c.LAST.get("days", [])
+    hide = c.LAST.get("hide_tags", set())
+    projects = d["projects"]
+    pby = {p["name"]: p for p in projects}
+    kmap = {p["name"]: p.get("kunde") for p in projects}
+    # Institution einer Person (für Termine ohne Projekt und Zusagen)
+    cinst = {}
+    for cn in d.get("contacts") or []:
+        ins = cn.get("inst")
+        ins = ins[0] if isinstance(ins, list) and ins else ins
+        if ins and isinstance(ins, str) and ins.strip().lower() != str(cfg["app"].get("company") or "").strip().lower():
+            cinst[cn["name"].lower()] = ins
+    # ---------- Kunden
+    ku = {}
+    for p in projects:
+        if p["group"] == "done" or not p.get("kunde") or p["kunde"].lower() in {x.lower() for x in cfg["app"]["no_client_folders"]}:
+            continue
+        k = ku.setdefault(p["kunde"], {"name": p["kunde"], "projects": [], "paths": {}, "inst": set()})
+        k["projects"].append(p["name"])
+        k["paths"][p["name"]] = p["path"]
+        k["inst"].update(p.get("inst") or [])
+    try:   # frisch angelegte Kundenordner ohne Projekt auch zeigen (nicht im Workplace: dort sind Kunden Organisationen aus der Datenbank)
+        for kn in ([] if c.WORKPLACE and c.LAST.get("ix") else workplace.kunden_folders(Path(cfg["vault_path"]), cfg, set(ku))):
+            ku[kn] = {"name": kn, "projects": [], "paths": {}, "inst": set()}
+    except Exception:
+        traceback.print_exc()
+    ix = c.LAST.get("ix") if c.WORKPLACE else None
+    if ix:   # Workplace: Kunde ist, wer als Kunde/Interessent geführt wird oder ein Projekt hat
+        for o in ix.orgs():
+            if o["art"].lower() in ix.KUNDE_ARTEN and o["name"] not in ku:
+                ku[o["name"]] = {"name": o["name"], "projects": [], "paths": {}, "inst": set()}
+            elif o["art"].lower() == "intern":
+                ku.pop(o["name"], None)         # eigene Organisation ist kein Kunde (ihre Projekte bleiben im Workplace)
+    for k in ku.values():
+        k["inst"] = sorted(k["inst"])
+    kunden = sorted(ku.values(), key=lambda k: k["name"].lower())
+    try:
+        kunden = neu.kunden_details(kunden, d, cfg)
+    except Exception:
+        traceback.print_exc()
+    # ---------- Vorbereitungen von Claude
+    preps_by_termin = {}
+    for b in d["briefings"]:
+        if b["typ"] == "terminvorbereitung" and b["termin"]:
+            t = b["termin"][:16]
+            if t not in preps_by_termin or b["mtime"] > preps_by_termin[t]["mtime"]:
+                preps_by_termin[t] = {"path": b["path"], "mtime": b["mtime"], "sec": prep_sections(b["body"])}
+    pmap = {(p["start"], p["title"]): p for p in d["preps"]}
+    da = {ev_key(e) for e in d["events"]}
+    neben_jetzt(Path(cfg["vault_path"]))
+    hints_umziehen(list(c.LAST.get("kal_moves") or []) + [(alt, ev_key(e)) for e in d["events"] for alt in e.get("frueher") or [] if alt not in da])
+    hints = hints_all()
+
+    def prep_zu(e):         # auch nach dem Verschieben: Vorbereitung liegt noch unter dem früheren Beginn
+        return next((preps_by_termin[t] for t in [e["start"][:16]] + [x[:16] for x in reversed(e.get("frueher") or [])] if t in preps_by_termin), None)
+    # ---------- Termine der Woche (diese und nächste)
+    wd = workdays(today, 10)
+    news_link = {n["id"]: n.get("link") for n in d["news"]["items"]}
+
+    def evd(e):
+        p = pmap.get((e["start"], e["title"]))
+        k = ev_kind(e)
+        key = ev_key(e)
+        return {"key": key, "start": e["start"], "end": e["end"], "title": e["title"], "loc": (e.get("loc") or "")[:80],
+                "project": e.get("project"), "kunde": kmap.get(e.get("project")) or next((cinst[n.lower()] for n in (e.get("persons") or []) if n.lower() in cinst), None),
+                "project_path": e.get("project_path"), "persons": e.get("persons") or [],
+                "optional": e.get("optional", False), "recurring": e["recurring"], "meeting": e["meeting"],
+                "talk": e.get("talk", False), "kind": k, "cats": (e.get("cats") or [])[:4],
+                "todos": [re.sub(r"\s*#zusage\b", "", t["text"]) for t in (p["todos"] if p else [])][:6],
+                "note": e.get("note"),
+                "snips": [{"date": s["date"], "text": s["text"]} for s in (p["snippets"] if p else [])][:4],
+                "news": [{"title": n["title"], "via": n.get("via") or n["source"], "date": n["date"],
+                          "link": n.get("link") or news_link.get(n.get("id"))} for n in ((p.get("news") or []) if p else [])][:4],
+                "people": [{"name": x["name"], "inst": x.get("inst"), "funktion": x.get("funktion"), "last": x.get("last")}
+                           for x in (p["persons"] if p else [])][:4],
+                "followup": p.get("followup") if p else None,
+                "prep": prep_zu(e), "tnr": e.get("tnr"),
+                "hints": hints.get(key, [])}
+    weekev, allday = {}, {}
+    for day in wd:
+        iso = day.isoformat()
+        evs = [x for x in d["events"] if x["start"][:10] == iso and not x.get("follow")]
+        weekev[iso] = [evd(x) for x in evs if not x["allday"]]
+        allday[iso] = list(dict.fromkeys(x["title"] for x in evs if x["allday"]))      # derselbe Feiertag aus zwei Kalendern nur einmal
+    # Kalender über mehrere Wochen (vor und zurück): schlanke Einträge für alle Tage außerhalb der zwei Wochen oben
+    calev, calad = {}, {}
+    wset = {x.isoformat() for x in wd}
+    for x in d["events"]:
+        iso = x["start"][:10]
+        if iso in wset or x.get("follow"):
+            continue
+        if x["allday"]:
+            if x["title"] not in calad.setdefault(iso, []):
+                calad[iso].append(x["title"])
+            continue
+        calev.setdefault(iso, []).append({"key": ev_key(x), "start": x["start"], "end": x["end"], "title": x["title"], "loc": (x.get("loc") or "")[:80],
+                                          "kunde": kmap.get(x.get("project")) or next((cinst[n.lower()] for n in (x.get("persons") or []) if n.lower() in cinst), None),
+                                          "project": x.get("project"), "persons": x.get("persons") or [], "kind": ev_kind(x), "talk": x.get("talk", False),
+                                          "cats": (x.get("cats") or [])[:4], "todos": [], "lite": True, "tnr": x.get("tnr")})
+    geplant = neu.slots_als_termine(slots_lesen(Path(cfg["vault_path"])))      # Eingeplantes belegt die Zeit ebenso
+    cap = c.capacity(d["events"] + geplant, wd[0] if wd[0] > today else today, cfg)
+    cap += c.capacity(d["events"] + geplant, wd[5], cfg)
+    # heute (auch am Wochenende) für Schwebefenster und Erinnerungen
+    todays = [evd(x) for x in d["events"] if x["start"][:10] == today.isoformat() and not x["allday"] and not x.get("follow")]
+    upcoming = [evd(x) for x in d["events"] if today.isoformat() <= x["start"][:10] <= (today + dt.timedelta(days=4)).isoformat()
+                and not x["allday"] and not x.get("follow")]
+    # Projekttermine für den Schreibtisch: 90 Tage voraus (die 4-Tage-Liste reicht dort nicht)
+    upcoming_p = [evd(x) for x in d["events"] if today.isoformat() <= x["start"][:10] <= (today + dt.timedelta(days=90)).isoformat()
+                  and not x["allday"] and not x.get("follow") and x.get("project")]
+    belegt = {}         # belegte Zeiten der nächsten 90 Tage für „Zeitblock einplanen“ (nur Uhrzeiten; ganztags = True)
+    for x in d["events"]:
+        if not today.isoformat() <= x["start"][:10] <= (today + dt.timedelta(days=90)).isoformat() or x.get("follow") or x.get("optional") or x.get("busy") == "FREE":
+            continue
+        if x["allday"]:
+            if x.get("busy") == "OOF" or re.search(r"urlaub|krank", x["title"], re.I):
+                belegt.setdefault(x["start"][:10], []).append(["00:00", "23:59"])
+        else:
+            belegt.setdefault(x["start"][:10], []).append([x["start"][11:16], x["end"][11:16] if x["end"][:10] == x["start"][:10] else "23:59"])
+    # ---------- Aufgaben
+    zus = []
+    # Projekt und Institution zur Zusage: aus der Quelle (Projektnotiz) oder über die Person
+    pnames = {}
+    for p in projects:
+        for nm in (p.get("name"), Path(p.get("path") or "").stem):
+            if nm:
+                pnames.setdefault(nm.lower().lstrip("! "), p)
+    for z in d["zusagen"]["items"]:
+        if z["done"]:
+            continue
+        sp = pnames.get(Path(str(z.get("src") or "")).name.lower().lstrip("! ")) if z.get("src") else None
+        zus.append({k: z.get(k) for k in ("id", "person", "text", "since", "mine", "src", "path", "line", "raw")} |
+                   {"due": due_iso(z.get("due"), today), "due_raw": z.get("due"),
+                    "project": sp["name"] if sp else None,
+                    "kunde": (sp.get("kunde") if sp else None) or cinst.get(str(z.get("person") or "").lower())})
+    if c.WORKPLACE and c.LAST.get("ix"):      # im work/place sind Zusagen Aufgaben mit #zusage, in Projekten, Gesprächen und Daily Notes
+        ix_, da = c.LAST["ix"], {(z["path"], z["raw"]) for z in zus}
+        name = lambda rel: ix_.items[rel]["name"] if rel in ix_.items else None
+        for t in ix_.tasks:
+            if t["zusage"] and not t["done"] and (t["path"], t["raw"]) not in da and not re.search(r"(?<!\S)#archiv\b", t["raw"]):
+                zus.append({"id": hashlib.sha1(("z" + t["path"] + t["raw"]).encode("utf-8")).hexdigest()[:12], "person": name(t["person"]) or "", "text": t["text"],
+                            "since": None, "mine": t["mine"], "src": t["path"], "path": t["path"], "line": t["line"], "raw": t["raw"], "due": t["due"], "due_raw": t["due"],
+                            "project": name(t["projekt"]), "kunde": name(t["org"])})
+    tf = lambda t: {k: t.get(k) for k in ("id", "text", "path", "line", "raw", "project", "col", "sched", "due", "source")} | \
+        {"kunde": neu.kunde_of(t, projects) or ("Daily Notes" if t["project"].startswith("Daily") else "Sonstige"), "text": _zusage_name(t)}
+    todos = d["todos"]
+    follow = []
+    for f in d["followups_missing"]:
+        mts = []
+        for t in f["meetings"]:
+            e = next((x for x in d["events"] if x["start"][:10] == f["date"] and x["title"] == t), None)
+            mts.append({"title": t, "project": (e or {}).get("project"), "persons": (e or {}).get("persons") or []})
+        follow.append({"date": f["date"], "meetings": mts})
+    # ---------- Daily Notes
+    dd = sorted(days, key=lambda x: x["date"], reverse=True)[:14]
+    dailies = [{"date": x["date"], "title": x["title"], "kontakte": x["kontakte"][:8],
+                "tags": [t for t in x["tags"] if t.lower() not in hide][:6], "path": x["path"],
+                "todos": len(x.get("todos") or []), "body": summ(x.get("_body"))} for x in dd]
+    # ---------- Themenradar: 13 Wochen zurück, 13 voraus
+    wk = lambda date: tuple(date.isocalendar()[:2])
+    back = [wk(today - dt.timedelta(weeks=i)) for i in range(13, 0, -1)]
+    ahead = [wk(today + dt.timedelta(weeks=i)) for i in range(0, 13)]
+    bi = {w: i for i, w in enumerate(back)}
+    ai = {w: i for i, w in enumerate(ahead)}
+    B, A, BN, AE = {}, {}, {}, {}
+    for x in days:
+        w = wk(dt.date.fromisoformat(x["date"]))
+        if w in bi or w == ahead[0]:      # Notizen der laufenden Woche zählen in deren Spalte (vorn bei „voraus“)
+            for t in x["tags"]:
+                tl = t.lower()
+                if tl in hide or tl == "daily":
+                    continue
+                if w in bi:
+                    B.setdefault(tl, [0] * 13)[bi[w]] += 1
+                else:
+                    A.setdefault(tl, [0] * 13)[0] += 1
+                BN.setdefault(tl, []).append(x["date"])
+    ptags = {p["name"]: [t.lower() for t in p["tags"] if t.lower() not in hide] for p in projects}
+    for e in d["events"]:
+        w = wk(dt.date.fromisoformat(e["start"][:10]))
+        if w in ai and e.get("project") and e["meeting"] and not e.get("optional"):
+            for t in ptags.get(e["project"], []):
+                A.setdefault(t, [0] * 13)[ai[w]] += 1
+                AE.setdefault(t, [[] for _ in range(13)])[ai[w]].append({"d": e["start"][:16], "t": e["title"][:90], "pr": e["project"]})
+    z13 = [0] * 13
+    tags = sorted(set(B) | set(A), key=lambda t: -(sum(B.get(t, z13)[-6:]) * 2 + sum(A.get(t, z13)[:6]) * 2 +
+                                                   sum(B.get(t, z13)) + sum(A.get(t, z13))))[:14]
+    heat = {"back": [w[1] for w in back], "ahead": [w[1] for w in ahead],
+            "rows": [{"tag": t, "b": B.get(t, z13), "a": A.get(t, z13), "notes": sorted(set(BN.get(t, [])))[-5:],
+                      "ae": AE.get(t, [[] for _ in range(13)])} for t in tags],
+            "last_ahead": max((e["start"][:10] for e in d["events"]), default="")}
+    # ---------- News und Events
+    nf = lambda n: {k: n.get(k) for k in ("id", "title", "source", "via", "date", "kunden", "themen", "link", "level")}
+    items = d["news"]["items"]
+    ev_items = [i for i in d["veranstaltungen"]["items"] if not i["past"] and i["status"] != "nein"]
+    ev_items.sort(key=lambda i: i["von"])
+    data = {
+        "version": VERSION, "today": today.isoformat(), "generated": now.isoformat(timespec="seconds"),
+        "vault_name": cfg["vault_name"], "vault_path": cfg["vault_path"], "calendar": d["calendar"],
+        "days": [x.isoformat() for x in wd], "weekev": weekev, "allday": allday, "calev": calev, "calad": calad, "cap": cap,
+        "todays": todays, "belegt": belegt, "upcoming": upcoming, "upcoming_p": upcoming_p,
+        "kunden": kunden, "newsK": [nf(n) for n in items if n["level"] == "kunde"][:40],
+        "newsT": [nf(n) for n in items if n["level"] == "thema"][:40],
+        "evts": [{k: i.get(k) for k in ("von", "bis", "title", "ort", "status", "open", "veranstalter", "themes", "link")} for i in ev_items],
+        "heat": heat, "dailies": dailies, "rollen": {p["name"]: p["rolle"] for p in (c.LAST or {}).get("projects") or [] if p.get("rolle")},
+        "zusall": zus, "follow": follow,
+        "todayT": [tf(t) for t in todos if t["col"] == "today"],
+        "weekT": [tf(t) for t in todos if t["col"] == "week"],
+        "inbox": [tf(t) for t in todos if t["col"] in ("inbox", "cleanup")],
+        "board": {"counts": {k: sum(1 for t in todos if t["col"] == k) for k in ("inbox", "today", "week", "next", "later", "hold", "cleanup")}},
+        "upload": len(d["inbox"]["upload"]), "braindump": len(d["inbox"]["braindump"]),
+        "build_ms": d["build_ms"],
+    }
+    try:   # Zusatzdaten für das große Cockpit (Board, Vorbereitungsblöcke, Eingang, Papierkorb)
+        data.update(neu.extra(d, data, cfg, today, dict(state_get(), slots=slots_lesen(Path(cfg["vault_path"]))), Path(cfg["vault_path"])))
+    except Exception:
+        traceback.print_exc()
+    return data
+
+
+def ui_get(force=False, wait=True):
+    """Liefert die zwischengespeicherten Daten; baut neu, wenn sie älter als zwei Minuten sind."""
+    started = False
+    with _ui_lock:
+        stale = _ui["data"] is None or time.time() - _ui["built"] > 120
+        if (force or stale) and not _ui["building"]:
+            _ui["building"] = True
+            started = True
+    if started:
+        threading.Thread(target=_ui_build, daemon=True).start()
+    if wait and (_ui["data"] is None or force):
+        t0 = time.time()
+        while _ui["building"] and time.time() - t0 < 240:
+            time.sleep(0.2)
+    return _ui["data"]
+
+
+def _ui_build():
+    _ui["building"] = True
+    try:
+        # Kam während des Bauens eine Änderung (dirty), wird gleich noch einmal gebaut, damit nichts Veraltetes stehen bleibt
+        for _ in range(3):
+            _ui["dirty"] = False
+            want = _ui.get("want", 0)
+            t_ = time.time()
+            data = build_ui()
+            if isinstance(data, dict):
+                data["ui_ms"] = int((time.time() - t_) * 1000)   # Bauzeit, sichtbar unter Einstellungen › Entwickler
+            with _ui_lock:
+                _ui["data"], _ui["built"], _ui["error"] = data, time.time(), None
+                _ui["have"] = max(_ui.get("have", 0), want)
+            if not _ui.get("dirty"):
+                break
+    except Exception as ex:
+        traceback.print_exc()
+        _ui["error"] = str(ex)
+    finally:
+        _ui["building"] = False
+    try:
+        HOOKS["status_changed"](ampel())
+    except Exception:
+        pass
+
+
+def ui_refresh_soon():
+    with _ui_lock:
+        _ui["built"] = 0
+        _ui["dirty"] = True
+        _ui["want"] = _ui.get("want", 0) + 1
+    threading.Thread(target=lambda: ui_get(force=True, wait=False), daemon=True).start()
+
+
+def ui_fresh(limit=60):
+    """Wartet, bis die Daten nach der letzten Änderung neu gebaut sind (für Ansichten direkt nach einer Aktion)."""
+    t0 = time.time()
+    while time.time() - t0 < limit:
+        stale = _ui.get("have", 0) < _ui.get("want", 0) or not _ui["built"]
+        if not stale:
+            break
+        if not _ui["building"]:
+            ui_get(force=True, wait=False)
+        time.sleep(0.1)
+    return _ui["data"]
+
+
+_ixn = {"want": -1, "at": 0.0, "ix": None, "vault": ""}
+_ixn_lock = threading.Lock()
+
+
+def ix_now(cfg):
+    """Verzeichnis der Organisationen, Personen und Projekte auf aktuellem Stand, ohne auf den Neuaufbau der ganzen
+    Oberfläche zu warten. Der dauert in großen Vaults lange, und solange Notizen geschrieben werden, beginnt er von vorn."""
+    if not c.WORKPLACE:
+        return None
+    want, ix = _ui.get("want", 0), c.LAST.get("ix")
+    if ix and _ui["built"] and _ui.get("have", 0) >= want:
+        return ix
+    with _ixn_lock:
+        if _ixn["ix"] is None or _ixn["vault"] != cfg["vault_path"] or _ixn["want"] != want or time.time() - _ixn["at"] > 5:
+            t0 = dt.date.today().isoformat()
+            _ixn.update(ix=daten.Index(Path(cfg["vault_path"]), t0), want=want, vault=cfg["vault_path"], at=time.time())
+        return _ixn["ix"]
+
+
+# ======================================================================= Aufgaben: Wächter und Sofort-Abgleich (ab 2.0.82)
+# Ein Haken soll sofort auf allen Seiten stimmen, nicht erst nach dem nächsten großen Neuaufbau.
+# Und was Obsidian, die KI oder das Handy in den Notizen ändern, soll work/place von selbst bemerken.
+WATCH_SKIP = {"Dokumente", "Artefakte", "_Archiv", "node_modules", ".git"}
+_vwatch = {"sig": None, "vault": "", "last": 0.0}
+
+
+def vault_sig(vault: Path):
+    """Fingerabdruck der Notizen mit Aufgaben (Projekte, Daily Notes, Inbox, Cockpit): Anzahl, Größen, Änderungszeiten."""
+    n, tot, mx, namen = 0, 0, 0, 0
+    wurzeln = [vault / c.PATHS[key] for key in ("projects", "daily", "inbox", "cockpit") if c.PATHS.get(key)]
+    if c.WORKPLACE:         # auch Notiztexte und Umbenennungen bei Personen, Organisationen, Terminen
+        wurzeln += [vault / d for d in ("Personen", "Organisationen", "Termine")]
+    for root in wurzeln:
+        if not root.is_dir():
+            continue
+        stack = [str(root)]
+        while stack:
+            d = stack.pop()
+            try:
+                with os.scandir(d) as it:
+                    for e in it:
+                        if e.name.startswith("."):
+                            continue
+                        try:
+                            if e.is_dir(follow_symlinks=False):
+                                if e.name not in WATCH_SKIP:
+                                    stack.append(e.path)
+                            elif e.name.endswith(".md"):
+                                st = e.stat()
+                                n += 1
+                                # Umbenennen ändert weder Größe noch Zeit; Zeit in Nanosekunden, sonst fallen zwei Änderungen je Millisekunde zusammen
+                                namen ^= zlib.crc32(("%s|%d|%d" % (e.path, st.st_mtime_ns, st.st_size)).encode("utf-8", "replace"))
+                                tot += st.st_size
+                                mx = max(mx, st.st_mtime_ns)
+                        except OSError:
+                            continue
+            except OSError:
+                continue
+    try:                    # exportierter Kalender: verschobene Termine ohne Klick übernehmen
+        k = (vault / (load_cfg().get("calendar_file") or "System/calendar.ics")).stat()
+        kal = (k.st_mtime_ns, k.st_size)
+    except OSError:
+        kal = None
+    return (n, tot, mx, namen, kal)
+
+
+_aufr = {"sig": None, "sum": None}
+
+
+def aufr_summary(vault):
+    """Wie viele Aufgaben sind doppelt oder ohne ID? Nur neu zählen, wenn sich Notizen geändert haben."""
+    try:
+        sig = (str(vault), vault_sig(vault))
+        if _aufr["sig"] != sig:
+            cfg = load_cfg()
+            rows = aufgaben.scan(vault, cfg)
+            _aufr.update(sig=sig, sum=aufgaben.summary(aufgaben.plan(vault, cfg, rows)))
+            aufr_sync(vault, rows)
+        return _aufr["sum"]
+    except Exception as ex:
+        print("Aufgaben zählen:", ex)
+        return None
+
+
+def aufr_sync(vault, rows=None):
+    """Aufgaben in der Datenbank auf den Stand der Notizen bringen: Fundort, Text, Frist, Projekt, Person, Spalte, Status.
+    Läuft bei jedem Laden mit geänderten Notizen, so stehen auch Haken aus Obsidian sofort in der Datenbank."""
+    if not workplace.kern_on(vault):
+        return None
+    try:
+        rows = rows if rows is not None else aufgaben.scan(vault, load_cfg())
+        with workplace.kern_of(vault) as k:
+            namen_merken(vault, k)
+            prj = [(p["id"], p["notiz_pfad"], [p["name"]] + k.aliases(p["id"])) for p in k.rows("projekt")]
+            per = {}
+            for p in k.rows("person"):
+                for n in [p["name"]] + k.aliases(p["id"]):
+                    per.setdefault(n.casefold(), p["id"])
+            return k.task_sync(aufgaben.fuer_datenbank(rows, prj, per, kanban_get()["map"]), aufgaben.verbleib(
+                vault, rows, {p["id"] for p in k.rows("projekt", True) if p["geloescht"]}))
+    except Exception as ex:
+        print("Aufgaben in die Datenbank:", ex)
+        return None
+
+
+def vault_watch():
+    """Alle paar Sekunden: Haben sich Notizen mit Aufgaben geändert, liest work/place neu. Die Oberfläche fragt
+    über /api/v2/stand nach und lädt dann selbst (Haken aus Obsidian, von der KI oder vom Handy)."""
+    time.sleep(2)
+    while True:
+        try:
+            cfg = load_cfg()
+            v = Path(cfg.get("vault_path") or "")
+            if v.is_dir():
+                t0 = time.time()
+                sig = vault_sig(v)
+                took = time.time() - t0
+                if _vwatch["vault"] != str(v):
+                    _vwatch.update(vault=str(v), sig=sig)
+                elif sig != _vwatch["sig"]:
+                    _vwatch["sig"] = sig
+                    ui_refresh_soon()
+                # langsame Laufwerke nicht dauernd durchsuchen: Pause wächst mit der Dauer
+                time.sleep(max(4.0, took * 20))
+                continue
+        except Exception:
+            traceback.print_exc()
+        time.sleep(10)
+
+
+def _task_dicts(o, out, depth=0):
+    if depth > 8:
+        return out
+    if isinstance(o, dict):
+        if isinstance(o.get("path"), str) and isinstance(o.get("raw"), str) and "line" in o:
+            out.append(o)
+        for v in o.values():
+            if isinstance(v, (dict, list)):
+                _task_dicts(v, out, depth + 1)
+    elif isinstance(o, list):
+        for x in o:
+            if isinstance(x, (dict, list)):
+                _task_dicts(x, out, depth + 1)
+    return out
+
+
+def _proj_dir(rel):
+    parts = rel.split("/")[:-1]
+    if parts and parts[-1] == "Gespräche":
+        parts = parts[:-1]
+    return "/".join(parts)
+
+
+def task_copies(data, rel, raw, line=0, vault=None):
+    """Dieselbe offene Aufgabe an anderer Stelle: Daily Note und Projekt, oder zwei Notizen desselben Projekts.
+    Nur bei gleichem Wortlaut (mindestens 12 Zeichen, damit „Anrufen“ nicht alles trifft), und nur wenn nichts dagegen
+    spricht: Oberpunkt, Frist, Schlagwort, mehrere Projekte (Regeln in aufgaben.gruppen)."""
+    key = aufgaben.norm(raw)
+    if len(key) < 12 or not data:
+        return []
+    dly, prj = c.PATHS["daily"] + "/", c.PATHS["projects"] + "/"
+    if not rel.startswith((dly, prj)):
+        return []
+    da, notizen = {(rel, raw)}, {rel}
+    for t in _task_dicts(data, []):
+        if t["path"].startswith((dly, prj)) and re.match(r"^\s*[-*]\s+\[ \]", t["raw"]) and aufgaben.norm(t["raw"]) == key:
+            da.add((t["path"], t["raw"]))
+            notizen.add(t["path"])
+    if len(notizen) < 2:
+        return []
+    vault, L = vault or Path(load_cfg()["vault_path"]), []
+    for n in sorted(notizen):
+        try:
+            text = c.read(c.safe_path(vault, n))
+        except c.Conflict:
+            continue
+        kind, pdir = aufgaben._kind(n)
+        L += [t for t in aufgaben.zeilen(text, n, kind, pdir or (_proj_dir(n) if n.startswith(prj) else None)) if t["key"] == key and t["open"]]
+    ich = [t for t in L if t["path"] == rel and t["raw"] == raw]
+    ich = [t for t in ich if t["line"] == int(line or 0)] or ich
+    if len(ich) != 1:
+        return []
+    g = next(x for x in aufgaben.gruppen(L) if any(t is ich[0] for t in x))
+    daily = lambda t: t["path"].startswith(dly)
+    return [{"path": t["path"], "line": t["line"], "raw": t["raw"]} for t in g
+            if t["path"] != rel and (t["path"], t["raw"]) in da and not (daily(t) and daily(ich[0]))][:5]
+
+
+def _drop_tasks(o, keys, depth=0):
+    if depth > 8:
+        return
+    if isinstance(o, dict):
+        for v in o.values():
+            if isinstance(v, (dict, list)):
+                _drop_tasks(v, keys, depth + 1)
+    elif isinstance(o, list):
+        keep = [x for x in o if not (isinstance(x, dict) and (x.get("path"), x.get("raw")) in keys)]
+        if len(keep) != len(o):
+            o[:] = keep
+        for x in o:
+            if isinstance(x, (dict, list)):
+                _drop_tasks(x, keys, depth + 1)
+
+
+def ui_task_gone(pairs):
+    """Erledigte Aufgaben sofort aus den zwischengespeicherten Daten nehmen (Projektseite, Spickzettel, Statusanzeige),
+    bevor der Neuaufbau fertig ist. Auf einer Kopie, damit eine gerade laufende Antwort nicht gestört wird."""
+    keys = {(p, r) for p, r in pairs if p and r}
+    if not keys:
+        return
+    import copy
+    with _ui_lock:
+        d = _ui.get("data")
+        if not isinstance(d, dict):
+            return
+        d2 = copy.deepcopy(d)
+        _drop_tasks(d2, keys)
+        _ui["data"] = d2
+
+
+# ======================================================================= Claude: Status und Aufträge
+_claude = {"status": "unbekannt", "checked": None, "message": "", "checking": False, "phase": "",
+           "version": "", "method": "", "ends": "", "auth_cmd": None, "token_bad": False, "waiting": ""}
+
+# Die Prüfung läuft in zwei Schritten (ab 2.0.70):
+# 1. „claude auth status“ antwortet in Sekunden und ohne Internet: Ist das Programm da, ist jemand angemeldet?
+# 2. Ein kurzer Testlauf fragt die KI wirklich. Erst wenn sie antwortet, steht „bereit“ in der App.
+# Ältere Fassungen des KI-Programms kennen Schritt 1 nicht, dann zählt nur der Testlauf.
+KI_FEHLER = [
+    (r"usage limit|rate.?limit|limit reached|quota|weekly limit|hour limit", "fehler",
+     "Das Nutzungslimit des Claude-Abos ist gerade erreicht. Später läuft es von selbst weiter."),
+    (r"credit balance|billing|payment", "fehler",
+     "Das Konto hat kein Guthaben oder kein passendes Abo. Nötig ist Claude Pro oder höher."),
+    (r"free plan|does not have access|not have access to claude code|subscription|upgrade your plan", "fehler",
+     "Dieses Claude-Konto enthält Claude Code nicht. Nötig ist ein bezahltes Abo (Pro, Max, Team oder Enterprise) oder ein Console-Konto."),
+    (r"not available in your (country|region)|unsupported (country|region)", "fehler",
+     "Claude ist in diesem Land oder Netz nicht verfügbar."),
+    (r"401|authenticat|/login|not logged in|log in|login|expired|credential|invalid api key|oauth", "abgemeldet",
+     "Claude ist nicht angemeldet."),
+    (r"ENOTFOUND|ECONNREFUSED|ECONNRESET|ETIMEDOUT|getaddrinfo|network|unable to connect|proxy|certificate|self.signed", "fehler",
+     "Keine Verbindung zum KI-Dienst. Internetverbindung prüfen. In Firmennetzen kann ein Proxy oder eine Firewall die Verbindung sperren."),
+]
+
+
+def ki_fehler(out):
+    for rx, st, msg in KI_FEHLER:
+        if re.search(rx, out or "", re.I):
+            return st, msg
+    last = ((out or "").strip().splitlines() or ["Unbekannter Fehler"])[-1][:200]
+    return "fehler", "Die KI meldet: " + last
+
+
+def _ki_run(args, timeout):
+    """Ruft das KI-Programm kurz auf (ohne Fenster, nicht im Vault: dann lädt es keine Vault-Einstellungen und ist schneller)."""
+    p = subprocess.Popen(args, cwd=str(DATA_DIR), stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                         stdin=subprocess.DEVNULL, creationflags=NO_WINDOW, env=c.claude_env())
+    try:
+        so, _ = p.communicate(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        c.kill_tree(p)      # Kindprozesse mit beenden, sonst hängt communicate an offenen Pipes
+        raise
+    return p.returncode, (so or b"").decode("utf-8", "ignore")
+
+
+def ki_auth_status(exe):
+    """Schritt 1: Anmeldestand als dict ({loggedIn, authMethod, loginExpiresAt}) oder None, wenn das Programm das nicht kennt."""
+    try:
+        _, out = _ki_run([exe, "auth", "status", "--json"], 25)
+    except Exception:
+        return None
+    m = re.search(r"\{.*\}", out, re.S)
+    if not m:
+        return None
+    try:
+        j = json.loads(m.group(0))
+    except ValueError:
+        return None
+    return j if isinstance(j, dict) and "loggedIn" in j else None
+
+
+def _ki_ends(v):
+    """loginExpiresAt kann Millisekunden oder ein Datumstext sein."""
+    try:
+        if isinstance(v, (int, float)) and v > 0:
+            return dt.datetime.fromtimestamp(v / 1000 if v > 1e11 else v).date().isoformat()
+        if isinstance(v, str) and re.match(r"\d{4}-\d{2}-\d{2}", v):
+            return v[:10]
+    except (ValueError, OSError, OverflowError):
+        pass
+    return ""
+
+
+def claude_check(block=False):
+    def run():
+        _claude.update(checking=True, phase="suche", token_bad=False)
+        try:
+            exe = c.find_claude()
+            if not exe:
+                _claude.update(status="fehlt", version="", method="", ends="",
+                               message="Claude Code ist auf diesem Rechner nicht installiert.")
+                return
+            try:
+                _, v = _ki_run([exe, "--version"], 20)
+                m = re.search(r"\d+\.\d+\.\d+", v)
+                _claude["version"] = m.group(0) if m else ""
+            except Exception:
+                pass
+            _claude["phase"] = "anmeldung"
+            a = ki_auth_status(exe)
+            _claude["auth_cmd"] = a is not None
+            if a is not None:
+                _claude["method"] = a.get("authMethod") or ""
+                _claude["ends"] = _ki_ends(a.get("loginExpiresAt"))
+                if _claude["ends"]:
+                    d = _claude["ends"]
+                    state_update(lambda st: st.__setitem__("auth_ends", d) if st.get("auth_ends") != d else None)
+                if not a.get("loggedIn"):
+                    _claude.update(status="abgemeldet", message="Claude ist nicht angemeldet.")
+                    return
+            _claude["phase"] = "testlauf"
+            rc, out = _ki_run([exe, "-p", "Antworte nur mit dem Wort OK.", "--model", "haiku", "--max-turns", "1"], 120)
+            auth_note(out)
+            if rc == 0 and "OK" in out.upper() and not re.search(r"authentication error|invalid api key|please run /login", out, re.I):
+                _claude.update(status="ok", message="")
+            else:
+                st, msg = ki_fehler(out)
+                if st == "abgemeldet" and c.CLAUDE_ENV.get("CLAUDE_CODE_OAUTH_TOKEN"):
+                    _claude["token_bad"] = True
+                    msg = "Der dauerhafte Zugangsschlüssel gilt nicht mehr. Entferne ihn und melde dich neu an."
+                _claude.update(status=st, message=msg)
+        except subprocess.TimeoutExpired:
+            _claude.update(status="fehler", message="Die KI antwortet nicht (nach zwei Minuten abgebrochen). Internetverbindung prüfen und erneut prüfen.")
+        except Exception as ex:
+            _claude.update(status="fehler", message=str(ex)[:200])
+        finally:
+            _claude["checked"] = dt.datetime.now().isoformat(timespec="minutes")
+            _claude.update(checking=False, phase="")
+            try:
+                HOOKS["status_changed"](ampel())
+            except Exception:
+                pass
+    if _claude["checking"]:
+        return
+    _claude.update(checking=True, phase="suche")     # sofort, damit die Oberfläche beim nächsten Abruf schon „prüft“ zeigt
+    if block:
+        run()
+    else:
+        threading.Thread(target=run, daemon=True).start()
+
+
+def _ki_wait(kind, done, every, limit):
+    """Wartet nach Installieren oder Anmelden im Hintergrund, bis es geklappt hat, und prüft dann vollständig."""
+    _claude["waiting"] = kind
+
+    def loop():
+        try:
+            t0 = time.time()
+            while time.time() - t0 < limit:
+                time.sleep(every)
+                if _claude.get("waiting") != kind:
+                    return
+                try:
+                    if done():
+                        break
+                except Exception:
+                    pass
+        finally:
+            if _claude.get("waiting") == kind:
+                _claude["waiting"] = ""
+        claude_check()
+    threading.Thread(target=loop, daemon=True).start()
+
+
+def claude_install():
+    """Startet das offizielle Installationsprogramm von Claude Code in einem sichtbaren Fenster."""
+    if c.find_claude():
+        claude_check()
+        return {"already": True}
+    if IS_WIN:
+        bat = DATA_DIR / "logs" / "claude-installieren.cmd"
+        bat.write_bytes(("@echo off\r\nchcp 65001 >nul\r\ntitle Claude Code installieren\r\n"
+                         "echo work/place installiert jetzt Claude Code. Darüber arbeitet die KI im Hintergrund.\r\n"
+                         "echo Quelle: das offizielle Installationsprogramm von claude.ai. Das dauert ein bis zwei Minuten.\r\n"
+                         "echo Während des Herunterladens zeigt das Fenster keinen Fortschritt. Bitte warten.\r\necho.\r\n"
+                         "powershell -NoProfile -ExecutionPolicy Bypass -Command \"irm https://claude.ai/install.ps1 | iex\"\r\n"
+                         "echo.\r\necho Fertig. work/place erkennt die Installation von selbst. Weiter geht es dort mit „Anmelden“.\r\n"
+                         "echo Dieses Fenster kann geschlossen werden.\r\npause\r\n").encode("utf-8"))
+        subprocess.Popen(["cmd", "/c", str(bat)], creationflags=0x00000010)   # CREATE_NEW_CONSOLE: sichtbares Fenster
+    elif IS_MAC:
+        mac_terminal('echo "work/place installiert jetzt Claude Code. Das dauert ein bis zwei Minuten."; '
+                     'curl -fsSL https://claude.ai/install.sh | bash; echo; '
+                     'echo "Fertig. work/place erkennt die Installation von selbst. Weiter geht es dort mit Anmelden. Dieses Fenster kann geschlossen werden."')
+    else:
+        raise c.Conflict("Das geht nur unter Windows und macOS über die App.")
+    _ki_wait("install", lambda: bool(c.find_claude()), 5, 15 * 60)
+    return {"started": True}
+
+
+def ki_token_remove():
+    """Legt einen ungültigen Zugangsschlüssel beiseite (nicht löschen) und prüft neu."""
+    if KI_TOKEN_FILE.exists():
+        alt = KI_TOKEN_FILE.with_name("ki-zugang.alt.txt")
+        try:
+            if alt.exists():
+                alt.unlink()
+        except OSError:
+            pass
+        KI_TOKEN_FILE.replace(alt)
+    ki_token_apply()
+    akt_log("Dauerhafter KI-Schlüssel beiseitegelegt", "ok")
+    claude_check()
+    return {"ok": True}
+
+
+# ---------------------------------------------------------------- Dauerhafte Anmeldung der KI (ab 2.0.56)
+# Die normale Anmeldung des KI-Programms läuft nach einigen Wochen ab. Das Programm meldet das selbst
+# („this sign-in ends between …“). Workplace liest diese Warnung, zeigt sie rechtzeitig unter „Braucht dich“
+# und führt durch „claude setup-token“: Der Schlüssel liegt danach nur im Datenordner (ki-zugang.txt).
+KI_TOKEN_FILE = DATA_DIR / "ki-zugang.txt"
+AUTH_RX = re.compile(r"sign-in ends between (\d{4}-\d{2}-\d{2})")
+
+
+def ki_token_apply():
+    try:
+        t = KI_TOKEN_FILE.read_text(encoding="utf-8").strip() if KI_TOKEN_FILE.exists() else ""
+    except OSError:
+        t = ""
+    c.CLAUDE_ENV.clear()
+    if t:
+        c.CLAUDE_ENV["CLAUDE_CODE_OAUTH_TOKEN"] = t
+    return bool(t)
+
+
+def auth_note(out):
+    """Merkt sich das früheste Ablaufdatum der Anmeldung aus einer Ausgabe des KI-Programms."""
+    m = AUTH_RX.search(out[:4000] if out else "")
+    if not m:
+        return
+    d = m.group(1)
+    state_update(lambda st: st.__setitem__("auth_ends", d) if st.get("auth_ends") != d else None)
+
+
+def auth_info():
+    if c.CLAUDE_ENV.get("CLAUDE_CODE_OAUTH_TOKEN"):
+        return None
+    d = state_get().get("auth_ends") or ""
+    try:
+        days = (dt.date.fromisoformat(d) - dt.date.today()).days
+    except ValueError:
+        return None
+    return {"ends": d, "days": days} if days <= 14 else None
+
+
+def sh_quote(s):
+    import shlex
+    return shlex.quote(str(s))
+
+
+def mac_terminal(cmd):
+    """Öffnet ein Terminal-Fenster auf dem Mac und führt den Befehl aus (für Anmeldungen, die eine Eingabe brauchen)."""
+    script = 'tell application "Terminal"\n activate\n do script %s\nend tell' % json.dumps(cmd)
+    subprocess.Popen(["osascript", "-e", script])
+
+
+def claude_setup_token():
+    exe = c.find_claude()
+    if not exe:
+        raise c.Conflict("Das KI-Programm wurde nicht gefunden.")
+    if IS_MAC:
+        mac_terminal('echo "Gleich öffnet sich der Browser. Bestätige dort die Anmeldung. Danach steht hier ein langer Schlüssel: markieren, mit Cmd+C kopieren und in work/place einfügen."; %s setup-token' % sh_quote(exe))
+        return
+    if not IS_WIN:
+        raise c.Conflict("Das geht nur unter Windows und macOS über die App.")
+    bat = DATA_DIR / "logs" / "claude-dauerhaft.cmd"
+    bat.write_bytes(("@echo off\r\nchcp 65001 >nul\r\ntitle KI dauerhaft anmelden\r\n"
+                     "echo Gleich öffnet sich der Browser. Bestätige dort die Anmeldung.\r\n"
+                     "echo Danach steht hier ein langer Schlüssel. Markiere ihn, kopiere ihn mit Strg+C\r\n"
+                     "echo und füge ihn in work/place in das Feld ein. Dann dieses Fenster schließen.\r\necho.\r\n"
+                     "\"%s\" setup-token\r\n" % exe).encode("utf-8"))
+    subprocess.Popen(["cmd", "/k", str(bat)], creationflags=0x00000010)
+
+
+def claude_token_save(tok):
+    tok = re.sub(r"\s+", "", str(tok or ""))
+    if not re.fullmatch(r"sk-ant-[A-Za-z0-9_\-]{20,}", tok):
+        raise c.Conflict("Das sieht nicht wie ein Schlüssel des KI-Programms aus. Er beginnt mit „sk-ant-“.")
+    KI_TOKEN_FILE.write_text(tok, encoding="utf-8")
+    ki_token_apply()
+    state_update(lambda st: st.pop("auth_ends", None))
+    akt_log("KI dauerhaft angemeldet", "ok")
+    claude_check()
+    return {"ok": True}
+
+
+def claude_login():
+    exe = c.find_claude()
+    if not exe:
+        raise c.Conflict("Claude Code ist noch nicht installiert. Zuerst unter Einstellungen › KI & Aufnahme „Claude Code installieren“ wählen.")
+    vault = load_cfg()["vault_path"]
+    if _claude.get("auth_cmd") is None:
+        _claude["auth_cmd"] = ki_auth_status(exe) is not None
+    neu = bool(_claude.get("auth_cmd"))     # neuere Fassungen: „claude auth login“ öffnet direkt den Browser
+    if IS_WIN:
+        # Eine kleine Befehlsdatei vermeidet Probleme mit Anführungszeichen in Pfaden mit Leerzeichen
+        bat = DATA_DIR / "logs" / "claude-anmelden.cmd"
+        if neu:
+            txt = ("@echo off\r\nchcp 65001 >nul\r\ntitle Claude anmelden\r\n"
+                   "echo Gleich öffnet sich der Browser. Melde dich dort mit deinem Claude-Konto an und bestätige.\r\n"
+                   "echo Öffnet sich kein Browser, die angezeigte Adresse kopieren und im Browser öffnen.\r\necho.\r\n"
+                   "\"%s\" auth login\r\necho.\r\n"
+                   "echo Fertig. work/place erkennt die Anmeldung von selbst. Dieses Fenster kann geschlossen werden.\r\npause\r\n" % exe)
+            bat.write_bytes(txt.encode("utf-8"))
+            subprocess.Popen(["cmd", "/c", str(bat)], cwd=str(DATA_DIR), creationflags=0x00000010)
+        else:
+            bat.write_bytes(("@echo off\r\nchcp 65001 >nul\r\ntitle Claude anmelden\r\n"
+                             "echo Die KI startet gleich. Gib dann /login ein und bestätige im Browser.\r\n"
+                             "echo Wenn \"Login successful\" erscheint: /exit eingeben und dieses Fenster schließen.\r\necho.\r\n"
+                             "cd /d \"%s\"\r\n\"%s\"\r\n" % (vault, exe)).encode("utf-8"))
+            subprocess.Popen(["cmd", "/k", str(bat)], cwd=vault, creationflags=0x00000010)   # CREATE_NEW_CONSOLE: hier soll ein Fenster aufgehen
+    elif IS_MAC:
+        if neu:
+            mac_terminal('echo "Gleich öffnet sich der Browser. Melde dich dort mit deinem Claude-Konto an und bestätige."; %s auth login; echo; '
+                         'echo "Fertig. work/place erkennt die Anmeldung von selbst. Dieses Fenster kann geschlossen werden."' % sh_quote(exe))
+        else:
+            mac_terminal('echo "Die KI startet gleich. Gib dann /login ein und bestätige im Browser. Danach /exit eingeben und das Fenster schließen."; cd %s && %s' % (sh_quote(vault), sh_quote(exe)))
+    else:
+        raise c.Conflict("Anmelden geht nur unter Windows und macOS über die App.")
+
+    def angemeldet():
+        a = ki_auth_status(exe)
+        if a is not None:
+            return bool(a.get("loggedIn"))
+        claude_check(block=True)            # alte Fassung: nur der Testlauf zeigt die Anmeldung
+        return _claude["status"] == "ok"
+    _ki_wait("login", angemeldet, 3 if neu else 30, 10 * 60)
+
+
+_queue = []                 # wartende Claude-Aufträge
+_q_lock = threading.Lock()
+
+
+def job_running():
+    return any(j["status"] == "running" for j in c.JOBS.values())
+
+
+def enqueue(kind, payload, front=False):
+    with _q_lock:
+        if any(q["kind"] == kind and q["payload"] == payload for q in _queue):
+            return
+        (_queue.insert(0, {"kind": kind, "payload": payload}) if front else _queue.append({"kind": kind, "payload": payload}))
+    threading.Thread(target=pump, daemon=True).start()
+
+
+def routine_prompt(name):
+    """Eigene Fassung im Datenordner (routinen/) hat Vorrang vor der mitgelieferten."""
+    if not re.fullmatch(r"[A-Za-z0-9_-]{1,60}", str(name)):
+        raise c.Conflict("Unbekannte Routine")
+    own = DATA_DIR / "routinen" / (name + ".md")
+    tpl = c.read(own) if own.exists() else c.read(APP_DIR / "routinen" / (name + ".md"))
+    if not tpl:
+        raise c.Conflict("Auftrag routinen/%s.md fehlt." % name)
+    cfg = load_cfg()
+    if name == "beitraege":           # alte Ablage vorher umziehen, damit die KI die neue Datei findet
+        try:
+            bt_umzug(cfg)
+        except (OSError, c.Conflict):
+            pass
+    A = cfg["app"]
+    name_ = A.get("user_name") or "die Nutzerin oder den Nutzer"
+    vals = {"NAME": name_, "VORNAME": name_.split()[0] if A.get("user_name") else name_,
+            "ROLLE": A.get("user_role") or "Wissensarbeit mit Obsidian", "VAULT": cfg["vault_path"],
+            "COCKPIT": c.PATHS["cockpit"], "DAILY": c.PATHS["daily"], "INBOX": c.PATHS["inbox"],
+            "SOCIAL": bt_rel(), "SOCIAL_BILDER": bt_bilder_rel(),
+            "PROJEKTE": c.PATHS["projects"], "BRIEFINGS": c.PATHS["cockpit"] + "/Briefings",
+            "SCHREIBSTIL": ("die Schreibregeln in `%s`" % A["style_file"]) if A.get("style_file") else "einen klaren, direkten Stil"}
+    for k, v in vals.items():
+        tpl = tpl.replace("{{" + k + "}}", v)
+    return tpl
+
+
+def kunden_kontext(e):
+    """Stand des Kunden aus der Kundenseite (Absprachen, Ansprechpartner, offene Aufgaben) für die Terminvorbereitung."""
+    try:
+        data = _ui.get("data") or {}
+        k = next((x for x in data.get("kunden") or [] if x["name"] == e.get("kunde")), None)
+        if not k:
+            return ""
+        out = ["", "", "Stand beim Kunden %s laut Workplace (aus Daily Notes und Institutionen, bitte berücksichtigen, nicht abschreiben):" % k["name"]]
+        zs = k.get("zus") or []
+        if zs:
+            out.append("Offene Zusagen:")
+            out += ["- %s: %s%s" % ("Ich an " + z["person"] if z["mine"] else z["person"] + " an mich", z["text"], " (bis %s)" % z["due"] if z.get("due") else "") for z in zs[:6]]
+        vb = k.get("vereinbart") or []
+        if vb:
+            out.append("Vereinbart laut Daily Notes:")
+            out += ["- %s: %s" % (v["d"][8:10] + "." + v["d"][5:7] + ".", v["t"]) for v in vb[:6]]
+        pp = [p for p in k.get("people") or [] if (p.get("funktion") or p.get("roles")) and p.get("src") != "vorschlag"][:8]
+        if pp:
+            out.append("Ansprechpartner:")
+            out += ["- %s (%s)" % (p["name"], ", ".join([p["funktion"]] + p.get("roles", [])).strip(", ")) for p in pp]
+        td = [t["text"] for t in data.get("boardT") or [] if t.get("kunde") == k["name"]][:6]
+        if td:
+            out.append("Offene Aufgaben zu diesem Kunden:")
+            out += ["- " + t for t in td]
+        return "\n".join(out) if len(out) > 3 else ""
+    except Exception:
+        return ""
+
+
+def prep_prompt_for(e, renew=False):
+    tpl = routine_prompt("vorbereitung-einzeln")
+    hs = hints_all().get(ev_key(e), [])
+    vals = {"TITEL": e["title"], "TERMIN": e["start"][:16], "ENDE": e["end"][11:16], "ORT": e.get("loc") or "–",
+            "PROJEKT": e.get("project") or "–", "PERSONEN": ", ".join(e.get("persons") or []) or "–",
+            "HINWEISE": ("\n".join("- " + hint_line(h) for h in hs) or "Keine.") + kunden_kontext(e),
+            "VORHANDEN": ("Liegt in `%s/Briefings/` schon eine Vorbereitung mit `termin: %s`, lies sie und lege eine "
+                          "neue, aktualisierte Fassung an. Die alte Datei bleibt unverändert." % (c.PATHS["cockpit"], e["start"][:16])) if renew else
+                         ("Liegt in `%s/Briefings/` (inkl. Unterordner) schon eine Datei mit `termin: %s` im Frontmatter, "
+                          "brich ab und antworte „Vorbereitung existiert schon“." % (c.PATHS["cockpit"], e["start"][:16])),
+            "ZUSATZ": " (aktualisiert %s)" % dt.datetime.now().strftime("%d.%m. %H%M") if renew else ""}
+    for k, v in vals.items():
+        tpl = tpl.replace("{{" + k + "}}", v)
+    return tpl
+
+
+def routine_leer(vault, name):
+    """Vorprüfung ohne KI: Gibt es für Sprachnotizen oder Eingang gar nichts Neues, startet kein KI-Lauf."""
+    if name not in ("sprachnotizen", "eingang"):
+        return False
+    try:
+        ib = c.load_inbox(vault)
+    except Exception:
+        return False
+    if name == "sprachnotizen":
+        return not (ib.get("voice_pending") or "").strip()
+    return not ib.get("braindump")          # die Dateien im Inbox Upload haben seit 2.0.98 einen eigenen Auftrag
+
+
+_pump_lock = threading.Lock()
+
+
+def pump():
+    """Startet den nächsten wartenden Auftrag, wenn gerade keiner läuft. Immer nur ein Start zur selben Zeit,
+    sonst liefen zwei KI-Aufträge nebeneinander, wenn beide gerade „keiner läuft“ gesehen haben."""
+    with _pump_lock:
+        _pump()
+
+
+def _pump():
+    with _q_lock:
+        if job_running() or not _queue:
+            return
+        if not c.find_claude():
+            n = len(_queue)
+            _queue.clear()
+            _claude.update(status="fehlt", message="Das KI-Programm wurde nicht gefunden (Befehl 'claude').")
+            _qki.update(lauf=False)
+            if once("noclaude|" + dt.date.today().isoformat()):
+                log_protocol("FEHLER: Das KI-Programm wurde nicht gefunden, %d Aufträge nicht gestartet." % n)
+            return
+        q = _queue.pop(0)
+    vault = Path(load_cfg()["vault_path"])
+    try:
+        if q["kind"] == "routine" and routine_leer(vault, q["payload"]):
+            # nichts zu tun: kein KI-Lauf, spart Tokens (jeder Start liest Anweisungen und Notizen neu)
+            state_update(lambda st: st.setdefault("last_run", {}).__setitem__(q["payload"], dt.datetime.now().isoformat(timespec="minutes")))
+            threading.Thread(target=pump, daemon=True).start()
+            return
+        if q["kind"] == "routine":
+            name = q["payload"]
+            R = next((r for r in ROUTINES if r["name"] == name), {"label": {"eingang": "Eingang sortieren"}.get(name, name), "web": name in ("lagebriefing", "umfeldradar", "terminvorbereitung")})
+            prompt = routine_prompt(name)
+            if name in AUFR_NAMEN:
+                if name == "eingang":
+                    prompt += neu.AUFR_NUR_BD
+                prompt += neu.AUFR_PROMPT.replace("{{WEM}}", (load_cfg()["app"].get("user_name") or "").split(" ")[0] or "dir")
+                q["von"] = dt.datetime.now().isoformat(timespec="minutes")
+            j = c.start_claude_job(vault, "routine:" + name, R["label"], prompt,
+                                   ("--allowedTools", "WebSearch,WebFetch") if R.get("web") else ())
+            state_update(lambda st: st.setdefault("last_run", {}).__setitem__(name, dt.datetime.now().isoformat(timespec="minutes")))
+        elif q["kind"] == "dateien":
+            j = dateien_start(vault, q)
+            if not j:
+                threading.Thread(target=pump, daemon=True).start()
+                return
+        elif q["kind"] == "prep":
+            e, renew = q["payload"]["event"], q["payload"].get("renew", False)
+            j = c.start_claude_job(vault, "prep:" + e["start"][:16], "Vorbereitung " + e["title"][:60],
+                                   prep_prompt_for(e, renew), ("--allowedTools", "WebSearch,WebFetch"))
+        elif q["kind"] == "diktat":
+            p = q["payload"]
+            tpl = routine_prompt("diktat")
+            for k, v in p.items():
+                tpl = tpl.replace("{{" + k.upper() + "}}", v)
+            if p.get("termin"):
+                tpl += ("\n\n## Terminnotiz\nDie Datei `%s` ist keine Daily Note, sondern die Notiz zu einem Termin. Ordne den Abschnitt dort ein "
+                        "wie beschrieben, ändere aber das Frontmatter nicht (Schritt 3 entfällt)." % p["pfad"])
+            if p.get("projekt"):
+                tpl += ("\n\n## Projekt\nDas Diktat gehört zum Projekt mit der Hauptnotiz `%s`. Trag neue Aufgaben dort unter `## Aufgaben` "
+                        "als `- [ ] …` ein (Fristen als 📅 JJJJ-MM-TT), Zusagen und Entscheidungen verdichtet unter `## Logbuch` mit Datum. "
+                        "Datei vorher frisch lesen, nur ergänzen. WICHTIG: Jede Aufgabe steht nur EINMAL, nämlich in der Hauptnotiz des Projekts. "
+                        "Schreib in den Abschnitt der Daily Note keine `- [ ]`-Zeilen, sondern nur die Zusammenfassung und am Ende "
+                        "eine Zeile „Aufgaben: siehe [[…]]“ mit Verweis auf die Hauptnotiz. Das gilt auch, wenn die Diktat-Anleitung oben etwas anderes sagt. "
+                        "Bittet das Diktat dich, ein Dokument zu erstellen, gilt der Abschnitt „Aufträge im Diktat“ unten: keine Aufgabe, sondern eine AUFTRAG-Zeile." % p["projekt"])
+            if p.get("handy"):
+                cfg_ = load_cfg()
+                un = (cfg_["app"].get("user_name") or "").strip()
+                tpl += mobil.handy_prompt(un.split()[0] if un else "", [x["name"] for x in workplace.projects()])
+            else:
+                tpl += mobil.auftrag_prompt([x["name"] for x in workplace.projects()])
+            j = c.start_claude_job(vault, "diktat:" + p["pfad"] + p["zeit"], "Diktat vom Handy einordnen" if p.get("handy") else "Diktat einordnen", tpl)
+        elif q["kind"] == "doc":
+            p = q["payload"]
+            j = c.start_claude_job(vault, "doc:" + p["out"], "Dokument " + Path(p["out"]).name[:60], p["prompt"],
+                                   ("--allowedTools", DOC_TOOLS, "--model", p.get("model") or "sonnet"))
+        elif q["kind"] == "officeki":
+            p = q["payload"]
+            j = c.start_claude_job(vault, "officeki:" + p["rel"], ("Frage zu " if p.get("frage") else "Mit KI ändern: ") + Path(p["rel"]).name[:60],
+                                   p["prompt"], ("--allowedTools", FRAGE_TOOLS, "--disallowedTools", "Write,Edit,NotebookEdit")
+                                   if p.get("frage") else ("--allowedTools", DOC_TOOLS))
+            if (_oki.get(p["rel"]) or {}).get("id") == p.get("id"):
+                _oki[p["rel"]]["status"] = "läuft"
+        elif q["kind"] == "stamm":
+            _stamm["lauf"] = _stamm_ids(q["payload"])
+            j = c.start_claude_job(vault, "stamm:" + dt.datetime.now().strftime("%H%M%S"), "Kontakte im Internet prüfen (%d)" % len(_stamm_ids(q["payload"])),
+                                   vorschlag.stamm_prompt(q["payload"]["orgs"], q["payload"]["people"]), ("--allowedTools", "WebSearch,WebFetch"))
+        elif q["kind"] == "regionen":
+            j = c.start_claude_job(vault, "regionen:" + dt.datetime.now().strftime("%H%M%S"), "Regionen per Websuche recherchieren",
+                                   vorschlag.region_prompt(q["payload"]["orgs"]), ("--allowedTools", "WebSearch,WebFetch"))
+        elif q["kind"] == "quellen":
+            j = c.start_claude_job(vault, "quellen:" + dt.datetime.now().strftime("%H%M%S"), q["payload"]["label"], q["payload"]["prompt"], quellenvorschlag.TOOLS)
+        else:
+            return
+        threading.Thread(target=_watch, args=(j, q), daemon=True).start()
+    except Exception as ex:
+        if q["kind"] == "quellen":
+            quellen_ki_ende(fehler="Die Suche ließ sich nicht starten.")
+        log_protocol("FEHLER beim Start (%s): %s" % (q["kind"], ex))
+        if q["kind"] == "dateien":
+            inbox_merken({"art": "dateien", "ok": False, "fehler": "Der Auftrag ließ sich nicht starten: %s" % str(ex)[:200], "abgelegt": [], "offen": []})
+        if q["kind"] == "stamm":
+            _stamm["lauf"] = set()
+        threading.Thread(target=pump, daemon=True).start()
+
+
+def _watch(j, q):
+    while j["status"] == "running":
+        time.sleep(3)
+    try:
+        with open(j["log"], encoding="utf-8", errors="ignore") as fh:
+            auth_note(fh.read(4000))
+    except (OSError, KeyError):
+        pass
+    if q["kind"] == "officeki":
+        office_ki_done(j, q["payload"])
+    if q["kind"] == "stamm":
+        try:
+            stamm_fertig(j, q["payload"])
+        except Exception:
+            traceback.print_exc()
+    if q["kind"] == "quellen":
+        threading.Thread(target=quellen_ki_fertig, args=(j,), daemon=True).start()
+    if q["kind"] == "dateien":
+        try:
+            dateien_fertig(j, q)
+        except Exception as ex:
+            traceback.print_exc()
+            inbox_merken({"art": "dateien", "ok": False, "fehler": "Beim Ablegen ist etwas schiefgegangen: %s" % str(ex)[:200], "abgelegt": [], "offen": []})
+    if q["kind"] == "routine" and q["payload"] in AUFR_NAMEN:
+        try:
+            inbox_ergebnis(j, q)
+        except Exception:
+            traceback.print_exc()
+    if j["status"] == "failed":
+        if "nicht angemeldet" in (j.get("message") or ""):
+            _claude.update(status="abgemeldet", message="Das KI-Programm ist nicht angemeldet.",
+                           checked=dt.datetime.now().isoformat(timespec="minutes"))
+        log_protocol("%s: FEHLER %s" % (j["label"], j.get("message", "")[:200]))
+        if q["kind"] in ("routine", "doc"):
+            fail = {"at": dt.datetime.now().isoformat(timespec="minutes"),
+                    "text": "%s (%s)" % (j["label"], (j.get("message") or "")[:100])}
+            state_update(lambda st: st.__setitem__("last_fail", fail))
+        if q["kind"] == "diktat" and q["payload"].get("handy"):
+            mobil_log("Diktat %s konnte nicht eingeordnet werden, es steht als Rohtext in der Daily Note" % q["payload"]["zeit"][:5])
+        if q["kind"] == "doc" and q["payload"].get("handy"):
+            mobil_log("Dokument nicht erstellt: " + Path(q["payload"]["out"]).name)
+    else:
+        _claude.update(status="ok", message="", checked=dt.datetime.now().isoformat(timespec="minutes"))
+        if q["kind"] == "diktat":
+            try:
+                handy_auftraege(j, q["payload"])
+            except Exception as ex:
+                traceback.print_exc()
+                msg = "Aufträge aus dem Diktat %s nicht gestartet: %s" % (q["payload"]["zeit"][:5], str(ex)[:100])
+                mobil_log(msg) if q["payload"].get("handy") else akt_log(msg, "fehler")
+        if q["kind"] == "doc" and q["payload"].get("handy"):
+            ok_ = (Path(load_cfg()["vault_path"]) / q["payload"]["out"]).exists()
+            mobil_log(("Dokument fertig: %s" if ok_ else "Dokument nicht erstellt: %s") % Path(q["payload"]["out"]).name)
+        if q["kind"] == "regionen":
+            try:
+                res = vorschlag.parse_regionen(Path(j["log"]).read_text(encoding="utf-8", errors="ignore"))
+                names = {o["name"] for o in q["payload"]["orgs"]}
+
+                def put(st):
+                    for r in res:
+                        if r["org"] in names:
+                            vorschlag.add(st, "region", r["org"], r["org"], "%s%s" % (r["land"], (", " + r["ort"]) if r["ort"] else ""),
+                                          {"org": r["org"], "land": r["land"], "ort": r["ort"]}, "Websuche" + (": " + r["beleg"] if r["beleg"] else ""))
+                state_update(put)
+                nf = len([r for r in res if r["org"] in names])
+                akt_log("Im Internet gefunden: %d %s zum Bestätigen" % (nf, "Bundesland" if nf == 1 else "Bundesländer"), "info", "vs:region")
+            except Exception:
+                traceback.print_exc()
+        if q["kind"] == "doc":
+            try:
+                made = (Path(load_cfg()["vault_path"]) / q["payload"]["out"]).exists()
+            except Exception:
+                made = False
+            if not made:     # Claude ist fertig, aber die Datei fehlt: ehrlich melden statt „fertig“
+                log_protocol("Dokument NICHT erstellt: %s" % q["payload"]["out"])
+                push_msg("Dokument nicht erstellt", "Die KI hat " + Path(q["payload"]["out"]).name + " nicht angelegt. Bitte noch einmal versuchen.", "werk")
+                state_update(lambda st: st.__setitem__("last_fail", {"at": dt.datetime.now().isoformat(timespec="minutes"),
+                                                                       "text": "Dokument nicht erstellt: " + Path(q["payload"]["out"]).name}))
+            else:
+                log_protocol("Dokument fertig: %s" % q["payload"]["out"])
+                push_msg("Dokument fertig", Path(q["payload"]["out"]).name + " liegt im Projektordner.", "note:" + q["payload"]["out"])
+            if made and q["payload"].get("pdf"):
+                try:
+                    vault = Path(load_cfg()["vault_path"])
+                    if (vault / q["payload"]["out"]).exists():
+                        log_protocol("PDF erstellt: %s" % vorlagen.pdf_export(vault, q["payload"]["out"]))
+                except Exception as ex:
+                    log_protocol("PDF-Export: FEHLER %s" % ex)
+    try:
+        lab = j.get("label") or q["kind"]
+        if j["status"] == "failed":
+            akt_log("%s: nicht geklappt (%s)" % (lab, (j.get("message") or "")[:90]), "fehler")
+        elif q["kind"] not in ("regionen", "stamm", "quellen", "dateien"):          # melden ihr Ergebnis selbst
+            akt_log("%s: fertig" % lab, "ok", "note:" + q["payload"]["out"] if q["kind"] == "doc" and q["payload"].get("out") else "werk" if q["kind"] == "doc" else "page:eingang" if q["kind"] == "routine" and q["payload"] in AUFR_NAMEN else "")
+    except Exception:
+        traceback.print_exc()
+    ui_refresh_soon()
+    pump()
+
+
+# ---------------------------------------------------------------- Inbox: Ergebnis vom Aufräumen für die Seite (ab 2.0.90)
+AUFR_NAMEN = ("eingang", "sprachnotizen")
+
+
+def inbox_namen(vault):
+    """Einträge der obersten Ebene im Inbox Upload, wie die Seite sie zeigt."""
+    try:
+        return list(c.load_inbox(vault).get("upload") or [])
+    except Exception:
+        return []
+
+
+def inbox_merken(e, weiter=False):
+    e = {"at": dt.datetime.now().isoformat(timespec="minutes"), "von": dt.datetime.now().isoformat(timespec="minutes")} | e
+
+    def upd(st):
+        L = [x for x in st.get("inbox_log") or [] if isinstance(x, dict)]
+        if e.get("leer") and L and L[0].get("leer"):       # mehrmals nichts Neues: nur die Uhrzeit nachziehen
+            L = L[1:]
+        v = next((x for x in L[:3] if x.get("art") == e["art"]), None)
+        jung = v and v.get("ok") and e.get("ok") and (dt.datetime.now() - dt.datetime.fromisoformat(v["at"])).total_seconds() < 1800
+        if jung and (weiter or e["art"] == "hand"):      # Folgelauf derselben Aufräumaktion oder mehrere Klicks nacheinander: ein Eintrag
+            L.remove(v)
+            neu_ = {x["name"] for x in e["abgelegt"] + e["offen"]}
+            e.update(von=v.get("von") or e["von"], abgelegt=(v.get("abgelegt") or []) + e["abgelegt"], offen=[x for x in v.get("offen") or [] if x["name"] not in neu_] + e["offen"])
+        st["inbox_log"] = ([e] + L)[:12]
+    state_update(upd)
+
+
+def inbox_ergebnis(j, q):
+    vault = Path(load_cfg()["vault_path"])
+    try:
+        text = Path(j["log"]).read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        text = j.get("message") or ""
+    ok_ = j["status"] != "failed"
+    inbox_merken({"von": q.get("von") or ""} | neu.aufr_ergebnis(vault, q["payload"], text if ok_ else "", [], [],
+                                                                   ok_, "" if ok_ else j.get("message")))
+
+
+# ---------------------------------------------------------------- Inbox Upload: lesen, vorschlagen, ablegen (ab 2.0.98)
+# Eine Quelle für Zähler, Liste und Vorschläge: der Ordner selbst. Vorschläge liegen in state.json unter „inbox_vorschlag“
+# und gelten nur, solange die Datei unverändert dort liegt.
+_abl_lock = threading.Lock()
+
+
+def inbox_up(vault):
+    return Path(vault) / c.PATHS["inbox"] / "Inbox Upload"
+
+
+def inbox_projekte(cfg):
+    L = workplace.projects()
+    if L:
+        return L
+    return c.load_projects(Path(cfg["vault_path"]), dt.date.today()) or []     # gleich nach dem Start, vor dem ersten Aufbau
+
+
+def inbox_jetzt(data=None):
+    """Inbox so, wie der Ordner gerade aussieht. Der übrige Stand darf zwei Minuten alt sein, die Inbox nicht."""
+    try:
+        vault = Path(load_cfg()["vault_path"])
+        return neu.inbox_teil(vault, c.load_inbox(vault), state_get())
+    except Exception:
+        traceback.print_exc()
+        return (data or {}).get("eingang")
+
+
+def inbox_neu(vault, st=None):
+    """Einträge im Inbox Upload, die noch niemand gelesen hat oder die sich seitdem geändert haben."""
+    V = neu.inbox_vorschlaege(vault, st or state_get())
+    return [n for n in inbox_namen(vault) if not (V.get(n) or {}).get("gelesen") and not any(k.startswith(n + "/") for k in V)]
+
+
+def dateien_start(vault, q):
+    namen = (inbox_namen(vault) if q["payload"].get("alle") else inbox_neu(vault))[:einsortieren.JE_LAUF]
+    if not namen:
+        return None
+    cfg = load_cfg()
+    bilder = DATA_DIR / "inbox-bilder"
+    q["namen"], q["von"] = namen, dt.datetime.now().isoformat(timespec="minutes")
+    q["stand"] = {n: einsortieren.stand(inbox_up(vault) / n) for n in namen}
+    prompt = einsortieren.auftrag(vault, inbox_up(vault), namen, inbox_projekte(cfg), (cfg["app"].get("user_name") or "").split(" ")[0], bilder)
+    bilder.mkdir(parents=True, exist_ok=True)
+    j = c.start_claude_job(vault, "dateien:" + dt.datetime.now().strftime("%H%M%S"), "Dateien aus der Inbox lesen und einsortieren (%d)" % len(namen),
+                           prompt, (*einsortieren.TOOLS, "--add-dir", str(bilder)))
+    state_update(lambda st: st.setdefault("last_run", {}).__setitem__("eingang", dt.datetime.now().isoformat(timespec="minutes")))
+    return j
+
+
+def dateien_fertig(j, q):
+    """Antwort der KI umsetzen: Sicheres verschiebt work/place selbst und prüft nach, der Rest wird ein Vorschlag auf der Inbox-Seite."""
+    cfg = load_cfg()
+    vault, up = Path(cfg["vault_path"]), inbox_up(cfg["vault_path"])
+    if j["status"] == "failed":
+        return inbox_merken({"art": "dateien", "von": q["von"], "ok": False, "fehler": (j.get("message") or "Die KI hat abgebrochen.")[:300], "abgelegt": [], "offen": []})
+    for f in (DATA_DIR / "inbox-bilder").glob("seite-*.png"):      # nur Seitenbilder eingescannter PDFs, von work/place für diesen Auftrag erzeugt
+        try:
+            f.unlink()
+        except OSError:
+            pass
+    A = einsortieren.antwort(Path(j["log"]).read_text(encoding="utf-8", errors="replace"))
+    P, ab, of, V = inbox_projekte(cfg), [], [], {}
+    for n in q["namen"]:
+        if not (up / n).exists() or einsortieren.stand(up / n) != q["stand"].get(n):
+            continue            # inzwischen von Hand verschoben oder geändert
+        teile = [k for k in A if k.startswith(n + "/") and c.inside(up / n, up / k) and (up / k).is_file()] if n not in A else []
+        rest = []
+        for k in teile or [n]:
+            r = A.get(k)
+            v = einsortieren.vorschlag(vault, P, up, k, r)
+            if v["sicher"]:
+                try:
+                    with _abl_lock:
+                        ab.append(einsortieren.ablegen(vault, cfg, P, up, k, {"ordner": v["ziel"], "projekt": v["projekt"]}, v, lambda: daily_today()["path"]))
+                    continue
+                except (c.Conflict, OSError) as ex:
+                    v["grund"], v["sicher"] = str(ex), False
+            rest.append(k)
+            V[k] = v
+        if teile and (up / n).is_dir():     # Dateien im Ordner, die die KI nicht genannt hat, bekommen auch eine Zeile
+            for f in einsortieren.dateien(up / n):
+                k = n + "/" + f.relative_to(up / n).as_posix()
+                if k not in V:
+                    V[k] = einsortieren.vorschlag(vault, P, up, k, None)
+                    rest.append(k)
+        of += [{"name": k, "grund": V[k]["grund"]} for k in rest]
+
+    def upd(st):
+        alt = st.get("inbox_vorschlag") or {}
+        weg = lambda k: any(k == n or k.startswith(n + "/") for n in q["namen"])
+        st["inbox_vorschlag"] = {k: x for k, x in alt.items() if not weg(k) and (up / k).exists()} | V
+    state_update(upd)
+    inbox_leere_ordner(vault, cfg, min_alter=0)
+    inbox_merken({"art": "dateien", "von": q["von"], "ok": True, "fehler": "", "text": "", "abgelegt": ab, "offen": of, "liegt": len(inbox_namen(vault))}, bool(q["payload"].get("weiter")))
+    log_protocol("Inbox Upload: %d abgelegt%s, %d brauchen deine Entscheidung" % (len(ab), " (" + "; ".join("%s → %s" % (x["name"], x["ziel"].rsplit("/", 1)[0]) for x in ab)[:600] + ")" if ab else "", len(of)))
+    akt_log("Inbox: %d abgelegt%s" % (len(ab), ", %d %s deine Entscheidung" % (len(of), "braucht" if len(of) == 1 else "brauchen") if of else ""), "ok" if not of else "info", "page:eingang")
+    if inbox_neu(vault) and (ab or any(x["gelesen"] for x in V.values())):
+        enqueue("dateien", {"weiter": 1})              # mehr als ein Auftrag fasst: gleich weiter, solange es vorangeht
+
+
+def eingang_start(req):
+    """Knopf „Aufräumen“. Startet nur, was es zu tun gibt, und sagt, was das ist."""
+    what, vault = req.get("what", "alles"), Path(load_cfg()["vault_path"])
+    ib, los = c.load_inbox(vault), []
+    if what in ("alles", "neu", "inbox") and ib.get("upload"):
+        if what == "neu" or inbox_neu(vault):
+            enqueue("dateien", {"alle": 1} if what == "neu" else {}, front=True)
+            los.append("dateien")
+    if what in ("alles", "inbox") and ib.get("braindump"):
+        enqueue("routine", "eingang", front=True)
+        los.append("eingang")
+    if what in ("alles", "sprachnotizen") and (ib.get("voice_pending") or "").strip():
+        enqueue("routine", "sprachnotizen", front=True)
+        los.append("sprachnotizen")
+    return {"queue": len(_queue), "los": los, "ki": bool(c.find_claude())}
+
+
+def _inbox_antwort(vault):
+    """Stand der Inbox für die Seite, frisch aus dem Ordner, damit Liste und Zähler sofort stimmen."""
+    return {"inbox": neu.inbox_teil(vault, c.load_inbox(vault), state_get())}
+
+
+def eingang_ablegen(cfg, req):
+    """Vorschläge übernehmen: {dinge: [{name, projekt?, ziel?, notizen?, hand?}]}. Jede Sache einzeln, ein Fehler hält die anderen nicht auf."""
+    vault, up, P = Path(cfg["vault_path"]), inbox_up(cfg["vault_path"]), inbox_projekte(cfg)
+    dinge = req.get("dinge") if isinstance(req.get("dinge"), list) else [req]
+    ab, fehler = [], []
+    with _abl_lock:
+        V = neu.inbox_vorschlaege(vault, state_get())
+        for d in dinge[:300]:
+            name = str((d or {}).get("name") or "").replace("\\", "/").strip("/")
+            v = dict(V.get(name) or {})
+            if isinstance(d.get("notizen"), list):
+                v["notizen"] = [str(x)[:400] for x in d["notizen"] if str(x).strip()][:12]
+            try:
+                if not name or not c.inside(up, up / name) or not (up / name).exists():
+                    raise c.Conflict("„%s“ liegt nicht mehr im Inbox Upload." % (name or "?"))
+                gewaehlt = d.get("projekt") or d.get("ziel")
+                z = einsortieren.ziel(vault, P, d.get("projekt") or "", d.get("ziel") or "", True) if gewaehlt else \
+                    einsortieren.ziel(vault, P, v.get("projekt") or "", v.get("ziel") or "", True)
+                if not z:
+                    raise c.Conflict("Für „%s“ fehlt ein gültiges Ziel. Bitte ein Projekt oder einen Ordner wählen." % name)
+                ab.append(einsortieren.ablegen(vault, cfg, P, up, name, z, v, lambda: daily_today()["path"]))
+            except (c.Conflict, OSError) as ex:
+                fehler.append({"name": name, "fehler": str(ex)[:300]})
+    weg = {x["name"] for x in ab}
+    if ab:
+        def upd(st):
+            st["inbox_vorschlag"] = {k: x for k, x in (st.get("inbox_vorschlag") or {}).items() if k not in weg and (up / k).exists()}
+        state_update(upd)
+        inbox_leere_ordner(vault, cfg, min_alter=0)
+        inbox_merken({"art": "hand", "ok": True, "fehler": "", "text": "", "abgelegt": ab, "offen": [], "liegt": len(inbox_namen(vault))})
+        log_protocol("Inbox Upload: " + "; ".join("„%s“ abgelegt in %s" % (x["name"], x["ziel"]) for x in ab)[:900])
+        ui_refresh_soon()
+    return {"abgelegt": ab, "fehler": fehler} | _inbox_antwort(vault)
+
+
+def eingang_zurueck(cfg, req):
+    """„Rückgängig“ bei einer Ablage: Datei zurück in die Inbox, Zeilen in den Notizen wieder heraus."""
+    vault = Path(cfg["vault_path"])
+    with _abl_lock:
+        r = neu.trash_undo(vault, cfg, str(req.get("id") or ""))
+        ablage_zurueck(vault, r)
+    ui_refresh_soon()
+    return r | _inbox_antwort(vault)
+
+
+def ablage_zurueck(vault, r):
+    """Nach dem Zurücknehmen (hier oder im Papierkorb) steht der Vorschlag wieder auf der Inbox-Seite."""
+    a = r.get("ablage")
+    if a:
+        v = dict(a["vorschlag"] or {}, stand=einsortieren.stand(inbox_up(vault) / a["name"]), gelesen=True, sicher=False)
+        v.setdefault("ziel", "")
+
+        def upd(st):
+            st.setdefault("inbox_vorschlag", {})[a["name"]] = v
+            for x in st.get("inbox_log") or []:
+                x["abgelegt"] = [o for o in x.get("abgelegt") or [] if o.get("id") != a["id"]]
+        state_update(upd)
+        log_protocol("Inbox Upload: Ablage von „%s“ zurückgenommen" % a["name"])
+
+
+def log_protocol(text):
+    try:
+        vault = Path(load_cfg()["vault_path"])
+        p = vault / c.PATHS["cockpit"] / "Briefings" / "Protokoll Routinen.md"
+        p.parent.mkdir(parents=True, exist_ok=True)
+        if not p.exists():
+            c.write_text(p, "---\ntyp: protokoll\n---\n\n# Protokoll der KI-Routinen\n", False)
+        with c._write_lock:
+            alt = p.read_bytes()[-1:]
+            with open(p, "a", encoding="utf-8") as f:      # mit Umbruch am Ende, sonst hängt die KI ihre Zeile an diese an
+                f.write("%s- %s · %s\n" % ("" if alt in (b"\n", b"") else "\n", time.strftime("%Y-%m-%d %H:%M"), text))
+    except Exception as ex:
+        print("Protokoll:", ex)
+
+
+# ======================================================================= Ampel
+def _ampel_short(t):
+    """Kurzer, verständlicher Störgrund für Kopfzeile und Spickzettel."""
+    for pre, short in (("Die KI ist abgemeldet", "Die KI ist abgemeldet"), ("Die KI ist nicht installiert", "Die KI fehlt auf diesem Rechner"),
+                       ("Die KI meldet einen Fehler", "Die KI meldet einen Fehler"), ("Der Vault konnte nicht gelesen", "Vault nicht lesbar"),
+                       ("Ansicht nicht aktuell", "Vault zuletzt nicht lesbar"), ("Kalender nicht aktuell", "Kalender nicht aktuell"),
+                       ("Routine gescheitert", "Eine Routine ist gescheitert")):
+        if t.startswith(pre):
+            return short
+    t = t.split(". ")[0].rstrip(".")
+    return t if len(t) <= 70 else t[:68].rstrip() + "…"
+
+
+def ampel():
+    data = _ui["data"]
+    cfg = load_cfg()
+    now = dt.datetime.now()
+    today = dt.date.today()
+    red, yellow = [], []
+    cs = _claude["status"]
+    if cs == "abgemeldet":
+        red.append({"text": "Claude ist nicht angemeldet. Deshalb laufen keine Vorbereitungen.", "action": "login", "label": "Anmelden"})
+    elif cs == "fehlt":
+        red.append({"text": "Claude Code ist nicht installiert. Ohne laufen keine Vorbereitungen.", "action": "kisetup", "label": "Einrichten"})
+    elif cs == "fehler":
+        red.append({"text": "Die KI arbeitet gerade nicht. " + _claude["message"], "action": "kisetup", "label": "Ansehen"})
+    if _ui["error"] and not data:
+        red.append({"text": "Der Vault konnte nicht gelesen werden: " + _ui["error"][:160], "action": "settings", "label": "Einstellungen"})
+    if data:
+        for e in data["todays"]:
+            if e["kind"] != "prep":
+                continue
+            st = dt.datetime.fromisoformat(e["start"])
+            mins = (st - now).total_seconds() / 60
+            if 0 <= mins <= 30 and not e["prep"] and cfg["app"]["prep_auto"]:
+                red.append({"text": "In %d Min: %s, noch nicht vorbereitet." % (mins, e["title"][:60]), "action": "event:" + e["key"], "label": "Ansehen"})
+            elif 0 <= mins <= 120:
+                yellow.append({"text": "In %s: %s%s" % (("%d Min" % mins) if mins < 60 else ("%d:%02d h" % (mins // 60, mins % 60)), e["title"][:60],
+                                                         "" if e["prep"] else ", Vorbereitung folgt"), "action": "event:" + e["key"], "label": "Spickzettel"})
+        zs = [z for z in data["zusall"] if z["mine"]]
+        due_today = [z for z in zs if z["due"] == today.isoformat()]
+        over = [z for z in zs if z["due"] and z["due"] < today.isoformat()]
+        for z in due_today[:2]:
+            yellow.append({"text": "Heute fällig: %s (an %s)" % (z["text"][:70], z["person"]), "action": "task:" + z["id"], "label": "Öffnen"})
+        if over:
+            old = min(z["due"] for z in over)
+            yellow.append({"text": "%d %s mit erreichter Frist, die älteste vom %s.%s." % (len(over), "Zusage" if len(over) == 1 else "Zusagen", old[8:10], old[5:7]),
+                           "action": "tasks", "label": "Ansehen"})
+        cal = data.get("calendar") or {}
+        # rot nur bei echter Störung: Online-Kalender nicht erreichbar oder Export veraltet. Eine frische
+        # calendar.ics ohne eingerichteten Online-Kalender ist kein Fehler.
+        if cal.get("warning") and cal.get("none"):
+            yellow.append({"text": "Kalender noch nicht eingerichtet.", "action": "settings", "label": "Einrichten"})
+        elif cal.get("warning"):
+            red.append({"text": "Kalender nicht aktuell: " + cal["warning"][:120], "action": "", "label": ""})
+    if _ui["error"] and data:
+        red.append({"text": "Ansicht nicht aktuell, der Vault konnte zuletzt nicht gelesen werden: " + _ui["error"][:140],
+                    "action": "", "label": ""})
+    st = state_get()
+    if st.get("last_fail") and st["last_fail"].get("at", "") >= (now - dt.timedelta(hours=24)).isoformat():
+        red.append({"text": "Routine gescheitert: " + st["last_fail"].get("text", "")[:120], "action": "", "label": ""})
+    level = "ro" if red else "gr"   # ab 1.3.0: kein Gelb mehr, Hinweise des Tages sind grün (Nutzerwunsch)
+    title = red[0]["text"].split(".")[0] if red else ("%d Dinge brauchen dich heute" % len(yellow) if len(yellow) > 1 else
+                                                    "Eine Sache braucht dich heute" if yellow else "Alles im Griff")
+    if red:
+        # Statt „Etwas läuft nicht“ den ersten konkreten Grund nennen; Rohtext bleibt in items (Details)
+        title = _ampel_short(red[0]["text"]) + (" (+%d)" % (len(red) - 1) if len(red) > 1 else "")
+    elif yellow:
+        title = "%d %s heute" % (len(yellow), "Hinweis" if len(yellow) == 1 else "Hinweise")
+    return {"level": level, "title": title, "items": (red + yellow)[:6], "red": red, "yellow": yellow, "claude": dict(_claude),
+            "dnd_until": st.get("dnd_until"), "jobs": [j for j in c.JOBS.values() if j["status"] == "running"],
+            "queue": len(_queue)}
+
+
+# ======================================================================= Schwebefenster
+FIELD_SEC = {"bring": ("Ich bringe ein", "Ich schulde"), "expect": ("Ich erwarte", "Ich will vom")}
+
+
+def fields_of(e, kind, sec):
+    """Eigene Angaben zuerst, dann was Claude in der Vorbereitung dazu geschrieben hat."""
+    own = [l.strip(" -•") for x in (e.get("hints") or []) if x.get("kind") == kind for l in x["text"].splitlines() if l.strip(" -•")]
+    txt = next((v for k, v in (sec or {}).items() if k.lower().startswith(tuple(n.lower() for n in FIELD_SEC[kind]))), "")
+    cl = [c.clean_md(re.sub(r"^\s*(\d+\.|[-*])\s+(\[.\]\s+)?", "", l)).strip() for l in txt.splitlines() if re.match(r"^\s*(\d+\.|[-*])\s+", l)]
+    return {"own": own[:4], "claude": [x[:140] for x in cl if x][:3]}
+
+
+def float_data():
+    data = _ui["data"]
+    a = ampel()
+    A = load_cfg()["app"]
+    out = {"now": dt.datetime.now().isoformat(timespec="minutes"), "ampel": a, "next": None, "rest": [], "due": None,
+           "ui": {"opacity": A["float_opacity"], "compact": A["float_compact"], "hide_share": A["float_hide_share"],
+                  "hide_meeting": A["float_hide_meeting"], "clickthrough": A["float_clickthrough"]},
+           "calendar": (data or {}).get("calendar"), "version": VERSION,
+           "msgs": [m for m in meldungen_aktuell(state_get().get("msgs", [])[-5:], data, dt.datetime.now())
+                    if not (m.get("action") == "login" and _claude["status"] != "abgemeldet")][-3:],
+           "loading": data is None, "error": _ui.get("error") if data is None else None, "open_with": open_with(load_cfg()), "face": int((DATA_DIR / "gesicht.png").stat().st_mtime) if A.get("avatar_icon", True) and (DATA_DIR / "gesicht.png").exists() else 0}
+    if not data:
+        return out
+    now = dt.datetime.now()
+    evs = [e for e in data["upcoming"] if e["kind"] in ("prep", "ser") and dt.datetime.fromisoformat(e["end"]) > now]
+    evs.sort(key=lambda e: e["start"])
+    main = next((e for e in evs if e["kind"] == "prep"), None)
+    if main:
+        st, en = dt.datetime.fromisoformat(main["start"]), dt.datetime.fromisoformat(main["end"])
+        sec = (main.get("prep") or {}).get("sec", {})
+        pts = [re.sub(r"^\s*(\d+\.|[-*])\s+", "", l).strip() for l in (sec.get("Gesprächspunkte") or "").splitlines()
+               if re.match(r"^\s*(\d+\.|[-*])\s+", l)][:4]
+        running = st <= now < en
+        out["next"] = {"key": main["key"], "title": main["title"], "start": main["start"], "end": main["end"], "loc": main["loc"],
+                       "kunde": main["kunde"], "project": main["project"], "prepped": bool(main.get("prep")),
+                       "prep_path": (main.get("prep") or {}).get("path"),
+                       "doc": (main.get("prep") or {}).get("path") or main.get("project_path"),
+                       "points": [c.clean_md(p)[:140] for p in pts], "running": running,
+                       "mins": int(((en if running else st) - now).total_seconds() // 60),
+                       "progress": round((now - st) / (en - st) * 100) if running else 0,
+                       "goal": c.clean_md(" ".join(l.strip() for l in next((v for k, v in sec.items() if re.match(r"ziel|worum|kern", k, re.I)), "").splitlines()
+                                                   if l.strip() and not l.strip().startswith("#")))[:200],
+                       "bring": fields_of(main, "bring", sec), "expect": fields_of(main, "expect", sec),
+                       "people": [x["name"] for x in (main.get("people") or [])][:3] or (main.get("persons") or [])[:3],
+                       "todo": (main.get("todos") or [None])[0],
+                       "prep_plan": next(({"have": p["have_h"], "need": p["need_h"], "status": p["status"]} for p in (data.get("prepplan") or [])
+                                          if p["key"] == main["key"]), None)}
+    out["rest"] = [{"start": e["start"], "title": e["title"][:60], "kind": e["kind"]} for e in evs if not main or e["key"] != main["key"]][:3]
+    zs = [z for z in data["zusall"] if z["mine"] and z["due"] and z["due"] <= dt.date.today().isoformat()]
+    zs.sort(key=lambda z: z["due"], reverse=True)
+    if zs:
+        out["due"] = {"text": zs[0]["text"][:90], "person": zs[0]["person"], "id": zs[0]["id"], "today": zs[0]["due"] == dt.date.today().isoformat(),
+                      "more": len(zs) - 1}
+    return out
+
+
+# ======================================================================= Erinnerungen und Zeitplan
+def meldung_text(art, data, now):
+    """Titel und Text der wiederkehrenden Meldungen, immer aus dem aktuellen Stand. None, wenn es nichts mehr zu melden gibt.
+    Der Spickzettel rechnet damit bei jedem Zeigen neu, sonst blieben alte Zahlen und Namen stehen."""
+    today = now.date().isoformat()
+    if art == "zusagen":
+        zs = [z for z in data["zusall"] if z["mine"]]
+        dt_ = [z for z in zs if z["due"] == today]
+        ov = [z for z in zs if z["due"] and z["due"] < today]
+        if dt_ or ov:
+            return ("Zusagen: %d heute fällig, %d überfällig" % (len(dt_), len(ov)),
+                    "\n".join("· %s (an %s)" % (z["text"][:70], z["person"]) for z in (dt_ + ov)[:3]))
+    elif art == "warten":
+        cut = (now.date() - dt.timedelta(days=7)).isoformat()
+        ws = [z for z in data["zusall"] if not z["mine"] and due_iso(z.get("since"), now.date()) and due_iso(z["since"], now.date()) <= cut]
+        if ws:
+            return ("Du wartest auf %d %s seit über einer Woche" % (len(ws), "Sache" if len(ws) == 1 else "Dinge"),
+                    "\n".join("· %s: %s" % (z["person"], z["text"][:60]) for z in ws[:3]))
+    elif art == "abend":
+        nxt = next_workday(now.date()).isoformat()
+        evs = [e for e in data["weekev"].get(nxt, []) if e["kind"] == "prep"]
+        ok = sum(1 for e in evs if e["prep"])
+        cap = next((x for x in data["cap"] if x["date"] == nxt), None)
+        return ("Morgen: %d %s, %d vorbereitet" % (len(evs), "Gespräch" if len(evs) == 1 else "Gespräche", ok),
+                "%s%s" % (("%s h frei. " % str(cap["free_h"]).replace(".", ",")) if cap else "",
+                          ("Wichtig: %s %s" % (evs[0]["start"][11:16], evs[0]["title"][:60])) if evs else "Keine Gespräche."))
+    return None
+
+
+def meldungen_aktuell(msgs, data, now):
+    """Gespeicherte Meldungen mit den Zahlen und Namen von jetzt; erledigte fallen weg."""
+    out = []
+    for m in msgs:
+        if m.get("art") and data and str(m.get("at", ""))[:10] == now.date().isoformat():
+            x = meldung_text(m["art"], data, now)
+            if not x:
+                continue
+            m = dict(m, title=x[0], body=x[1])
+        out.append(m)
+    return out
+
+
+def push_msg(title, body, action="", kind="info", toast=True, art=""):
+    st = state_get()
+    quiet = bool(st.get("dnd_until") and st["dnd_until"] > dt.datetime.now().isoformat())
+    m = {"at": dt.datetime.now().isoformat(timespec="minutes"), "title": title, "body": body, "action": action, "id": hashlib.sha1((title + body).encode()).hexdigest()[:8]} | ({"art": art} if art else {})
+    state_update(lambda s: s.__setitem__("msgs", (s.get("msgs", []) + [m])[-20:]))
+    if toast and not quiet:
+        try:
+            if ui_lang() == "en":           # Windows-Meldung in der Sprache der Oberfläche (Seiten übersetzt web/i18n selbst)
+                title, body = tr_en(title), "\n".join(tr_en(x) for x in body.split("\n"))
+            HOOKS["notify"](title, body, action)
+        except Exception as ex:
+            print("Meldung:", ex)
+
+
+_bg = {}     # Hintergrundarbeiten außerhalb von Claude (z. B. Regionen suchen): key -> {"label", "started"}
+
+
+def akt_log(text, art="ok", action=""):
+    """Was Workplace selbstständig erledigt hat, für die Statuszentrale oben rechts (Vertrauen: man sieht, was im Hintergrund passiert)."""
+    e = {"at": dt.datetime.now().isoformat(timespec="minutes"), "t": str(text)[:200], "art": art, "action": action}
+    try:
+        state_update(lambda s: s.__setitem__("akt_log", ([e] + [x for x in s.get("akt_log") or [] if x.get("t") != e["t"] or x.get("at") != e["at"]])[:40]))
+    except Exception:
+        traceback.print_exc()
+
+
+def bg_start(key, label):
+    _bg[key] = {"label": label, "started": dt.datetime.now().isoformat(timespec="seconds")}
+
+
+def bg_end(key, text="", art="ok", action=""):
+    _bg.pop(key, None)
+    if text:
+        akt_log(text, art, action)
+
+
+def _next_routines(cfg, now, n=3):
+    out = []
+    st = state_get().get("last_run", {})
+    for R in ROUTINES:
+        conf = cfg["app"]["routines"].get(R["name"], {})
+        if not conf.get("on", True):
+            continue
+        for d in range(0, 8):
+            day = now.date() + dt.timedelta(days=d)
+            if day.weekday() not in R["days"]:
+                continue
+            hit = None
+            for t in conf.get("times") or R["times"]:
+                try:
+                    due = dt.datetime.combine(day, hm(t))
+                except Exception:
+                    continue
+                if due > now and st.get(R["name"], "") < due.isoformat(timespec="minutes"):
+                    hit = due
+                    break
+            if hit:
+                out.append({"at": hit.isoformat(timespec="minutes"), "t": R["label"]})
+                break
+    return sorted(out, key=lambda x: x["at"])[:n]
+
+
+def _regeln_n(cfg):
+    try:
+        return len(lernen.rules(Path(cfg["vault_path"])))
+    except Exception:
+        return 0
+
+
+def aktiv_view(cfg):
+    """Statuszentrale: was läuft, was wartet auf dich, was ist zuletzt passiert, was kommt als Nächstes."""
+    now = dt.datetime.now()
+    run = [{"t": j["label"], "since": j.get("started", ""), "kind": "prep" if str(j.get("key", "")).split(":")[0] in ("prep", "doc") else "claude"}
+           for j in c.JOBS.values() if j["status"] == "running"]
+    with _q_lock:
+        waitq = [{"t": (q["payload"] if q["kind"] == "routine" else (q["payload"].get("event", {}).get("title") or q["payload"].get("label") or q["kind"])) if isinstance(q["payload"], (dict, str)) else q["kind"],
+                  "kind": q["kind"]} for q in _queue]
+    run += [{"t": b["label"], "since": b["started"], "kind": "bg"} for b in list(_bg.values())]
+    if _bk.get("running"):
+        run.append({"t": "Sicherung des Vaults", "since": "", "kind": "bg"})
+    if _ui.get("building"):
+        run.append({"t": "Daten aus dem Vault neu lesen", "since": "", "kind": "build"})
+    nxt = []
+    A = cfg["app"]
+    try:
+        data = _ui.get("data") or {}
+        if A.get("prep_auto") and _claude["status"] in ("ok", "unbekannt"):
+            for e in (data.get("todays") or []):
+                if e.get("kind") == "prep" and not e.get("prep") and e.get("start", "") > now.isoformat():
+                    nxt.append({"at": e["start"][:16], "t": "Vorbereitung: " + e["title"][:60]})
+                    break
+        nxt += _next_routines(cfg, now)
+        bi = backup_info(cfg)
+        if bi.get("next"):
+            nxt.append({"at": bi["next"], "t": "Sicherung des Vaults"})
+    except Exception:
+        traceback.print_exc()
+    st = state_get()
+    vs = [v for v in st.get("vorschlaege") or [] if v.get("status") == "offen"]
+    return {"run": run, "queue": waitq, "log": (st.get("akt_log") or [])[:15], "next": sorted(nxt, key=lambda x: x["at"])[:5],
+            "vorschlaege": len(vs), "aha": sum(1 for v in vs if v.get("art") in ("chance", "vorlauf")),   # Logo: Aha-Moment
+            "rec": REC.state, "mobil_at": _mob.get("took", ""),
+            "regeln": _regeln_n(cfg), "regeln_rel": lernen.rel(), "claude": _claude.get("status"), "auth": auth_info(), "social": social.ablauf(DATA_DIR),
+            "now": now.isoformat(timespec="minutes")}
+
+
+def once(key):
+    """True, wenn diese Erinnerung noch nicht gezeigt wurde (merkt sie sich 3 Tage)."""
+    hit = {"new": False}
+    cut = (dt.datetime.now() - dt.timedelta(days=3)).isoformat()
+
+    def fn(st):
+        seen = {k: v for k, v in st.get("seen", {}).items() if v >= cut}
+        if key not in seen:
+            seen[key] = dt.datetime.now().isoformat(timespec="minutes")
+            hit["new"] = True
+        st["seen"] = seen
+    state_update(fn)
+    return hit["new"]
+
+
+def hm(s, default="0:00"):
+    """'HH:MM' -> time. Ungültige Werte (alte config.json) legen den Zeitplaner nicht mehr still."""
+    for cand in (s, default):
+        try:
+            h, m = str(cand or "").split(":")
+            return dt.time(int(h), int(m))
+        except (ValueError, TypeError):
+            continue
+    return dt.time(0, 0)
+
+
+def in_meeting(data, now):
+    return any(e["kind"] in ("prep", "ser") and dt.datetime.fromisoformat(e["start"]) <= now < dt.datetime.fromisoformat(e["end"])
+               for e in (data or {}).get("todays", []))
+
+
+def tick_reminders(cfg, data, now):
+    A = cfg["app"]
+    if not data:
+        return
+    today = now.date().isoformat()
+    quiet = A["quiet_in_meetings"] and in_meeting(data, now)
+    for e in data["todays"]:
+        if e["kind"] != "prep":
+            continue
+        st, en = dt.datetime.fromisoformat(e["start"]), dt.datetime.fromisoformat(e["end"])
+        mins = (st - now).total_seconds() / 60
+        if A["remind_before_on"] and A["remind_before_min"] - 1 < mins <= A["remind_before_min"] and once("vor|" + e["key"]):
+            sec = (e.get("prep") or {}).get("sec", {})
+            pts = [re.sub(r"^\s*(\d+\.|[-*])\s+", "", l).strip() for l in (sec.get("Gesprächspunkte") or "").splitlines() if re.match(r"^\s*(\d+\.|[-*])", l)][:3]
+            push_msg("In %d Min: %s" % (round(mins), e["title"][:60]),
+                     ("%s · %s\n" % (e["start"][11:16], e.get("kunde") or e.get("loc") or "")) + ("\n".join("· " + c.clean_md(p) for p in pts) if pts else
+                                                                                               ("Spickzettel liegt bereit." if e.get("prep") else "Noch keine Vorbereitung von der KI.")),
+                     "event:" + e["key"], "urgent")
+        after = (now - en).total_seconds() / 60
+        if A["remind_after_on"] and 10 <= after < 11.5 and not quiet and once("nach|" + e["key"]):
+            push_msg("Gespräch vorbei. Kurz einsprechen?", "%s endete um %s. Eine Minute reicht, die KI ordnet es in die Daily Note ein."
+                     % (e["title"][:60], e["end"][11:16]), "rec:nach:" + e["key"])
+    if quiet:
+        return
+    wdy = now.weekday() < 5
+    if A["remind_zusagen_on"] and wdy and now.time() >= dt.time(8, 30) and now.time() < dt.time(12, 0) and once("zus|" + today):
+        x = meldung_text("zusagen", data, now)
+        if x:
+            push_msg(x[0], x[1], "tasks", art="zusagen")
+    if A["remind_warten_on"] and now.weekday() == 0 and now.time() >= dt.time(9, 0) and once("wart|" + today):
+        x = meldung_text("warten", data, now)
+        if x:
+            push_msg(x[0], x[1], "tasks:warten", art="warten")
+    ev_t = hm(A["prep_evening"], "17:30")
+    if A["remind_evening_on"] and wdy and now.time() >= (dt.datetime.combine(now.date(), ev_t) + dt.timedelta(minutes=20)).time() \
+            and now.time() < dt.time(22, 0) and once("abend|" + today):
+        x = meldung_text("abend", data, now)
+        push_msg(x[0], x[1], "day:" + next_workday(now.date()).isoformat(), art="abend")
+    if _claude["status"] == "abgemeldet" and once("login|" + today):
+        push_msg("Die KI ist abgemeldet", "Deshalb laufen keine Vorbereitungen. Einmal anmelden, dauert eine Minute.", "login", "urgent")
+
+
+def next_workday(d):
+    d += dt.timedelta(days=1)
+    while d.weekday() >= 5:
+        d += dt.timedelta(days=1)
+    return d
+
+
+def auto_allowed(cfg):
+    """Automatische Claude-Läufe (Routinen, Vorbereitungen) nur im eigenen Arbeitsbereich.
+    In einem Beispiel- oder Testordner würden sie mit den eigenen Vorlagen und dem echten Kalender laufen."""
+    L = cfg["app"].get("workspaces") or []
+    cur = cfg.get("vault_path")
+    for i, w in enumerate(L):
+        if w.get("path") == cur:
+            return i == 0 or bool((w.get("opts") or {}).get("auto"))
+    return True
+
+
+def tick_routines(cfg, now):
+    if not auto_allowed(cfg):
+        return
+    st = state_get()
+    last = st.get("last_run", {})
+    for R in ROUTINES:
+        conf = cfg["app"]["routines"].get(R["name"], {})
+        if not conf.get("on", True):
+            continue
+        for t in conf.get("times") or R["times"]:
+            try:
+                due = dt.datetime.combine(now.date(), hm(t))
+            except Exception:
+                continue
+            if now.weekday() not in R["days"] or not (due <= now < due + dt.timedelta(hours=10)):
+                continue
+            lr = last.get(R["name"], "")
+            if lr >= due.isoformat(timespec="minutes"):
+                continue
+            if R.get("every_days") and lr and (now - dt.datetime.fromisoformat(lr)).days < R["every_days"]:
+                continue
+            enqueue("routine", R["name"])
+            state_update(lambda s, n=R["name"]: s.setdefault("last_run", {}).__setitem__(n, now.isoformat(timespec="minutes")))
+            break
+
+
+def tick_preps(cfg, data, now):
+    A = cfg["app"]
+    if not A["prep_auto"] or not data or _claude["status"] not in ("ok", "unbekannt") or not auto_allowed(cfg):
+        return
+    if not (hm(A["prep_from"], "06:30") <= now.time() <= hm(A["prep_until"], "21:00")):
+        return
+    days = [now.date().isoformat()]
+    if now.time() >= hm(A["prep_evening"], "17:30") or now.weekday() >= 5:
+        days.append(next_workday(now.date()).isoformat())
+    st = state_get()
+    days += [d for d in st.get("force_days", []) if d >= now.date().isoformat()]
+    fails = st.get("prep_fail", {})
+    with _q_lock:
+        queued = {q["payload"]["event"]["start"] for q in _queue if q["kind"] == "prep"}
+    running = {k[5:] for k, j in c.JOBS.items() if k.startswith("prep:") and j["status"] == "running"}
+    for day in sorted(set(days)):
+        evs = data["weekev"].get(day) or (data["todays"] if day == now.date().isoformat() else [])
+        for e in evs:
+            if e["kind"] != "prep" or e["prep"] or fails.get(e["key"], 0) >= 2:
+                continue
+            if dt.datetime.fromisoformat(e["end"]) < now or e["start"] in queued or e["start"][:16] in running:
+                continue
+            # Jeder Start zählt als Versuch: Ein Lauf, der ohne Vorbereitung endet (z. B. kein Zugriff), meldet keinen Fehler.
+            # Ohne diese Zählung würde derselbe Termin bei jedem Takt neu gestartet. Höchstens zwei Versuche je Termin.
+            def count(st, k=e["key"], old=(now.date() - dt.timedelta(days=14)).isoformat()):
+                pf = {x: n for x, n in st.get("prep_fail", {}).items() if x[:10] >= old}
+                pf[k] = pf.get(k, 0) + 1
+                st["prep_fail"] = pf
+            state_update(count)
+            fails[e["key"]] = fails.get(e["key"], 0) + 1
+            enqueue("prep", {"event": {k: e[k] for k in ("start", "end", "title", "loc", "project", "persons")}})
+
+
+# ---------------------------------------------------------------- Sicherung des ganzen Vaults (Zip in einen Ordner)
+_bk = {"running": False, "error": "", "file": "", "fail_at": 0.0}
+BK_TMP = Path(os.environ.get("TEMP") or os.environ.get("TMP") or "/tmp") / "Workplace Sicherung"   # Zwischendateien nie im Sicherungsordner (Cloud würde halbe Dateien hochladen)
+NOTE_EXT = (".md", ".canvas", ".base", ".json", ".txt")
+
+
+def _walk_files(base):
+    """Alle Dateien unter base; gesperrte oder fehlerhafte Ordner werden übersprungen statt abzubrechen."""
+    for root, dirs, names in os.walk(base, onerror=lambda e: None):
+        dirs[:] = [d for d in dirs if d not in (".trash", ".git")]
+        for nm in names:
+            yield Path(root) / nm
+
+
+def backup_anchor(A, now):
+    """Letzter geplanter Zeitpunkt, der schon vorbei ist."""
+    t0 = hm(A.get("backup_time"), "18:00")
+    h, m = t0.hour, t0.minute
+    if A.get("backup_every") == "stündlich":
+        return now.replace(minute=0, second=0, microsecond=0)
+    t = now.replace(hour=h, minute=m, second=0, microsecond=0)
+    if A.get("backup_every") == "wöchentlich":
+        t -= dt.timedelta(days=(now.weekday() - int(A.get("backup_day", 4))) % 7)
+        return t if t <= now else t - dt.timedelta(days=7)
+    return t if t <= now else t - dt.timedelta(days=1)
+
+
+def backup_due(cfg, now):
+    A = cfg["app"]
+    if not A.get("backup_on") or not A.get("backup_dir") or _bk["running"]:
+        return False
+    if _bk["fail_at"] and time.time() - _bk["fail_at"] < 3600:
+        return False                                    # nach einem Fehler erst in einer Stunde neu versuchen, nicht alle 30 Sekunden
+    last = state_get().get("last_backup")
+    return not last or dt.datetime.fromisoformat(last) < backup_anchor(A, now)
+
+
+def backup_start(cfg, manual=False):
+    if _bk["running"]:
+        raise c.Conflict("Eine Sicherung läuft schon.")
+    A = cfg["app"]
+    if not A.get("backup_dir"):
+        raise c.Conflict("Noch kein Sicherungsordner gespeichert. Bitte unter „Sicherungsordner“ auswählen.")
+    if not Path(A["backup_dir"]).is_dir():
+        raise c.Conflict("Sicherungsordner nicht erreichbar: %s (Laufwerk angeschlossen?)" % A["backup_dir"])
+    _bk.update(running=True, error="")
+    threading.Thread(target=_backup_run, args=(Path(cfg["vault_path"]), Path(A["backup_dir"]), A.get("backup_scope", "alles"), manual), daemon=True).start()
+
+
+# Was außerhalb des Vaults im Datenordner liegt und mit in die Sicherung gehört. Der Name beginnt mit „_“, damit er im Archiv oben steht.
+ZUSTAND_DIR = "_work-place-Einstellungen"
+GEHEIM_RX = re.compile(r"(?=[A-Za-z_]+$).*(url|token|secret|key$|passw|calendar|folder_id|unterwegs)", re.I)      # nur Feldnamen, keine Aufgabentexte
+GEHEIM_WERT = re.compile(r"(?:webcals?|https?)://\S+|\bsk-[\w-]{8,}|\bBearer\s+\S+", re.I)
+
+
+def ohne_geheimes(v):
+    """Kopie ohne Zugangsdaten: Felder für Adressen und Schlüssel bleiben leer, Adressen in Texten fallen heraus."""
+    if isinstance(v, dict):
+        return {GEHEIM_WERT.sub("[entfernt]", str(k)): type(x)() if isinstance(x, (str, dict, list)) and GEHEIM_RX.match(str(k)) else ohne_geheimes(x)
+                for k, x in v.items()}
+    if isinstance(v, list):
+        return [ohne_geheimes(x) for x in v]
+    return GEHEIM_WERT.sub("[entfernt]", v) if isinstance(v, str) else v
+
+
+def zustand_kopie():
+    """Board-Spalten, Wiedervorlagen, Hinweise und Einstellungen für die Sicherung, ohne Zugangsdaten und Kalender-Links."""
+    out = {}
+    for f in (c.CONFIG_PATH, STATE_PATH, HINTS_PATH, DATA_DIR / "aliases.json"):
+        try:
+            if f.is_file():
+                out["%s/%s" % (ZUSTAND_DIR, f.name)] = json.dumps(ohne_geheimes(json.loads(f.read_text(encoding="utf-8-sig") or "{}")), ensure_ascii=False, indent=1)
+        except Exception as ex:
+            print("Einstellungen in die Sicherung:", f.name, ex)
+    try:
+        for f in sorted((DATA_DIR / "routinen").glob("*.md")):
+            out["%s/routinen/%s" % (ZUSTAND_DIR, f.name)] = f.read_text(encoding="utf-8")
+    except OSError:
+        pass
+    out[ZUSTAND_DIR + "/LIESMICH.txt"] = (
+        "Kopie der Einstellungen von work/place: Board-Spalten, Wiedervorlagen, Hinweise zu Terminen, eigene KI-Aufträge.\n"
+        "Nicht enthalten sind Kalender-Links, Anmeldungen und Schlüssel. Sie gibst du nach dem Zurückspielen neu ein.\n\n"
+        "Zurückspielen: work/place beenden, die Dateien in den Datenordner kopieren (Windows: %LOCALAPPDATA%\\Workplace,\n"
+        "Mac: Library/Application Support/Workplace), work/place starten. Eine vorhandene config.json vorher umbenennen\n"
+        "und Kalender-Link und Handy-Kopplung daraus übernehmen.\n")
+    return out
+
+
+def _backup_run(vault, dest, scope, manual):
+    import zipfile
+    if scope == "wechsel":      # werktags nur Notizen, sonntags alles; fiel der Sonntag aus (Rechner aus), holt der nächste Lauf die volle Sicherung nach
+        lf = state_get().get("last_full_backup")
+        if not lf:                                      # noch nicht vermerkt: jüngste volle Sicherung im Ordner zählt
+            ts = sorted(m.groups() for f in dest.glob("*Sicherung *.zip") if f.name.startswith(vault.name + " Sicherung ") and " Notizen" not in f.name for m in [_BK_RX.search(f.name)] if m)
+            lf = ("%s %s:%s:%s" % ts[-1]) if ts else None
+        alt = not lf or dt.datetime.now() - dt.datetime.fromisoformat(lf) > dt.timedelta(days=7)
+        scope = "alles" if dt.datetime.now().weekday() == 6 or alt else "notizen"
+    name = "%s Sicherung %s%s.zip" % (vault.name, time.strftime("%Y-%m-%d %H-%M-%S"), " Notizen" if scope == "notizen" else "")
+    BK_TMP.mkdir(parents=True, exist_ok=True)
+    for old in BK_TMP.glob("*.teil"):                  # eigene Reste eines abgebrochenen Laufs (App beendet, Rechner aus)
+        try:
+            old.unlink()
+        except OSError:
+            pass
+    tmp = BK_TMP / (name + ".teil")
+    n = luecken = 0
+    letzte = state_get().get("db_check") or {}
+    if (dt.datetime.now() - dt.timedelta(minutes=60)).isoformat() < letzte.get("zeit", ""):
+        db_heil = not letzte.get("beschaedigt")
+    else:
+        db_heil = pruefung_taeglich(load_cfg())
+    try:
+        dres = dest.resolve()
+        # strict_timestamps=False: eine Datei mit Datum vor 1980 darf nicht die ganze Sicherung verhindern
+        with zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED, strict_timestamps=False) as z:
+            for f in _walk_files(vault):
+                if f.is_symlink():
+                    continue
+                try:
+                    f.resolve().relative_to(dres)
+                    continue                        # Sicherungsordner liegt im Vault: nicht mitsichern
+                except ValueError:
+                    pass
+                if scope == "notizen" and f.suffix.lower() not in NOTE_EXT and f.suffix.lower() != ".db":
+                    continue
+                if f.name.endswith(("-journal", "-wal", "-shm")) and f.with_name(f.name.rsplit("-", 1)[0]).is_file():
+                    continue                        # Begleitdateien einer Datenbank: die konsistente Kopie reicht
+                try:
+                    if f.suffix.lower() == ".db" and f.name.lower() != "thumbs.db":   # Datenbank: konsistente Kopie im laufenden Betrieb
+                        snap = BK_TMP / (name + ".db.teil")
+                        try:
+                            K.snapshot(f, snap)
+                            z.write(snap, f.relative_to(vault).as_posix())
+                            n += 1
+                            continue
+                        except sqlite3.DatabaseError:
+                            pass                    # keine SQLite-Datei (anderes Programm): ganz normal mitsichern
+                        finally:
+                            if snap.exists():
+                                snap.unlink()       # eigene Zwischendatei
+                    z.write(f, f.relative_to(vault).as_posix())
+                    n += 1
+                except (PermissionError, OSError):
+                    luecken += 1                     # z. B. von OneDrive gerade gesperrt
+            for rel, text in zustand_kopie().items():
+                z.writestr(rel, text)
+        final, k = dest / name, 2
+        while final.exists():          # nie eine vorhandene Sicherung ersetzen
+            final = dest / name.replace(".zip", " (%d).zip" % k)
+            k += 1
+        try:
+            os.replace(tmp, final)
+        except OSError:                                 # anderes Laufwerk: erst vollständig kopieren, dann umbenennen
+            part = final.with_name(final.name + ".teil")
+            try:
+                shutil.copyfile(tmp, part)
+                os.replace(part, final)
+            except Exception:
+                if part.exists():
+                    part.unlink()
+                raise
+            tmp.unlink()
+        _bk["file"], _bk["fail_at"] = str(final), 0.0
+        now_s = dt.datetime.now().isoformat(timespec="seconds")
+        state_update(lambda st: (st.__setitem__("last_backup", now_s), scope == "alles" and st.__setitem__("last_full_backup", now_s)))
+        log_protocol("Cockpit: Sicherung des Vaults (%d Dateien) nach %s" % (n, final))
+        akt_log("Sicherung des Vaults: %d Dateien gesichert" % n)
+        try:                                            # erst wenn die neue Sicherung liegt, alte löschen (nur wenn eingeschaltet)
+            cfg = load_cfg()
+            if cfg["app"].get("backup_clean") and Path(cfg["vault_path"]) == vault:
+                if not db_heil:
+                    akt_log("Alte Sicherungen bleiben: Die Datenbank ist beschädigt, eine ältere Sicherung wird gebraucht", "fehler")
+                elif luecken or not n:                   # unvollständige Sicherung ersetzt keine ältere
+                    akt_log("Alte Sicherungen bleiben: %d Dateien waren gerade nicht lesbar" % luecken, "fehler")
+                else:
+                    backup_clean(cfg)
+        except Exception as ex:                         # Aufräumen darf eine gelungene Sicherung nicht als Fehler melden
+            traceback.print_exc()
+            akt_log("Alte Sicherungen löschen fehlgeschlagen: %s" % str(ex)[:100], "fehler")
+        if manual:
+            push_msg("Sicherung fertig", "%d Dateien in %s" % (n, final.name), toast=True)
+    except Exception as ex:
+        traceback.print_exc()
+        _bk["error"], _bk["fail_at"] = str(ex), time.time()
+        try:
+            if tmp.exists():
+                tmp.unlink()                            # halbe Sicherung nicht liegen lassen
+        except OSError:
+            pass
+        push_msg("Sicherung fehlgeschlagen", str(ex), kind="warn", toast=True)
+        akt_log("Sicherung fehlgeschlagen: %s" % str(ex)[:100], "fehler")
+    finally:
+        _bk["running"] = False
+
+
+def backup_info(cfg):
+    A = cfg["app"]
+    d = Path(A["backup_dir"]) if A.get("backup_dir") else None
+    files = sorted(d.glob("*Sicherung *.zip")) if d and d.is_dir() else []
+    last = state_get().get("last_backup")
+    nxt = None
+    if A.get("backup_on") and d:
+        a = backup_anchor(A, dt.datetime.now())
+        step = {"stündlich": dt.timedelta(hours=1), "wöchentlich": dt.timedelta(days=7)}.get(A.get("backup_every"), dt.timedelta(days=1))
+        nxt = (a + step if last and dt.datetime.fromisoformat(last) >= a else dt.datetime.now()).isoformat(timespec="minutes")
+    return {"running": _bk["running"], "error": _bk["error"], "last": last, "next": nxt, "count": len(files),
+            "size_mb": round(sum(f.stat().st_size for f in files) / 1e6, 1), "vault": load_cfg()["vault_path"],
+            "cloud": next((k for k in ("OneDrive", "Nextcloud", "Dropbox", "iCloud", "Google Drive", "ownCloud") if k.lower() in str(d or "").lower()), ""),
+            "clean": bool(A.get("backup_clean")), "aussortieren": len(backup_rotation(cfg)[1])}
+
+
+_BK_RX = re.compile(r"Sicherung (\d{4}-\d{2}-\d{2}) (\d{2})-(\d{2})-(\d{2})")
+
+
+def backup_rotation(cfg):
+    """Behalten: die letzten 7 Tage (je eine pro Tag), 4 Wochen (je eine pro Woche), 6 Monate (je eine pro Monat).
+    Gibt (behalten, aussortieren) als Dateinamen zurück. Es wird nichts gelöscht. Zählt nur Sicherungen dieses Vaults:
+    Im selben Ordner können Sicherungen anderer Vaults liegen, die sonst die Plätze belegen oder selbst aussortiert würden."""
+    eigen = Path(cfg["vault_path"]).name + " Sicherung "
+    d = Path(cfg["app"]["backup_dir"]) if cfg["app"].get("backup_dir") else None
+    if not d or not d.is_dir():
+        return [], []
+    items = []
+    for f in d.glob("*Sicherung *.zip"):
+        m = _BK_RX.search(f.name) if f.name.startswith(eigen) else None
+        if m:
+            try:
+                items.append((dt.datetime.strptime("%s %s:%s:%s" % m.groups(), "%Y-%m-%d %H:%M:%S"), f.name))
+            except ValueError:
+                pass
+    items.sort(reverse=True)
+    keep, seen = set(), {"d": [], "w": [], "m": []}
+    for t, n in items:
+        if t.date() not in seen["d"] and len(seen["d"]) < 7:
+            seen["d"].append(t.date())
+            keep.add(n)
+    # Für Wochen und Monate zählen zuerst volle Sicherungen, dann reine Notiz-Sicherungen
+    for t, n in [x for x in items if " Notizen" not in x[1]] + [x for x in items if " Notizen" in x[1]]:
+        for k, key, lim in (("w", t.isocalendar()[:2], 4), ("m", (t.year, t.month), 6)):
+            if key not in seen[k] and len(seen[k]) < lim:
+                seen[k].append(key)
+                keep.add(n)
+    if items:
+        keep.add(items[0][1])
+    rest = [] if _bk["running"] else sorted(f.name for f in d.glob("*Sicherung *.teil") if f.name.startswith(eigen) and time.time() - f.stat().st_mtime > 3600)   # abgebrochene Läufe älterer Fassungen
+    return sorted(keep), [n for _, n in items if n not in keep] + rest
+
+
+def backup_clean_plan(cfg, opts=None):
+    """Welche alten Sicherungen fallen nach den eingestellten Fristen und der Obergrenze weg? Zählt nur, löscht nichts.
+    Betrachtet werden nur Dateien, die die App selbst so benannt hat und die zu diesem Vault gehören, im Sicherungsordner
+    und im Unterordner „Aussortiert“. Die jüngsten Sicherungen jeder Art bleiben immer, egal wie alt sie sind."""
+    A = dict(cfg["app"])
+    for k in ("backup_keep_full", "backup_keep_notes", "backup_keep_min", "backup_max_gb"):
+        v = (opts or {}).get(k)
+        A[k] = as_num(k, v if v not in (None, "") else A.get(k, APP_DEFAULTS[k]), int)
+    res = {"files": [], "mb": 0, "bleiben": 0, "bleiben_mb": 0, "hinweis": ""}
+    d = Path(A["backup_dir"]) if A.get("backup_dir") else None
+    if not d or not d.is_dir():
+        return res
+    rx = re.compile(re.escape(Path(cfg["vault_path"]).name) + r" Sicherung (\d{4}-\d{2}-\d{2}) (\d{2})-(\d{2})-(\d{2})( Notizen)?(?: \(\d+\))?\.zip")
+    now, arten = dt.datetime.now(), {"voll": [], "notizen": []}
+    for sub in ("", "Aussortiert"):
+        base = d / sub if sub else d
+        for f in (base.iterdir() if base.is_dir() else []):
+            m = rx.fullmatch(f.name)
+            if not m or f.is_symlink() or not f.is_file():
+                continue
+            try:
+                t = dt.datetime.strptime("%s %s:%s:%s" % m.groups()[:4], "%Y-%m-%d %H:%M:%S")
+                arten["notizen" if m.group(5) else "voll"].append((t, (sub + "/" if sub else "") + f.name, f.stat().st_size))
+            except (ValueError, OSError):
+                continue
+    import zipfile
+    weg, bleibt, schutz = [], {}, {}
+    for art, tage in (("voll", A["backup_keep_full"]), ("notizen", A["backup_keep_notes"])):
+        L = sorted(arten[art], reverse=True)
+        # Zum Mindestbestand zählen nur brauchbare Sicherungen: lesbar, nicht auffällig klein, kein Datum in der Zukunft
+        neueste = sorted(x[2] for x in L[:9])            # üblich ist die mittlere Größe der letzten neun, eine Ausreißerin zählt nicht
+        gross, gut = neueste[len(neueste) // 2] if L else 0, []
+        for x in L:
+            if len(gut) < A["backup_keep_min"] and x[2] >= gross / 2 and x[0] <= now + dt.timedelta(days=1) and zipfile.is_zipfile(d / x[1]):
+                gut.append(x)
+        schutz[art] = gut + L[:max(1, A["backup_keep_min"] - len(gut))]
+        bleibt[art] = [x for x in L if x in schutz[art] or now - x[0] <= dt.timedelta(days=tage)]
+        weg += [(art, x) for x in L if x not in bleibt[art]]
+    # Obergrenze: älteste zuerst, volle vor Notiz-Sicherungen (die sind klein, und mit ihnen reicht der Rückblick weiter)
+    grenze, belegt = A["backup_max_gb"] * 1e9, sum(x[2] for L in bleibt.values() for x in L)
+    for art in ("voll", "notizen"):
+        if art == "notizen" and grenze and belegt - sum(x[2] for x in bleibt[art] if x not in schutz[art]) > grenze:
+            break                                        # die festen Sicherungen sprengen die Grenze schon allein: Notizen zu opfern hilft nicht
+        for x in [x for x in reversed(bleibt[art]) if x not in schutz[art]]:
+            if not grenze or belegt <= grenze:
+                break
+            bleibt[art].remove(x)
+            belegt -= x[2]
+            weg.append((art, x))
+    for art in ("voll", "notizen"):                      # Sicherheitsnetz: ist die jüngste Sicherung nicht in Ordnung, bleibt alles liegen
+        L = sorted(arten[art], reverse=True)
+        if not any(a == art for a, _ in weg):
+            continue
+        if not zipfile.is_zipfile(d / L[0][1]):          # jüngste Sicherung beschädigt: ältere sind dann die einzige Rettung
+            res["hinweis"] = "Die jüngste Sicherung „%s“ lässt sich nicht öffnen. Deshalb wird nichts gelöscht." % L[0][1]
+        elif L[0][2] < L[1][2] / 2:                      # Vault fehlt zum Teil (Laufwerk weg, Ordner verschoben): ältere behalten
+            res["hinweis"] = "Die jüngste Sicherung „%s“ ist nicht einmal halb so groß wie die davor. Deshalb wird nichts gelöscht." % L[0][1]
+        else:
+            continue
+        weg, bleibt = [], arten
+        break
+    res["bleiben"] = sum(len(L) for L in bleibt.values())
+    belegt = sum(x[2] for L in bleibt.values() for x in L)
+    res["bleiben_mb"] = round(belegt / 1e6, 1)
+    if grenze and arten["voll"]:                         # wie viele volle Sicherungen passen, gerechnet mit der Größe der jüngsten
+        gross = max(arten["voll"])[2]
+        res["platz"] = max(0, int((grenze - sum(x[2] for x in bleibt["notizen"])) // gross)) if gross else 0
+    res["zuviel"] = bool(grenze and belegt > grenze and not res["hinweis"])
+    res["files"] = [{"name": n, "mb": round(s / 1e6, 1), "art": art, "datum": t.isoformat(timespec="minutes")} for art, (t, n, s) in weg]
+    res["files"].sort(key=lambda x: x["datum"])
+    res["mb"] = round(sum(x["mb"] for x in res["files"]), 1)
+    return res
+
+
+def gb_text(mb):
+    return (("%.1f GB" % (mb / 1000)) if mb >= 1000 else "%d MB" % round(mb)).replace(".", ",")
+
+
+def backup_clean(cfg, nur=None):
+    """Löscht alte Sicherungen nach den eingestellten Fristen, endgültig. nur = Auswahl, die in der Vorschau bestätigt wurde."""
+    if nur is not None and _bk["running"]:
+        raise c.Conflict("Gerade läuft eine Sicherung. Bitte danach aufräumen.")
+    d, plan = Path(cfg["app"].get("backup_dir") or ""), backup_clean_plan(cfg)
+    n, mb, fehler = 0, 0, []
+    for x in plan["files"]:
+        if nur is not None and x["name"] not in nur:
+            continue
+        try:
+            (d / x["name"]).unlink()
+            n += 1
+            mb += x["mb"]
+            log_protocol("Cockpit: alte Sicherung gelöscht: %s (%s)" % (x["name"], gb_text(x["mb"])))
+        except OSError as ex:
+            fehler.append("%s: %s" % (x["name"], ex))
+    if n:
+        akt_log("%s gelöscht, %s frei" % ("1 alte Sicherung" if n == 1 else "%d alte Sicherungen" % n, gb_text(mb)))
+    if fehler:
+        print("Alte Sicherungen nicht gelöscht:", "; ".join(fehler))
+        akt_log("%s nicht gelöscht (Datei gesperrt?)" % ("1 alte Sicherung" if len(fehler) == 1 else "%d alte Sicherungen" % len(fehler)), "fehler")
+    return {"n": n, "mb": round(mb, 1), "fehler": len(fehler), "text": gb_text(mb)}
+
+
+def backup_vorschlag(cfg):
+    if cfg["app"].get("backup_clean"):
+        return 0                                        # Fristen übernehmen das Aufräumen, kein zusätzlicher Vorschlag
+    keep, out = backup_rotation(cfg)
+    if len(out) < 3 and not any(n.endswith(".teil") for n in out):
+        return 0
+    d = Path(cfg["app"]["backup_dir"])
+    mb = round(sum((d / n).stat().st_size for n in out if (d / n).exists()) / 1e6)
+    key = "aussortieren:" + out[0]
+    added = []
+    state_update(lambda st: added.append(vorschlag.add(
+        st, "sicherung", key, "%d alte Sicherungen aussortieren (%d MB)" % (len(out), mb),
+        "Behalten werden %d: je eine der letzten 7 Tage, 4 Wochen und 6 Monate. Die anderen kommen in den Unterordner „Aussortiert“, "
+        "dort kannst du sie selbst löschen." % len(keep) + (" Dabei sind %d unfertige Reste abgebrochener Sicherungen (Endung .teil), die sich nicht öffnen lassen." % sum(1 for n in out if n.endswith(".teil")) if any(n.endswith(".teil") for n in out) else ""),
+        {"files": out}, "Regel 7 Tage, 4 Wochen, 6 Monate")))
+    return 1 if added and added[0] else 0
+
+
+def backup_aussortieren(cfg, files):
+    """Verschiebt alte Sicherungen in „Aussortiert“ im Sicherungsordner. Löscht nichts."""
+    d = Path(cfg["app"].get("backup_dir") or "")
+    if not d.is_dir():
+        raise c.Conflict("Sicherungsordner nicht erreichbar.")
+    _, allowed = backup_rotation(cfg)
+    tgt = d / "Aussortiert"
+    tgt.mkdir(exist_ok=True)
+    n = 0
+    for nm in files:
+        if nm not in allowed or "/" in nm or "\\" in nm:
+            continue                                    # nur, was die Regel gerade vorschlägt
+        src, dst = d / nm, tgt / nm
+        if src.is_file() and not dst.exists():
+            src.rename(dst)
+            n += 1
+    log_protocol("Cockpit: %d alte Sicherungen nach %s verschoben (nichts gelöscht)" % (n, tgt))
+    akt_log("%d alte Sicherungen aussortiert" % n)
+    return n
+
+
+# ---------------------------------------------------------------- Öffnen mit Cockpit oder Obsidian, Notiz lesen und bearbeiten
+def obsidian_installed():
+    return bool(einrichtung.find_vaults())
+
+
+def open_with(cfg):
+    v = cfg["app"].get("open_with")
+    return v if v in ("obsidian", "cockpit") else ("obsidian" if obsidian_installed() else "cockpit")
+
+
+def _note_path(vault, rel):
+    rel = re.sub(r"[#|^].*$", "", str(rel or "")).strip()
+    if "/" in rel and c.inside(vault, vault / rel) and not (vault / rel).exists():
+        if (vault / (rel + ".md")).is_file():        # Wikilink mit Pfad, wie üblich ohne „.md“
+            rel += ".md"
+        elif not re.search(r"\.\w{2,6}$", rel):       # verschoben: am Namen wiederfinden
+            rel = rel.rstrip("/").rsplit("/", 1)[-1]
+    if rel and "/" not in rel and not (vault / rel).is_file():          # Wikilink: [[Name]] im ganzen Vault suchen
+        name = rel if rel.lower().endswith((".md", ".pdf", ".docx", ".pptx", ".xlsx", ".png", ".jpg", ".canvas")) else rel + ".md"
+        hit = next((p for p in _walk_files(vault) if p.name.lower() == name.lower() and ".obsidian" not in p.parts), None)
+        if hit:
+            rel = hit.relative_to(vault).as_posix()
+    f = (vault / rel).resolve()
+    try:
+        f.relative_to(vault.resolve())
+    except ValueError:
+        raise c.Conflict("Diese Datei liegt nicht im Vault.")
+    if not f.is_file():
+        raise c.Conflict("Datei nicht gefunden: " + rel)
+    return f
+
+
+def note_read(vault, rel):
+    f = _note_path(vault, rel)
+    if f.suffix.lower() not in (".md", ".txt", ".canvas", ".base"):
+        os_open(f)                          # PDF, Word, PowerPoint … mit dem passenden Programm
+        return {"external": True, "name": f.name}
+    raw = f.read_bytes()
+    txt = raw.decode("utf-8-sig", errors="replace").replace("\r\n", "\n")
+    return {"text": txt, "mtime": f.stat().st_mtime, "name": f.stem, "rel": f.relative_to(vault.resolve()).as_posix()}
+
+
+def firmenlogo_stand():
+    """Änderungszeit des Logos als Kennung für die Bildadresse, 0 ohne Logo."""
+    f = DATA_DIR / "firmenlogo.png"
+    return f.stat().st_mtime_ns // 1_000_000 if f.exists() else 0
+
+
+def firmenlogo_set(data):
+    """Firmenlogo ablegen oder entfernen. Erst prüfen, dann das alte beiseitelegen; gelöscht wird nichts."""
+    f, raw = DATA_DIR / "firmenlogo.png", None
+    if data:
+        m = re.match(r"^data:image/png;base64,([A-Za-z0-9+/=]+)$", data)
+        if not m or len(data) > 2_000_000:
+            raise c.Conflict("Logo bitte als PNG, höchstens etwa 1,5 MB")
+        try:
+            raw = base64.b64decode(m.group(1), validate=True)
+        except ValueError:
+            raise c.Conflict("Logo bitte als PNG, höchstens etwa 1,5 MB")
+        if not raw.startswith(b"\x89PNG\r\n\x1a\n"):
+            raise c.Conflict("Das ist kein PNG-Bild")
+    if f.exists():
+        f.replace(_backup_name("firmenlogo-", ".png"))
+    if raw:
+        f.write_bytes(raw)
+    ui_refresh_soon()
+    return {"logo": firmenlogo_stand()}
+
+
+def _backup_name(prefix, ext):
+    """Freier Name in DATA_DIR/backup: zwei Änderungen in derselben Sekunde überschreiben sich nicht."""
+    d = DATA_DIR / "backup"
+    d.mkdir(parents=True, exist_ok=True)
+    stamp = time.strftime("%Y%m%d-%H%M%S")
+    p, n = d / (prefix + stamp + ext), 2
+    while p.exists():
+        p, n = d / ("%s%s-%d%s" % (prefix, stamp, n, ext)), n + 1
+    return p
+
+
+def note_save(vault, cfg, rel, text, mtime):
+    f = _note_path(vault, rel)
+    if not isinstance(text, str):
+        raise c.Conflict("Text fehlt")
+    if f.suffix.lower() != ".md":
+        raise c.Conflict("Nur Notizen (.md) lassen sich in work/place bearbeiten")
+    try:
+        mtime = float(mtime or 0)
+    except (TypeError, ValueError):
+        raise c.Conflict("Bitte die Notiz neu laden")
+    def stale():
+        if abs(f.stat().st_mtime - mtime) > 0.01:
+            raise c.Conflict("Die Notiz wurde inzwischen geändert (z. B. von der KI oder auf einem anderen Gerät). Bitte neu laden und dann noch einmal ändern.")
+    stale()
+
+    def put(lines):
+        stale()     # noch einmal unter der Schreibsperre: zwei gleichzeitige Speicherungen dürfen sich nicht still überschreiben
+        return str(text).replace("\r\n", "\n").split("\n")
+    cur = K.read_text(f) or ""
+    if K.MARK in cur.split("\n---", 1)[0] and workplace.kern_on(vault):
+        # Spiegel-Datei: nur der Notiztext unter dem Hinweis darf sich ändern (er wird in die Datenbank übernommen)
+        cut_old, cut_new = cur.find(K.HINT), str(text).replace("\r\n", "\n").find(K.HINT)
+        if cut_old < 0 or cut_new < 0 or cur[:cut_old].replace("\r\n", "\n") != str(text).replace("\r\n", "\n")[:cut_new]:
+            raise c.Conflict("Diese Datei erzeugt work/place aus der Datenbank. Name, Organisation, Funktion und die anderen Felder "
+                             "bitte unter Kontakte ändern (Bearbeiten). Hier lässt sich nur der Notiztext unter dem Hinweis ändern.")
+        r = quellen._edit(vault, cfg, f.relative_to(vault.resolve()).as_posix(), "Notiz bearbeitet: " + f.stem,
+                          put, trash=False)
+        workplace.kern_sync(vault, cfg)
+        ui_refresh_soon()
+        return dict(r, mtime=f.stat().st_mtime)
+    r = quellen._edit(vault, cfg, f.relative_to(vault.resolve()).as_posix(), "Notiz bearbeitet: " + f.stem,
+                      put)
+    ui_refresh_soon()
+    return dict(r, mtime=f.stat().st_mtime)
+
+
+# ---------------------------------------------------------------- Analyse (Radar, Wissensnetz): im Hintergrund rechnen
+_an = {"running": False, "error": "", "data": None, "at": 0}
+
+
+def analyse_get(cfg, force=False):
+    def run():
+        try:
+            ui_fresh(60)            # erst der neue Stand der Notizen und Namen, dann die Auswertung
+            _an["data"] = analyse.build(Path(cfg["vault_path"]), cfg, want)
+            _an["want"] = want
+            _an["error"] = ""
+        except Exception as ex:
+            traceback.print_exc()
+            _an["error"] = str(ex)
+        _an["running"], _an["at"] = False, time.time()
+    want = _ui.get("want", 0)       # zählt mit jeder Änderung hoch, auch bei Änderungen nur in der Datenbank
+    stale = force or _an["data"] is None or time.time() - _an["at"] > 600 or _an.get("want") != want
+    if stale and not _an["running"]:
+        _an["running"] = True
+        threading.Thread(target=run, daemon=True).start()
+    if _an["data"] is None:
+        return {"loading": True, "error": _an["error"]}
+    return dict(_an["data"], loading=False, refreshing=_an["running"], stand=_an.get("want", 0))
+
+
+
+# ---------------------------------------------------------------- Radar: kleine Änderungen per Klick (Rolle, Region, Aufgabe), LinkedIn-Abgleich
+# ---------------------------------------------------------------- Radar: Analyse auf Zuruf (App zählt, KI wählt das Bild)
+_rq = {"q": ""}
+RADAR_PROMPT = """Du bist das Radar von Workplace. Beantworte eine Frage zu Kunden, Projekten, Menschen, Markt und Themen.
+Die App hat die Zahlen schon gezählt (JSON unten). Rechne nur mit diesen Zahlen. Du darfst Notizen im Ordner lesen, um Namen
+oder Zusammenhänge zu prüfen, aber du änderst und schreibst NICHTS. Erfinde keine Zahlen, Namen oder Quellen.
+
+Frage: {q}
+{vor}
+Wähle das Bild, das die Frage am klarsten beantwortet:
+- "radar": Vergleich weniger Einträge über 3 bis 8 Merkmale. Die Merkmale wählst du passend zur Frage. Werte 0 bis 1.
+- "matrix": zwei Größen gegeneinander (x und y 0 bis 1), z. B. Bedeutung gegen Nähe.
+- "balken": Rangfolge oder Mengen.
+- "karte": Verteilung nach Bundesland.
+- "zeitlinie": Abfolge nach Datum.
+- "netz": wer mit wem verbunden ist.
+- "heatmap": Einträge mal Merkmale als Raster (Werte 0 bis 1).
+- "tabelle": wenn kein Bild hilft.
+
+Antworte NUR mit einem Block in genau dieser Form, ohne Text davor oder danach:
+<<<RADAR
+{{"titel": "kurz, sachlich", "antwort": "2 bis 3 sachliche Sätze, die die Frage beantworten",
+ "bild": {{"art": "radar|matrix|balken|karte|zeitlinie|netz|heatmap|tabelle",
+   "achsen": ["nur radar: Merkmal 1", "..."], "reihen": [{{"name": "...", "ampel": "r|y|g|b", "werte": [0.8, 0.3]}}],
+   "x_achse": "nur matrix", "y_achse": "nur matrix", "punkte": [{{"name": "...", "x": 0.5, "y": 0.5, "ampel": "r|y|g|b", "land": "nur karte: Bundesland", "wert": 3}}],
+   "balken": [{{"name": "...", "wert": 3, "ampel": "r|y|g|b", "notiz": "kurz"}}],
+   "ereignisse": [{{"datum": "JJJJ-MM-TT", "titel": "...", "ampel": "r|y|g|b"}}],
+   "knoten": [{{"name": "...", "gruppe": "kunde|person|projekt|thema"}}], "kanten": [["Name A", "Name B"]],
+   "zeilen": ["nur heatmap/tabelle"], "spalten": ["..."], "werte": [[0.1, 0.9]]}},
+ "bloecke": [{{"ampel": "r|y|g", "titel": "kurze Aussage", "text": "ein bis zwei Sätze mit Zahlen", "quellen": "worauf es beruht, z. B. 3 News, Datenbank"}}],
+ "folgefragen": ["drei kurze Anschlussfragen"]}}
+RADAR>>>
+Nur die Felder der gewählten Bildart füllen. Höchstens 4 Blöcke, Rot = handeln, Gelb = im Blick behalten, Grün = läuft gut.
+Höchstens 5 Reihen im Radar, 15 Balken, 20 Punkte. Sachlich und neutral formulieren.
+
+Zahlen der App (JSON):
+{facts}
+"""
+
+
+def radar_frage(cfg, req):
+    q = re.sub(r"\s+", " ", str(req.get("q") or "")).strip()[:500]
+    if not q:
+        raise c.Conflict("Bitte eine Frage stellen.")
+    j = c.JOBS.get("radar-frage")
+    if j and j["status"] == "running":
+        raise c.Conflict("Das Radar wertet gerade noch die letzte Frage aus.")
+    vor = ""
+    if req.get("vorher"):
+        vor = "Vorherige Frage und Antwort (Anschlussfrage): " + str(req.get("vorher"))[:800] + "\n"
+    facts = json.dumps(req.get("facts") or {}, ensure_ascii=False)[:60000]
+    prompt = RADAR_PROMPT.format(q=q, vor=vor, facts=facts)
+    _rq["q"] = q
+    c.start_claude_job(Path(cfg["vault_path"]), "radar-frage", "Radar: " + q[:60], prompt,
+                       extra_args=("--disallowedTools", "Write,Edit,MultiEdit,NotebookEdit,Bash"))
+    akt_log("Radar-Frage an die KI: " + q[:80], "info", "werk")
+    return {"ok": True, "q": q}
+
+
+def radar_frage_status():
+    j = c.JOBS.get("radar-frage")
+    if not j:
+        return {"status": "none"}
+    out = {"status": j["status"], "q": _rq.get("q", ""), "started": j.get("started")}
+    if j["status"] == "done":
+        txt = Path(j["log"]).read_text(encoding="utf-8", errors="ignore")
+        m = re.findall(r"<<<RADAR\s*(\{.*?\})\s*RADAR>>>", txt, re.S)
+        try:
+            out["spec"] = json.loads(m[-1])
+        except (IndexError, ValueError):
+            out["status"], out["message"] = "failed", "Die KI hat keine auswertbare Antwort geliefert. Bitte die Frage anders stellen."
+    elif j["status"] == "failed":
+        out["message"] = j.get("message") or "Die Auswertung ist fehlgeschlagen."
+    return out
+
+
+def _an_stale():
+    """Nach einer Änderung aus dem Radar: nächste Auswertung neu rechnen (Rollen stehen nicht in den Dateien)."""
+    with analyse._lock:
+        analyse._cache["key"] = None
+    _an["at"] = 0
+
+
+def radar_rolle(cfg, req):
+    vault = Path(cfg["vault_path"])
+    if not workplace.kern_on(vault):
+        raise c.Conflict("Keine Datenbank in diesem Arbeitsbereich")
+    rolle = str(req.get("rolle") or "").strip()
+    if len(rolle) > 60:
+        raise c.Conflict("Rolle zu lang")
+    r = workplace.kern_write(vault, cfg, lambda k: {"ok": True, "id": k.rolle(str(req.get("project") or ""), str(req.get("person") or ""), rolle)})
+    _an_stale()
+    return r
+
+
+def radar_region(cfg, req):
+    vault = Path(cfg["vault_path"])
+    if not workplace.kern_on(vault):
+        raise c.Conflict("Keine Datenbank in diesem Arbeitsbereich")
+    items = [x for x in (req.get("items") or []) if isinstance(x, dict)][:300]
+
+    def act(k):
+        n = 0
+        for x in items:
+            reg = re.sub(r"\s+", " ", str(x.get("region") or "")).strip()[:60]
+            _, hit = k.find(str(x.get("org") or ""), "organisation")
+            if hit and reg:
+                k.save("organisation", {"region": reg}, hit["id"], "Region aus dem Radar")
+                n += 1
+        return {"ok": True, "n": n}
+    r = workplace.kern_write(vault, cfg, act)
+    _an_stale()
+    return r
+
+
+def li_redirect(cfg):
+    return "http://localhost:%d/api/v2/social/linkedin/callback" % int(cfg["port"])
+
+
+def social_route(cfg, op, req):
+    """Social Media: Kanäle verbinden, posten (nur auf ausdrücklichen Klick), eigene Zahlen lesen."""
+    try:
+        if op == "status":
+            return {"kanaele": social.status(DATA_DIR), "redirect": li_redirect(cfg)}
+        if op == "einrichten":
+            r = social.einrichten(DATA_DIR, str(req.get("typ") or ""), req.get("felder") or {})
+            log_protocol("Social Media: %s eingerichtet" % req.get("typ"))
+            return {"kanaele": r}
+        if op == "trennen":
+            r = social.trennen(DATA_DIR, str(req.get("typ") or ""), str(req.get("teil") or ""))
+            log_protocol("Social Media: %s getrennt" % req.get("typ"))
+            return {"kanaele": r}
+        if op == "linkedin":
+            url = social.li_start(DATA_DIR, li_redirect(cfg), dma=bool(req.get("dma")))
+            open_url(url)
+            return {"url": url}
+        if op == "posten":
+            kan = [k for k in (req.get("kanaele") or []) if k in social.verbunden(DATA_DIR)]
+            if not kan:
+                raise social.Fehler("Kein verbundener Kanal ausgewählt.")
+            vault_ = Path(cfg["vault_path"])
+            bl = []
+            for b in (req.get("bilder") or [])[:social.MAX_BILDER]:
+                if isinstance(b, dict):
+                    bl.append((_bt_bild_ok(vault_, str(b.get("rel") or "")).read_bytes(), str(b.get("alt") or "")))
+            res = social.posten(DATA_DIR, req.get("text"), kan, bilder=bl)
+            okn = [r["typ"] for r in res if r.get("ok")]
+            log_protocol("Social Media: Beitrag%s gepostet auf %s%s" % (" mit %d Bild%s" % (len(bl), "ern" if len(bl) > 1 else "") if bl else "", ", ".join(okn) or "keinem Kanal", "; Fehler: " + "; ".join(r["fehler"] for r in res if not r.get("ok")) if len(okn) < len(res) else ""))
+            if okn and req.get("id"):
+                try:
+                    beitraege_set(cfg, {"id": req["id"], "status": "gepostet"})
+                except c.Conflict:
+                    pass
+            try:                                     # Zahlen beim nächsten Blick neu lesen, alte bleiben als Rückfall
+                zp = DATA_DIR / "social-zahlen.json"
+                zj = json.loads(zp.read_text(encoding="utf-8"))
+                zj["at"] = 0
+                zp.write_text(json.dumps(zj, ensure_ascii=False), encoding="utf-8")
+            except (OSError, ValueError):
+                pass
+            return {"ergebnis": res}
+        if op == "zahlen":
+            ib = Path(cfg["vault_path"]) / c.PATHS.get("inbox", "02 Inbox")
+            return social.zahlen(DATA_DIR, fresh=bool(req.get("neu")), li_dir=cfg["app"].get("linkedin_dir") or "", inbox_dir=str(ib))
+    except social.Fehler as e:
+        raise c.Conflict(str(e))
+    raise c.Conflict("Unbekannte Aktion")
+
+
+KUNDE_STATUS = {"aktiv": "Aktiv", "nebenprojekt": "Nebenprojekt", "ruht": "Ruht", "ehemalig": "Ehemalig"}
+
+
+def radar_task(cfg, req):
+    vault = Path(cfg["vault_path"])
+    text, proj = str(req.get("text") or "").strip(), str(req.get("project") or "").strip()
+    rel, where = "", ""
+    if proj:
+        try:
+            rel, where = workplace.project(proj)["path"], proj
+        except c.Conflict:
+            rel = ""
+    if not rel:
+        rel, where = daily_today()["path"], "der heutigen Daily Note"
+    r = workplace.task_add(vault, cfg, rel, text)
+    ui_refresh_soon()
+    return dict(r if isinstance(r, dict) else {}, ok=True, where=where)
+
+
+def hint_get(cfg):
+    """Tageshinweis „Daran hast du noch nicht gedacht“ (hinweis.py). Bleibt den Tag über gleich."""
+    data = ui_get()
+    today = dt.date.today()
+    st = state_get()
+    h = st.get("hint") or {}
+    if not data:                    # Vault noch nicht gelesen: nichts festlegen, was den ganzen Tag gilt
+        return {"hint": h if h.get("date") == today.isoformat() else {"date": today.isoformat(), "none": True, "wartet": True}}
+    if h.get("date") == today.isoformat() and h.get("done"):
+        return {"hint": h}
+    alt = h if h.get("date") == today.isoformat() and h.get("v") == hinweis.V and not h.get("none") else None
+    try:
+        try:
+            bk = dict(backup_info(cfg), dir=cfg["app"].get("backup_dir") or "") if not alt or alt.get("art") == "Sicherung" else None
+        except Exception:
+            bk = None
+        cands = hinweis.kandidaten(data, today, bk)
+        if hinweis.FEHLER:
+            print("Tageshinweis, Regel mit Fehler:", "; ".join(hinweis.FEHLER))
+            if alt:
+                return {"hint": alt}
+        neu_ = hinweis.auffrischen(alt, cands) if alt else None
+        if neu_ == alt and alt:
+            return {"hint": alt}
+        h = neu_ or dict(hinweis.pick(cands, dict(st, hint={}), today), v=hinweis.V)
+    except Exception as e:  # ein Fehler in einer Regel darf die Heute-Seite nicht leer lassen
+        print("Tageshinweis:", e); traceback.print_exc()
+        return {"hint": {"date": today.isoformat(), "none": True, "err": "%s: %s" % (type(e).__name__, e)}}
+
+    if h == st.get("hint"):         # weiter kein Hinweis: nichts zu speichern
+        return {"hint": h}
+
+    def put(x):
+        x["hint"] = h
+        if not h.get("none"):
+            x["hint_hist"] = ([{"date": h["date"], "k": h["k"], "art": h.get("art", "")}] + [y for y in x.get("hint_hist") or [] if y.get("date") != h["date"]])[:30]
+    state_update(put)
+    if not h.get("none") and not neu_:
+        akt_log("Tageshinweis ausgewählt: " + h.get("t", ""), "info", "page:heute")
+    return {"hint": h}
+
+
+def tageshinweis_set(req):
+    k, mode = str(req.get("k") or ""), str(req.get("mode") or "")
+    if mode not in ("ok", "later", "task") or not k:
+        raise c.Conflict("Ungültige Angabe")
+    today = dt.date.today()
+
+    def put(x):
+        if mode == "ok":
+            x["hint_ok"] = sorted(set(x.get("hint_ok") or []) | {k})
+        elif mode == "later":
+            lt = x.get("hint_later") or {}
+            lt[k] = (today + dt.timedelta(days=7)).isoformat()
+            x["hint_later"] = lt
+            art = (x.get("hint") or {}).get("art") if (x.get("hint") or {}).get("k") == k else ""
+            if art:      # zweimal „Später“ für dieselbe Art in 30 Tagen: fragen, ob Workplace sich das merken soll
+                cut = (today - dt.timedelta(days=30)).isoformat()
+                L = [y for y in x.get("hint_later_log") or [] if y.get("date", "") >= cut] + [{"art": art, "date": today.isoformat()}]
+                x["hint_later_log"] = L[-40:]
+                if sum(1 for y in L if y["art"] == art) >= 2 and art not in (x.get("hint_mute") or []):
+                    regel = "Tageshinweise der Art „%s“ nur noch zeigen, wenn nichts anderes ansteht" % art
+                    vorschlag.add(x, "regel", "hint-art:" + art, "Soll ich mir merken: Hinweise „%s“ seltener?" % art,
+                                  "Du hast solche Hinweise zweimal auf später gelegt.", {"regel": regel, "mute": art}, "deine Entscheidungen")
+        else:
+            x["hint_ok"] = sorted(set(x.get("hint_ok") or []) | {k})   # Aufgabe angelegt: Hinweis hat seinen Zweck erfüllt
+        h = x.get("hint") or {}
+        if hinweis._stamm(h.get("k")) == hinweis._stamm(k):     # „inbox:3“ kann inzwischen „inbox:2“ heißen
+            h["done"] = mode
+            x["hint"] = h
+    st = state_update(put)
+    return {"hint": st.get("hint") or {}}
+
+
+def _li_norm(s):
+    return re.sub(r"[^a-z0-9äöüß]+", " ", re.sub(r"\s*\(.*?\)", "", str(s or "").lower())).strip()
+
+
+def radar_linkedin(cfg, req):
+    """Connections.csv aus dem LinkedIn-Datenexport lesen und mit der Datenbank abgleichen. Nichts wird gespeichert außer dem Ordner."""
+    import csv as _csv
+    d = str(req.get("dir") or cfg["app"].get("linkedin_dir") or "").strip()
+    if not d:
+        return {"ok": False}
+    base = Path(d)
+    if not base.is_dir():
+        return {"ok": False, "error": "Ordner nicht gefunden: " + d}
+    files = sorted(base.glob("Connections.csv")) or sorted(base.glob("*/Connections.csv")) or sorted(base.glob("*/*/Connections.csv"))
+    if not files:
+        return {"ok": False, "error": "In diesem Ordner liegt keine Connections.csv. Wähle den entpackten LinkedIn-Export."}
+    if req.get("dir") and d != cfg["app"].get("linkedin_dir"):
+        save_cfg_patch({"linkedin_dir": d})
+    lines = files[0].read_text(encoding="utf-8-sig", errors="replace").splitlines()
+    start = next((i for i, l in enumerate(lines) if l.lower().startswith("first name")), 0)
+    rows = list(_csv.DictReader(lines[start:]))
+    vault = Path(cfg["vault_path"])
+    orgs, people = [], set()
+    if workplace.kern_on(vault):
+        def rd(k):
+            return ([(o["name"], o["kurz"] or "") for o in k.rows("organisation") if o["art"] != "intern"],
+                    {_li_norm(p["name"]) for p in k.rows("person")})
+        orgs, people = workplace.kern_read(vault, rd)
+    keys = []
+    for name, kurz in orgs:
+        for v in {_li_norm(name), _li_norm(kurz)}:
+            if len(v) >= 4:
+                keys.append((v, name))
+    matched, missing = [], []
+    for r in rows:
+        nm = re.sub(r"\s+", " ", "%s %s" % (r.get("First Name") or "", r.get("Last Name") or "")).strip()
+        if not nm:
+            continue
+        comp = _li_norm(r.get("Company"))
+        if _li_norm(nm) in people:
+            matched.append(nm)
+            continue
+        if len(comp) < 4:
+            continue
+        org = next((o for v, o in keys if v == comp or (len(v) >= 6 and (v in comp or comp in v))), None)
+        if org:
+            missing.append({"name": nm, "org": org, "pos": str(r.get("Position") or "")[:80]})
+    age = max(0, int((time.time() - files[0].stat().st_mtime) // 86400))     # Radar › Social Media erinnert nach 30 Tagen an einen neuen Export
+    return {"ok": True, "n": len(rows), "file": files[0].name, "matched": sorted(set(matched)), "missing": missing[:200], "age": age}
+
+
+# ---------------------------------------------------------------- Vorschläge: Workplace bereitet vor, du bestätigst
+def vs_list(art=""):
+    L = [v for v in state_get().get("vorschlaege") or [] if v.get("status") == "offen" and (not art or v["art"] == art)]
+    return {"items": L, "arten": sorted({v["art"] for v in L})}
+
+
+def _li_rows(cfg):
+    import csv as _csv
+    d = str(cfg["app"].get("linkedin_dir") or "").strip()
+    if not d or not Path(d).is_dir():
+        return []
+    base = Path(d)
+    files = sorted(base.glob("Connections.csv")) or sorted(base.glob("*/Connections.csv")) or sorted(base.glob("*/*/Connections.csv"))
+    if not files:
+        return []
+    lines = files[0].read_text(encoding="utf-8-sig", errors="replace").splitlines()
+    start = next((i for i, l in enumerate(lines) if l.lower().startswith("first name")), 0)
+    return list(_csv.DictReader(lines[start:]))
+
+
+def vs_linkedin(cfg):
+    """Personen ohne Funktion/Organisation aus dem LinkedIn-Export ergänzen (als Vorschläge, nichts wird gespeichert)."""
+    vault = Path(cfg["vault_path"])
+    rows = _li_rows(cfg)
+    if not rows or not workplace.kern_on(vault):
+        return 0
+
+    def rd(k):
+        org = {o["id"]: o["name"] for o in k.rows("organisation")}
+        return ([{"name": p["name"], "funktion": p["funktion"] or "", "org": org.get(p["organisation_id"], "")} for p in k.rows("person")],
+                [o for o in org.values()])
+    people, orgs = workplace.kern_read(vault, rd)
+    n = 0
+
+    def put(st):
+        nonlocal n
+        for d in vorschlag.linkedin_vorschlaege(people, orgs, rows):
+            parts = []
+            if d["funktion"]:
+                parts.append("Funktion: " + d["funktion"])
+            if d["org"]:
+                parts.append("Organisation: " + d["org"])
+            if vorschlag.add(st, "kontakt", d["person"], d["person"], "; ".join(parts), d,
+                             "LinkedIn-Export" + (" (Firma laut LinkedIn: %s)" % d["firma"] if d["firma"] and not d["org"] else "")):
+                n += 1
+    state_update(put)
+    return n
+
+
+_reg = {"last": 0.0}
+
+
+def vs_regionen(cfg, web=True):
+    """Organisationen ohne Region: erst im Namen erkennen, dann OpenStreetMap (Kommunen), zuletzt Websuche mit Claude.
+    Läuft im Hintergrund und zeigt sich in der Statuszentrale."""
+    vault = Path(cfg["vault_path"])
+    if not workplace.kern_on(vault) or "regionen" in _bg:
+        return {"ok": True, "running": True}
+    orgs = workplace.kern_read(vault, lambda k: [{"name": o["name"], "ort": o["ort"] or "", "art": o["art"]}
+                                                 for o in k.rows("organisation") if not (o["region"] or "").strip() and o["art"] != "intern"])
+    st0 = state_get()
+    known = {v["key"] for v in st0.get("vorschlaege") or [] if v["art"] == "region"}
+    cut = (dt.date.today() - dt.timedelta(days=14)).isoformat()
+    tried = {k for k, d in (st0.get("region_tried") or {}).items() if d >= cut}     # erfolglos gesucht: 14 Tage Ruhe
+    todo = [o for o in orgs if o["name"] not in known and (web is False or o["name"] not in tried)]
+    if not todo:
+        return {"ok": True, "n": 0}
+    bg_start("regionen", "Bundesländer nachschlagen (%d Organisationen)" % len(todo))
+
+    def run():
+        found, rest = [], []
+        try:
+            for o in todo:
+                land = vorschlag.land_im_text(o["name"] + " " + o["ort"])
+                if land:
+                    found.append((o["name"], {"org": o["name"], "land": land, "ort": o["ort"]}, "steht im Namen oder Ort"))
+                    continue
+                hit = None
+                if vorschlag.KOMMUNE.search(o["name"]):
+                    try:
+                        _reg["last"] = vorschlag.wait_polite(_reg["last"])
+                        hit = vorschlag.nominatim(o["name"])
+                    except Exception as ex:
+                        print("Nominatim:", ex)
+                if hit:
+                    found.append((o["name"], {"org": o["name"], "land": hit["land"], "ort": hit["ort"]}, "OpenStreetMap"))
+                else:
+                    rest.append(o)
+
+            # eindeutig (Bundesland steht im Namen, oder OpenStreetMap findet genau den Ort aus dem Namen): direkt eintragen
+            sure = [f for f in found if f[2] == "steht im Namen oder Ort" or
+                    (f[2] == "OpenStreetMap" and f[1].get("ort") and vorschlag._norm(f[1]["ort"]) in vorschlag._norm(f[0]))]
+            direct = stamm_fill(cfg, [{"org": key, "land": d["land"], "ort": d.get("ort", ""), "beleg": q} for key, d, q in sure], []) if sure else 0
+            found = [f for f in found if f not in sure]
+
+            def put(st):
+                for key, d, q in found:
+                    vorschlag.add(st, "region", key, key, "%s%s" % (d["land"], (", " + d["ort"]) if d.get("ort") else ""), d, q)
+            state_update(put)
+            web_ok = bool(rest and web and _claude["status"] in ("ok", "unbekannt") and c.find_claude())
+            if web_ok:
+                enqueue("regionen", {"orgs": rest[:40]})
+                today = dt.date.today().isoformat()
+
+                def mark(st):
+                    T = {k: d for k, d in (st.get("region_tried") or {}).items() if d >= cut}
+                    T.update({o["name"]: today for o in rest[:40]})
+                    st["region_tried"] = T
+                state_update(mark)
+            extra = (", %d sucht die KI im Internet" % len(rest[:40])) if web_ok else \
+                    (", %d noch offen (dafür braucht es die KI)" % len(rest)) if rest and web else ""
+            bg_end("regionen", "Bundesländer deiner Organisationen: %d eingetragen, %d zum Bestätigen%s" % (direct, len(found), extra), "info", "vs:region")
+        except Exception as ex:
+            traceback.print_exc()
+            bg_end("regionen", "Bundesländer nachschlagen: nicht geklappt (%s)" % str(ex)[:80], "fehler")
+    threading.Thread(target=run, daemon=True).start()
+    return {"ok": True, "running": True, "n": len(todo)}
+
+
+def _web_mark(st, key, felder, beleg):
+    W = st.setdefault("web_filled", {})
+    e = W.setdefault(key, {})
+    for f in felder:
+        e[f] = beleg or "Internet"
+    if len(W) > 800:
+        for k in list(W)[:len(W) - 800]:
+            W.pop(k, None)
+
+
+def stamm_fill(cfg, orgs, people, quelle="aus dem Internet"):
+    """Füllt NUR leere Felder. orgs: [{org, ort, adresse, website, telefon, email, land, beleg}], people: [{person, funktion, beleg}].
+    Gibt die Zahl der geänderten Datensätze. Jede Änderung steht im Datenbank-Protokoll und lässt sich dort zurücknehmen."""
+    vault = Path(cfg["vault_path"])
+    marks = []
+
+    def act(k):
+        n = 0
+        for d in orgs:
+            _, hit = k.find(d["org"], "organisation")
+            if not hit:
+                continue
+            ch = {f: d[f] for f in vorschlag.ORG_FELDER if d.get(f) and not str(hit.get(f) or "").strip()}
+            if d.get("land") and not str(hit.get("region") or "").strip():
+                ch["region"] = d["land"]
+            if ch:
+                k.save("organisation", ch, hit["id"], "Ergänzt %s (%s)" % (quelle, (d.get("beleg") or "")[:120]))
+                marks.append(("org:" + hit["name"], list(ch), d.get("beleg", "")))
+                n += 1
+        for d in people:
+            _, hit = k.find(d["person"], "person")
+            if not hit:
+                continue
+            ch = {}
+            if d.get("funktion") and not str(hit.get("funktion") or "").strip():
+                ch["funktion"] = d["funktion"][:120]
+            if d.get("org") and not hit.get("organisation_id") and k.find(d["org"], "organisation")[1]:
+                ch["organisation"] = d["org"]
+            if ch:
+                k.save("person", ch, hit["id"], "Ergänzt %s (%s)" % (quelle, (d.get("beleg") or "")[:120]))
+                marks.append(("person:" + hit["name"], list(ch), d.get("beleg", "")))
+                n += 1
+        return n
+    n = workplace.kern_write(vault, cfg, act) if (orgs or people) else 0
+    if marks:
+        state_update(lambda st: [_web_mark(st, *m) for m in marks])
+        log_protocol("Workplace: %d Datensätze %s ergänzt (nur leere Felder)" % (n, quelle))
+        _an_stale()
+        ui_refresh_soon()
+    return n or 0
+
+
+# ---- Kontakte im Internet prüfen (seit 2.0.96): je Angabe ein Vorschlag mit Quelle, gespeichert wird erst nach deinem Ja
+_stamm = {"lauf": set()}      # lauf: Kennungen des Pakets, das die KI gerade prüft
+STAMM_PAKET = 8                           # so viele Einträge je KI-Auftrag, damit zu jedem gründlich gesucht wird
+STAMM_RUHE = 90                           # Tage, bis ein geprüfter Eintrag von selbst wieder drankommt
+STAMM_PAUSE = 7                           # Tage, bis der Knopf einen gerade geprüften Eintrag wieder mitnimmt
+
+
+def _stamm_ids(payload):
+    return {x["id"] for k in ("orgs", "people") for x in (payload or {}).get(k) or []}
+
+
+def _stamm_wartend():
+    with _q_lock:
+        return set().union(*[_stamm_ids(q["payload"]) for q in _queue if q["kind"] == "stamm"])
+
+
+def _stamm_stand(k):
+    """Alle Einträge, die sich prüfen lassen, mit heutigem Stand: [(typ, {id, name, stand, umfeld, lücken})]."""
+    on = {o["id"]: o for o in k.rows("organisation")}
+    umfeld = {}
+    for x in k.db.execute("SELECT b.person_id, p.name, p.kunde_id FROM beteiligt b JOIN projekt p ON p.id = b.projekt_id WHERE p.geloescht IS NULL").fetchall():
+        kd = on.get(x["kunde_id"])
+        umfeld.setdefault(x["person_id"], []).append("Projekt %s%s" % (x["name"], " (%s)" % kd["name"] if kd else ""))
+    out = []
+    for p in k.rows("person"):
+        o = on.get(p["organisation_id"])
+        if p["status"] != "aktiv" or (o and o["art"] == "intern"):
+            continue
+        st = {"organisation": o["name"] if o else "", "funktion": p["funktion"], "email": p["email"]}
+        u = list(umfeld.get(p["id"], [])[:3]) + (["Website des Arbeitgebers: " + o["website"]] if o and o["website"] else [])
+        out.append(("person", {"id": p["id"], "name": p["name"], "stand": st, "umfeld": "; ".join(u)[:300], "fehlt": sum(not v for v in st.values())}))
+    for o in on.values():
+        if o["art"] != "intern":
+            st = {f: o[f] for f in vorschlag.FELDER["organisation"]}
+            out.append(("organisation", {"id": o["id"], "name": o["name"], "stand": st, "fehlt": sum(not str(v or "").strip() for v in st.values())}))
+    return out
+
+
+def stamm_plan(cfg):
+    """Zahlen für den Dialog „KI prüft im Internet“: wie viele Einträge haben Lücken, wie viele gibt es, was läuft."""
+    vault = Path(cfg["vault_path"])
+    alle = workplace.kern_read(vault, _stamm_stand)
+    warten = _stamm_wartend() | _stamm["lauf"]
+    cut = (dt.date.today() - dt.timedelta(days=STAMM_PAUSE)).isoformat()
+    T = state_get().get("stamm_geprueft") or {}
+    frei = [x for _, x in alle if x["id"] not in warten and (T.get(x["id"]) or {}).get("am", "") < cut]
+    return {"luecken": sum(1 for x in frei if x["fehlt"]), "alle": len(frei), "gesamt": len(alle), "paket": STAMM_PAKET, "pause": STAMM_PAUSE,
+            "wartet": len(warten), "ids": sorted(warten), "laeuft": len(_stamm["lauf"]), "an": bool(cfg["app"].get("stamm_web", True)),
+            "ki": _claude["status"] in ("ok", "unbekannt") and bool(c.find_claude())}
+
+
+def vs_stamm(cfg, nur=None, modus="auto"):
+    """Kontakte und Organisationen im Internet prüfen lassen (KI mit Websuche).
+    nur: Namen oder Kennungen (gerade angelegt oder per Knopf). modus: „auto“ (täglich ein kleines Paket, Lücken zuerst, danach
+    lange nicht geprüfte), „luecken“ oder „alle“ (per Knopf). Als geprüft gilt ein Eintrag erst, wenn eine Antwort da ist."""
+    vault = Path(cfg["vault_path"])
+    if not workplace.kern_on(vault):
+        return {"ok": True, "n": 0}
+    if modus == "auto" and not cfg["app"].get("stamm_web", True):
+        return {"ok": True, "n": 0}
+    if _claude["status"] not in ("ok", "unbekannt") or not c.find_claude():
+        return {"ok": True, "n": 0, "claude": False}
+    st0, heute = state_get(), dt.date.today()
+    T = st0.get("stamm_geprueft") or {}
+    warten = _stamm_wartend() | _stamm["lauf"]
+    L = [(t, x) for t, x in workplace.kern_read(vault, _stamm_stand) if x["id"] not in warten]
+    am = lambda x: (T.get(x["id"]) or {}).get("am", "")
+    nur = {str(x) for x in nur or []}
+    if nur:
+        L = [(t, x) for t, x in L if x["name"] in nur or x["id"] in nur]
+    else:
+        cut = (heute - dt.timedelta(days=STAMM_RUHE if modus == "auto" else STAMM_PAUSE)).isoformat()
+        L = [(t, x) for t, x in L if am(x) < cut and (modus != "luecken" or x["fehlt"])]
+        L.sort(key=lambda z: (not z[1]["fehlt"], am(z[1]), z[0] != "person"))
+        if modus == "auto":
+            L = L[:STAMM_PAKET]
+    for i in range(0, len(L), STAMM_PAKET):
+        teil = L[i:i + STAMM_PAKET]
+        enqueue("stamm", {"orgs": [x for t, x in teil if t == "organisation"], "people": [x for t, x in teil if t == "person"]})
+    if L:
+        akt_log("Die KI prüft %d %s im Internet (nur öffentliche Seiten)" % (len(L), "Kontakt" if len(L) == 1 else "Kontakte"), "info", "kt:l")
+    return {"ok": True, "n": len(L)}
+
+
+def stamm_stop():
+    """Wartende Pakete streichen. Das laufende Paket endet normal, seine Funde bleiben Vorschläge."""
+    with _q_lock:
+        n = len(set().union(*[_stamm_ids(q["payload"]) for q in _queue if q["kind"] == "stamm"]))
+        _queue[:] = [q for q in _queue if q["kind"] != "stamm"]
+    return {"ok": True, "n": n}
+
+
+def stamm_fertig(j, payload):
+    """Ein Paket ist zurück: Funde einordnen. Bei Fehlern gelten die Einträge weiter als nicht geprüft."""
+    _stamm["lauf"] = set()
+    if j["status"] == "failed":
+        akt_log("Kontakte im Internet prüfen: nicht geklappt (%s)" % (j.get("message") or "")[:80], "fehler", "kt:l")
+        return
+    res = vorschlag.parse_stamm(Path(j["log"]).read_text(encoding="utf-8", errors="ignore"))
+    if res is None:
+        akt_log("Kontakte im Internet prüfen: Die Antwort der KI war nicht lesbar. Nichts geändert, der nächste Lauf versucht es wieder.", "fehler", "kt:l")
+        return
+    n, leer = stamm_einordnen(load_cfg(), res, payload)
+    akt_log("Kontakte im Internet geprüft: %d %s zum Bestätigen%s" % (n, "Vorschlag" if n == 1 else "Vorschläge",
+            ", zu %d nichts Neues gefunden" % leer if leer else ""), "info", "kt:l")
+
+
+def stamm_einordnen(cfg, res, payload):
+    """Antwort der KI in Vorschläge umsetzen, je Feld einen. Geschrieben wird nichts. Gibt (Vorschläge, Einträge ohne neue Angabe)."""
+    vault = Path(cfg["vault_path"])
+    ids = _stamm_ids(payload)
+    jetzt = workplace.kern_read(vault, lambda k: {x["id"]: (t, x, k.aliases(x["id"])) for t, x in _stamm_stand(k) if x["id"] in ids})
+    orgs = workplace.kern_read(vault, lambda k: {o["name"]: k.find(o["name"], "organisation")[1]["id"] for o in k.rows("organisation")})
+    n_neu, leer, am = 0, 0, dt.date.today().isoformat()
+
+    def org_heisst(w):         # die Schreibweise aus der Datenbank, wenn es die Organisation schon gibt
+        t = workplace.kern_read(vault, lambda k: (k.find(w, "organisation")[1] or {}).get("name"))
+        return t or next((o for o in orgs if vorschlag._norm(o) == vorschlag._norm(w)), w)
+    fertig = []
+    for rid, (typ, x, alias) in jetzt.items():
+        funde, bestaetigt = [], 0
+        for feld, a in (res.get(rid) or {}).items():
+            if feld not in vorschlag.FELDER[typ]:
+                continue
+            w = vorschlag.wert_ok(typ, feld, a["wert"], (res[rid].get("name") or {}).get("wert") or x["name"])
+            if w and feld == "organisation":
+                w = org_heisst(w)
+            alt = x["name"] if feld == "name" else str(x["stand"].get(feld) or "").strip()
+            if not w:
+                continue
+            if alt and vorschlag.gleich(feld, w, alt) or feld == "name" and w in alias:
+                bestaetigt += 1
+                continue
+            funde.append((feld, w, alt, a["quelle"], a["hinweis"]))
+        fertig.append((rid, typ, x["name"], funde, bestaetigt))
+
+    def put(st):
+        nonlocal n_neu, leer
+        T = st.setdefault("stamm_geprueft", {})
+        for rid, typ, name, funde, best in fertig:
+            neu_ = sum(bool(vorschlag.angabe(st, typ, rid, name, f, w, alt, q, h)) for f, w, alt, q, h in funde)
+            n_neu += neu_
+            leer += not neu_
+            T[rid] = {"am": am, "n": len(funde), "ok": best}
+        st.pop("stamm_tried", None)          # Merkliste bis 2.0.95: zählte auch Läufe, von denen nie eine Antwort kam
+    state_update(put)
+    return n_neu, leer
+
+
+def angaben_setzen(k, typ, rid, d, text, neu_ok=()):
+    """Bestätigte oder von Hand eingetragene Angaben speichern. Neue Organisationen entstehen nur, wenn sie aus einem bestätigten
+    Vorschlag stammen (neu_ok) oder keine ähnlich geschriebene existiert. Gibt (Kennung, Meldungen)."""
+    row = k.get(typ, rid)
+    if not row or row["geloescht"]:
+        raise K.KernFehler("Diesen Eintrag gibt es nicht mehr.")
+    d, info = dict(d), []
+    on = str(d.get("organisation") or "").strip()
+    if typ == "person" and on and not k.find(on, "organisation")[1]:
+        if on not in neu_ok:
+            nah = difflib.get_close_matches(vorschlag._norm(on), [vorschlag._norm(o["name"]) for o in k.rows("organisation")], 1, .82)
+            if nah:
+                raise K.KernFehler("„%s“ gibt es nicht. Gemeint ist vielleicht „%s“." % (on, next(o["name"] for o in k.rows("organisation") if vorschlag._norm(o["name"]) == nah[0])))
+        k.save("organisation", {"name": on, "art": "kontakt"}, None, "Organisation %s angelegt" % on)
+        info.append("%s als Organisation angelegt" % on)
+    name = str(d.pop("name", "") or "").strip()
+    if d:
+        k.save(typ, d, rid, text)
+    if typ == "person" and name and name != row["name"]:
+        _, da = k.find(name, "person")
+        if da and da["id"] != rid:
+            rid = k.zusammenfuehren(rid, da["id"])
+            info.append("%s mit %s zusammengeführt" % (row["name"], da["name"]))
+        else:
+            k.save("person", {"name": name}, rid, "Name berichtigt: %s heißt %s" % (row["name"], name))
+    return rid, info
+
+
+def personen_anlegen(k, namen):
+    """Namen aus der Personenauswahl, die es noch nicht gibt, als Person anlegen. Bekannte Namen bleiben, wie sie sind."""
+    neu_ = []
+    for n in namen if isinstance(namen, list) else []:
+        n = K.clean(n, 120)
+        if n and not k.find(n, "person")[1]:
+            k.save("person", {"name": n})
+            neu_.append(n)
+    return neu_
+
+
+def beteiligte_vorschlag(k, P, J):
+    """Wer könnte zu welchem Projekt gehören? Nur aus eigenen Daten, ohne KI: Teilnehmende der Termine, in Notizen des Projekts
+    genannte Personen und Personen des Kunden. Je Projekt eine Liste {name, grund}, die naheliegendsten zuerst."""
+    aktiv = {p["id"]: p for p in P if p.get("status") != "ehemalig"}
+    term = {}
+    for pr, pe, n in k.db.execute("SELECT t.projekt_id, x.person_id, count(*) FROM teilnahme x JOIN termin t ON t.id = x.termin_id "
+                                  "WHERE t.geloescht IS NULL AND t.entfallen IS NULL AND t.projekt_id IS NOT NULL GROUP BY 1, 2"):
+        term.setdefault(pr, {})[pe] = n
+    org = {}
+    for p in aktiv.values():
+        for o in [p.get("organisation") or ""] + [str(x).partition(":")[0].strip() for x in p.get("weitere") or []]:
+            if o:
+                org.setdefault(o, []).append(p["id"])
+    nach_name = {K.fold(p["name"]): p["id"] for p in aktiv.values()}
+    ix = c.LAST.get("ix")
+    out = {}
+    for j in J:
+        pi = ix.find(j["name"], "projekt") if ix else None
+        notiz = [nach_name.get(K.fold((ix.items.get(r) or {}).get("name") or "")) for r in (pi or {}).get("erwaehnt") or []]
+        da, L = {K.fold(x) for x in j.get("beteiligte") or []}, []
+        for pid, n in sorted(term.get(j["id"], {}).items(), key=lambda x: -x[1]):
+            L.append((pid, "in 1 Termin" if n == 1 else "in %d Terminen" % n))
+        L += [(pid, "in Notizen genannt") for pid in notiz] + [(pid, "beim Kunden") for pid in org.get(j.get("kunde") or "", [])]
+        gr = {}
+        for pid, g in L:
+            if pid in aktiv and pid not in gr and K.fold(aktiv[pid]["name"]) not in da:
+                gr[pid] = g
+        out[j["id"]] = [{"name": aktiv[i]["name"], "grund": g} for i, g in list(gr.items())[:60]]
+    return out
+
+
+def luecken(cfg):
+    """Seite „Zu ergänzen“: Personen und Organisationen mit heutigem Stand, offenen Vorschlägen und möglichen Doppelten, dazu
+    die Projekte mit ihren Beteiligten und Vorschlägen, wer noch dazugehört. Welche Zeilen zu sehen sind, entscheidet die Oberfläche."""
+    vault = Path(cfg["vault_path"])
+    if not workplace.kern_on(vault):
+        raise c.Conflict("Keine Datenbank in diesem Arbeitsbereich")
+    st = state_get()
+    weg = {tuple(sorted(x)) for x in st.get("nicht_doppelt") or [] if isinstance(x, list)}
+
+    def rd(k):
+        P = [dict(k.view("person", r), id=r["id"]) for r in k.rows("person")]
+        O = [dict(k.view("organisation", r), id=r["id"]) for r in k.rows("organisation")]
+        J = [dict(k.view("projekt", r), id=r["id"]) for r in k.rows("projekt")]
+        kand = beteiligte_vorschlag(k, P, J)
+        for j in J:
+            j["kand"] = kand[j["id"]]
+        on = {o["id"]: o["name"] for o in O}
+        zeig = lambda p: {"id": p["id"], "name": p["name"], "organisation": on.get(p["organisation_id"], ""), "funktion": p["funktion"], "email": p["email"]}
+        D = [{"weg": zeig(a), "bleibt": zeig(b)} for a, b in k.doppelte() if tuple(sorted((a["id"], b["id"]))) not in weg]
+        return P, O, J, D
+    P, O, J, D = workplace.kern_read(vault, rd)
+    ix = {x["id"]: ("person", x) for x in P}
+    ix.update({x["id"]: ("organisation", x) for x in O})
+    pn = {x["name"]: x["id"] for x in P}
+    vs, alt_ = {}, []
+    for v in st.get("vorschlaege") or []:
+        if v.get("status") != "offen":
+            continue
+        d = v.get("daten") or {}
+        if v["art"] == "angabe":
+            t, x = ix.get(d.get("id"), ("", None))
+            heute = str((x or {}).get(d.get("feld")) or "").strip()
+            if not x or heute != str(d.get("alt") or "").strip():
+                alt_.append(v["id"])          # inzwischen von Hand geändert oder gelöscht
+                continue
+            web = "" if t == "person" else x.get("website")
+            if t == "person":
+                web = next((o["website"] for o in O if o["name"] == (x.get("organisation") or "")), "")
+            vs.setdefault(d["id"], []).append({"vs": v["id"], "feld": d["feld"], "wert": d["wert"], "alt": d.get("alt") or "", "quelle": d["quelle"],
+                                               "hinweis": d.get("hinweis") or "", "eigen": vorschlag.same_site(d["quelle"], web or "-")})
+        elif v["art"] == "kontakt" and d.get("person") in pn:          # dein eigener LinkedIn-Export
+            i = pn[d["person"]]
+            for f, w in (("funktion", d.get("funktion")), ("organisation", d.get("org"))):
+                if w and not str(ix[i][1].get(f) or "").strip():
+                    vs.setdefault(i, []).append({"vs": v["id"], "feld": f, "wert": w, "alt": "", "quelle": "", "hinweis": "aus deinem LinkedIn-Export", "eigen": False})
+    if alt_:
+        def tun(s):
+            for v in s.get("vorschlaege") or []:
+                if v["id"] in alt_ and v["status"] == "offen":
+                    v["status"] = "überholt"
+        state_update(tun)
+    kz = [o.get("kurz") for o in O if o.get("kurz")]
+    for o in O:
+        if not o.get("kurz"):
+            o["kurz_v"] = vorschlag.kurz_vorschlag(o["name"], kz)
+    T = st.get("stamm_geprueft") or {}
+    for x in P + O:
+        x["vs"], x["geprueft"] = vs.get(x["id"], []), T.get(x["id"])
+        x.pop("notiz", None)
+    return {"person": P, "organisation": O, "projekt": J, "doppelt": D, "ki": stamm_plan(cfg)}
+
+
+def luecken_save(cfg, req):
+    """Eine oder mehrere Zeilen aus „Zu ergänzen“ in einem Rutsch speichern. rows: [{typ, id, data, vorher, vs, neu}]. Jede Zeile
+    gelingt oder scheitert für sich. neu: Namen unter den Beteiligten eines Projekts, die dabei als Person angelegt werden. Die Vorschläge der Zeile gelten danach als erledigt."""
+    vault = Path(cfg["vault_path"])
+    rows = [x for x in req.get("rows") or [] if isinstance(x, dict) and x.get("typ") in K.TYPES][:500]
+    if not workplace.kern_on(vault):
+        raise c.Conflict("Keine Datenbank in diesem Arbeitsbereich")
+    L = {v["id"]: v for v in state_get().get("vorschlaege") or []}
+    ok_, errs, info, fertig, marks, angelegt = [], [], [], [], [], []
+
+    def act(k):
+        for x in rows:
+            typ, rid = x["typ"], str(x.get("id") or "")
+            data = {f: v for f, v in (x.get("data") or {}).items() if f in {z[0] for z in K.FIELDS[typ]} and f != "id"}
+            vs_ = [L[i] for i in x.get("vs") or [] if i in L]
+            try:
+                with K._lock, k._tx():      # eine Zeile ganz oder gar nicht
+                    row = k.get(typ, rid)
+                    name = (row or {}).get("name") or ""
+                    if row and x.get("vorher"):
+                        nicht_ueberholt(k.view(typ, row), x["vorher"], data)
+                    neu_ok = {v["daten"].get("wert") for v in vs_ if v["art"] == "angabe" and v["daten"].get("feld") == "organisation"}
+                    q = next((v["daten"].get("quelle") for v in vs_ if v["art"] == "angabe"), "")
+                    if typ == "projekt":
+                        dazu = personen_anlegen(k, x.get("neu"))
+                        k.save(typ, data, rid)
+                        neu_id, msg = rid, ["Neu angelegt: " + ", ".join(dazu)] if dazu else []
+                    else:
+                        neu_id, msg = angaben_setzen(k, typ, rid, data, "Ergänzt: %s%s" % (name, " (bestätigt, Quelle %s)" % q[:160] if q else ""), neu_ok)
+                info.extend(msg)
+                if typ == "projekt":
+                    angelegt.extend(dazu)
+                ok_.append({"id": rid, "neu": neu_id, "name": (k.get(typ, neu_id) or {}).get("name") or name})
+                fertig.extend(v["id"] for v in vs_)
+                von_ki = [v["daten"] for v in vs_ if v["art"] == "angabe" and str(data.get(v["daten"]["feld"]) or "") == v["daten"]["wert"]]
+                for d in von_ki:
+                    marks.append((("person:" if typ == "person" else "org:") + ok_[-1]["name"], [d["feld"]], d["quelle"]))
+            except (K.KernFehler, c.Conflict) as ex:
+                errs.append({"id": rid, "name": (k.get(typ, rid) or {}).get("name") or "", "text": str(ex)[:200]})
+        return {}
+    r = workplace.kern_write(vault, cfg, act) if rows else {}
+
+    def tun(st):
+        for v in st.get("vorschlaege") or []:
+            if v["id"] in fertig and v["status"] == "offen":
+                v.update(status="angenommen", done=dt.datetime.now().isoformat(timespec="minutes"))
+        for m in marks:
+            _web_mark(st, *m)
+    if fertig or marks:
+        state_update(tun)
+    if ok_:
+        neben_jetzt(vault)
+        _an_stale()
+        log_protocol("Workplace: %d %s ergänzt" % (len(ok_), "Eintrag" if len(ok_) == 1 else "Einträge"))
+        ui_refresh_soon()
+    for n in angelegt:
+        stamm_bald(cfg, n)
+    return {"ok": True, "fertig": ok_, "errors": errs, "info": info, "abgleich": (r or {}).get("abgleich")}
+
+
+def person_merge(cfg, weg, bleibt):
+    vault = Path(cfg["vault_path"])
+    if not workplace.kern_on(vault):
+        raise c.Conflict("Zusammenführen geht nur mit Datenbank (Einstellungen › Datenbank)")
+
+    def act(k):
+        rid = k.zusammenfuehren(weg, bleibt)
+        return {"ok": True, "id": rid, "name": k.get("person", rid)["name"], "nr": k.db.execute("SELECT max(nr) FROM protokoll").fetchone()[0]}
+    r = workplace.kern_write(vault, cfg, act, "Zusammengeführt: %s" % weg)
+    neben_jetzt(vault)
+    _an_stale()
+    log_protocol("Workplace: Kontakte zusammengeführt")
+    ui_refresh_soon()
+    return r
+
+
+def stamm_bald(cfg, name):
+    """Nach dem Anlegen eines Eintrags: kurz warten (weitere Eingaben), dann nachschlagen."""
+    if not name or not cfg["app"].get("stamm_web", True):
+        return
+    _stamm_neu.add(name)
+
+    def go():
+        time.sleep(25)
+        names = set(_stamm_neu)
+        _stamm_neu.clear()
+        try:
+            vs_stamm(load_cfg(), nur=names)
+        except Exception:
+            traceback.print_exc()
+    if len(_stamm_neu) == 1:
+        threading.Thread(target=go, daemon=True).start()
+
+
+_stamm_neu = set()
+
+
+def vs_apply(cfg, v, daten):
+    vault = Path(cfg["vault_path"])
+    d = dict(v.get("daten") or {})
+    d.update({k: val for k, val in (daten or {}).items() if isinstance(val, str)})
+    art = v["art"]
+    if art == "region":
+        land = vorschlag.land_norm(d.get("land"))
+        if not land:
+            raise c.Conflict("Kein Bundesland gewählt: " + v["titel"])
+
+        def act(k):
+            _, hit = k.find(d["org"], "organisation")
+            if not hit:
+                raise c.Conflict("Organisation nicht gefunden: " + d["org"])
+            ch = {"region": land}
+            if d.get("ort") and not (hit.get("ort") or "").strip():
+                ch["ort"] = d["ort"][:80]
+            k.save("organisation", ch, hit["id"], "Region bestätigt (" + v.get("quelle", "") + ")")
+            return True
+        workplace.kern_write(vault, cfg, act)
+        _an_stale()
+    elif art == "angabe":
+        dat = v["daten"]          # geändert werden darf nur der Wert
+        w = str(d.get("wert") or "").strip()
+        if not w:
+            raise c.Conflict("Kein Wert angegeben: " + v["titel"])
+        r = luecken_save(cfg, {"rows": [{"typ": dat["typ"], "id": dat["id"], "data": {dat["feld"]: w}, "vorher": {dat["feld"]: dat.get("alt") or ""}, "vs": [v["id"]]}]})
+        if r["errors"]:
+            raise c.Conflict(r["errors"][0]["text"])
+    elif art == "stamm":          # bis 2.0.95: mehrere Felder in einem Vorschlag
+        if d.get("typ") == "person":
+            stamm_fill(cfg, [], [{"person": d.get("name", ""), "funktion": d.get("funktion", ""), "beleg": v.get("quelle", "")}], "aus der Websuche (bestätigt)")
+        else:
+            stamm_fill(cfg, [dict({f: d.get(f, "") for f in vorschlag.ORG_FELDER}, org=d.get("name", ""), land=vorschlag.land_norm(d.get("land")),
+                                  beleg=v.get("quelle", ""))], [], "aus der Websuche (bestätigt)")
+    elif art == "kontakt":
+        def act(k):
+            _, hit = k.find(d["person"], "person")
+            if not hit:
+                raise c.Conflict("Person nicht gefunden: " + d["person"])
+            ch = {}
+            if d.get("funktion") and not (hit.get("funktion") or "").strip():
+                ch["funktion"] = d["funktion"][:120]
+            if d.get("org") and not hit.get("organisation_id"):
+                ch["organisation"] = d["org"]
+            if ch:
+                k.save("person", ch, hit["id"], "Ergänzt aus LinkedIn")
+            return True
+        workplace.kern_write(vault, cfg, act)
+        _an_stale()
+    elif art in ("aufgabe", "chance", "vorlauf"):
+        radar_task(cfg, {"text": d.get("text") or v["titel"], "project": d.get("project") or ""})
+    elif art == "regel":
+        lernen.add(vault, d.get("regel") or v["titel"], "bestätigt")
+        if d.get("mute"):
+            state_update(lambda st: st.__setitem__("hint_mute", sorted(set(st.get("hint_mute") or []) | {d["mute"]})))
+        akt_log("Gelernt: " + (d.get("regel") or v["titel"])[:90], "ok", "lernen")
+    elif art == "sicherung":
+        backup_aussortieren(cfg, d.get("files") or [])
+    elif art == "kapazitaet":
+        kern_do(cfg, {"op": "save", "typ": "termin", "data": {"titel": "Schreibzeit (geblockt)", "beginn": d.get("beginn", ""),
+                                                             "ende": d.get("ende", ""), "ort": "", "teilnehmende": "", "notiz": d.get("notiz", "")}})
+        log_protocol("Workplace: Schreibzeit geblockt %s" % d.get("beginn", ""))
+        ui_refresh_soon()
+    elif art == "quelle":
+        quelle_uebernehmen(vault, cfg, d)
+        log_protocol("Cockpit: Quelle aus Vorschlag übernommen: %s" % str(d.get("name") or "")[:80])
+    else:
+        raise c.Conflict("Unbekannte Art: " + art)
+
+
+# ---------------------------------------------------------------- KI-Vorschläge für News-Quellen und Event-Kalender (ab 2.0.94)
+_qki = {"lauf": False}
+_qki_lock = threading.Lock()
+
+
+def quellen_ki_stand(cfg):
+    """Für die Karte unter Einstellungen › Quellen: läuft gerade eine Suche, wie viele Vorschläge warten, wann war die letzte."""
+    st = state_get()
+    offen = [v for v in st.get("vorschlaege") or [] if v["art"] == "quelle" and v["status"] == "offen"]
+    return {"lauf": _qki["lauf"], "offen": len(offen), "letzte": st.get("quellen_ki") or {}, "auto": bool(cfg["app"].get("quellen_auto")),
+            "claude": _claude["status"]}
+
+
+def quellen_ki_start(cfg, wunsch="", auto=False):
+    """Lässt die KI nach passenden Quellen suchen. Grundlage ist eine Zusammenfassung aus dem Vault, die work/place selbst erstellt."""
+    with _qki_lock:             # Doppelklick oder zwei Fenster: nur eine Suche
+        if _qki["lauf"]:
+            return quellen_ki_stand(cfg)
+        _qki["lauf"] = True
+    try:
+        _quellen_ki_los(cfg, wunsch, auto)
+    except Exception:
+        _qki["lauf"] = False
+        raise
+    return quellen_ki_stand(cfg)
+
+
+def _quellen_ki_los(cfg, wunsch, auto):
+    if not c.find_claude():
+        raise c.Conflict("Das KI-Programm ist nicht installiert. Einrichten unter Einstellungen › KI & Aufnahme.")
+    if _claude["status"] in ("abgemeldet", "fehlt"):
+        raise c.Conflict("Die KI ist nicht angemeldet. Anmelden unter Einstellungen › KI & Aufnahme.")
+    vault, st = Path(cfg["vault_path"]), state_get()
+    wunsch = re.sub(r"\s+", " ", str(wunsch or "")).strip()[:400]
+    ruht = [n for n, s in (st.get("kunde_status") or {}).items() if s in ("ruht", "ehemalig")]
+    p = quellenvorschlag.profil(ui_get() or {}, quellen.sources(vault)["items"], quellen.terms(vault), quellen.ev_feeds(vault)["items"], cfg["app"], ruht)
+    if quellenvorschlag.leer(p) and not wunsch:
+        raise c.Conflict("Im Vault stehen noch keine Kunden, Projekte oder Themen. Sag oder schreib kurz, wozu du Quellen suchst.")
+    weg = ["%s%s" % (v["titel"], (": " + v["daten"]["url"]) if v["daten"].get("url") else "")
+           for v in reversed(st.get("vorschlaege") or []) if v["art"] == "quelle" and v["status"] in ("abgelehnt", "offen")]
+    state_update(lambda s: s.__setitem__("quellen_ki", {"at": dt.datetime.now().isoformat(timespec="minutes"), "wunsch": wunsch, "auto": auto,
+                                                         "grundlage": quellenvorschlag.grundlage(p)}))
+    enqueue("quellen", {"label": "Passende News- und Event-Quellen suchen", "prompt": quellenvorschlag.prompt(p, wunsch, weg)}, front=not auto)
+
+
+def quellen_ki_ende(n=0, raus=0, fehler=""):
+    def put(st):
+        st["quellen_ki"] = dict(st.get("quellen_ki") or {}, fertig=dt.datetime.now().isoformat(timespec="minutes"), n=n, raus=raus, fehler=fehler)
+    state_update(put)
+    _qki["lauf"] = False
+
+
+def quellen_ki_fertig(j):
+    """Antwort der KI lesen, jede Quelle selbst abrufen und nur die brauchbaren als Vorschlag ablegen."""
+    try:
+        if j["status"] == "failed":
+            return quellen_ki_ende(fehler=(j.get("message") or "Die KI hat nicht geantwortet.")[:200])
+        roh = quellenvorschlag.parse(Path(j["log"]).read_text(encoding="utf-8", errors="ignore"))
+        if roh is None:
+            akt_log("Quellensuche: Die KI hat keine lesbare Liste geliefert", "fehler")
+            return quellen_ki_ende(fehler="Die KI hat keine lesbare Liste geliefert. Bitte noch einmal versuchen.")
+        bg_start("quellen", "Vorgeschlagene Quellen testen (%d)" % len(roh))
+        cfg = load_cfg()
+        vault = Path(cfg["vault_path"])
+        da = {quellenvorschlag.schluessel(x["url"]) for x in quellen.sources(vault)["items"] + quellen.ev_feeds(vault)["items"]}
+        da |= {"thema:" + t["name"].lower() for t in quellen.terms(vault)["themen"]}
+        da |= {v["key"] for v in state_get().get("vorschlaege") or [] if v["art"] == "quelle" and v["status"] == "abgelehnt"}
+        gut, raus = quellenvorschlag.pruefen(roh, da)
+        neu_ = []
+
+        def put(st):
+            # Was du übernommen und später wieder entfernt hast, darf auf deinen Wunsch erneut vorgeschlagen werden
+            keys = {x["key"] for x in gut}
+            st["vorschlaege"] = [v for v in st.get("vorschlaege") or [] if not (v["art"] == "quelle" and v["status"] == "angenommen" and v["key"] in keys)]
+            for x in gut:
+                beleg = " · ".join(t for t in (quellenvorschlag.TYP[x["typ"]], x.get("test") or ", ".join(x.get("begriffe") or []), x["grund"]) if t)
+                if vorschlag.add(st, "quelle", x["key"], x["name"], beleg, {k: v for k, v in x.items() if k != "key"}, "Websuche"):
+                    neu_.append(x)
+        state_update(put)
+        n = len(neu_)
+        akt_log("Quellensuche: %d %s zum Bestätigen%s" % (n, "Vorschlag" if n == 1 else "Vorschläge", (", %d nicht erreichbar oder veraltet" % raus) if raus else ""),
+                "info", "vs:quelle" if n else "")
+        quellen_ki_ende(n, raus)
+    except Exception as ex:
+        traceback.print_exc()
+        akt_log("Quellensuche: nicht geklappt (%s)" % str(ex)[:80], "fehler")
+        quellen_ki_ende(fehler="Die Vorschläge ließen sich nicht auswerten.")
+    finally:
+        bg_end("quellen")
+
+
+def quelle_uebernehmen(vault, cfg, d):
+    """Trägt einen bestätigten Vorschlag ein, auf demselben Weg wie von Hand (Kopie der Notiz vorher im Papierkorb)."""
+    typ, name = d.get("typ"), str(d.get("name") or "")
+    if typ == "event":
+        return quellen.ev_feed_add(vault, cfg, str(d["url"]), re.sub(r"[-*\[\]()<>]+", " ", name))
+    if typ == "news":
+        secs = list(dict.fromkeys(quellen.sources(vault)["sections"]))
+        ziel = next((s for s in secs if (s.lower() == "kunden") == bool(d.get("suche"))), secs[0] if secs else "")
+        return quellen.source_add(vault, cfg, ziel, name, d.get("art") or "web", str(d["url"]), str(d.get("bezug") or ""))
+    if typ == "thema":
+        alt = quellen.terms(vault)["themen"]
+        if any(t["name"].lower() == name.lower() for t in alt):
+            raise c.Conflict("Dieses Thema gibt es schon: " + name)
+        return quellen.terms_save(vault, cfg, {"themen": [t for t in alt if not quellenvorschlag.PLATZHALTER.match(t["name"])] + [{"name": name, "terms": d.get("begriffe") or []}]})
+    raise c.Conflict("Unbekannter Vorschlag")
+
+
+def vs_quellen_auto(cfg):
+    """Nur wenn eingeschaltet: höchstens alle 28 Tage und nicht, solange noch Vorschläge auf dich warten."""
+    s = quellen_ki_stand(cfg)
+    if not s["auto"] or s["offen"] or s["lauf"] or str(s["letzte"].get("at") or "")[:10] > (dt.date.today() - dt.timedelta(days=28)).isoformat():
+        return 0
+    try:
+        quellen_ki_start(cfg, auto=True)
+    except c.Conflict as ex:
+        print("Quellensuche:", ex)
+        return 0
+    return 1
+
+
+_vs_lock = threading.Lock()      # Doppelklick oder zwei Fenster: ein Vorschlag wird nur einmal übernommen
+
+
+def vs_set(cfg, req):
+    with _vs_lock:
+        return _vs_set(cfg, req)
+
+
+def _vs_set(cfg, req):
+    ids = [str(x) for x in req.get("ids") or []][:400]
+    mode = str(req.get("mode") or "")
+    daten = req.get("daten") if isinstance(req.get("daten"), dict) else {}
+    if mode not in ("ok", "no"):
+        raise c.Conflict("Ungültige Angabe")
+    L = {v["id"]: v for v in state_get().get("vorschlaege") or []}
+    done, errs = [], []
+    for i in ids:
+        v = L.get(i)
+        if not v or v["status"] != "offen":
+            errs.append("Diesen Vorschlag gibt es nicht mehr." if not v else "Dieser Vorschlag ist schon erledigt.")
+            continue
+        if mode == "ok":
+            try:
+                vs_apply(cfg, v, daten.get(i) or {})
+            except Exception as ex:
+                errs.append(str(ex)[:120])
+                continue
+        done.append(i)
+    stat = "angenommen" if mode == "ok" else "abgelehnt"
+
+    def put(st):
+        for v in st.get("vorschlaege") or []:
+            if v["id"] in done:
+                v["status"] = stat
+                v["done"] = dt.datetime.now().isoformat(timespec="minutes")
+    state_update(put)
+    if done and mode == "ok":
+        akt_log("%d %s übernommen" % (len(done), "Vorschlag" if len(done) == 1 else "Vorschläge"))
+        ui_refresh_soon()
+    return {"ok": True, "n": len(done), "errors": errs}
+
+
+# ---------------------------------------------------------------- Werkstatt: Dokumente mit Claude
+DOC_TOOLS = "Read,Write,Edit,Glob,Grep,Skill,Bash(python:*),Bash(python3:*),Bash(py:*),Bash(pip:*),Bash(soffice:*),Bash(node:*),Bash(npm:*),Bash(npx:*),Bash(mkdir:*),Bash(cp:*),Bash(copy:*),Bash(ls:*),Bash(dir:*)"
+
+
+def werk_sources(cfg, kunde="", project_dir=""):
+    """Vorschlag, welche Vault-Dateien Claude lesen soll: Projektnotiz, letzte Gespräche, Dailies mit dem Kunden."""
+    vault = Path(cfg["vault_path"])
+    out = []
+    def add(rel, t, typ, on=True):
+        if rel and not any(o["rel"] == rel for o in out):
+            out.append({"rel": rel, "t": t, "typ": typ, "on": on})
+    pd = vault / project_dir if project_dir else None
+    if pd and pd.is_dir():
+        for h in sorted(pd.glob("!*.md")):
+            add(h.relative_to(vault).as_posix(), h.stem.lstrip("! "), "Projekt")
+        g = pd / "Gespräche"
+        if g.is_dir():
+            for f in sorted(g.glob("*.md"), key=lambda x: x.name, reverse=True)[:4]:
+                add(f.relative_to(vault).as_posix(), f.stem, "Gespräch")
+        a = pd / "Artefakte"
+        if a.is_dir():
+            for f in sorted(a.glob("*.md"), key=lambda x: x.stat().st_mtime, reverse=True)[:3]:
+                add(f.relative_to(vault).as_posix(), f.stem, "Artefakt", False)
+    if kunde:
+        kd = vault / c.PATHS["projects"] / kunde
+        for h in sorted(kd.glob("!*.md")) if kd.is_dir() else []:
+            add(h.relative_to(vault).as_posix(), h.stem.lstrip("! "), "Kunde")
+        data = _ui.get("data") or {}
+        k = next((x for x in data.get("kunden") or [] if x["name"] == kunde), None)
+        for dn in sorted((k or {}).get("notes") or [], key=lambda x: x.get("date") or "", reverse=True)[:4]:
+            if dn.get("path"):
+                d = dn.get("date") or ""
+                add(dn["path"], "Daily " + (d[8:10] + "." + d[5:7] + "." if len(d) >= 10 else d), "Daily")
+    return out[:14]
+
+
+def werk_prompt(cfg, req):
+    kontext = ""
+    if req.get("kunde"):
+        kontext = kunden_kontext({"kunde": req["kunde"]}).strip()
+    srcs = [s for s in (req.get("sources") or []) if isinstance(s, str)]
+    vault = Path(cfg["vault_path"])
+    for s in srcs + [v for v in (req.get("vorbilder") or []) if isinstance(v, str)]:
+        f = (vault / s).resolve()
+        try:
+            f.relative_to(vault.resolve())
+        except ValueError:
+            raise c.Conflict("Quelle liegt nicht im Vault: " + s)
+    return vorlagen.build_prompt(vault, cfg, dict(req, sources=srcs), kontext)
+
+
+# ---------------------------------------------------------------- Dokumente mit KI ändern (ab 2.0.62), Chat und Fragen (ab 2.0.63)
+_oki = {}      # rel -> laufender oder letzter Auftrag dieser Sitzung
+FRAGE_TOOLS = "Read,Glob,Grep,Bash(python:*),Bash(python3:*),Bash(py:*),Bash(pip:*)"
+
+
+def _chat_put(rel, entry):
+    """Verlauf je Datei im Zustand (höchstens 30 Einträge), damit der Chat einen Neustart übersteht."""
+    def put(st):
+        allc = st.setdefault("office_chat", {})
+        L = [e for e in allc.get(rel) or [] if e.get("id") != entry["id"]]
+        L.append(dict(entry))
+        allc[rel] = L[-30:]
+        if len(allc) > 200:                    # alte Dateien vergessen
+            for k in sorted(allc, key=lambda k: (allc[k][-1:] or [{}])[0].get("at", ""))[:len(allc) - 200]:
+                allc.pop(k, None)
+    state_update(put)
+
+
+def office_ki_start(vault, cfg, rel, auftrag, seiten, modus="aendern", quellen=(), prompt_neu=None, stelle=None):
+    f = office._file(vault, rel)
+    ext = f.suffix.lower()
+    frage = modus == "frage"
+    if not frage and ext not in office.EDIT:
+        raise c.Conflict("Ändern mit KI gibt es für .docx, .pptx und Notizen. Ältere Formate (.doc, .ppt) bitte einmal im Programm "
+                         "als .docx bzw. .pptx speichern. Fragen zur Datei gehen trotzdem.")
+    auftrag = str(auftrag or "").strip()
+    if not auftrag:
+        raise c.Conflict("Was soll die KI tun? Bitte einsprechen oder eintippen.")
+    if "{{SCHREIBREGELN}}" in auftrag:     # Sprachprüfung: eigene Schreibregeln aus den Einstellungen, sonst die Grundregeln
+        sf = (cfg["app"].get("style_file") or "").strip()
+        auftrag = auftrag.replace("{{SCHREIBREGELN}}", ("den Schreibregeln in „%s“ und " % sf) if sf else "")
+    if not c.find_claude():
+        raise c.Conflict("Das KI-Programm ist nicht installiert.")
+    if not frage and office.locked(f):
+        raise c.Conflict("Die Datei ist gerade in einem anderen Programm geöffnet. Bitte dort schließen und noch einmal versuchen.")
+    cur = _oki.get(rel) or {}
+    if cur.get("status") in ("wartet", "läuft"):
+        raise c.Conflict("Für diese Datei läuft schon ein Auftrag. Bitte kurz warten.")
+    seiten = sorted({int(x) for x in (seiten or []) if str(x).isdigit() and 0 < int(x) < 10000})[:60]
+    quellen = [q for q in dict.fromkeys(str(x) for x in (quellen or [])) if q != rel and c.inside(vault, vault / q) and (vault / q).is_file()][:8]
+    now = dt.datetime.now().isoformat(timespec="seconds")
+    art = "folie" if ext in (".pptx", ".ppt", ".odp") else "seite"
+    entry = {"id": secrets.token_hex(4), "at": now, "modus": "frage" if frage else "aendern", "text": auftrag[:2000], "seiten": seiten,
+             "status": "wartet", "msg": "", "trash": "", "copy": "", "quellen": quellen}
+    ort = office.stelle_text(stelle, art)
+    if ort:
+        entry["stelle"] = str(stelle.get("text") or "")[:120] or "ohne Text"
+    hist = [e for e in (state_get().get("office_chat") or {}).get(rel) or [] if e.get("status") in ("fertig", "antwort")][-4:]
+    if frage:
+        prompt = office.frage_prompt(rel, ext, auftrag, seiten, art, hist, quellen, ort)
+    else:
+        with c._write_lock:
+            folder = neu._trash_dir(vault, cfg, "KI-Änderung " + f.stem)
+            copy = neu._keep_copy(vault, folder, rel)
+            entry["before"] = neu.file_hash(f)
+        neu._write_record(folder, {"action": "ki-datei", "label": "KI-Änderung: " + f.name, "when": now, "changes": [], "skipped": [],
+                                   "copies": [{"file": copy, "path": rel}], "restore": [{"file": copy, "path": rel, "after": None}],
+                                   "undone": None, "error": None, "auftrag": auftrag[:500], "seiten": seiten})
+        entry.update(trash=folder.name, copy=neu.trash_rel(cfg) + "/" + folder.name + "/" + copy)
+        prompt = prompt_neu or office.ki_prompt(rel, ext, auftrag, seiten, art, hist, quellen, ort)
+        log_protocol("KI-Änderung beauftragt: %s (Sicherung im Papierkorb: %s)" % (rel, folder.name))
+    _oki[rel] = entry
+    _chat_put(rel, {k: v for k, v in entry.items() if k != "before"})
+    enqueue("officeki", {"rel": rel, "prompt": prompt, "id": entry["id"], "frage": frage}, front=True)
+    akt_log(("KI beantwortet eine Frage zu %s" if frage else "KI ändert %s") % f.name, "info")
+    return office_ki_status(rel)
+
+
+LESER_START = [
+    {"name": "Politik und Rat", "blick": "Mitglied eines Rats oder Ausschusses: Was kostet es, was bringt es vor Ort, welches Risiko trage ich mit meiner Zustimmung, wie erkläre ich es öffentlich?"},
+    {"name": "Finanzen und Kämmerei", "blick": "Fragt nach Kosten, Folgekosten, Finanzierung, Fördermitteln und Wirkung auf den Haushalt. Misstraut Zahlen ohne Beleg."},
+    {"name": "Verwaltungsspitze", "blick": "Hat wenig Zeit: Will Kernaussage, Entscheidungsbedarf und Risiken auf der ersten Seite und eine klare Empfehlung."},
+    {"name": "Fachabteilung", "blick": "Fragt nach Umsetzbarkeit, Aufwand, Zuständigkeit, Personal und was sich im Arbeitsalltag ändert."},
+    {"name": "Geschäftsführung", "blick": "Achtet auf Nutzen, Kosten, Zeitplan, Risiken und Wirkung auf Kunden und Mitarbeitende."},
+    {"name": "Bürgerinnen und Bürger", "blick": "Ohne Fachwissen: Ist alles verständlich, ohne Abkürzungen und Fachbegriffe, und was habe ich davon?"},
+    {"name": "Fachpublikum", "blick": "Kennt das Thema gut: Ist es fachlich richtig, aktuell, belegt und nicht zu oberflächlich?"},
+]
+
+
+def leser_rollen(cfg):
+    return [r for r in (cfg["app"].get("leser") or []) if r.get("name")] or LESER_START
+
+
+def office_leser(vault, cfg, rel, rollen, seiten, quellen):
+    """Kaltleser: die KI liest die Datei aus Sicht mehrerer Rollen und liefert je Rolle Funde mit Seite bzw. Folie."""
+    alle = {r["name"]: r for r in leser_rollen(cfg)}
+    wahl = [alle[n] for n in dict.fromkeys(str(x) for x in (rollen or [])) if n in alle][:6]
+    if not wahl:
+        raise c.Conflict("Bitte mindestens eine Leserrolle wählen.")
+    art = "Folie" if Path(rel).suffix.lower() in (".pptx", ".ppt", ".odp") else "Seite"
+    auftrag = ("Lies die Datei nacheinander aus Sicht dieser Leserrollen, jede für sich und ohne Vorwissen über die Entstehung:\n"
+               + "\n".join("- %s: %s" % (r["name"], r["blick"] or "eigener Blickwinkel") for r in wahl)
+               + "\n\nNenne je Rolle höchstens sechs Funde: was unklar ist, fehlt, nicht überzeugt oder Widerspruch auslösen würde, "
+               "jeweils mit %s und einem konkreten Vorschlag, wie man es ändert. Sachlich, ohne Zuspitzung.\n"
+               "Schreib zuerst zwei bis drei Sätze Gesamteindruck. Gib danach GENAU EINEN Block in dieser Form aus "
+               "(gültiges JSON, nr ist die Nummer der %s oder 0 für die ganze Datei):\n"
+               "<<<LESER {\"rollen\": [{\"rolle\": \"Name\", \"eindruck\": \"ein Satz\", \"funde\": "
+               "[{\"nr\": 2, \"text\": \"was auffällt\", \"vorschlag\": \"was man ändert\"}]}]} LESER>>>" % (art, art))
+    r = office_ki_start(vault, cfg, rel, auftrag, seiten, "frage", quellen)
+    o = _oki.get(rel)
+    if o:
+        o.update(leser=[x["name"] for x in wahl], text="Wie Zielgruppe lesen: " + ", ".join(x["name"] for x in wahl))
+        _chat_put(rel, {k: v for k, v in o.items() if k != "before"})
+        r = office_ki_status(rel)
+    return r
+
+
+def _leser_bericht(vault, rel, out):
+    """JSON-Block aus der Antwort lesen, aufräumen und den Bericht als Notiz neben der Datei ablegen (nie überschreiben)."""
+    m = re.search(r"<<<LESER\s*(\{.*\})\s*LESER>>>", out, re.S)
+    if not m:
+        return None, out, ""
+    try:
+        data = json.loads(m.group(1))
+    except ValueError:
+        return None, out, ""
+    rollen = []
+    for x in (data.get("rollen") or [])[:6]:
+        if not isinstance(x, dict):
+            continue
+        funde = []
+        for f in (x.get("funde") or [])[:8]:
+            if isinstance(f, dict) and str(f.get("text") or "").strip():
+                try:
+                    nr = max(0, int(f.get("nr") or 0))
+                except (TypeError, ValueError):
+                    nr = 0
+                funde.append({"nr": nr, "text": str(f["text"]).strip()[:500], "vorschlag": str(f.get("vorschlag") or "").strip()[:500]})
+        rollen.append({"rolle": str(x.get("rolle") or "Leser").strip()[:60], "eindruck": str(x.get("eindruck") or "").strip()[:400], "funde": funde})
+    eindruck = (out[:m.start()] + out[m.end():]).strip()[-2000:]
+    if not rollen:
+        return None, eindruck or out, ""
+    src = Path(rel)
+    art = "Folie" if src.suffix.lower() in (".pptx", ".ppt", ".odp") else "Seite"
+    heute = dt.date.today().isoformat()
+    lines = ["---", "tags: [leserbericht]", "datei: \"[[%s]]\"" % src.name, "erstellt: %s" % heute, "---", "",
+             "# Leserbericht: %s" % src.stem, "", "Zur Datei [[%s]]. Erstellt von der KI in Workplace am %s." % (src.name, dm_de(heute)), ""]
+    if eindruck:
+        lines += ["## Gesamteindruck", "", eindruck, ""]
+    for x in rollen:
+        lines += ["## " + x["rolle"], ""] + ([x["eindruck"], ""] if x["eindruck"] else [])
+        for f in x["funde"]:
+            lines.append("- **%s** %s%s" % ((art + " " + str(f["nr"])) if f["nr"] else "Ganze Datei", f["text"],
+                                             (" Vorschlag: " + f["vorschlag"]) if f["vorschlag"] else ""))
+        lines.append("")
+    note = ""
+    try:
+        d = (vault / rel).parent
+        base = "%s Leserbericht %s" % (src.stem, heute)
+        tgt, n = d / (base + ".md"), 2
+        while tgt.exists():
+            tgt, n = d / ("%s (%d).md" % (base, n)), n + 1
+        with c._write_lock:
+            tgt.write_text("\n".join(lines), encoding="utf-8")
+        note = tgt.relative_to(vault).as_posix()
+        log_protocol("Leserbericht abgelegt: %s" % note)
+    except OSError:
+        traceback.print_exc()
+    return rollen, eindruck, note
+
+
+def dm_de(iso):
+    try:
+        return dt.date.fromisoformat(iso[:10]).strftime("%d.%m.%Y")
+    except ValueError:
+        return iso
+
+
+def office_ki_done(j, p):
+    rel = p["rel"]
+    o = _oki.get(rel)
+    if not o or o.get("id") != p.get("id"):
+        return
+    cfg = load_cfg()
+    vault = Path(cfg["vault_path"])
+    try:
+        out = Path(j["log"]).read_text(encoding="utf-8", errors="ignore").strip()
+    except OSError:
+        out = ""
+    o["ended"] = dt.datetime.now().isoformat(timespec="seconds")
+    if p.get("frage"):
+        if j["status"] == "failed":
+            o["status"], o["msg"] = "fehler", (j.get("message") or "Fehler")[:300]
+        else:
+            o["status"], o["msg"] = "antwort", out[-4000:] or "Keine Antwort."
+            if o.get("leser"):
+                bericht, eindruck, note = _leser_bericht(vault, rel, out)
+                if bericht:
+                    o.update(bericht=bericht, msg=eindruck[-4000:], note=note)
+        _chat_put(rel, {k: v for k, v in o.items() if k != "before"})
+        ui_refresh_soon()
+        return
+    try:
+        after = neu.file_hash(neu._safe_file(vault, rel))
+    except Exception:
+        after = None
+    m = re.findall(r"(NICHT GEÄNDERT|GEÄNDERT):\s*(.+)", out)
+    o["msg"] = m[-1][1].strip()[:400] if m else ""
+    if not after:
+        o["status"] = "fertig"
+        o["msg"] = "Die Datei liegt nach dem Auftrag nicht mehr an ihrer Stelle. „Zurücknehmen“ stellt die Fassung von vorher wieder her."
+    elif j["status"] == "failed" and after != o.get("before"):
+        o["status"] = "fertig"
+        o["msg"] = ("Der Auftrag ist abgebrochen (%s), die Datei wurde aber schon verändert. Bitte prüfen oder zurücknehmen."
+                    % (j.get("message") or "Fehler")[:200])
+    elif j["status"] == "failed":
+        o["status"], o["msg"] = "fehler", (j.get("message") or "Fehler")[:300]
+    elif after == o.get("before"):
+        o["status"] = "unverändert"
+        o["msg"] = o["msg"] or "Die KI hat die Datei nicht geändert."
+    else:
+        o["status"] = "fertig"
+    # Rückgängig nur, solange die Datei noch so aussieht wie nach der KI-Änderung
+    try:
+        d = vault / neu.trash_rel(cfg) / o["trash"]
+        rec = json.loads((d / "undo.json").read_text(encoding="utf-8"))
+        for r in rec.get("restore") or []:
+            r["after"] = after
+        rec["ergebnis"] = o["msg"]
+        if o["status"] != "fertig":
+            rec["error"] = o["msg"] or o["status"]
+        neu._write_record(d, rec)
+    except Exception:
+        traceback.print_exc()
+    _chat_put(rel, {k: v for k, v in o.items() if k != "before"})
+    log_protocol("KI-Änderung %s: %s%s" % (o["status"], rel, (" (" + o["msg"] + ")") if o["msg"] else ""))
+    if o["status"] == "fertig":
+        push_msg("Dokument geändert", Path(rel).name + (": " + o["msg"] if o["msg"] else ""), "note:" + rel)
+    ui_refresh_soon()
+
+
+def office_ki_status(rel):
+    """Laufender Auftrag und Verlauf der Datei. Zurücknehmen nur bei Änderungen, deren Papierkorb-Eintrag noch offen ist."""
+    hist = [dict(e) for e in (state_get().get("office_chat") or {}).get(rel) or []]
+    cur = _oki.get(rel)
+    if cur:
+        for e in hist:
+            if e["id"] == cur["id"]:
+                e.update({k: v for k, v in cur.items() if k != "before"})
+    elif hist and hist[-1].get("status") in ("wartet", "läuft"):
+        hist[-1].update(status="fehler", msg="Abgebrochen, weil Workplace neu gestartet wurde.")
+    cfg = load_cfg()
+    base = Path(cfg["vault_path"]) / neu.trash_rel(cfg)
+    for e in hist:
+        e.pop("before", None)
+        if e.get("trash") and e.get("status") == "fertig":
+            try:
+                rec = json.loads((base / e["trash"] / "undo.json").read_text(encoding="utf-8"))
+                e["undone"] = bool(rec.get("undone"))
+            except (OSError, ValueError):
+                e["undone"] = True       # Eintrag ins Archiv verschoben oder weg: nichts mehr anzubieten
+    last = hist[-1] if hist else {}
+    return {"verlauf": hist, "status": last.get("status", ""), "id": last.get("id", ""),
+            "merk": (state_get().get("office_merk") or {}).get(rel) or {}}
+
+
+def office_quellen(vault, cfg, rel):
+    """Vorschläge für Quellen: Projektnotiz, Gespräche, Dailies, andere Dateien des Projekts, Vorlagen (eigene und des Kunden)."""
+    parts = rel.split("/")
+    pr = c.PATHS["projects"].strip("/").split("/")
+    kunde, pdir = "", ""
+    if parts[:len(pr)] == pr and len(parts) > len(pr) + 1:
+        kunde = parts[len(pr)]
+        pdir = "/".join(parts[:len(pr) + 2]) if len(parts) > len(pr) + 2 else "/".join(parts[:len(pr) + 1])
+    out = [dict(x, on=False) for x in werk_sources(cfg, kunde, pdir)]
+    seen = {x["rel"] for x in out} | {rel}
+    if pdir and (vault / pdir).is_dir():
+        fs = []
+        for root, dirs, names in os.walk(vault / pdir):
+            dirs[:] = [d for d in dirs if not d.startswith(".")]
+            for nm in names:
+                if nm.lower().endswith((".md", ".docx", ".pptx", ".pdf", ".xlsx", ".txt")) and not nm.startswith("~$"):
+                    p = Path(root) / nm
+                    fs.append((p.stat().st_mtime, p.relative_to(vault).as_posix()))
+        for _, r in sorted(fs, reverse=True)[:30]:
+            if r not in seen:
+                out.append({"rel": r, "t": Path(r).name, "typ": "Datei", "on": False})
+                seen.add(r)
+    st = vorlagen.status(vault, cfg, kunde)
+    for key, typ in (("kunde", "Kundenvorlage"), ("own", "Vorlage")):
+        for f in (st.get(key) or {}).get("files") or []:
+            if f["rel"] not in seen:
+                out.append({"rel": f["rel"], "t": f["name"], "typ": typ, "kind": f.get("kind", ""), "on": False})
+                seen.add(f["rel"])
+    return {"quellen": out[:60], "kunde": kunde, "leser": leser_rollen(cfg)}
+
+
+def _merk_umzug(rel, von, nach):
+    """Merkzettel hängen an der Foliennummer: Zieht eine Folie um, ziehen die Zettel mit."""
+    def put(st):
+        m = (st.get("office_merk") or {}).get(rel)
+        if m:
+            def neu_nr(k):
+                n = int(k)
+                if n == von:
+                    return str(nach)
+                return str(n - 1 if von < n <= nach else n + 1 if nach <= n < von else n)
+            st["office_merk"][rel] = {neu_nr(k): v for k, v in m.items()}
+    state_update(put)
+
+
+def office_folie(vault, cfg, rel, op, nr, to=0):
+    """Folien direkt ordnen (verschieben, aus- und einblenden), mit Kopie im Papierkorb und Eintrag im Verlauf."""
+    f = office._file(vault, rel)
+    if f.suffix.lower() != ".pptx":
+        raise c.Conflict("Folien ordnen geht für .pptx.")
+    if office.locked(f):
+        raise c.Conflict("Die Datei ist gerade in einem anderen Programm geöffnet. Bitte dort schließen und noch einmal versuchen.")
+    if (_oki.get(rel) or {}).get("status") in ("wartet", "läuft"):
+        raise c.Conflict("Die KI arbeitet gerade an der Datei. Bitte kurz warten.")
+    nr, to = int(nr), int(to or 0)
+    text = {"hoch": "Folie %d eine Stelle nach vorn" % nr, "runter": "Folie %d eine Stelle nach hinten" % nr, "an": "Folie %d an Platz %d gelegt" % (nr, to),
+            "aus": "Folie %d ausgeblendet" % nr, "ein": "Folie %d wieder eingeblendet" % nr}.get(op)
+    if not text:
+        raise c.Conflict("Unbekannte Aktion")
+    n = len(office.notes(f))
+    if not 1 <= nr <= n or (op == "hoch" and nr == 1) or (op == "runter" and nr == n) or (op == "an" and (not 1 <= to <= n or to == nr)):
+        raise c.Conflict("Das geht mit dieser Folie nicht.")
+    ziel = {"hoch": nr - 1, "runter": nr + 1, "an": to}.get(op, 0)
+    now = dt.datetime.now().isoformat(timespec="seconds")
+    with c._write_lock:
+        folder = neu._trash_dir(vault, cfg, "Folien ordnen " + f.stem)
+        copy = neu._keep_copy(vault, folder, rel)
+        if ziel:
+            office.slides_move(f, nr, ziel)
+        else:
+            office.slides_hide(f, nr, op == "aus")
+        after = neu.file_hash(f)
+    neu._write_record(folder, {"action": "ki-datei", "label": "Folien ordnen: " + f.name, "when": now, "changes": [], "skipped": [],
+                               "copies": [{"file": copy, "path": rel}], "restore": [{"file": copy, "path": rel, "after": after}],
+                               "undone": None, "error": None})
+    e = {"id": secrets.token_hex(4), "at": now, "modus": "ordnen", "text": text, "seiten": [nr], "status": "fertig", "msg": "",
+         "trash": folder.name, "copy": neu.trash_rel(cfg) + "/" + folder.name + "/" + copy, "quellen": []}
+    if ziel:
+        e["zug"] = [nr, ziel]
+        _merk_umzug(rel, nr, ziel)
+    _oki.pop(rel, None)
+    _chat_put(rel, e)
+    log_protocol("Folien geordnet: %s (%s, Sicherung: %s)" % (rel, text, folder.name))
+    return office_ki_status(rel)
+
+
+SPRACHEN = {"en": ("EN", "Englisch"), "fr": ("FR", "Französisch"), "es": ("ES", "Spanisch"), "it": ("IT", "Italienisch"),
+            "nl": ("NL", "Niederländisch"), "pl": ("PL", "Polnisch"), "de": ("DE", "Deutsch")}
+
+
+def office_uebersetzen(vault, cfg, rel, sprache):
+    f = office._file(vault, rel)
+    if f.suffix.lower() not in (".docx", ".pptx", ".md", ".txt"):
+        raise c.Conflict("Übersetzen geht für .docx, .pptx und Notizen.")
+    code, name = SPRACHEN.get(str(sprache), (None, None))
+    if not code:
+        raise c.Conflict("Unbekannte Sprache")
+    ziel = office.uebersetzt_name(f, code)
+    shutil.copy2(f, ziel)
+    zrel = ziel.relative_to(vault).as_posix()
+    log_protocol("Übersetzung angelegt: %s (Kopie von %s)" % (zrel, rel))
+    prompt = office.ki_prompt(zrel, f.suffix.lower(), "Übersetze den gesamten Text dieser Datei ins %s. Fachbegriffe, Eigennamen, Zahlen und "
+                              "Formatierung bleiben. Kürze nichts. Auch Tabellen, Notizen und Kopf- und Fußzeilen übersetzen." % name, [], "seite")
+    office_ki_start(vault, cfg, zrel, "Übersetzen ins %s (Kopie von %s)" % (name, f.name), [], "aendern", [], prompt)
+    return {"rel": zrel}
+
+
+def office_umwandeln(vault, cfg, rel, ziel, quellen=()):
+    """Textdokument → Präsentation oder umgekehrt, immer als NEUE Datei neben dem Original (Auftrag wie „Dokument erstellen“)."""
+    f = office._file(vault, rel)
+    if ziel not in ("pptx", "docx"):
+        raise c.Conflict("Unbekanntes Ziel")
+    if not c.find_claude():
+        raise c.Conflict("Das KI-Programm ist nicht installiert.")
+    if f.suffix.lower() == "." + ziel:
+        raise c.Conflict("Die Datei hat schon dieses Format.")
+    out = office.uebersetzt_name(f.with_suffix("." + ziel), "Präsentation" if ziel == "pptx" else "Text")
+    orel = out.relative_to(vault).as_posix()
+    qs = [q for q in dict.fromkeys(str(x) for x in (quellen or [])) if c.inside(vault, vault / q) and (vault / q).is_file()][:8]
+    vorl = [q for q in qs if re.search(r"\.(potx|pptx|dotx|docx)$", q, re.I) and "/Vorlagen/" in "/" + q]
+    tech = ("python-pptx (falls nötig `pip install python-pptx`). Eine Kernaussage je Folie, höchstens fünf Stichpunkte, Sprechernotizen mit den Details."
+            if ziel == "pptx" else "python-docx (falls nötig `pip install python-docx`). Gegliedert mit Überschriften, ganze Sätze, Tabellen wo sinnvoll.")
+    prompt = ("Erstelle aus der Datei „%s“ eine neue %s und speichere sie genau unter „%s“. Die Ausgangsdatei bleibt unverändert. %s"
+              "Nutze %s\n%s%s"
+              "Inhalt vollständig und sachlich übernehmen, nichts erfinden. Hilfsdateien nur im System-Temp-Ordner."
+              % (rel, "Präsentation" if ziel == "pptx" else "Textdatei", orel,
+                 ("Baue auf der Vorlage „%s“ auf (Kopie davon, Design und Layouts übernehmen). " % vorl[0]) if vorl else "", tech,
+                 office.quellen_text([q for q in qs if q not in vorl]), ""))
+    enqueue("doc", {"out": orel, "prompt": prompt, "model": cfg["app"].get("doc_model") or "sonnet", "pdf": False}, front=True)
+    log_protocol("Umwandeln beauftragt: %s → %s" % (rel, orel))
+    return {"rel": orel}
+
+
+def office_merk(rel, nr, text):
+    """Merkzettel an einer Seite oder Folie: nur in Workplace (Zustand), nie in der Datei."""
+    nr = str(int(nr))
+    text = str(text or "").strip()[:1000]
+
+    def put(st):
+        m = st.setdefault("office_merk", {}).setdefault(rel, {})
+        if text:
+            m[nr] = {"text": text, "at": dt.datetime.now().isoformat(timespec="minutes")}
+        else:
+            m.pop(nr, None)
+        if not m:
+            st["office_merk"].pop(rel, None)
+    state_update(put)
+    return (state_get().get("office_merk") or {}).get(rel) or {}
+
+
+def office_ki_undo(vault, cfg, rel, eid=""):
+    st = office_ki_status(rel)
+    cand = [e for e in st["verlauf"] if e.get("trash") and e.get("status") == "fertig" and not e.get("undone")]
+    e = next((x for x in cand if x["id"] == eid), None) if eid else (cand[-1] if cand else None)
+    if not e:
+        raise c.Conflict("Keine offene Sicherung zu dieser Änderung gefunden. Ältere Fassungen liegen im Papierkorb.")
+    if st["status"] in ("wartet", "läuft"):
+        raise c.Conflict("Die KI arbeitet noch an der Datei.")
+    newer = [x for x in cand if x["at"] > e["at"]]
+    if newer:
+        raise c.Conflict("Danach gab es noch %d KI-Änderung(en). Bitte zuerst die neueste zurücknehmen." % len(newer))
+    res = neu.trash_undo(vault, cfg, e["trash"])
+    if e.get("zug") and not res.get("skipped"):
+        _merk_umzug(rel, e["zug"][1], e["zug"][0])
+    log_protocol("KI-Änderung zurückgenommen: %s" % rel)
+    return res
+
+
+def werk_stand(vault, outs):
+    """Stand bestellter Dokumente: {Pfad: "wartet" | "fertig" | "fehler"}. Eine Datei, die da ist und an der niemand mehr arbeitet, ist fertig."""
+    res = {}
+    with _q_lock:
+        warten = {(q.get("payload") or {}).get("out") for q in _queue if q.get("kind") == "doc"}
+    for out in outs:
+        j = c.JOBS.get("doc:" + out)
+        if out in warten or (j and j.get("status") == "running"):
+            res[out] = "wartet"
+        else:
+            res[out] = "fertig" if c.inside(vault, vault / out) and (vault / out).is_file() else "fehler" if j else "unbekannt"
+    return res
+
+
+_werk_lock, _werk_namen = threading.Lock(), {}
+
+
+def werk_start(cfg, req):
+    with _werk_lock:
+        return _werk_start(cfg, req)
+
+
+def _werk_start(cfg, req):
+    bg = req.get("mode") != "app"
+    # Wartende und laufende Aufträge haben ihren Dateinamen schon vergeben: zwei gleiche Aufträge dürfen sich nicht überschreiben
+    with _q_lock:
+        belegt = [q["payload"].get("out") for q in _queue if q["kind"] == "doc"]
+    for o in [o for o, t in _werk_namen.items() if time.time() - t > 120]:
+        del _werk_namen[o]
+    belegt += list(_werk_namen)         # zwischen Warteschlange und Start ist ein Auftrag kurz in keiner der beiden Listen
+    belegt += [str(j.get("key") or "")[4:] for j in list(c.JOBS.values()) if j["status"] == "running" and str(j.get("key") or "").startswith("doc:")]
+    prompt, out = werk_prompt(cfg, dict(req, belegt=[b for b in belegt if b], **({"pdf": False} if bg else {})))
+    if not bg:
+        return dict(claude_open(prompt, cfg["app"].get("claude_target") or "cowork"), out=out)
+    if not c.find_claude():
+        raise c.Conflict("Das KI-Programm ist nicht installiert. Nimm „In der KI-App ansehen“.")
+    pl = {"out": out, "prompt": prompt, "model": cfg["app"].get("doc_model") or "sonnet", "pdf": bool(req.get("pdf"))}
+    if req.get("handy"):
+        pl["handy"] = True
+    _werk_namen[out] = time.time()
+    enqueue("doc", pl, front=True)
+    log_protocol("Dokument beauftragt: %s" % out)
+    return {"ok": True, "out": out, "queued": True}
+
+# ---------------------------------------------------------------- Unterwegs: Status und Eingang über einen Cloud-Ordner (ab 2.0.36)
+_mob = {"last": 0.0, "error": "", "written": "", "took": ""}
+
+
+def mobil_log(text):
+    e = {"at": dt.datetime.now().isoformat(timespec="minutes"), "text": str(text)[:200]}
+    state_update(lambda st: st.__setitem__("mobil_log", ([e] + list(st.get("mobil_log") or []))[:20]))
+    _mob["last"] = 0.0      # Status bald neu schreiben, damit das Handy es sieht
+
+
+def mobil_write(cfg, data=None, force=False):
+    A = cfg["app"]
+    folder = Path(A["mobil_dir"])
+    data = data or _ui.get("data") or {}
+    now = dt.datetime.now()
+    st = state_get()
+    try:
+        projects = workplace.project_list(data)
+    except Exception:
+        projects = []
+    jobs = [j["label"] for j in c.JOBS.values() if j.get("status") == "running"]
+    text = mobil.status_md(data, ampel(), projects, st.get("wp_pinned") or [], now, st.get("mobil_log") or [], jobs)
+    if mobil.write_status(folder, text, 0 if force else 600):
+        _mob["written"] = now.isoformat(timespec="seconds")
+    (folder / mobil.EINGANG).mkdir(exist_ok=True)
+    return text
+
+
+def tick_mobil(cfg, data, now):
+    A = cfg["app"]
+    if not A.get("mobil_on") or not A.get("mobil_dir"):
+        return
+    folder = Path(A["mobil_dir"])
+    if not folder.is_dir():
+        _mob["error"] = "Ordner nicht gefunden: %s" % folder
+        return
+    try:
+        for f in mobil.eingang_ready(folder):
+            text = mobil.read_text(f)
+            if not text:
+                continue
+            handy_take(text)
+            mobil.move_done(f)
+            _mob["took"] = dt.datetime.now().isoformat(timespec="seconds")   # Logo zeigt kurz den Abgleich
+            mobil_log("Diktat übernommen: „%s“" % mobil._clean(text, 60))
+        if time.time() - _mob["last"] >= max(2, int(A.get("mobil_every") or 5)) * 60:
+            _mob["last"] = time.time()
+            mobil_write(cfg, data)
+        _mob["error"] = ""
+    except Exception as ex:
+        _mob["error"] = str(ex)[:200]
+        raise
+
+
+def handy_take(text, kopf="", projekt=""):
+    """Diktat vom Handy: Rohtext in die Daily Note, Claude ordnet es ein und führt Anweisungen aus.
+    kopf: Zusatz zur Überschrift, projekt: Pfad der Hauptnotiz, wenn das Diktat zu einem Projekt gehört."""
+    zeit = time.strftime("%H:%M:%S")
+    rel = append_daily(text, "## Diktat %s%s" % (zeit, kopf))
+    log_protocol("Diktat vom Handy übernommen (%s)" % rel)
+    akt_log("Diktat vom Handy übernommen (%s)" % zeit[:5], "info", "note:" + rel if rel else "page:tage")   # „Öffnen“ zeigt die Daily Note
+    if _claude["status"] in ("ok", "unbekannt") and c.find_claude():
+        enqueue("diktat", {"pfad": rel, "zeit": zeit, "datum": dt.date.today().strftime("%d.%m.%Y"), "handy": "1"}
+                | ({"projekt": projekt} if projekt else {}), front=True)
+    else:
+        mobil_log("Die KI ist nicht bereit. Das Diktat steht als Rohtext in der Daily Note.")
+    ui_refresh_soon()
+    return rel
+
+
+def handy_auftraege(j, payload):
+    """Liest „AUFTRAG: {…}“ aus der Antwort der KI und startet die Dokumente wie über „Dokument erstellen“.
+    Gilt seit 2.0.56 für jedes Diktat (Handy und PC), damit ein eingesprochener Auftrag nicht nur als Aufgabe liegen bleibt."""
+    handy = bool(payload.get("handy"))
+    try:
+        out = Path(j["log"]).read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return
+    cfg = load_cfg()
+    vault = Path(cfg["vault_path"])
+    projs = workplace.projects()
+    low = lambda s: str(s or "").casefold().lstrip("! ").strip()
+    for a in mobil.parse_auftraege(out[-20000:]):
+        p = next((x for x in projs if low(x["name"]) == low(a["projekt"]) or low(x.get("title")) == low(a["projekt"])), None) if a["projekt"] else None
+        kunde = (p.get("kunde") if p else "") or a["kunde"]
+        tpl = vorlagen.tpl_best(vorlagen.status(vault, cfg)["own"]["files"], a["art"])
+        req = {"kind": a["art"], "kunde": kunde, "project": p["name"] if p else "", "project_dir": p.get("dir") or "" if p else "",
+               "title": a["titel"] or mobil.KIND_WORDS[a["art"]], "brief": a["auftrag"], "mode": "bg", "pdf": True, "handy": handy,
+               "template": tpl["rel"] if tpl else "", "tpl_source": "eigene" if tpl else "ohne",
+               "sources": _auf_quellen(vault, a.get("quellen")) + [s["rel"] for s in werk_sources(cfg, kunde, p.get("dir") or "" if p else "") if s.get("on")],
+               "vorbilder": [v["rel"] for v in vorlagen.vorbilder(vault, a["art"], a["titel"] or a["auftrag"], kunde, 2)]}
+        r = werk_start(cfg, req)
+        msg = "%s beauftragt: %s" % (mobil.KIND_WORDS[a["art"]], Path(r["out"]).name)
+        if handy:
+            mobil_log(msg)
+        else:
+            akt_log("Aus dem Diktat: " + msg, "info", "werk")
+
+
+def _auf_quellen(vault, qs):
+    """Vom Diktat genannte Quellen (z. B. ein Transkript): nur vorhandene Dateien im Vault."""
+    out = []
+    for q in qs or []:
+        q = str(q).strip().strip("`").replace("\\", "/")
+        if not q.lower().endswith((".md", ".txt", ".vtt", ".docx", ".pdf", ".pptx", ".xlsx")):
+            q += ".md"
+        f = (vault / q)
+        try:
+            f.resolve().relative_to(vault.resolve())
+        except ValueError:
+            continue
+        if f.is_file() and q not in out:
+            out.append(q)
+    return out[:6]
+
+
+def mobil_status(cfg):
+    A = cfg["app"]
+    folder = Path(A["mobil_dir"]) if A.get("mobil_dir") else None
+    wait = done = 0
+    if folder and (folder / mobil.EINGANG).is_dir():
+        wait = sum(1 for f in (folder / mobil.EINGANG).iterdir() if f.is_file() and f.suffix.lower() in mobil.TEXT_EXT and not f.name.startswith("."))
+        dd = folder / mobil.EINGANG / mobil.DONE
+        done = sum(1 for _ in dd.iterdir()) if dd.is_dir() else 0
+    return {"on": bool(A.get("mobil_on")), "dir": A.get("mobil_dir") or "", "written": _mob["written"], "error": _mob["error"],
+            "wait": wait, "done": done, "log": (state_get().get("mobil_log") or [])[:6]}
+
+
+
+# ---------------------------------------------------------------- Unterwegs: Handy-App über die eigene Webadresse (ab 2.0.70)
+_uw = {"spiegel_at": 0.0, "kern": "", "eingang_at": 0.0, "fehler": "", "geholt": "", "hochgeladen": "", "geraete": [], "geprueft": "",
+       "koppeln": {}, "lock": threading.Lock()}
+UW_ABLAGE = unterwegs.Ablage(DATA_DIR)
+_uw_ton = threading.Lock()
+
+
+def uw_bereit(cfg):
+    A = cfg["app"]
+    return bool(A.get("unterwegs_on") and A.get("unterwegs_url"))
+
+
+def uw_loop():
+    """Eigener Faden: Netzaufrufe zum Webspace sollen den Planer (Erinnerungen, Vorbereitung) nie aufhalten."""
+    time.sleep(15)
+    try:    # Aufnahmen, die beim letzten Lauf nicht verschriftet wurden, ein zweites Mal versuchen
+        ton = DATA_DIR / "unterwegs" / "ton"
+        if ton.is_dir():
+            for f in sorted(x for x in ton.iterdir() if x.is_file() and x.suffix.lower() != ".json"):
+                uw_verschriften(f, wieder=True)
+    except Exception:
+        traceback.print_exc()
+    while True:
+        try:
+            cfg = load_cfg()
+            if uw_bereit(cfg):
+                uw_tick(cfg)
+        except Exception:
+            traceback.print_exc()
+        time.sleep(30)
+
+
+def uw_tick(cfg, force=False):
+    if not uw_bereit(cfg) or not _uw["lock"].acquire(blocking=force):
+        return
+    try:
+        url, token = cfg["app"]["unterwegs_url"], UW_ABLAGE.token()
+        try:
+            offen = _uw["koppeln"].get("bis", 0) > time.time()
+            if force or offen or time.time() - (_uw.get("sync_at") or 0) > 900:
+                uw_sync(url, token)
+            geraete = {k: v for k, v in UW_ABLAGE.geraete().items() if v.get("gekoppelt")}
+            n = uw_eingang(cfg, url, token)
+            if n or force or time.time() - _uw["spiegel_at"] >= 60:
+                uw_spiegel(cfg, url, token, geraete, force or n > 0)
+            _uw["fehler"] = ""
+        except unterwegs.Fehler as ex:
+            _uw["fehler"] = str(ex)[:240]
+    finally:
+        _uw["lock"].release()
+
+
+def uw_sync(url, token):
+    """Geräteliste vom Webspace holen und den Stand der Kopplung hier nachziehen."""
+    j = unterwegs.aufruf(url, "pc_status", {}, token, timeout=15)
+    am_server = {g["id"]: g for g in j.get("geraete") or []}
+    for k, v in UW_ABLAGE.geraete().items():
+        if k in am_server and not v.get("gekoppelt"):
+            UW_ABLAGE.geraet_setzen(k, gekoppelt=True)
+            _uw["kern"] = ""            # neues Handy bekommt sofort seinen Tag
+            if _uw["koppeln"].get("geraet") == k:
+                _uw["koppeln"] = {}
+            mobil_log("Handy „%s“ gekoppelt" % (v.get("name") or "Handy"))
+        elif v.get("gekoppelt") and k not in am_server:
+            UW_ABLAGE.geraet_setzen(k, gekoppelt=False)
+    _uw["sync_at"] = time.time()
+    _uw["geprueft"] = dt.datetime.now().isoformat(timespec="seconds")
+    return am_server
+
+
+def uw_personen(cfg, data):
+    """Aktive Kontakte für die Handy-App. None: in den Einstellungen ausgeschaltet."""
+    if not cfg["app"].get("unterwegs_kontakte", True):
+        return None
+    try:
+        r = kontakte(cfg)
+        if r.get("workplace"):
+            return [p for p in r["people"] if p.get("status") != "ehemalig"]
+    except Exception:
+        traceback.print_exc()
+    return [dict(p, org=p.get("inst") or k.get("name"), letzter=(p.get("last") or {}).get("date") if isinstance(p.get("last"), dict) else p.get("last"))
+            for k in data.get("kunden") or [] for p in k.get("people") or []]      # Ordner ohne eigene Personendateien
+
+
+def uw_spiegel(cfg, url, token, geraete, force=False):
+    """Tagesansicht je gekoppeltem Handy verschlüsselt hochladen: bei Änderung sofort, sonst alle 10 Minuten (zeigt „PC aktiv“)."""
+    if not geraete:
+        return
+    data = _ui.get("data") or {}
+    if not data:
+        return
+    now = dt.datetime.now()
+    st = state_get()
+    jobs = [j["label"] for j in c.JOBS.values() if j.get("status") == "running"]
+    un = str(cfg["app"].get("user_name") or "").strip()
+    try:
+        hint = hint_get(cfg).get("hint")
+    except Exception:
+        hint = st.get("hint")
+    heute = now.date().isoformat()
+    fertig = sorted(({"at": j.get("ended"), "text": ("Fertig: " if j.get("status") == "done" else "Nicht fertig geworden: ") + str(j.get("label") or "")}
+                     for j in list(c.JOBS.values()) if j.get("status") in ("done", "failed") and str(j.get("ended") or "")[:10] == heute),
+                    key=lambda x: x["at"] or "", reverse=True)
+    sp = unterwegs.spiegel(data, st.get("vorschlaege") or [], ampel(), st.get("mobil_log") or [], jobs, now, un.split()[0] if un else "",
+                           hint=hint, kunde_status=st.get("kunde_status") or {}, fertig=fertig,
+                           prep_on=bool(cfg["app"].get("unterwegs_vorbereitung", True)), personen=uw_personen(cfg, data))
+    kern = unterwegs.spiegel_kern(sp)
+    _uw["spiegel_at"] = time.time()
+    if not force and kern == _uw["kern"] and time.time() - (_uw.get("spiegel_voll") or 0) < 600:
+        return
+    roh = json.dumps(sp, ensure_ascii=False).encode("utf-8")
+    for gid in geraete:
+        key = UW_ABLAGE.schluessel(gid)
+        if key:
+            try:
+                unterwegs.aufruf(url, "pc_spiegel", {"geraet": gid, "paket": unterwegs.verschluesseln(key, "spiegel", gid, roh)}, token)
+            except unterwegs.Fehler as ex:
+                if "unbekannt" in str(ex).lower():      # am Webspace nicht mehr vorhanden: hier auch als abgemeldet markieren
+                    UW_ABLAGE.geraet_setzen(gid, gekoppelt=False)
+                    continue
+                raise
+    _uw["kern"], _uw["spiegel_voll"] = kern, time.time()
+    _uw["hochgeladen"] = now.isoformat(timespec="seconds")
+
+
+def uw_eingang(cfg, url, token):
+    """Pakete vom Handy holen, entschlüsseln, verarbeiten, quittieren. Gibt die Zahl verarbeiteter Pakete zurück."""
+    j = unterwegs.aufruf(url, "pc_eingang", {}, token)
+    n = 0
+    for p in j.get("pakete") or []:
+        gid, pid = p["geraet"], p["id"]
+        key = UW_ABLAGE.schluessel(gid)
+        if not key:
+            continue        # Gerät hier unbekannt (z. B. anderer PC): liegen lassen
+        blob = unterwegs.aufruf(url, "pc_holen", {"geraet": gid, "id": pid}, token, timeout=90)["paket"]
+        try:
+            d = unterwegs.eingang_lesen(key, gid, blob)
+        except Exception as ex:
+            mobil_log("Nachricht vom Handy nicht lesbar und verworfen (%s)" % str(ex)[:80])
+            unterwegs.aufruf(url, "pc_quittung", {"geraet": gid, "id": pid}, token)
+            continue
+        try:
+            uw_verarbeiten(cfg, gid, pid, d)
+        except Exception as ex:
+            traceback.print_exc()
+            mobil_log("Vom Handy nicht übernommen: %s" % str(ex)[:120])
+        unterwegs.aufruf(url, "pc_quittung", {"geraet": gid, "id": pid}, token)
+        UW_ABLAGE.geraet_setzen(gid, zuletzt=dt.datetime.now().isoformat(timespec="minutes"))
+        _uw["geholt"] = dt.datetime.now().isoformat(timespec="seconds")
+        _mob["took"] = _uw["geholt"]            # Logo zeigt kurz den Abgleich
+        n += 1
+    if n:
+        ui_refresh_soon()
+    return n
+
+
+def uw_verarbeiten(cfg, gid, pid, d):
+    vault = Path(cfg["vault_path"])
+    typ = d["typ"]
+    if typ == "text":
+        if d["text"]:
+            uw_text(d, d["text"])
+        return
+    if typ == "audio":
+        ordner = DATA_DIR / "unterwegs" / "ton"
+        ordner.mkdir(parents=True, exist_ok=True)
+        f = ordner / ("%s%s" % (pid, d["endung"]))
+        f.write_bytes(d["ton"])
+        f.with_suffix(".json").write_text(json.dumps({k: d.get(k) for k in ("zweck", "termin", "kunde", "projekt", "person")}, ensure_ascii=False), encoding="utf-8")
+        mobil_log("Aufnahme vom Handy angekommen (%s s), wird verschriftet" % (d.get("dauer") or "?"))
+        threading.Thread(target=uw_verschriften, args=(f,), daemon=True).start()
+        return
+    if typ == "hinweis":
+        st = state_get()
+        h = st.get("hint") or {}
+        if d["mode"] == "task" and h.get("k") == d["k"] and h.get("task"):
+            r = radar_task(cfg, {"project": h.get("proj") or "", "text": h["task"]})
+            mobil_log("Aufgabe aus dem Tageshinweis angelegt in %s: %s" % (r.get("where") or "der Daily Note", mobil._clean(h["task"], 60)))
+        tageshinweis_set({"k": d["k"], "mode": d["mode"]})
+        if d["mode"] != "task":
+            mobil_log("Tageshinweis: " + ("in 7 Tagen wieder" if d["mode"] == "later" else "passt so"))
+        _uw["kern"] = ""
+        return
+    if typ == "erledigt":
+        r = d.get("ref") or {}
+        today = dt.date.today()
+        f = (vault / str(r.get("path") or "")).resolve()
+        if not str(r.get("path") or "").lower().endswith(".md") or not c.inside(vault.resolve(), f) or not f.is_file():
+            mobil_log("Nicht abgehakt, die Notiz gibt es nicht mehr: %s" % mobil._clean(d.get("text"), 60))
+            return
+        try:
+            if d.get("art") == "zusage":
+                zusage_change(vault, {"path": r.get("path"), "line": r.get("line"), "raw": r.get("raw"), "target": "done"}, today)
+            else:
+                c.modify_line(vault, r.get("path"), int(r.get("line")), r.get("raw"), lambda l: c.set_marker(l, d.get("ziel") or "done", today))
+            mobil_log({"tomorrow": "Auf morgen verschoben: ", "next": "Auf nächste Woche verschoben: "}.get(d.get("ziel"), "Abgehakt vom Handy: ")
+                      + mobil._clean(d.get("text"), 70))
+            ui_refresh_soon()
+        except c.Conflict:
+            mobil_log("Nicht abgehakt, die Zeile hat sich inzwischen geändert: %s" % mobil._clean(d.get("text"), 60))
+        return
+    if typ == "vorschlag":
+        mode = "ok" if d.get("mode") == "ok" else "no"
+        r = vs_set(cfg, {"ids": [str(d.get("id") or "")], "mode": mode})
+        mobil_log(("Vorschlag übernommen (vom Handy)" if mode == "ok" else "Vorschlag abgelehnt (vom Handy)") if r.get("n") else "Vorschlag war schon erledigt")
+        return
+    if typ == "vorbereiten":
+        e = d.get("termin") or {}
+        if not re.fullmatch(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}", str(e.get("start") or "")[:16]):
+            raise c.Conflict("Termin ungültig")
+        state_update(lambda st: st.get("prep_fail", {}).pop(ev_key(e), None))
+        enqueue("prep", {"event": {k: e.get(k) for k in ("start", "end", "title", "loc", "project", "persons")}, "renew": False}, front=True)
+        mobil_log("Vorbereitung beauftragt: %s" % mobil._clean(e.get("title"), 60))
+
+
+def uw_karte(d):
+    """Überschrift mit Verweis auf die Kontaktkarte, damit die Notiz dort erscheint. Leer, wenn die Karte fehlt oder der Name mehrfach vorkommt."""
+    art, name = ("person", d["person"]) if d.get("person") else ("organisation", d["kunde"])
+    ix = ix_now(load_cfg())
+    if not ix or art == "person" and sum(p["name"].casefold() == name.casefold() for p in ix.people()) > 1:
+        return ""
+    hit = ix.find(name, art)
+    return " · %s %s\n\nKontakt: [[%s|%s]]" % ("Kontakt" if art == "person" else "Kunde", name[:120], hit["rel"][:-3], hit["name"]) if hit else ""
+
+
+def uw_text(d, text):
+    """Text vom Handy (getippt oder verschriftet) je nach Zweck ablegen. Alles landet in der Daily Note von heute;
+    die KI ordnet es dort ein und überträgt Gesprächsnotizen ins Projekt (Ablauf wie beim Diktat)."""
+    zweck, t = d.get("zweck") or "diktat", d.get("termin") or {}
+    text = str(text or "").strip()
+    if not text:
+        return ""
+    if zweck == "merken":
+        r = lern_merk("Merk dir: " + text, "Handy")
+        if r:
+            mobil_log("Gemerkt: " + mobil._clean(r, 90))
+            return ""
+    vor = kopf = projekt = ""
+    if zweck == "notiz" and t:
+        zeit = ("%s.%s. %s Uhr" % (t["start"][8:10], t["start"][5:7], t["start"][11:16])) if re.match(r"\d{4}-\d\d-\d\dT\d\d:\d\d", t.get("start") or "") else ""
+        teile = [x for x in (("Projekt " + t["projekt"]) if t.get("projekt") else "", ("Kunde " + t["kunde"]) if t.get("kunde") else "",
+                             ("mit " + ", ".join(t["personen"])) if t.get("personen") else "") if x]
+        vor = "Gesprächsnotiz zum Termin „%s“%s%s. Bitte als Gespräch einordnen und ins Projekt übertragen." % (
+            t.get("titel") or "Termin", (" am " + zeit) if zeit else "", (" (" + ", ".join(teile) + ")") if teile else "")
+    elif zweck == "notiz" and d.get("projekt"):
+        p = next((x for x in workplace.projects() if x["name"] == d["projekt"]), None)
+        if p:
+            kopf, projekt = " · Projekt %s\n\nProjekt: [[%s|%s]]" % (p["name"][:80], p["path"][:-3], p["name"]), p["path"]
+        else:           # inzwischen umbenannt oder archiviert: nichts verlieren, die KI sucht das passende
+            vor = "Notiz zum Projekt „%s“. Bitte im passenden Projekt einordnen." % d["projekt"]
+    elif zweck == "notiz" and (d.get("person") or d.get("kunde")) and (karte := uw_karte(d)):
+        kopf = karte
+    elif zweck == "notiz" and d.get("person"):
+        vor = "Notiz zu %s%s. Bitte bei der Person und, wenn erkennbar, im passenden Projekt einordnen." % (
+            d["person"], (" (%s)" % d["kunde"]) if d.get("kunde") else "")
+    elif zweck == "notiz" and d.get("kunde"):
+        vor = "Notiz zum Kunden %s. Bitte beim Kunden und im passenden Projekt einordnen." % d["kunde"]
+    elif zweck == "auftrag":
+        vor = "Auftrag für ein Dokument:"
+    elif zweck == "abschluss":
+        vor = "Tagesabschluss:"
+    rel = handy_take((vor + "\n\n" + text) if vor else text, kopf, projekt)
+    was = {"notiz": "Notiz", "auftrag": "Auftrag", "abschluss": "Tagesabschluss", "merken": "Merk dir (als Notiz)"}.get(zweck, "Diktat")
+    zu = d.get("projekt") or d.get("person") or ""
+    mobil_log("%s%s in Daily Note %s abgelegt: „%s“" % (was, (" zu " + mobil._clean(zu, 40)) if zweck == "notiz" and zu and not t else "", Path(rel).stem, mobil._clean(text, 60)))
+    _uw["kern"] = ""            # Handy soll das Ergebnis bald sehen
+    return rel
+
+
+def uw_ton_lesen(f):
+    """Aufnahme vom Handy (m4a, webm, ogg) in 16-kHz-Mono für die Spracherkennung. Eigene Dekodierung, weil
+    faster-whisper beim Öffnen Schalter an PyAV übergibt, die neuere PyAV-Fassungen nicht mehr kennen."""
+    import av
+    import numpy as np
+    teile = []
+    rs = av.audio.resampler.AudioResampler(format="s16", layout="mono", rate=16000)
+
+    def nimm(x):
+        for fr in (x if isinstance(x, (list, tuple)) else [x] if x is not None else []):
+            teile.append(fr.to_ndarray().reshape(-1))
+    with av.open(str(f)) as cont:
+        st = next((s for s in cont.streams if s.type == "audio"), None)
+        if st is None:
+            raise ValueError("Die Aufnahme enthält keinen Ton")
+        for frame in cont.decode(st):
+            frame.pts = None
+            nimm(rs.resample(frame))
+        try:
+            nimm(rs.resample(None))
+        except Exception:
+            pass
+    if not teile:
+        return np.zeros(0, dtype=np.float32)
+    return np.concatenate(teile).astype(np.float32) / 32768.0
+
+
+def uw_verschriften(f, wieder=False):
+    """Ton vom Handy mit der eingebauten Spracherkennung in Text verwandeln und wie ein Handy-Diktat einordnen."""
+    try:
+        cfg = load_cfg()
+        name = cfg["app"]["whisper_model"]
+        with _uw_ton:       # eigene Sperre: das Diktat am PC (REC) soll nicht auf das Handy warten
+            model = REC.model if REC.model is not None and REC.model_name == name else None
+            if model is None:
+                from faster_whisper import WhisperModel
+                model = WhisperModel(name, device="cpu", compute_type="int8", download_root=str(DATA_DIR / "models"))
+                if REC.model is None:
+                    REC.model, REC.model_name = model, name
+            voc = whisper_vocab(cfg) if cfg["app"].get("whisper_vocab", True) else ""
+            segs, _ = model.transcribe(uw_ton_lesen(f), language=ui_lang(), vad_filter=True, beam_size=5,
+                                           initial_prompt=("Notiz auf Deutsch. Namen: " + voc + ".") if voc else None)
+            text = " ".join(s.text.strip() for s in segs).strip()
+        if not text:
+            mobil_log("Im Diktat vom Handy war nichts zu verstehen. Die Aufnahme liegt im Datenordner unter unterwegs/ton%s." % ("/beiseite" if wieder else ""))
+            if wieder:
+                uw_beiseite(f)
+            return
+        meta = {}
+        try:
+            meta = json.loads(f.with_suffix(".json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            pass
+        uw_text(meta if isinstance(meta, dict) else {}, text)
+        for x in (f, f.with_suffix(".json")):
+            try:
+                x.unlink()          # Text steht jetzt in der Daily Note; Ton und Angaben werden nicht mehr gebraucht
+            except OSError:
+                pass
+    except Exception as ex:
+        traceback.print_exc()
+        mobil_log("Diktat vom Handy nicht verschriftet (%s). Die Aufnahme liegt im Datenordner unter unterwegs/ton%s." % (str(ex)[:80], "/beiseite" if wieder else ""))
+        if wieder:
+            uw_beiseite(f)
+
+
+def uw_beiseite(f):
+    """Nach dem zweiten erfolglosen Versuch: Aufnahme beiseitelegen, damit sie nicht bei jedem Start wieder versucht wird."""
+    try:
+        d = f.parent / "beiseite"
+        d.mkdir(exist_ok=True)
+        os.replace(f, d / f.name)
+        if f.with_suffix(".json").exists():
+            os.replace(f.with_suffix(".json"), d / f.with_suffix(".json").name)
+    except OSError:
+        pass
+
+
+def uw_status(cfg, pruefen=False):
+    A = cfg["app"]
+    lokal = UW_ABLAGE.geraete()
+    out = {"on": bool(A.get("unterwegs_on")), "url": A.get("unterwegs_url") or "", "fehler": _uw["fehler"], "geholt": _uw["geholt"],
+           "hochgeladen": _uw["hochgeladen"], "geprueft": _uw["geprueft"], "paket": str(DATA_DIR / "unterwegs" / "Webspace"),
+           "geraete": [{"id": k, "name": v.get("name"), "seit": v.get("seit"), "zuletzt": v.get("zuletzt"), "gekoppelt": bool(v.get("gekoppelt"))}
+                       for k, v in lokal.items()], "server": None, "krypto": True}
+    try:
+        unterwegs._aead()
+    except RuntimeError:
+        out["krypto"] = False
+    if pruefen and A.get("unterwegs_url"):
+        try:
+            am_server = uw_sync(A["unterwegs_url"], UW_ABLAGE.token())
+            out["server"] = {"ok": True}
+            _uw["fehler"] = ""
+            out["geraete"] = [dict(g, gekoppelt=g["id"] in am_server, wartet=(am_server.get(g["id"]) or {}).get("wartet", 0)) for g in out["geraete"]]
+        except unterwegs.Fehler as ex:
+            out["server"] = {"ok": False, "fehler": str(ex)}
+    return out
+
+
+def uw_paket(cfg):
+    url = cfg["app"].get("unterwegs_url") or ""
+    if not url:
+        raise c.Conflict("Bitte zuerst die Webadresse eintragen und speichern, z. B. https://unterwegs.example.org")
+    r = unterwegs.paket_bauen(APP_DIR, DATA_DIR / "unterwegs", url, UW_ABLAGE.token(), VERSION)
+    log_protocol("Webspace-Paket für die Handy-App erstellt: %s" % r["zip"])
+    os_open(r["ordner"])
+    return r
+
+
+def uw_koppeln(cfg, name):
+    url = cfg["app"].get("unterwegs_url") or ""
+    if not url:
+        raise c.Conflict("Bitte zuerst die Webadresse eintragen und speichern.")
+    name = re.sub(r"\s+", " ", name).strip()[:40] or "Handy"
+    token = UW_ABLAGE.token()
+    try:
+        uw_sync(url, token)
+    except unterwegs.Fehler as ex:
+        raise c.Conflict("Keine Verbindung zum Webspace: %s" % ex)
+    # offene, nie abgeschlossene Kopplungen aufräumen
+    for k, v in UW_ABLAGE.geraete().items():
+        if not v.get("gekoppelt") and not v.get("zuletzt") and k != _uw["koppeln"].get("geraet"):
+            UW_ABLAGE.geraet_weg(k)
+    gid, key = UW_ABLAGE.geraet_neu(name)
+    code = unterwegs.code_neu()
+    slot, paket, pruef = unterwegs.koppel_paket(code, gid, key, name, url)
+    try:
+        unterwegs.aufruf(url, "pc_koppeln", {"slot": slot, "geraet": gid, "name": name, "pruefwert": pruef, "paket": paket}, token)
+    except unterwegs.Fehler as ex:
+        UW_ABLAGE.geraet_weg(gid)
+        raise c.Conflict("Kopplung nicht möglich: %s" % ex)
+    link = url + "/#k=" + code
+    _uw["koppeln"] = {"geraet": gid, "bis": time.time() + unterwegs.KOPPELN_MIN * 60}
+    log_protocol("Handy-App: Kopplung für „%s“ gestartet" % name)
+    return {"ok": True, "code": code, "link": link, "qr": unterwegs.qr_svg(link), "geraet": gid, "minuten": unterwegs.KOPPELN_MIN}
+
+
+def uw_weg(cfg, gid):
+    if not re.fullmatch(r"[a-f0-9]{16}", gid):
+        raise c.Conflict("Ungültiges Gerät")
+    url = cfg["app"].get("unterwegs_url") or ""
+    if url:
+        try:
+            with _uw["lock"]:
+                uw_eingang(cfg, url, UW_ABLAGE.token())       # Wartendes vorher abholen, danach fehlt der Schlüssel
+        except Exception:
+            traceback.print_exc()
+        try:
+            unterwegs.aufruf(url, "pc_geraet_weg", {"geraet": gid}, UW_ABLAGE.token())
+        except unterwegs.Fehler as ex:
+            raise c.Conflict("Abmelden am Webspace nicht möglich: %s" % ex)
+    name = (UW_ABLAGE.geraete().get(gid) or {}).get("name") or "Handy"
+    UW_ABLAGE.geraet_weg(gid)
+    log_protocol("Handy-App: Gerät „%s“ abgemeldet" % name)
+    return uw_status(cfg)
+
+# ---------------------------------------------------------------- Workplace (ab 1.9.0)
+FILE_TOKEN = secrets.token_hex(16)    # Vorschau-Dateien nur für die eigene Oberfläche (andere Webseiten kennen den Wert nicht)
+
+
+def wp_view(cfg, name):
+    vault = Path(cfg["vault_path"])
+    # Während Claude im Hintergrund schreibt, baut sich der Stand laufend neu. Dann nicht warten, sondern den letzten Stand zeigen,
+    # sonst hakt der Wechsel zwischen Projekten.
+    busy = any(j.get("status") == "running" for j in c.JOBS.values())
+    data = ui_fresh(1.5 if busy else 60) or {}
+    st = state_get()
+    last = (st.get("wp_visit") or {}).get(name, "")
+    v = workplace.view(vault, cfg, name, data, last, cfg.get("self_names") or [])
+    now = dt.datetime.now().isoformat(timespec="minutes")
+
+    def upd(s):
+        vis = s.setdefault("wp_visit", {})
+        # Besuch erst nach 30 Minuten neu zählen: ein Neuladen soll „Seit deinem letzten Besuch“ nicht leeren
+        if not vis.get(name) or vis[name] < (dt.datetime.now() - dt.timedelta(minutes=30)).isoformat(timespec="minutes"):
+            vis[name] = now
+        rec = [x for x in s.get("wp_recent", []) if x != name]
+        s["wp_recent"] = [name] + rec[:11]
+    state_update(upd)
+    v["job"] = next((j["label"] for j in c.JOBS.values() if j["status"] == "running"), "")
+    try:
+        k = workplace.kern_of(vault)
+        if k:
+            with k:
+                _, r = k.find(name, "projekt")
+                v["nr"] = K.nr_label("projekt", r) if r else ""
+    except Exception as ex:      # Nummer ist nur Anzeige
+        print("Projektnummer:", ex)
+    return v
+
+
+def wp_list(cfg):
+    data = ui_fresh(1.5 if any(j.get("status") == "running" for j in c.JOBS.values()) else 60) or {}
+    st = state_get()
+    pl = workplace.project_list(data)
+    have = {p["name"] for p in pl}   # nach einem Wechsel des Arbeitsbereichs nur Projekte, die es hier gibt
+    return {"projects": pl, "recent": [n for n in st.get("wp_recent", []) if n in have][:8], "pinned": st.get("wp_pinned", []),
+            "kunden": sorted({k["name"] for k in data.get("kunden") or []} | _kern_orgs(cfg), key=str.lower)}
+
+
+def _kern_orgs(cfg):
+    """Alle Organisationen aus der Datenbank, auch ohne Projekt (für „Neues Projekt“ › Kunde)."""
+    try:
+        k = workplace.kern_of(Path(cfg["vault_path"]))
+        if not k:
+            return set()
+        try:
+            return {r["name"] for r in k.rows("organisation") if r.get("name")}
+        finally:
+            k.close()
+    except Exception:
+        return set()
+
+
+def wp_act(cfg, req):
+    vault = Path(cfg["vault_path"])
+    op = req.get("op")
+    s = lambda k: str(req.get(k) or "")
+    if op == "task_add":
+        r = workplace.task_add(vault, cfg, workplace.project(s("project"))["path"], s("text"), s("due"))
+    elif op == "task_edit":
+        r = workplace.task_edit(vault, cfg, s("path"), req.get("line"), s("raw"), None if req.get("text") is None else s("text"), req.get("due") if "due" in req else None)
+    elif op == "task_delete":
+        r = workplace.task_delete(vault, cfg, s("path"), req.get("line"), s("raw"))
+        m_ = c.TID_RE.search(s("raw"))
+        if m_ and workplace.kern_on(vault):
+            with workplace.kern_of(vault) as k:
+                if k.aufgabe(m_.group(1)):
+                    k.aufgabe_setzen(m_.group(1), status="gelöscht")
+    elif op == "pin":
+        r = workplace.pin_save(vault, cfg, workplace.project(s("project"))["path"], s("ziel"), s("kern"), s("notiz"))
+    elif op == "note_new":
+        r = workplace.note_new(vault, cfg, s("project"), s("title"), s("kind") or "gespraech", s("text"),
+                               [x for x in req.get("persons") or [] if isinstance(x, str)])
+    elif op == "project_new":
+        r = workplace.project_new(vault, cfg, s("kunde"), s("name"), s("ziel"))
+    elif op == "project_status":
+        r = workplace.project_status(vault, cfg, workplace.project(s("project"))["path"], s("status"))
+    elif op == "project_label":
+        r = workplace.project_label(vault, cfg, workplace.project(s("project"))["path"], s("label"))
+    elif op == "project_role":
+        r = workplace.project_role(vault, cfg, workplace.project(s("project"))["path"], s("role"))
+    elif op == "daily_add":
+        p_ = workplace.project(s("project"))
+        text = s("text").strip()
+        if not text:
+            raise c.Conflict("Der Text fehlt.")
+        rel = daily_today()["path"]
+        r = dict(quellen._edit(vault, cfg, rel, "Daily Note: " + p_["name"], lambda L: workplace.daily_eintrag(L, p_["name"], text, workplace.projekt_datei(p_))), path=rel)
+    elif op == "kunde_new":
+        r = workplace.kunde_new(vault, cfg, s("name"), req.get("fields"))
+    elif op == "trash":
+        r = workplace.trash_move(vault, cfg, s("path"), s("label"))
+    elif op == "project_delete":
+        r = workplace.project_delete(vault, cfg, s("project"))
+    elif op == "person_add":
+        r = workplace.person_add(vault, cfg, s("kunde"), s("name"), s("funktion"), s("project"))
+    elif op == "person_edit":
+        r = workplace.person_edit(vault, cfg, s("name"), s("funktion"), s("kunde"))
+    elif op == "person_remove":
+        r = workplace.person_remove(vault, cfg, s("kunde"), s("name"), s("project"))
+    elif op == "link_add":
+        r = workplace.link_add(vault, cfg, workplace.project(s("project"))["path"], s("title"), s("url"))
+    elif op == "search":
+        return workplace.search(vault, workplace.project(s("project"))["dir"], s("q"))
+    elif op == "open_dir":
+        p_ = workplace.project(s("project"))
+        d = (vault / (p_["dir"] if p_.get("is_dir") else str(Path(p_["path"]).parent))).resolve()
+        d.relative_to(vault.resolve())
+        if not d.is_dir():
+            raise c.Conflict("Projektordner nicht gefunden.")
+        opened = os_open(d)           # öffnet den Ordner im Explorer bzw. Finder
+        return {"ok": True, "abs": str(d), "opened": opened}
+    elif op == "open_vault":      # Einstellungen › Vault und Ordner: Vault (oder einen Ordner darin) im Explorer zeigen
+        d = (vault / s("rel")).resolve() if s("rel") else vault.resolve()
+        d.relative_to(vault.resolve())
+        if not d.is_dir():
+            raise c.Conflict("Ordner nicht gefunden: " + str(d))
+        opened = os_open(d)
+        return {"ok": True, "abs": str(d), "opened": opened}
+    elif op == "open_tpl":        # Einstellungen › Vorlagen: Vorlagenordner im Explorer bzw. Finder zeigen, beim ersten Mal anlegen
+        d = vault / vorlagen.own_dir(vault, cfg)
+        if not c.inside(vault, d):
+            raise c.Conflict("Ablage nur innerhalb des Vaults möglich.")
+        d.mkdir(parents=True, exist_ok=True)
+        opened = os_open(d)
+        return {"ok": True, "abs": str(d), "opened": opened}
+    elif op == "pin_project":
+        nm = s("project")
+        state_update(lambda st: st.__setitem__("wp_pinned", ([x for x in st.get("wp_pinned", []) if x != nm] + ([] if req.get("off") else [nm]))[-200:]))      # Favoriten; kleine Grenze würde still die ältesten verlieren
+        r = {"ok": True}
+    else:
+        raise c.Conflict("Unbekannte Aktion")
+    ui_refresh_soon()
+    return r
+
+
+def pruefung(cfg):
+    """Konsistenzprüfung: Datenbank, Aufgaben, Termine, Verweise in den Notizen. Ändert nichts; je Fund steht unter „tun“,
+    was ein Klick reparieren kann."""
+    vault = Path(cfg["vault_path"])
+    kern = workplace.kern_on(vault)
+    if kern:            # zuerst die Datei selbst: Ist sie beschädigt, helfen die übrigen Prüfungen nicht weiter
+        try:
+            with K.Kern(vault) as k:
+                k.db.execute("SELECT count(*) FROM protokoll").fetchone()
+                heil = [x[0] for x in k.db.execute("PRAGMA quick_check(3)")]
+            schaden = "" if heil == ["ok"] else "; ".join(heil)
+        except sqlite3.DatabaseError as ex:
+            schaden = str(ex)
+        if schaden:
+            return {"workplace": True, "kern": True, "beschaedigt": True, "summary": {"anzahl": {}, "aufgaben": 0}, "zeit": pruef_merken([{"art": "db"}], True),
+                    "issues": [{"art": "db", "text": "Die Datenbankdatei ist beschädigt: " + schaden[:200], "rel": "", "line": None, "target": None,
+                                "tun": {"op": "sicherung"}}]}
+    ui_get(force=True)       # Prüfung auf dem aktuellen Stand der Dateien, auch nach Änderungen in Obsidian
+    ix = c.LAST.get("ix") if c.WORKPLACE else None
+    if not ix:
+        return {"workplace": False}
+    issues = [dict(i) for i in ix.issues]
+    namen = sorted({it["name"] for it in ix.items.values() if it["typ"] in ("organisation", "person", "projekt")})
+    typ_von = {it["rel"]: (it["typ"], it["name"]) for it in ix.items.values()}
+    for i in issues:
+        t = typ_von.get(i["rel"], ("", ""))
+        if i["art"] == "leer" and i.get("target"):
+            nah = difflib.get_close_matches(i["target"], namen, 3, 0.72)
+            if nah:
+                i["tun"] = {"op": "verweis", "ziele": nah}
+        elif i["art"] in ("ohne", "phase", "doppelt", "aehnlich") and kern and t[0] in K.TYPES:
+            i["tun"] = {"op": "eintrag", "typ": t[0], "name": t[1]}
+    sm = ix.summary()
+    if kern:
+        for it in ix.items.values():
+            if it["typ"] in ("organisation", "person", "termin") and str(it["fm"].get("quelle") or "") != "datenbank":
+                issues.append({"art": "kern", "text": "Nicht in der Datenbank: %s" % it["name"], "rel": it["rel"], "line": None, "target": None})
+            elif it["typ"] == "projekt" and not it["fm"].get("id"):
+                issues.append({"art": "kern", "text": "Projekt nicht in der Datenbank: %s" % it["name"], "rel": it["rel"], "line": None, "target": None})
+        rows = aufgaben.scan(vault, cfg)
+        sy = aufr_sync(vault, rows)
+        if sy:
+            plan_ = aufgaben.summary(aufgaben.plan(vault, cfg, rows))
+            sm["aufgaben"] = plan_["offen"]
+            if plan_["doppelt"] or plan_["ohne_id"] or plan_["kollision"]:
+                teile = [(plan_["doppelt"], "%d Aufgabe steht an mehreren Stellen", "%d Aufgaben stehen an mehreren Stellen"),
+                         (plan_["ohne_id"], "%d Aufgabe hat noch keine Nummer", "%d Aufgaben haben noch keine Nummer"),
+                         (plan_["kollision"], "%d Nummer ist mehrfach vergeben", "%d Nummern sind mehrfach vergeben")]
+                issues.append({"art": "ids", "text": ". ".join((e if n == 1 else m) % n for n, e, m in teile if n) + ".", "rel": "", "line": None, "target": None, "tun": {"op": "aufraeumen"}})
+            for g in sy["fehlt"]:
+                issues.append({"art": "weg", "text": "A-%d: %s" % (g["nr"], g["text"][:120]), "rel": g["pfad"], "line": None, "target": None,
+                               "tun": {"op": "aufgabe_weg", "id": "A-%d" % g["nr"]}})
+        pr, notes, kal = workplace.kern_read(vault, lambda k: (k.pruefen(), k.hinweise(), k.kalender_stand()))
+        if kal.get("unsicher"):
+            issues.append({"art": "kalender", "text": "Beim letzten Abruf fehlten auffällig viele Termine (%d). work/place hat nichts als entfallen markiert." % kal["unsicher"],
+                           "rel": "", "line": None, "target": None})
+        for i in pr:
+            tun = {"op": "sicherung"} if i["art"] == "db" else \
+                {"op": "eintrag", "typ": {"ter": "termin", "per": "person", "prj": "projekt", "org": "organisation"}.get(i["id"][:3], ""), "id": i["id"]}
+            issues.append({"art": i["art"], "text": i["text"], "rel": "", "line": None, "target": None, "tun": tun if tun.get("typ", "x") else None})
+        issues += [{"art": "hand", "text": n["text"] + (" (" + n["zeit"] + ")" if n.get("zeit") else ""), "rel": n.get("rel", ""), "line": None, "target": None}
+                   for n in notes[-20:]]
+    return {"workplace": True, "kern": kern, "summary": sm, "zeit": pruef_merken(issues), "issues": issues[:500]}
+
+
+def pruef_merken(issues, beschaedigt=False):
+    zeit = dt.datetime.now().isoformat(timespec="seconds")
+    state_update(lambda st: st.__setitem__("db_check", {"zeit": zeit, "funde": len(issues), "beschaedigt": beschaedigt}))
+    return zeit
+
+
+def pruefung_taeglich(cfg, now=None):
+    """Einmal am Tag, zur Uhrzeit der Sicherung und immer vor ihr. Gibt False zurück, wenn die Datenbank beschädigt ist."""
+    if not workplace.kern_on(Path(cfg["vault_path"])):
+        return True
+    alt = state_get().get("db_check") or {}
+    try:
+        r = pruefung(cfg)
+    except Exception as ex:             # eine gescheiterte Prüfung darf die Sicherung nicht verhindern; morgen wieder
+        traceback.print_exc()
+        akt_log("Datenbankprüfung fehlgeschlagen: %s" % str(ex)[:100], "fehler")
+        pruef_merken([], False)
+        return True
+    if r.get("beschaedigt"):
+        if not alt.get("beschaedigt"):
+            push_msg("Datenbank beschädigt", "Die Datenbank lässt sich nicht fehlerfrei lesen. Ältere Sicherungen bleiben erhalten. Einstellungen › Datenbank › Prüfung.", "einstellungen")
+        return False
+    n = len(r.get("issues") or [])
+    akt_log("Datenbank geprüft: %s" % ("alles in Ordnung" if not n else "1 Fund" if n == 1 else "%d Funde" % n))
+    return True
+
+
+def tick_pruefung(cfg, now):
+    A = cfg["app"]
+    t0 = hm(A.get("backup_time"), "18:00")
+    if now.time() < t0 or (state_get().get("db_check") or {}).get("zeit", "")[:10] == now.date().isoformat():
+        return
+    pruefung_taeglich(cfg, now)
+
+
+def kontakte(cfg):
+    ix = ix_now(cfg)
+    if not ix:
+        return {"workplace": False}
+    return {"workplace": True, "orgs": ix.orgs(), "people": ix.people()}
+
+
+def neben_jetzt(vault):
+    try:
+        if workplace.kern_on(vault):
+            with workplace.kern_of(vault) as k:
+                namen_merken(vault, k)
+                neben_sync(vault, k)
+    except Exception as ex:
+        print("Status und Hinweise in die Datenbank:", ex)
+
+
+_neben_lock = threading.Lock()
+
+
+def neben_sync(vault, k):
+    """Kundenstatus und Wiedervorlage (Seite Kunden), „Ich bringe ein“, „Ich erwarte“ und Hinweise (Heute, Kalender, Spickzettel)
+    sowie eingeplante Zeiten stehen auch in der Datenbank. In beide Richtungen: Der zuletzt gemeinsame Stand zeigt, welche Seite
+    sich geändert hat. So kommen auch CSV, KI und „Rückgängig“ auf den Seiten an."""
+    with _neben_lock:
+        st = state_get()
+        if st.get("slots"):          # bis 2.0.90 nur im Datenordner
+            for x in st["slots"]:
+                if x.get("status") == "eingeplant" and str(x.get("date")) >= dt.date.today().isoformat() and x.get("start") and x.get("end"):
+                    k.block_neu(x["date"], x["start"], x["end"], x.get("title") or "Eingeplant", x.get("for_key") or "")
+            state_update(lambda s: s.__setitem__("slots", []))
+        basis = st.get("db_neben") or {}
+        basis = basis.get("n") or {} if basis.get("vault") == str(vault) else {}
+        neu_b, heute = {}, dt.date.today().isoformat()
+        # ---- Organisationen: Kundenstatus, Wiedervorlage
+        norm = lambda s, w: [s if s in KUNDE_STATUS and s != "aktiv" else "", (w or "")[:10] if (w or "")[:10] > heute else ""]
+        ks, wv, ruhig, setzen = st.get("kunde_status") or {}, st.get("kunde_wv") or {}, st.get("kunde_ruhig") or [], {}
+        for r in k.rows("organisation"):
+            n = r["name"]
+            s = norm(ks.get(n) or ("nebenprojekt" if n in ruhig else ""), wv.get(n))
+            d, b = norm(r["kundenstatus"], r["wiedervorlage"]), basis.get(r["id"])
+            if s != d:
+                if d != b and (b is not None or not any(s)):
+                    setzen[n] = s = d
+                else:
+                    k.save("organisation", {"kundenstatus": s[0], "wiedervorlage": s[1]}, r["id"], "Kundenstatus: %s" % n)
+            if any(s) or b:
+                neu_b[r["id"]] = s
+        if setzen:
+            def tun(x):
+                a, w = dict(x.get("kunde_status") or {}), dict(x.get("kunde_wv") or {})
+                for n, (s_, w_) in setzen.items():
+                    a.pop(n, None)
+                    w.pop(n, None)
+                    a.update({n: s_} if s_ else {})
+                    w.update({n: w_} if w_ else {})
+                x["kunde_status"], x["kunde_wv"] = a, w
+                x["kunde_ruhig"] = sorted({y for y in x.get("kunde_ruhig") or [] if y not in setzen} | {n for n, v in setzen.items() if v[0] == "nebenprojekt"})
+            state_update(tun)
+        # ---- Termine: Felder und Hinweise
+        T = k.termin_schluessel()
+        da = {x[1] for x in T}
+        hints_umziehen([(a, key) for _, key, fr, _ in T for a in fr if a not in da])
+        with _hints_rw:
+            h, geschrieben = hints_all(), False
+            for rid, key, _, d in T:
+                L = h.get(key) or []
+                feld = lambda art: next((x["text"] for x in L if x.get("kind") == art), "")
+                s = [feld("bring"), feld("expect"), "\n".join(x["text"] for x in L if not x.get("kind"))]
+                d, b = list(d), basis.get(rid)
+                if s != d:
+                    if d != b and (b is not None or not any(s)):
+                        at = dt.datetime.now().isoformat(timespec="minutes")
+                        neu_l = [] if d[2] == s[2] else [next((x for x in L if not x.get("kind") and x["text"] == z), {"at": at, "text": z, "src": "Datenbank"})
+                                                       for z in d[2].split("\n") if z.strip()]
+                        neu_l = neu_l if d[2] != s[2] else [x for x in L if not x.get("kind")]
+                        neu_l += [{"at": at, "text": t_, "src": "Feld", "kind": a_} for a_, t_ in (("bring", d[0]), ("expect", d[1])) if t_]
+                        h[key], geschrieben, s = neu_l, True, d
+                        if not neu_l:
+                            h.pop(key)
+                    else:
+                        k.save("termin", dict(zip(("mitbringen", "erwarten", "hinweise"), s)), rid, "Hinweise: %s" % key.split("|", 1)[1])
+                if any(s) or b:
+                    neu_b[rid] = s
+            if geschrieben:
+                hints_save(h)
+        if neu_b != basis:
+            state_update(lambda x: x.__setitem__("db_neben", {"vault": str(vault), "n": neu_b}))
+
+
+def slots_lesen(vault):
+    return workplace.kern_read(vault, lambda k: k.bloecke()) if workplace.kern_on(vault) else state_get().get("slots") or []
+
+
+def umbenannt(r, art):
+    """Nach dem Umbenennen: Einstellungen, die am Namen hängen (Kundenstatus, Wiedervorlage, Herkunft aus dem Internet), mitnehmen."""
+    alt, neu_n = r.get("alt"), r.get("name")
+    if not alt:
+        return
+
+    def tun(st):
+        w = st.get("web_filled") or {}
+        if "%s:%s" % (art, alt) in w:
+            w["%s:%s" % (art, neu_n)] = w.pop("%s:%s" % (art, alt))
+        if art == "projekt":
+            if alt in (st.get("wp_visit") or {}):
+                st["wp_visit"][neu_n] = st["wp_visit"].pop(alt)
+            for f in ("wp_pinned", "wp_recent"):
+                if alt in (st.get(f) or []):
+                    st[f] = list(dict.fromkeys(neu_n if x == alt else x for x in st[f]))
+        if art == "org":
+            for f in ("kunde_status", "kunde_wv"):
+                if alt in (st.get(f) or {}):
+                    st[f][neu_n] = st[f].pop(alt)
+            if alt in (st.get("kunde_ruhig") or []):
+                st["kunde_ruhig"] = sorted({neu_n if x == alt else x for x in st["kunde_ruhig"]})
+    state_update(tun)
+
+
+def namen_merken(vault, k):
+    """Einstellungen, die am Namen hängen, nach jedem Umbenennen mitnehmen, egal auf welchem Weg: Datenbankseite,
+    Kontakte, CSV, KI oder „Rückgängig“. Dazu merkt sich work/place die zuletzt bekannten Namen je Eintrag."""
+    jetzt = {r["id"]: r["name"] for t in ("organisation", "person", "projekt") for r in k.rows(t)}
+    alt = state_get().get("namen") or {}
+    alt = alt.get("n") or {} if alt.get("vault") == str(vault) else {}
+    if alt == jetzt:
+        return
+    for i, n in jetzt.items():
+        if alt.get(i, n) != n:
+            umbenannt({"alt": alt[i], "name": n}, {"org": "org", "per": "person", "prj": "projekt"}.get(i[:3], ""))
+    state_update(lambda st: st.__setitem__("namen", {"vault": str(vault), "n": dict({i: n for i, n in alt.items() if i not in jetzt}, **jetzt)}))
+
+
+def person_view(cfg, name):
+    ix = ix_now(cfg)
+    hit = ix and (ix.find(name, "person") or ix.find(workplace.hiess(name, "person") or "-", "person"))
+    if not hit:
+        raise c.Conflict("Person nicht gefunden: " + name)
+    return ix.person_view(hit["rel"])
+
+
+def now_hm():
+    return dt.datetime.now().strftime("%d.%m. %H:%M")
+
+
+def kern_status(cfg):
+    vault = Path(cfg["vault_path"])
+    st = {"workplace": c.WORKPLACE, "exists": workplace.kern_on(vault), "fields": K.FIELDS, "arten": K.ARTEN, "phasen": K.PHASES, "labels": K.LABELS, "art_labels": K.ART_LABELS, "typ_labels": K.TYPE_LABELS,
+          "hinweise": []}
+    if st["exists"]:
+        def rd(k):
+            st["anzahl"] = {t: len(k.rows(t)) for t in K.TYPES}
+            st["geloescht"] = {t: len(k.rows(t, True)) - st["anzahl"][t] for t in K.TYPES}
+            z = dict(k.db.execute("SELECT status, count(*) FROM aufgabe GROUP BY status").fetchall())
+            st["anzahl"]["aufgabe"] = z.get("offen", 0)
+            st["geloescht"]["aufgabe"] = sum(n for s_, n in z.items() if s_ != "offen")
+            st["protokoll"] = k.protokoll(200)
+            st["check"] = state_get().get("db_check") or {}
+            st["kalender"] = k.kalender_stand()
+            st["spalten"] = [{"id": x["id"], "name": x["name"]} for x in kanban_get()["cols"]]
+            st["hinweise"] = k.hinweise()[-30:]
+            st["datei"] = str(K.db_path(vault))
+        workplace.kern_read(vault, rd)
+    return st
+
+
+def kern_rows(cfg, typ, deleted=False):
+    vault = Path(cfg["vault_path"])
+    if not workplace.kern_on(vault):
+        raise c.Conflict("Keine Datenbank in diesem Arbeitsbereich")
+    if typ == "aufgabe":
+        ui_get(wait=False)
+        aufr_summary(vault)         # zuerst auf den Stand der Notizen bringen (nur, wenn sich dort etwas geändert hat)
+        return workplace.kern_read(vault, lambda k: k.aufgaben(deleted))
+    if typ not in K.TYPES:
+        raise c.Conflict("Unbekannter Typ")
+    if typ in ("termin", "organisation"):
+        neben_jetzt(vault)
+    out = workplace.kern_read(vault, lambda k: [dict(k.view(typ, r), id=r["id"]) for r in k.rows(typ, deleted) if deleted or not r["geloescht"]])
+    if typ == "termin":         # was work/place aus Titel und Kontakten vermutet, solange nichts eingetragen ist
+        ver = c.LAST.get("termin_vermutet") or {}
+        for r in out:
+            v = ver.get(r["id"]) or {}
+            r["vermutet"] = {"projekt": v.get("projekt", "") if not r.get("projekt") else "", "teilnehmende": v.get("personen", []) if not r.get("teilnehmende") else []}
+    return out
+
+
+def aufgabe_do(cfg, vault, op, tid, data):
+    """Aufgaben über ihre ID anlegen, ändern, löschen. Der Text bleibt in der Notiz, die Datenbank führt mit."""
+    s = lambda k: re.sub(r"\s+", " ", str(data.get(k) or "")).strip()
+    prj = lambda name: workplace.kern_read(vault, lambda k: k.find(name, "projekt")[1])
+    if op == "save" and not tid:
+        rel = daily_today()["path"]
+        if s("projekt"):
+            p = prj(s("projekt"))
+            if not p or not p["notiz_pfad"]:
+                raise c.Conflict("Projekt nicht gefunden: " + s("projekt"))
+            rel = p["notiz_pfad"]
+        text = s("text")
+        if len(text) < 2:
+            raise c.Conflict("Bitte eine Aufgabe eintragen")
+        if s("person") and "[[%s" % s("person") not in text:
+            text += " [[%s]]" % s("person")
+        r = workplace.task_add(vault, cfg, rel, text, s("frist"))
+        tid, aktion, txt = r["tid"], "neu", s("text")
+        if s("spalte"):
+            kanban_set({"move": [{"key": "id:" + tid, "col": s("spalte")}]})
+    else:
+        row = workplace.kern_read(vault, lambda k: k.aufgabe(tid))
+        if not row:
+            raise c.Conflict("Aufgabe nicht gefunden: %s" % tid)
+        if op == "weg":                  # Zeile gibt es nicht mehr: nur aus dem Verzeichnis nehmen, die Nummer bleibt vergeben
+            if row["status"] != "fehlt":
+                raise c.Conflict("Diese Aufgabe steht noch in deinen Notizen.")
+            workplace.kern_read(vault, lambda k: (k.aufgabe_setzen(tid, status="gelöscht"), k.aufgabe_protokoll(tid, "gelöscht", "%s aus dem Verzeichnis genommen: %s" % (tid, row["text"]))))
+            return {"ok": True}
+        t = aufgaben.finde(vault, cfg, tid, row["pfad"])
+        if not t:
+            raise c.Conflict("Die Zeile dieser Aufgabe ist in keiner Notiz mehr zu finden. Unter „Prüfung“ kannst du sie aus dem Verzeichnis nehmen.")
+        spalte = None
+        if op == "delete":
+            r, aktion, txt = workplace.task_delete(vault, cfg, t["path"], t["line"], t["raw"]), "gelöscht", t["text"]
+        elif op == "save":
+            kw = {}
+            if "text" in data and s("text") != t["text"]:
+                kw["text"] = s("text")
+            if "frist" in data and s("frist") != row["frist"]:
+                kw["due"] = s("frist")
+            if "geplant" in data and s("geplant") != row["geplant"]:
+                kw["plan"] = s("geplant")
+            if "status" in data and s("status") in ("offen", "erledigt") and (s("status") == "offen") != t["open"]:
+                kw["status"] = s("status")
+            if "person" in data:
+                alt, neu_p = workplace.kern_read(vault, lambda k: (k.name_of("person", row["person_id"]), k.find(s("person"), "person")[1] if s("person") else None))
+                if s("person") and not neu_p:
+                    raise c.Conflict("Person nicht gefunden: %s. Lege sie zuerst an." % s("person"))
+                if (neu_p or {}).get("name", "") != alt:
+                    kw["person"] = (alt, (neu_p or {}).get("name", ""))
+            if "projekt" in data:
+                p = prj(s("projekt")) if s("projekt") else None
+                if s("projekt") and (not p or not p["notiz_pfad"]):
+                    raise c.Conflict("Projekt nicht gefunden: " + s("projekt"))
+                if not p and row["projekt_id"]:
+                    raise c.Conflict("Diese Aufgabe steht in einem Projekt. Wähle ein anderes Projekt oder lösche die Aufgabe.")
+                if p and p["id"] != row["projekt_id"]:
+                    kw["ziel"] = p["notiz_pfad"]
+            r = workplace.task_save(vault, cfg, t, **kw) if kw else {"changed": False}
+            if "spalte" in data and s("spalte") != row["spalte"]:
+                spalte = row["spalte"]
+                kanban_set({"move": [{"key": "id:" + tid, "col": s("spalte")}]})
+            if not r.get("changed") and spalte is None:
+                return {"ok": True, "changed": False}
+            aktion, txt = "geändert", s("text") or t["text"]
+        else:
+            raise c.Conflict("Unbekannte Aktion")
+        if op == "delete":
+            workplace.kern_read(vault, lambda k: k.aufgabe_setzen(tid, status="gelöscht"))
+    sp = None if op != "save" or aktion == "neu" else spalte
+    workplace.kern_read(vault, lambda k: k.aufgabe_protokoll(tid, aktion, "%s %s" % (tid, txt), r.get("trash", ""), sp))
+    aufr_sync(vault)
+    return {"ok": True, "id": tid, "trash": r.get("trash", "")}
+
+
+def aufgabe_zurueck(cfg, vault, e):
+    v = e["vorher"] or {}
+    if e["zurueck"]:
+        raise c.Conflict("Schon zurückgenommen")
+    if not v.get("papierkorb") and v.get("spalte") is None:
+        raise c.Conflict("Dieser Eintrag lässt sich hier nicht zurücknehmen")
+    if v.get("papierkorb"):
+        neu.trash_undo(vault, cfg, v["papierkorb"])
+    if v.get("spalte") is not None:
+        kanban_set({"move": [{"key": "id:" + e["ref_id"], "col": v["spalte"]}]})
+    workplace.kern_read(vault, lambda k: k.protokoll_zurueck(e["nr"]))
+    aufr_sync(vault)
+    return {"ok": True}
+
+
+def csv_ablegen(vault, typ, text):
+    d = vault / "System" / "Export"
+    d.mkdir(parents=True, exist_ok=True)
+    f, n = d / ("%s %s.csv" % (typ.capitalize(), time.strftime("%Y-%m-%d %H-%M"))), 2
+    while f.exists():
+        f = d / ("%s %s (%d).csv" % (typ.capitalize(), time.strftime("%Y-%m-%d %H-%M"), n))
+        n += 1
+    with open(f, "w", encoding="utf-8", newline="") as fh:     # csv schreibt schon \r\n; kein zweites \r unter Windows
+        fh.write(text)
+    os_open(f, reveal=True)       # im Explorer bzw. Finder zeigen, Tabellenprogramm öffnet die Datei per Doppelklick
+    return {"ok": True, "path": f.relative_to(vault).as_posix(), "abs": str(f)}
+
+
+_aufgabe_lock = threading.Lock()
+
+
+def nicht_ueberholt(jetzt, vorher, data):
+    """vorher: was die Maske beim Öffnen zeigte. Hat ein anderes Fenster, die KI oder Obsidian dasselbe Feld inzwischen
+    geändert, wird nichts überschrieben."""
+    zelle = lambda v: "; ".join(str(x) for x in v) if isinstance(v, list) else str(v if v is not None else "")
+    glatt = lambda v: zelle(v).replace("\r", "").strip()
+    menge = lambda v: sorted(K.fold(x) for x in K.as_list(v))
+    for f, alt in (vorher if isinstance(vorher, dict) else {}).items():
+        if f in ("beteiligte", "teilnehmende") and menge(jetzt.get(f)) == menge(alt):
+            continue                    # gleiche Personen, nur anders sortiert
+        if f in data and glatt(jetzt.get(f)) not in (glatt(alt), glatt(data[f])):
+            raise c.Conflict("„%s“ wurde inzwischen an anderer Stelle geändert (jetzt: %s). Bitte schließen und neu öffnen." % (K.LABELS.get(f, f), glatt(jetzt.get(f))[:80] or "leer"))
+
+
+def kern_do(cfg, req):
+    vault = Path(cfg["vault_path"])
+    if not workplace.kern_on(vault):
+        raise c.Conflict("Keine Datenbank in diesem Arbeitsbereich")
+    op, typ = str(req.get("op") or ""), str(req.get("typ") or "")
+    if typ == "aufgabe" and op in ("save", "delete", "weg"):
+        d_, tid = req.get("data") if isinstance(req.get("data"), dict) else {}, str(req.get("id") or "")
+        with _aufgabe_lock:
+            if op == "save" and tid and req.get("vorher"):
+                aufr_sync(vault)
+                nicht_ueberholt(next((x for x in workplace.kern_read(vault, lambda k: k.aufgaben(True)) if x["nr"] == tid), {}), req["vorher"], d_)
+            return aufgabe_do(cfg, vault, op, tid, d_)
+    if typ == "aufgabe" and op == "export":
+        rows = workplace.kern_read(vault, lambda k: k.aufgaben(bool(req.get("deleted"))))
+        sp = {x["id"]: x["name"] for x in kanban_get()["cols"]}
+        for r in rows:
+            r["spalte"] = sp.get(r["spalte"], "")
+        return csv_ablegen(vault, "aufgabe", K.csv_text(["nr", "text", "projekt", "person", "frist", "geplant", "spalte", "status", "pfad"], rows))
+    if typ not in K.TYPES and op not in ("undo", "sync", "clear_notes"):
+        raise c.Conflict("Unbekannter Typ")
+    if op == "save":
+        data = req.get("data") if isinstance(req.get("data"), dict) else {}
+        data.pop("id", None)
+
+        def sichern(k):
+            rid = req.get("id") or None
+            if rid and "notiz" in data:
+                k.adopt()           # Text aus Obsidian zuerst übernehmen, sonst landet er beim Abgleich im Papierkorb
+            with K._lock:
+                if rid and req.get("vorher") and k.get(typ, rid):
+                    nicht_ueberholt(k.view(typ, k.get(typ, rid)), req["vorher"], data)
+                with k._tx():       # neue Personen und der Eintrag selbst: ganz oder gar nicht
+                    angelegt.extend(personen_anlegen(k, req.get("neu")))
+                    return {"id": k.save(typ, data, rid)}
+        angelegt = []
+        r = workplace.kern_write(vault, cfg, sichern)
+        for n in angelegt:
+            stamm_bald(cfg, n)
+        if not req.get("id") and typ in ("organisation", "person"):
+            stamm_bald(cfg, str(data.get("name") or ""))
+        return r
+    if op == "delete":
+        rid = str(req.get("id"))
+        lab = "Gelöscht: " + (workplace.kern_read(vault, lambda k: k.name_of(typ, rid)) or rid)
+        return workplace.kern_write(vault, cfg, lambda k: k.delete(typ, rid, lab) or {"ok": True}, lab)
+    if op == "restore":
+        return workplace.kern_write(vault, cfg, lambda k: k.restore(typ, str(req.get("id"))) or {"ok": True})
+    if op == "undo":
+        try:
+            nr = int(req.get("nr"))
+        except (TypeError, ValueError):
+            raise c.Conflict("Eintrag nicht gefunden")
+        e = workplace.kern_read(vault, lambda k: k.protokoll_eintrag(nr))
+        if e and e["typ"] == "aufgabe":
+            return aufgabe_zurueck(cfg, vault, e)
+        return workplace.kern_write(vault, cfg, lambda k: k.undo(nr) or {"ok": True})
+    if op == "clear_notes":
+        workplace.kern_read(vault, lambda k: k.hinweise_clear())
+        return {"ok": True}
+    if op == "sync":
+        res = workplace.kern_write(vault, cfg, lambda k: {"ok": True})
+        return {"ok": True, "hinweise": res.get("abgleich") or []}
+    if op == "import":
+        apply = bool(req.get("apply"))
+        text = str(req.get("text") or "")
+        if len(text) > 5_000_000:
+            raise c.Conflict("Datei zu groß")
+        if apply:
+            return workplace.kern_write(vault, cfg, lambda k: k.import_csv(typ, text, True))
+        return workplace.kern_read(vault, lambda k: k.import_csv(typ, text, False))
+    if op == "export":
+        text = workplace.kern_read(vault, lambda k: k.export_csv(typ, bool(req.get("deleted"))))
+        return csv_ablegen(vault, typ, text)
+    raise c.Conflict("Unbekannte Aktion")
+
+
+def vault_file(cfg, rel, token):
+    if token != FILE_TOKEN:
+        raise c.Conflict("nicht erlaubt")
+    vault = Path(cfg["vault_path"])
+    if not isinstance(rel, str) or not rel or ".." in Path(rel).parts:
+        raise c.Conflict("Pfad nicht erlaubt")
+    f = vault / rel
+    if not c.inside(vault, f) or not f.is_file() or f.stat().st_size > 80e6:
+        raise c.Conflict("Datei nicht verfügbar")
+    mt = mimetypes.guess_type(f.name)[0] or "application/octet-stream"
+    if f.suffix.lower() in (".md", ".txt", ".csv"):
+        mt = "text/plain; charset=utf-8"
+    return f.read_bytes(), mt
+
+
+# ---------------------------------------------------------------- Inbox: Dateien ablegen, Desktop-Verknüpfung
+def inbox_dir(cfg):
+    return Path(cfg["vault_path"]) / c.PATHS["inbox"] / "Inbox Upload"
+
+
+def project_docs_dir(cfg, d):
+    """Ordner „Dokumente“ eines Projekts; nur innerhalb des Projekte-Ordners erlaubt."""
+    vault = Path(cfg["vault_path"])
+    base = (vault / c.PATHS["projects"]).resolve()
+    f = (vault / d).resolve()
+    try:
+        f.relative_to(base)
+    except ValueError:
+        raise c.Conflict("Ablage nur in Projektordnern möglich.")
+    if f == base or not f.is_dir():
+        raise c.Conflict("Projektordner nicht gefunden: " + d)
+    return f / "Dokumente"
+
+
+def inbox_save(cfg, rel, data, base=None):
+    """Legt eine hineingezogene Datei in Inbox Upload (oder base) ab. Überschreibt nie, sondern hängt (2), (3) … an."""
+    parts = [p for p in re.split(r"[\\/]+", rel or "") if p not in ("", ".", "..")]
+    if not parts:
+        raise c.Conflict("Dateiname fehlt")
+    parts = [re.sub(r'[<>:"|?*\x00-\x1f]', "_", p).strip(" .") or "_" for p in parts]
+    # unter Windows reservierte Gerätenamen (CON, NUL, AUX, COM1 …) nicht als Dateinamen verwenden
+    parts = [("_" + p) if re.fullmatch(r"(?i)(con|prn|aux|nul|com[1-9]|lpt[1-9])(\..*)?", p) else p for p in parts]
+    parts = [p if len(p) <= 150 else Path(p).stem[:140] + Path(p).suffix[:10] for p in parts]
+    base = base or inbox_dir(cfg)
+    f = base.joinpath(*parts)
+    f.resolve().relative_to(base.resolve())
+    f.parent.mkdir(parents=True, exist_ok=True)
+    i = 2
+    while True:
+        try:
+            with open(f, "xb") as fh:      # "xb" scheitert, wenn es die Datei schon gibt: dann (2), (3) …
+                fh.write(data)
+            return f.relative_to(base).as_posix()
+        except FileExistsError:
+            f = f.with_name("%s (%d)%s" % (Path(parts[-1]).stem, i, Path(parts[-1]).suffix))
+            i += 1
+
+
+def desktop_link(cfg):
+    if IS_MAC:     # auf dem Mac ein Verweis (symbolischer Link) auf dem Schreibtisch
+        target = inbox_dir(cfg)
+        target.mkdir(parents=True, exist_ok=True)
+        d = Path.home() / "Desktop"
+        ln = d / "Vault-Inbox"
+        if not ln.exists():
+            ln.symlink_to(target, target_is_directory=True)
+        return {"desktop": str(d)}
+    if os.name != "nt":
+        raise c.Conflict("Die Desktop-Verknüpfung gibt es nur unter Windows und macOS.")
+    target = inbox_dir(cfg)
+    target.mkdir(parents=True, exist_ok=True)
+    ps = ("$d=[Environment]::GetFolderPath('Desktop'); $s=(New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path $d 'Vault-Inbox.lnk')); "
+          "$s.TargetPath=$env:BC_TARGET; $s.Description='Dateien hierher ziehen: landen in der Inbox von work/place'; $s.Save(); Write-Output $d")
+    r = subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", ps], capture_output=True, text=True,
+                       env=dict(os.environ, BC_TARGET=str(target)), creationflags=0x08000000, timeout=30)
+    if r.returncode:
+        raise c.Conflict("Verknüpfung nicht angelegt: " + (r.stderr or "").strip()[:200])
+    return {"desktop": r.stdout.strip()}
+
+
+LANGS = {"de": "Deutsch", "en": "English"}       # Sprachen der Oberfläche; Wörterbücher liegen in web/i18n/<code>.js
+
+
+def os_lang():
+    """Sprache von Windows (bzw. des Systems) als Kürzel, für die Einstellung „automatisch“."""
+    try:
+        if os.name == "nt":
+            import ctypes
+            lid = ctypes.windll.kernel32.GetUserDefaultUILanguage()
+            return "de" if (lid & 0x3FF) == 0x07 else "en"
+        if IS_MAC:
+            r = subprocess.run(["defaults", "read", "-g", "AppleLanguages"], capture_output=True, text=True, timeout=5)
+            m = re.search(r'"?([a-z]{2})', r.stdout or "")
+            if m:
+                return "de" if m.group(1) == "de" else "en"
+        import locale
+        loc = (locale.getlocale()[0] or os.environ.get("LANG") or "de").lower()
+        return "de" if loc.startswith("de") else "en"
+    except Exception:
+        return "de"
+
+
+def ui_lang(app=None):
+    """Wirksame Sprache der Oberfläche: de oder en."""
+    v = str((app if app is not None else (load_cfg().get("app") or {})).get("lang") or "auto")
+    v = os_lang() if v == "auto" else v
+    return v if v in LANGS else "de"
+
+
+_EN_DICT = None
+
+
+def tr_en(text):
+    """Übersetzt einen Text der Oberfläche mit dem Wörterbuch web/i18n/en.js (ganze Texte, Zahlen-Muster, rx-Muster).
+    Für Windows-Meldungen, die nicht durch die Seite laufen. Unbekanntes bleibt, wie es ist."""
+    global _EN_DICT
+    if not text:
+        return text
+    if _EN_DICT is None:
+        try:
+            raw = (c.WEB_DIR / "i18n" / "en.js").read_text(encoding="utf-8")
+            d = json.loads(raw[raw.index("window.I18N.en = ") + 17:].rstrip().rstrip(";"))
+            num = {re.sub(r"\d+(?:[.,]\d+)?", "#", k): re.sub(r"\d+(?:[.,]\d+)?", "#", v) for k, v in d.get("full", {}).items() if re.search(r"\d", k)}
+            num.update(d.get("num") or {})
+            rx = []
+            for p_, r_ in d.get("rx") or []:
+                try:
+                    rx.append((re.compile("^" + p_ + "$"), re.sub(r"\$(\d)", r"\\g<\1>", r_)))
+                except re.error:
+                    pass
+            _EN_DICT = (d.get("full") or {}, num, rx)
+        except Exception as ex:
+            print("Wörterbuch en.js nicht lesbar:", ex)
+            _EN_DICT = ({}, {}, [])
+    full, num, rx = _EN_DICT
+    s = re.sub(r"\s+", " ", text).strip()
+    if s in full:
+        return full[s]
+    if re.search(r"\d", s):
+        k = re.sub(r"\d+(?:[.,]\d+)?", "#", s)
+        if k in num:
+            it = iter(re.findall(r"\d+(?:[.,]\d+)?", s))
+            return re.sub("#", lambda m: re.sub(r"^(\d+),(\d+)$", r"\1.\2", next(it, "#")), num[k])
+    for r_, rep in rx:
+        if r_.match(s):
+            out = r_.sub(rep, s)
+            return re.sub(r"\{\{(.+?)\}\}", lambda m: tr_en(m.group(1)), out)
+    return text
+
+
+def lang_page(name):
+    """HTML-Seite mit Sprache: Bei Englisch kommen Wörterbuch und Übersetzer vor das erste Skript."""
+    raw = (c.WEB_DIR / name).read_bytes().decode("utf-8")
+    try:
+        L = ui_lang()
+    except Exception:
+        L = "de"
+    if L != "de" and (c.WEB_DIR / "i18n" / (L + ".js")).exists():
+        tag = '<script>window.LANG="%s"</script><script src="/i18n/%s.js"></script><script src="/i18n/engine.js"></script>' % (L, L)
+        raw = raw.replace('<html lang="de">', '<html lang="%s">' % L, 1)
+        i = raw.find("<script")
+        raw = raw[:i] + tag + raw[i:] if i >= 0 else raw + tag
+    if IS_MAC:      # Tastenkürzel (⌃⌥, ⌘) und Finder statt Explorer in der Anzeige
+        i = raw.find("</head>")
+        raw = raw[:i] + '<script src="/i18n/mac.js" defer></script>' + raw[i:] if i >= 0 else raw
+    return raw.encode("utf-8")
+
+
+def lang_note():
+    """Zusatz für Claude-Aufträge, wenn die Oberfläche englisch ist: Ergebnisse auf Englisch schreiben."""
+    try:
+        return "" if ui_lang() == "de" else "\n\nWichtig: Schreibe alle Texte, die du erzeugst (Briefings, Notizen, Antworten), auf Englisch. Datei- und Ordnernamen im Vault bleiben, wie sie sind.\n"
+    except Exception:
+        return ""
+
+
+def whisper_vocab(cfg):
+    """Namen aus dem Vault als Hilfe für die Spracherkennung (Personen, Kunden, Projekte)."""
+    try:
+        d = ui_get(wait=False) or {}
+        names = []
+        for k in d.get("kunden") or []:
+            names.append(k.get("name", ""))
+            names += [p.get("name", "") for p in (k.get("people") or [])][:6]
+            names += [p.get("name", "") for p in (k.get("proj") or [])][:4]
+        names += [n for n in (cfg.get("self_names") or [])]
+        seen, out = set(), []
+        for n in names:
+            n = re.sub(r"\s*\(.*?\)", "", str(n)).strip()
+            if n and n.lower() not in seen:
+                seen.add(n.lower()); out.append(n)
+        return ", ".join(out)[:600]
+    except Exception:
+        return ""
+
+
+c.PROMPT_HOOK = lambda vault: lernen.prompt_block(vault) + lang_note()      # gelernte Regeln, bei Englisch: Ausgabe auf Englisch
+
+
+def lern_merk(text, quelle):
+    """„Merk dir: …“ im Diktat oder beim Festhalten: Regel speichern statt ablegen. Gibt die Regel oder "" zurück."""
+    r = lernen.merk(text)
+    if not r:
+        return ""
+    cfg = load_cfg()
+    new = lernen.add(Path(cfg["vault_path"]), r, quelle)
+    akt_log(("Gelernt: " if new else "Kannte ich schon: ") + r[:90], "ok", "lernen")
+    log_protocol("Workplace lernt: %s (%s)" % (r, quelle))
+    push_msg("Gelernt" if new else "Schon gemerkt", r, toast=True)
+    return r
+
+
+VS_DAILY = []          # weitere tägliche Vorbereiter (Signalwörter, Kapazität …) hängen sich hier an
+
+
+SIGNAL = re.compile(r"ausschreib|vergabe|förderaufruf|förderprogramm|förderrichtlinie|wettbewerb|modellprojekt|digitalstrateg|smart[ -]?cit|"
+                    r"neue[rn]? (?:bürgermeister|landrat|landrätin|oberbürgermeister|dezernent|cdo|wirtschaftsförder)|"
+                    r"wirtschaftsförderung (?:neu|startet|sucht)|chief digital|haushalt (?:beschlossen|verabschiedet)|kooperation startet", re.I)
+
+
+def vs_chancen(cfg):
+    """Akquise-Radar: Meldungen mit Signalwörtern (Ausschreibung, Förderaufruf, neue Leitung …) als Vorschlag „Prüfen“.
+    Höchstens fünf neue pro Tag, nur aus deinen eigenen News-Quellen."""
+    data = _ui.get("data") or {}
+    n = 0
+
+    def put(st):
+        nonlocal n
+        for it in (data.get("newsAll") or [])[:300]:
+            t = str(it.get("title") or "")
+            m = SIGNAL.search(t + " " + str(it.get("summary") or ""))
+            if not m or n >= 5:
+                continue
+            bez = ", ".join((it.get("kunden") or [])[:2]) or ", ".join((it.get("themen") or [])[:2])
+            wort = (re.search(r"\w*" + re.escape(m.group(0)) + r"\w*", t + " " + str(it.get("summary") or ""), re.I) or m).group(0)
+            zg = zugang(t + " " + str(it.get("summary") or ""), it.get("kunden") or [])
+            zt = ("Zugang über " + ", ".join(z["name"] for z in zg[:2])) if zg else ""
+            beleg = "Signal „%s“%s%s" % (wort, (" · " + bez) if bez else "", (" · " + zt) if zt else "")
+            txt = "Prüfen, ob daraus eine Chance wird: " + t[:160] + (" (%s fragen)" % zg[0]["name"] if zg else "")
+            if vorschlag.add(st, "chance", it.get("link") or t, t[:140], beleg,
+                             {"text": txt, "project": "", "zugang": zg}, it.get("via") or it.get("source") or "News"):
+                n += 1
+    state_update(put)
+    if n:
+        akt_log("Akquise-Radar: %d %s gefunden" % (n, "Signal" if n == 1 else "Signale"), "info", "vs:chance")
+    return n
+
+
+VS_DAILY.append(vs_chancen)
+
+
+_ORG_PRE = re.compile(r"^(?:landeshauptstadt|hansestadt|universitätsstadt|kreisstadt|stadt|gemeinde|samtgemeinde|flecken|landkreis|kreis|"
+                      r"region|bezirk|verbandsgemeinde|amt|markt)\s+", re.I)
+_ORG_STOP = {"gmbh", "mbh", "e.v.", "ev", "ag", "kg", "und", "der", "die", "das", "für", "von", "des", "stadt", "land", "kreis",
+             "region", "digital", "service", "gesellschaft", "verband", "verwaltung", "niedersachsen", "deutschland", "kommunal",
+             "niedersächsisches", "niedersächsischer", "ministerium", "landesamt", "landesverband", "bundesinstitut", "kommunale"}
+
+
+def _org_kerne(name):
+    """Unterscheidende Wörter eines Organisationsnamens („Stadt Musterstadt“ → musterstadt)."""
+    n = _ORG_PRE.sub("", re.sub(r"\s*\(.*?\)", "", str(name or "")).strip())
+    return [w for w in re.findall(r"[\wäöüß\-]+", n.lower()) if len(w) >= 4 and w not in _ORG_STOP]
+
+
+def zugang(text, kunden=()):
+    """Wer kennt wen: Welche deiner Kontakte haben einen Zugang zu der Organisation, um die es in einer Meldung geht?
+    Direkt = arbeitet dort; über Projekt = kennt dort jemanden aus einem gemeinsamen Projekt. Höchstens drei, zuletzt gesprochene zuerst."""
+    ix = c.LAST.get("ix") if c.WORKPLACE else None
+    if not ix:
+        return []
+    low = " " + str(text or "").lower() + " "
+    ks = {str(k).lower() for k in kunden or []}
+    voll, teil = [], []
+    for o in ix.orgs():
+        nm = o.get("name") or ""
+        if o.get("art") == "intern":          # eigene Firma, Ehrenamt usw. sind kein Akquise-Ziel
+            continue
+        kern = _org_kerne(nm)
+        if nm.lower() in ks or nm.lower() in low or any(str(a).lower() in low for a in (o.get("alias") or []) if len(str(a)) >= 4):
+            voll.append(o)
+        elif kern and all(re.search(r"(?<![\wäöüß])" + re.escape(w) + r"(?![\wäöüß])", low) for w in kern[:3]):
+            teil.append(o)
+    hits = voll or teil                       # „Region Musterstadt“ im Text: nicht auch die gleichnamige Stadt nennen
+    me = {str(n).lower() for n in (load_cfg().get("self_names") or [])}
+    out, seen = [], set()
+    for o in hits[:4]:
+        it = ix.find(o["name"], "organisation")
+        if not it:
+            continue
+        try:
+            ov = ix.org_view(it["rel"])
+        except Exception:
+            continue
+        for q in ov.get("personen") or []:
+            if q["name"] not in seen and q["name"].lower() not in me:
+                seen.add(q["name"])
+                out.append({"name": q["name"], "org": o["name"], "weg": "arbeitet dort", "letzter": q.get("letzter") or "", "rel": q.get("rel")})
+        for q in ov.get("extern") or []:
+            if q["name"] not in seen and q["name"].lower() not in me:
+                seen.add(q["name"])
+                via = ", ".join(q.get("via") or [])[:60]
+                out.append({"name": q["name"], "org": q.get("org") or "", "weg": ("kennt %s über %s" % (o["name"], via)) if via else "kennt " + o["name"],
+                            "letzter": q.get("letzter") or "", "rel": q.get("rel")})
+    out.sort(key=lambda z: z["letzter"] or "", reverse=True)
+    out.sort(key=lambda z: z["weg"] != "arbeitet dort")
+    return out[:3]
+
+
+def vs_vorlauf(cfg):
+    """Themen-Vorlauf: Ein Thema wird in deinen News wärmer, taucht in deinen Notizen aber (noch) kaum auf.
+    Höchstens ein Hinweis pro Woche; angenommen wird daraus eine Aufgabe."""
+    data = _ui.get("data") or {}
+    today = dt.date.today()
+    d14, d45 = (today - dt.timedelta(days=14)).isoformat(), (today - dt.timedelta(days=45)).isoformat()
+    neu, alt = {}, {}
+    for it in data.get("newsAll") or []:
+        dd = str(it.get("date") or "")[:10]
+        for th in it.get("themen") or []:
+            if th == "Politik":
+                continue
+            if dd >= d14:
+                neu[th] = neu.get(th, 0) + 1
+            elif dd >= d45:
+                alt[th] = alt.get(th, 0) + 1
+    if not neu:
+        return 0
+    try:
+        terms = {t["name"]: t["terms"] for t in c.load_news_terms(Path(cfg["vault_path"]), {})["themen"]}
+    except Exception:
+        terms = {}
+    days = [x for x in (c.LAST.get("days") or []) if str(x.get("date") or "") >= (today - dt.timedelta(days=30)).isoformat()]
+    body = " ".join(str(x.get("_body") or x.get("text") or "") for x in days).lower()
+    best = None
+    for th, n in neu.items():
+        rate_alt = alt.get(th, 0) * 14 / 31.0           # gleicher Zeitraum zum Vergleich
+        if n < 3 or n < 2 * max(rate_alt, 0.5):
+            continue
+        ws = [w.lower() for w in ([th] + list(terms.get(th) or [])) if len(w) >= 3]
+        notiz = sum(body.count(w) for w in ws)
+        if notiz > 2:
+            continue
+        sc = n - rate_alt
+        if not best or sc > best[0]:
+            best = (sc, th, n, round(rate_alt, 1), notiz)
+    if not best:
+        return 0
+    _, th, n, ra, notiz = best
+    kw = "kw%02d-%d" % (today.isocalendar()[1], today.isocalendar()[0])
+    beleg = "%d Meldungen in 14 Tagen (vorher etwa %s), in deinen Notizen der letzten 30 Tage %s" % (
+        n, str(ra).replace(".", ","), "nicht erwähnt" if not notiz else "%d× erwähnt" % notiz)
+    titel = "Thema „%s“ wird wärmer: hier könntest du früh dabei sein" % th
+    done = [0]
+
+    def put(st):
+        if any(v.get("art") == "vorlauf" and str(v.get("key", "")).startswith(kw) for v in st.get("vorschlaege") or []):
+            return
+        if vorschlag.add(st, "vorlauf", kw + "|" + th, titel, beleg,
+                         {"text": "Thema %s: früh einsteigen, wen ansprechen, was anbieten?" % th, "project": "", "thema": th}, "News"):
+            done[0] = 1
+    state_update(put)
+    if done[0]:
+        akt_log("Themen-Vorlauf: %s wird wärmer" % th, "info", "vs:vorlauf")
+    return done[0]
+
+
+VS_DAILY.append(vs_vorlauf)
+
+
+def _due_date(s, today):
+    """„16.12.“ oder „2026-12-16“ als Datum (Jahreswechsel beachtet)."""
+    s = str(s or "").strip()
+    m = re.match(r"(\d{4})-(\d\d)-(\d\d)", s)
+    if m:
+        return dt.date(int(m[1]), int(m[2]), int(m[3]))
+    m = re.match(r"(\d{1,2})\.(\d{1,2})\.(\d{2,4})?", s)
+    if not m:
+        return None
+    y = int(m[3]) if m[3] else today.year
+    y = y + 2000 if y < 100 else y
+    try:
+        d = dt.date(y, int(m[2]), int(m[1]))
+    except ValueError:
+        return None
+    if not m[3] and (today - d).days > 180:
+        d = d.replace(year=y + 1)
+    return d
+
+
+def vs_kapazitaet(cfg):
+    """Kapazitätswarnung: Wenn bis zu einer Frist kaum freie Zeit bleibt, Schreibzeit vorschlagen.
+    Höchstens ein Vorschlag pro Woche; angenommen legt Workplace einen Termin „Schreibzeit“ an."""
+    data = _ui.get("data") or {}
+    now = dt.datetime.now()
+    today = now.date()
+    cap = [x for x in (data.get("cap") or []) if x.get("date", "") >= today.isoformat()][:5]
+    if not cap:
+        return 0
+    zus = [z for z in (data.get("zusall") or []) if z.get("mine")]
+    evs = [e for L in (data.get("weekev") or {}).values() for e in L]
+    due = []
+    for z in zus:
+        d = _due_date(z.get("due") or z.get("due_raw"), today)
+        if d and today <= d <= dt.date.fromisoformat(cap[-1]["date"]):
+            due.append((d, z))
+    if not due:
+        return 0
+    due.sort(key=lambda x: x[0])
+    last = due[-1][0]
+    frei = sum(x.get("free_h") or 0 for x in cap if x["date"] <= last.isoformat())
+    eng = [x for x in cap if (x.get("free_h") or 0) < 2.5 or x.get("allday_busy")]
+    need = 1.5 * len(due)               # grobe Annahme: je Zusage anderthalb Stunden Arbeit
+    if frei >= need + 4 and not eng:
+        return 0
+    # freiesten Tag bis zur ersten Frist suchen, dort eine Lücke ab zwei Stunden
+    first = due[0][0]
+    days = sorted([x for x in cap if x["date"] <= first.isoformat()] or cap[:1], key=lambda x: -(x.get("free_h") or 0))
+    slot = None
+    for x in days:
+        dd = dt.date.fromisoformat(x["date"])
+        for a, b in neu._free_gaps(evs, dd, cfg, now):
+            if (b - a) >= dt.timedelta(hours=2):
+                slot = (a, a + dt.timedelta(hours=2))
+                break
+        if slot:
+            break
+    if not slot:
+        return 0
+    kw = today.isocalendar()[1]
+    DS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"]
+    knapp = ", ".join("%s %s h" % (DS[dt.date.fromisoformat(x["date"]).weekday()], str(round(x.get("free_h") or 0, 1)).replace(".", ",")) for x in eng[:3])
+    beleg = "%d %s fällig bis %s%s" % (len(due), "Zusage" if len(due) == 1 else "Zusagen", last.strftime("%d.%m."),
+                                         (" · knapp: " + knapp) if knapp else " · frei bis dahin %s h" % str(round(frei, 1)).replace(".", ","))
+    titel = "Schreibzeit blocken: %s %s, %s–%s Uhr" % (DS[slot[0].weekday()], slot[0].strftime("%d.%m."), slot[0].strftime("%H:%M"), slot[1].strftime("%H:%M"))
+    was = "; ".join(z.get("text", "")[:70] for _, z in due[:3])
+    hit = []
+    state_update(lambda st: hit.append(vorschlag.add(st, "kapazitaet", "kw%d-%d" % (kw, today.year), titel, beleg,
+                                                     {"beginn": slot[0].strftime("%Y-%m-%dT%H:%M"), "ende": slot[1].strftime("%Y-%m-%dT%H:%M"),
+                                                      "notiz": "Geblockt für: " + was}, "Kalender + Zusagen")))
+    if hit and hit[0]:
+        akt_log("Die Woche wird eng: Schreibzeit vorgeschlagen", "info", "vs:kapazitaet")
+        return 1
+    return 0
+
+
+VS_DAILY.append(vs_kapazitaet)
+VS_DAILY.append(vs_quellen_auto)
+
+
+def tick_vorschlaege(cfg, now):
+    """Einmal am Tag (ab 7 Uhr) im Hintergrund vorbereiten: Regionen, Kontakte, Sicherungen aufräumen.
+    Ändert nichts, legt nur Vorschläge an; sichtbar in der Statuszentrale."""
+    if now.hour < 7 or state_get().get("vs_day") == now.date().isoformat():
+        return
+    state_update(lambda st: st.__setitem__("vs_day", now.date().isoformat()))
+    for f in [lambda: vs_regionen(cfg), lambda: vs_linkedin(cfg), lambda: backup_vorschlag(cfg), lambda: vs_stamm(cfg)] + VS_DAILY:
+        try:
+            f() if f.__code__.co_argcount == 0 else f(cfg)
+        except Exception:
+            traceback.print_exc()
+
+
+def scheduler():
+    ki_token_apply()
+    time.sleep(8)
+    claude_check()
+    last_check = time.time()
+    while True:
+        try:
+            cfg = load_cfg()
+            now = dt.datetime.now()
+            data = ui_get(wait=False)
+            due = 6 * 3600 if _claude["status"] == "ok" else 600     # nicht angemeldet: alle 10 Minuten neu prüfen
+            if time.time() - last_check > due and not job_running():
+                claude_check()
+                last_check = time.time()
+            # jede Aufgabe für sich: ein Fehler in einer (z. B. kaputter Wert) hält die anderen nicht an
+            for step in (lambda: tick_reminders(cfg, data, now), lambda: tick_routines(cfg, now),
+                         lambda: tick_preps(cfg, data, now),
+                         lambda: tick_pruefung(cfg, now),            # immer vor der Sicherung
+                         lambda: backup_due(cfg, now) and backup_start(cfg),
+                         lambda: tick_mobil(cfg, data, now),
+                         lambda: tick_vorschlaege(cfg, now),
+                         lambda: HOOKS["status_changed"](ampel())):
+                try:
+                    step()
+                except Exception:
+                    traceback.print_exc()
+        except Exception:
+            traceback.print_exc()
+        time.sleep(30)
+
+
+# ======================================================================= Sprachaufnahme
+class Recorder:
+    def __init__(self):
+        self.state, self.target, self.meta = "idle", None, {}
+        self.chunks, self.levels, self.text, self.error, self.started, self.result = [], [], "", "", 0, None
+        self.stream, self.model, self.model_name, self.lock = None, None, None, threading.Lock()
+
+    def available(self):
+        # Nur nachsehen, ob die Pakete da sind (find_spec), nicht laden: das Laden von faster_whisper dauert unter Windows
+        # mehrere Sekunden und hat die Einstellungen beim ersten Öffnen ausgebremst.
+        import importlib.util
+        miss = [m for m in ("sounddevice", "numpy") if importlib.util.find_spec(m) is None]
+        if miss:
+            return False, "Aufnahme-Pakete fehlen (%s). Bitte die Installation erneut ausführen." % ", ".join(miss)
+        if importlib.util.find_spec("faster_whisper") is None:
+            return False, "Spracherkennung fehlt (faster_whisper). Bitte die Installation erneut ausführen."
+        return True, ""
+
+    def start(self, target, meta=None):
+        with self.lock:
+            if self.state == "recording":
+                return self.status()
+            if self.state in ("transcribing", "loading"):
+                raise c.Conflict("Die vorige Aufnahme wird noch verschriftet. Bitte einen Moment warten.")
+            ok, msg = self.available()
+            if not ok:
+                self.state, self.error = "error", msg
+                raise c.Conflict(msg)
+            import sounddevice as sd
+            self.chunks, self.levels, self.text, self.error, self.result = [], [], "", "", None
+            self.target, self.meta, self.started = target, meta or {}, time.time()
+
+            def cb(indata, frames, t, status):
+                self.chunks.append(indata.copy())
+                import numpy as np
+                self.levels = (self.levels + [float(np.sqrt(np.mean(indata ** 2)))])[-60:]
+            try:
+                self.stream = sd.InputStream(samplerate=16000, channels=1, dtype="float32", callback=cb, blocksize=1600)
+                self.stream.start()
+            except Exception as ex:
+                self.state, self.error = "error", "Mikrofon nicht verfügbar: %s" % ex
+                raise c.Conflict(self.error)
+            self.state = "recording"
+            HOOKS["status_changed"](ampel())
+            return self.status()
+
+    def stop(self, cancel=False):
+        with self.lock:
+            if self.state != "recording":
+                return self.status()
+            try:
+                self.stream.stop()
+                self.stream.close()
+            except Exception:
+                pass
+            self.stream = None
+            if cancel:
+                self.state = "idle"
+                HOOKS["status_changed"](ampel())
+                return self.status()
+            self.state = "transcribing"
+            chunks, self.chunks = self.chunks, []
+        threading.Thread(target=self._transcribe, args=(chunks,), daemon=True).start()
+        HOOKS["status_changed"](ampel())
+        return self.status()
+
+    def _save_wav(self, audio):
+        """Aufnahme vor dem Verschriften sichern: Scheitert die Spracherkennung, ist das Diktat nicht verloren."""
+        import wave
+        import numpy as np
+        d = DATA_DIR / "aufnahmen"
+        d.mkdir(parents=True, exist_ok=True)
+        p = d / ("diktat-%s.wav" % time.strftime("%Y%m%d-%H%M%S"))
+        pcm = (np.clip(audio, -1, 1) * 32767).astype("<i2").tobytes()
+        with wave.open(str(p), "wb") as w:
+            w.setnchannels(1)
+            w.setsampwidth(2)
+            w.setframerate(16000)
+            w.writeframes(pcm)
+        return p
+
+    def _transcribe(self, chunks=None):
+        wav = None
+        try:
+            import numpy as np
+            chunks = self.chunks if chunks is None else chunks
+            audio = np.concatenate(chunks).flatten() if chunks else np.zeros(0, dtype="float32")
+            if len(audio) < 16000 * 0.6:
+                raise c.Conflict("Die Aufnahme war zu kurz.")
+            try:
+                wav = self._save_wav(audio)
+            except Exception as ex:
+                print("Aufnahme sichern:", ex)
+            name = load_cfg()["app"]["whisper_model"]
+            if self.model is None or self.model_name != name:
+                from faster_whisper import WhisperModel
+                self.state = "loading"
+                self.model = WhisperModel(name, device="cpu", compute_type="int8", download_root=str(DATA_DIR / "models"))
+                self.model_name = name
+                self.state = "transcribing"
+            cfg = load_cfg()
+            voc = whisper_vocab(cfg) if cfg["app"].get("whisper_vocab", True) else ""
+            segs, _ = self.model.transcribe(audio, language=ui_lang(), vad_filter=True, beam_size=5,
+                                            initial_prompt=("Notiz auf Deutsch. Namen: " + voc + ".") if voc else None)
+            self.text = " ".join(s.text.strip() for s in segs).strip()
+            if not self.text:
+                raise c.Conflict("Ich habe nichts verstanden. Bitte noch einmal.")
+            self.state = "done"
+            if self.target and self.target != "auto":
+                self.result = assign(self.target, self.text, self.meta)
+            if wav:      # Text ist da: die Sicherheitskopie der Aufnahme (Programmdaten, nicht Vault) wird nicht mehr gebraucht
+                try:
+                    wav.unlink()
+                except Exception:
+                    pass
+        except Exception as ex:
+            traceback.print_exc()
+            msg = str(ex)
+            if wav and wav.exists() and not self.text:
+                msg += " Die Aufnahme ist gesichert: %s" % wav
+            self.state, self.error = "error", msg
+        HOOKS["status_changed"](ampel())
+
+    def status(self):
+        return {"state": self.state, "target": self.target, "meta": self.meta, "secs": int(time.time() - self.started) if self.started else 0,
+                "levels": [round(x, 4) for x in self.levels[-40:]], "text": self.text, "error": self.error, "result": self.result,
+                "model": load_cfg()["app"]["whisper_model"], "model_ready": self.model is not None}
+
+
+REC = Recorder()
+
+
+def daily_path(vault, day):
+    base = vault / c.PATHS["daily"]
+    name = day.isoformat() + ".md"
+    # Gibt es die Daily Note des Tages schon (flach oder in Unterordnern)? Dann diese nehmen, keine zweite anlegen.
+    for cand in (base / name, base / day.strftime("%Y") / day.strftime("%Y-%m") / name):
+        if cand.exists():
+            return cand
+    if (c.WORKPLACE and not c.vault_layout()) or load_cfg()["app"].get("daily_subfolders", True):    # Workplace-Ordner: Tage/JJJJ/JJJJ-MM fest; bisheriger Vault: Einstellung
+        base = base / day.strftime("%Y") / day.strftime("%Y-%m")
+    return base / (day.isoformat() + ".md")
+
+
+def daily_today():
+    """Heutige Daily Note anlegen, wenn sie fehlt (nie überschreiben). Gibt den relativen Pfad."""
+    cfg = load_cfg()
+    vault = Path(cfg["vault_path"])
+    today = dt.date.today()
+    p = daily_path(vault, today)
+    with c._write_lock:
+        if not p.exists():
+            p.parent.mkdir(parents=True, exist_ok=True)
+            wd = ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"][today.weekday()]
+            head = ("---\ntyp: daily\ndatum: %s\n---\n\n# %s – %s\n\n" % (today.isoformat(), today.isoformat(), wd)) if c.WORKPLACE else \
+                ("---\ndate: %s\ntags: [daily]\nkontakte: []\n---\n\n# %s – %s\n\n" % (today.isoformat(), today.isoformat(), wd))
+            c.write_text(p, head, False)
+    ui_refresh_soon()
+    return {"path": p.relative_to(vault).as_posix()}
+
+
+def append_daily(text, heading):
+    cfg = load_cfg()
+    vault = Path(cfg["vault_path"])
+    today = dt.date.today()
+    p = daily_path(vault, today)
+    rel = p.relative_to(vault).as_posix()
+    with c._write_lock:
+        if not p.exists():
+            p.parent.mkdir(parents=True, exist_ok=True)
+            wd = ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"][today.weekday()]
+            c.write_text(p, ("---\ntyp: daily\ndatum: %s\n---\n\n# %s – %s\n" if c.WORKPLACE else "---\ndate: %s\ntags: [daily]\nkontakte: []\n---\n\n# %s – %s\n")
+                         % (today.isoformat(), today.isoformat(), wd), False)
+        b = p.read_bytes()
+        bom = b.startswith(b"\xef\xbb\xbf")
+        content = b[3:].decode("utf-8") if bom else b.decode("utf-8")
+        nl = "\r\n" if "\r\n" in content else "\n"
+        c.backup(p, vault)
+        content = content.rstrip() + nl + nl + heading + nl + nl + text.strip().replace("\n", nl) + nl
+        c.write_text(p, content, bom)
+    return rel
+
+
+JUNK = {"desktop.ini", "thumbs.db", ".ds_store"}
+
+
+def inbox_leere_ordner(vault: Path, cfg, min_alter=600):
+    """Ordner im Inbox Upload, die nach dem Einsortieren leer sind (höchstens Systemdateien wie desktop.ini),
+    wandern in den Papierkorb-Ordner. Nichts wird gelöscht, Zurücknehmen geht im Papierkorb. Ordner, die gerade erst
+    entstanden oder geändert sind (jünger als min_alter Sekunden), bleiben liegen: dort kopiert vielleicht noch jemand."""
+    up = vault / c.PATHS["inbox"] / "Inbox Upload"
+    if not up.is_dir():
+        return 0
+    leer = []
+    now = time.time()
+    for d in sorted(up.iterdir(), key=lambda x: x.name.lower()):
+        if not d.is_dir() or d.name.startswith(".") or d.name == "_to_delete":
+            continue
+        try:
+            files = [f for f in d.rglob("*") if f.is_file()]
+            newest = max([d.stat().st_mtime] + [x.stat().st_mtime for x in d.rglob("*")])
+        except OSError:
+            continue
+        if any(f.name.lower() not in JUNK for f in files) or now - newest < min_alter:
+            continue
+        leer.append(d)
+    if not leer:
+        return 0
+    folder = neu._trash_dir(vault, cfg, "Leere Ordner aus Inbox Upload")
+    moved = []
+    for d in leer:
+        dst, i = folder / d.name, 2
+        while dst.exists():
+            dst, i = folder / ("%s (%d)" % (d.name, i)), i + 1
+        try:
+            shutil.move(str(d), str(dst))
+            moved.append({"from": d.relative_to(vault).as_posix(), "to": dst.name, "renamed": []})
+        except OSError as ex:
+            print("Leeren Ordner nicht verschoben:", d, ex)
+    neu._write_record(folder, {"action": "trash", "label": "Leere Ordner aus Inbox Upload",
+                               "when": dt.datetime.now().isoformat(timespec="seconds"), "changes": [], "skipped": [],
+                               "copies": [], "moved": moved, "undone": None, "error": None})
+    if moved:
+        log_protocol("Inbox Upload: %d leere Ordner in den Papierkorb gelegt (%s)" % (len(moved), ", ".join(m["from"].rsplit("/", 1)[-1] for m in moved)[:200]))
+        ui_refresh_soon()
+    return len(moved)
+
+
+BEITR_STATUS = ("offen", "gemerkt", "verworfen", "gepostet")
+
+
+BT_DATEI = "Workplace Beiträge.md"
+
+
+def bt_rel():
+    """Beitragstexte liegen ab 2.0.67 in „<Cockpit>/Social Media/Texte“, Bilder in „…/Bilder“."""
+    return c.PATHS["cockpit"] + "/Social Media/Texte/" + BT_DATEI
+
+
+def bt_bilder_rel():
+    return c.PATHS["cockpit"] + "/Social Media/Bilder"
+
+
+def bt_umzug(cfg):
+    """Einmalig: die alte Datei „<Cockpit>/Workplace Beiträge.md“ zieht nach Social Media/Texte.
+    Vorher kommt eine Kopie in den Papierkorb. Liegt schon eine neue Datei da, bleibt die alte unberührt."""
+    vault = Path(cfg["vault_path"])
+    alt, neu_ = vault / c.PATHS["cockpit"] / BT_DATEI, vault / bt_rel()
+    if not alt.is_file() or neu_.exists():
+        return False
+    with c._write_lock:
+        folder = neu._trash_dir(vault, cfg, "Beiträge nach Social Media")
+        neu._keep_copy(vault, folder, c.PATHS["cockpit"] + "/" + BT_DATEI)
+        neu_.parent.mkdir(parents=True, exist_ok=True)
+        shutil.move(str(alt), str(neu_))
+    (vault / bt_bilder_rel()).mkdir(parents=True, exist_ok=True)
+    log_protocol("Social Media: %s nach %s verschoben (Kopie im Papierkorb)" % (BT_DATEI, bt_rel()))
+    return True
+
+
+def _bt_bild(v):
+    """„- bild: <Vault-Pfad> | <Bildbeschreibung> | ki“ → dict."""
+    t = [x.strip() for x in v.split("|")]
+    return {"rel": t[0], "alt": t[1] if len(t) > 1 else "", "ki": len(t) > 2 and t[2] == "ki"}
+
+
+def beitraege_read(cfg):
+    """Ideen für Social-Media-Beiträge aus Social Media/Texte/„Workplace Beiträge.md“ (schreibt die Routine beitraege)."""
+    vault = Path(cfg["vault_path"])
+    try:
+        bt_umzug(cfg)
+    except (OSError, c.Conflict):
+        pass
+    rel = bt_rel()
+    txt = c.read(vault / rel) or ""
+    m = re.search(r"^Stand:\s*(\d{4}-\d{2}-\d{2})", txt, re.M)
+    items = []
+    for blk in re.split(r"^## ", txt, flags=re.M)[1:]:
+        lines = blk.split("\n")
+        it = {"titel": lines[0].strip(), "text": "", "bilder": []}
+        body = []
+        for l in lines[1:]:
+            f = re.match(r"^- (id|status|anlass|thema|format|warum|pruefen|bild):\s*(.*)$", l)
+            if f and not body:
+                if f.group(1) == "bild":
+                    if f.group(2).strip() and len(it["bilder"]) < social.MAX_BILDER:
+                        it["bilder"].append(_bt_bild(f.group(2)))
+                else:
+                    it[f.group(1)] = f.group(2).strip()
+            elif l.strip() or body:
+                body.append(l)
+        it["text"] = "\n".join(body).strip()
+        if it.get("id"):
+            it["status"] = it.get("status") if it.get("status") in BEITR_STATUS else "offen"
+            items.append(it)
+    qd = any(q.get("payload") == "beitraege" for q in list(_queue))
+    return {"items": items, "stand": m.group(1) if m else "", "rel": rel, "bilder_rel": bt_bilder_rel(), "exists": bool(txt), "queued": qd,
+            "claude": bool(c.find_claude()), "token": FILE_TOKEN}
+
+
+def beitraege_set(cfg, req):
+    vault = Path(cfg["vault_path"])
+    iid, st = str(req.get("id") or ""), str(req.get("status") or "")
+    if not re.fullmatch(r"[0-9A-Za-z-]{1,30}", iid) or st not in BEITR_STATUS:
+        raise c.Conflict("Ungültige Angabe")
+    rel = bt_rel()
+
+    def fn(lines):
+        i = next((n for n, l in enumerate(lines) if l.strip() == "- id: " + iid), None)
+        if i is None:
+            raise c.Conflict("Die Idee steht nicht mehr in der Datei. Bitte neu laden.")
+        for n in range(i + 1, min(i + 9, len(lines))):
+            if lines[n].startswith("## "):
+                break
+            if lines[n].startswith("- status:"):
+                lines[n] = "- status: " + st
+                return lines
+        lines.insert(i + 1, "- status: " + st)
+        return lines
+    quellen._edit(vault, cfg, rel, "Beitrags-Idee %s: %s" % (iid, st), fn)
+    return {"ok": True}
+
+
+BILD_ENDUNGEN = (".jpg", ".jpeg", ".png", ".gif")
+
+
+def _bt_bild_ok(vault, rel):
+    """Nur Bilddateien im Vault, keine Pfade nach außen."""
+    if not isinstance(rel, str) or not rel or ".." in Path(rel).parts or not rel.lower().endswith(BILD_ENDUNGEN):
+        raise c.Conflict("Bild nicht erlaubt")
+    f = vault / rel
+    if not c.inside(vault, f) or not f.is_file():
+        raise c.Conflict("Das Bild liegt nicht mehr dort: " + rel)
+    return f
+
+
+def _bt_bilder_set(cfg, iid, fn, label):
+    """Bild-Zeilen einer Beitrags-Idee ändern. fn bekommt die Liste [{rel, alt, ki}] und gibt die neue zurück."""
+    vault = Path(cfg["vault_path"])
+    if not re.fullmatch(r"[0-9A-Za-z-]{1,30}", iid):
+        raise c.Conflict("Ungültige Angabe")
+
+    def edit(lines):
+        i = next((n for n, l in enumerate(lines) if l.strip() == "- id: " + iid), None)
+        if i is None:
+            raise c.Conflict("Die Idee steht nicht mehr in der Datei. Bitte neu laden.")
+        j, alt, last = i + 1, [], i
+        while j < len(lines) and re.match(r"^- (status|anlass|thema|format|warum|pruefen|bild):", lines[j]):
+            if lines[j].startswith("- bild:"):
+                alt.append(_bt_bild(lines[j][7:]))
+            else:
+                last = j
+            j += 1
+        neu_ = fn([dict(b) for b in alt])[:social.MAX_BILDER]
+        rest = [l for l in lines[i + 1:j] if not l.startswith("- bild:")]
+        zeilen = ["- bild: %s | %s%s" % (b["rel"], re.sub(r"[|\r\n]+", " ", b.get("alt") or "").strip()[:1000], " | ki" if b.get("ki") else "") for b in neu_]
+        return lines[:i + 1] + rest + zeilen + lines[j:]
+    quellen._edit(vault, cfg, bt_rel(), label, edit)
+
+
+def beitraege_bild(cfg, req):
+    """Bilder für Social-Media-Beiträge: hinzufügen (Upload oder Vault-Bild), Beschreibung setzen, abhängen, Vorschläge.
+    Hochgeladene Bilder landen in Social Media/Bilder. Abhängen löscht keine Datei."""
+    vault = Path(cfg["vault_path"])
+    op, iid = str(req.get("op") or ""), str(req.get("id") or "")
+    if op == "add":
+        data, rel = str(req.get("data") or ""), str(req.get("rel") or "")
+        if data:
+            m = re.match(r"^data:image/(jpeg|png);base64,([A-Za-z0-9+/=]+)$", data)
+            if not m or len(data) > 14_000_000:
+                raise c.Conflict("Bild bitte als JPEG oder PNG, höchstens etwa 10 MB")
+            try:
+                raw = base64.b64decode(m.group(2), validate=True)
+            except ValueError:
+                raise c.Conflict("Das Bild ließ sich nicht lesen.")
+            if not social.bild_art(raw):
+                raise c.Conflict("Das ist kein JPEG- oder PNG-Bild")
+            d = vault / bt_bilder_rel()
+            d.mkdir(parents=True, exist_ok=True)
+            stem = re.sub(r"[^0-9A-Za-z-]", "", iid) or ("eigen-" + time.strftime("%Y%m%d-%H%M"))
+            ext = ".png" if m.group(1) == "png" else ".jpg"
+            n = 1
+            while (d / ("%s-%d%s" % (stem, n, ext))).exists():
+                n += 1
+            f = d / ("%s-%d%s" % (stem, n, ext))
+            f.write_bytes(raw)
+            rel = f.relative_to(vault).as_posix()
+        else:
+            _bt_bild_ok(vault, rel)
+        alt = str(req.get("alt") or "").strip()
+        if iid:
+            def add(L):
+                if any(b["rel"] == rel for b in L):
+                    return L
+                if len(L) >= social.MAX_BILDER:
+                    raise c.Conflict("Höchstens %d Bilder je Beitrag." % social.MAX_BILDER)
+                return L + [{"rel": rel, "alt": alt, "ki": False}]
+            _bt_bilder_set(cfg, iid, add, "Beitrag %s: Bild dazu" % iid)
+        return {"rel": rel}
+    if op == "alt":
+        rel, alt = str(req.get("rel") or ""), str(req.get("alt") or "").strip()
+        if iid:
+            def setalt(L):
+                for b in L:
+                    if b["rel"] == rel:
+                        b["alt"], b["ki"] = alt, bool(req.get("ki"))
+                return L
+            _bt_bilder_set(cfg, iid, setalt, "Beitrag %s: Bildbeschreibung" % iid)
+        return {"ok": True}
+    if op == "weg":
+        rel = str(req.get("rel") or "")
+        if iid:
+            _bt_bilder_set(cfg, iid, lambda L: [b for b in L if b["rel"] != rel], "Beitrag %s: Bild abgehängt" % iid)
+        return {"ok": True}
+    if op == "vor":
+        return {"bilder": bt_bild_vorschlaege(cfg, str(req.get("anlass") or ""))}
+    raise c.Conflict("Unbekannte Aktion")
+
+
+def bt_bild_vorschlaege(cfg, anlass):
+    """Bilder, die zum Anlass passen: aus dem Projektordner der verlinkten Notiz, dazu die zuletzt
+    genutzten aus Social Media/Bilder. Die App sucht nur aus, sie ändert nichts."""
+    vault = Path(cfg["vault_path"])
+    orte = []
+    m = re.search(r"\[\[([^\]|#]+)", anlass or "")
+    if m:
+        name = Path(m.group(1).strip()).name
+        base = vault / c.PATHS["projects"]
+        try:
+            hit = next((p for p in base.rglob(name + ".md") if c.inside(vault, p)), None) if base.is_dir() else None
+        except OSError:
+            hit = None
+        if hit:
+            try:
+                top = base / hit.relative_to(base).parts[0]
+            except (ValueError, IndexError):
+                top = hit.parent
+            orte.append(top if top.is_dir() else hit.parent)
+    orte.append(vault / bt_bilder_rel())
+    out, seen = [], set()
+    for o in orte:
+        try:
+            fs = [f for f in o.rglob("*") if f.suffix.lower() in BILD_ENDUNGEN and f.is_file() and f.stat().st_size < 40e6]
+        except OSError:
+            continue
+        fs.sort(key=lambda f: f.stat().st_mtime, reverse=True)
+        for f in fs[:12]:
+            r = f.relative_to(vault).as_posix()
+            if r not in seen and neu.trash_rel(cfg) not in r:
+                seen.add(r)
+                out.append({"rel": r, "name": f.name, "ort": "Projekt" if o != vault / bt_bilder_rel() else "Social Media"})
+    return out[:16]
+
+
+BT_ALT_PROMPT = """Schau dir das Bild `{rel}` im Vault an (mit dem Werkzeug Read).
+Schreibe eine sachliche Bildbeschreibung für Menschen, die das Bild nicht sehen (Alternativtext für Social Media).
+Ein bis zwei Sätze, höchstens 250 Zeichen, Deutsch, ohne „Bild von“ am Anfang. Nenne keine Namen von Personen,
+außer sie stehen gut lesbar im Bild. Lesbaren Text im Bild gib kurz wieder.
+{kontext}
+Antworte NUR in dieser Form:
+<<<ALT
+<Beschreibung>
+ALT>>>
+"""
+_bt_alt = {}
+
+
+def bt_alt_start(cfg, req):
+    vault = Path(cfg["vault_path"])
+    rel = str(req.get("rel") or "")
+    _bt_bild_ok(vault, rel)
+    j = c.JOBS.get("bild-alt")
+    if j and j["status"] == "running":
+        raise c.Conflict("Die KI beschreibt gerade noch ein anderes Bild.")
+    kt = re.sub(r"\s+", " ", str(req.get("text") or ""))[:600]
+    prompt = BT_ALT_PROMPT.format(rel=rel, kontext=("Der Beitrag, zu dem das Bild gehört (nur als Hinweis): " + kt) if kt else "")
+    _bt_alt.clear()
+    _bt_alt.update({"rel": rel, "id": str(req.get("id") or "")})
+    c.start_claude_job(vault, "bild-alt", "Bildbeschreibung", prompt,
+                       extra_args=("--disallowedTools", "Write,Edit,MultiEdit,NotebookEdit,Bash,WebSearch,WebFetch"))
+    akt_log("KI beschreibt ein Bild für Social Media", "info", "werk")
+    return {"ok": True}
+
+
+def bt_alt_status(cfg):
+    j = c.JOBS.get("bild-alt")
+    if not j:
+        return {"status": "none"}
+    out = {"status": j["status"], "rel": _bt_alt.get("rel", "")}
+    if j["status"] == "done":
+        txt = Path(j["log"]).read_text(encoding="utf-8", errors="ignore")
+        m = re.findall(r"<<<ALT\s*(.*?)\s*ALT>>>", txt, re.S)
+        if not m or not m[-1].strip():
+            out["status"], out["message"] = "failed", "Die KI hat keine Beschreibung geliefert."
+            return out
+        out["alt"] = re.sub(r"\s+", " ", m[-1]).strip()[:1000]
+        if _bt_alt.get("id") and not _bt_alt.get("saved"):
+            _bt_alt["saved"] = True
+            try:
+                beitraege_bild(cfg, {"op": "alt", "id": _bt_alt["id"], "rel": _bt_alt["rel"], "alt": out["alt"], "ki": True})
+            except c.Conflict:
+                pass
+    elif j["status"] == "failed":
+        out["message"] = j.get("message") or "Die Bildbeschreibung ist fehlgeschlagen."
+    return out
+
+
+def eingang_zeile(cfg, req):
+    """Brain Dump per Sprache durchgehen: eine Zeile wird Aufgabe (Projekt oder heute), kommt in die Daily Note
+    oder wird verworfen. Die Zeile wandert in den Abschnitt „✅“ der Datei, nichts wird gelöscht (Kopie im Papierkorb)."""
+    vault = Path(cfg["vault_path"])
+    text = str(req.get("text") or "").strip()
+    op = str(req.get("op") or "")
+    if not text or op not in ("aufgabe", "daily", "weg"):
+        raise c.Conflict("Ungültige Angabe")
+    rel = c.PATHS["inbox"] + "/Brain Dump.md"
+    clean = re.sub(r"^[-*]\s+(\[.\]\s+)?", "", text).replace("**", "").strip()
+    ziel = ""
+
+    def steht(L):       # (Anfang, Zeilenzahl); Leerzeilen im Eintrag zeigt die Liste nicht
+        soll = text.split("\n")
+        L = [re.sub(r"<!--.*?-->", "", l) for l in L]
+        for n in range(len(L)):
+            k = i = 0
+            while n + k < len(L) and i < len(soll) and (L[n + k].strip() == soll[i] or (i and not L[n + k].strip())):
+                i += L[n + k].strip() == soll[i]
+                k += 1
+            m = next((l for l in L[n + k:] if l.strip()), "")
+            if i == len(soll) and not re.match(r"\t| {2,}", m):      # geht der Eintrag eingerückt weiter, ist es ein anderer
+                return n, k
+        return None
+
+    try:
+        jetzt = K.read_text(vault / rel) or ""
+    except OSError:
+        jetzt = ""
+    if not steht(jetzt.replace("\r\n", "\n").split("\n")):      # vor dem Anlegen prüfen, sonst entsteht die Aufgabe doppelt
+        raise c.Conflict("Die Zeile steht nicht mehr im Brain Dump. Bitte neu laden.")
+    if op == "aufgabe":
+        clean = re.sub(r"\s*\n\s*", " ", clean)
+        pr = None
+        if req.get("project"):
+            try:
+                pr = workplace.project(str(req["project"]))
+            except c.Conflict:
+                pr = None
+        trel = pr["path"] if pr else daily_today()["path"]
+        nur = re.sub(r"^\d{4}-\d{2}-\d{2} \d{2}:\d{2} · ", "", clean)[:300]      # Zeitstempel des Eintrags gehört nicht in die Aufgabe
+        workplace.task_add(vault, cfg, trel, nur, "", "" if pr else dt.date.today().isoformat())
+        ziel = "Aufgabe in " + (str(req["project"]) if pr else "der Daily Note")
+    elif op == "daily":
+        append_daily(clean, "## Aus dem Brain Dump")
+        ziel = "in die Daily Note"
+    else:
+        ziel = "verworfen"
+    stamp = dt.date.today().strftime("%d.%m.")
+
+    def fn(lines):
+        hit = steht(lines)
+        if hit is None:
+            raise c.Conflict("Die Zeile steht nicht mehr im Brain Dump. Bitte neu laden.")
+        out = lines[:hit[0]] + lines[hit[0] + hit[1]:]
+        done = "- [x] %s · %s %s" % (re.sub(r"\s*\n\s*", " ", clean), ziel, stamp)
+        j = next((n for n, l in enumerate(out) if l.startswith("## ✅")), None)
+        if j is None:
+            out += ["", "## ✅ Erledigt", done]
+        else:
+            out.insert(j + 1, done)
+        return out
+    quellen._edit(vault, cfg, rel, "Brain Dump: " + ziel, fn)
+    log_protocol("Brain Dump per Durchgang: „%s“ → %s" % (clean[:80], ziel))
+    ui_refresh_soon()
+    return {"ok": True, "ziel": ziel}
+
+
+def assign(target, text, meta=None):
+    """Legt verschrifteten Text ab: Daily Note, Brain Dump oder Hinweis zu einem Termin."""
+    meta = meta or {}
+    if not str(text or "").strip():
+        raise c.Conflict("Kein Text erkannt. Bitte noch einmal sprechen oder tippen.")
+    cfg = load_cfg()
+    vault = Path(cfg["vault_path"])
+    zeit = time.strftime("%H:%M")
+    if target in ("daily", "capture", "nach"):
+        r = lern_merk(text, "eingesprochen")
+        if r:
+            ui_refresh_soon()
+            return {"target": "lernen", "rule": r, "path": lernen.rel(), "claude": False}
+    if target in ("daily", "nach"):
+        head = "## Diktat %s" % zeit + (" · Nachbereitung %s" % meta.get("title", "")[:80] if target == "nach" else "")
+        rel = append_daily(text, head)
+        res = {"target": target, "path": rel, "claude": False}
+        if _claude["status"] in ("ok", "unbekannt"):
+            enqueue("diktat", {"pfad": rel, "zeit": zeit, "datum": dt.date.today().strftime("%d.%m.%Y")}, front=True)
+            res["claude"] = True
+        ui_refresh_soon()
+        return res
+    if target == "projekt":
+        # Diktat zu einem Projekt: Rohtext in die Daily Note (Quelle bleibt nachvollziehbar), Claude zerlegt es danach
+        # in Aufgaben, Zusagen und Notiz im Projekt
+        pname = str(meta.get("project") or "")
+        pr = workplace.project(pname)
+        rel = append_daily(text, "## Diktat %s · Projekt %s\n\nProjekt: [[%s|%s]]" % (zeit, pname[:80], pr["path"][:-3], pname))
+        res = {"target": target, "path": rel, "claude": False}
+        if _claude["status"] in ("ok", "unbekannt"):
+            enqueue("diktat", {"pfad": rel, "zeit": zeit, "datum": dt.date.today().strftime("%d.%m.%Y"), "projekt": pr["path"]}, front=True)
+            res["claude"] = True
+        ui_refresh_soon()
+        return res
+    if target in ("kunde", "kontakt"):
+        # Notiz zu einem Kontakt: Rohtext in die Daily Note, mit Verweis auf die Karte, damit er dort erscheint. Die KI ordnet ihn danach.
+        art = "person" if target == "kontakt" and meta.get("person") else "organisation"
+        kname = str(meta.get("person") or meta.get("kunde") or "Kontakt")[:120]
+        ix = ix_now(cfg)
+        hit = ix.find(kname, art) if ix else None
+        kopf = "## Diktat %s · %s %s" % (zeit, "Kunde" if target == "kunde" else "Kontakt", kname)
+        rel = append_daily(text, kopf + ("\n\nKontakt: [[%s|%s]]" % (hit["rel"][:-3], hit["name"]) if hit else ""))
+        res = {"target": target, "path": rel, "claude": False}
+        if _claude["status"] in ("ok", "unbekannt"):
+            enqueue("diktat", {"pfad": rel, "zeit": zeit, "datum": dt.date.today().strftime("%d.%m.%Y")}, front=True)
+            res["claude"] = True
+        ui_refresh_soon()
+        return res
+    if target == "termin":
+        # Diktat direkt in die Notiz zu einem Termin (Heute › Notiz): Rohtext als eigener Abschnitt, Claude ordnet ihn danach
+        rel = str(meta.get("path") or "").replace("\\", "/").lstrip("/")
+        p = (vault / rel).resolve()
+        if not rel.endswith(".md") or vault.resolve() not in p.parents or not p.is_file():
+            rel = append_daily(text, "## Diktat %s · %s" % (zeit, str(meta.get("title") or "Termin")[:80]))
+            return {"target": "daily", "path": rel, "claude": False}
+        with c._write_lock:
+            raw = p.read_bytes()
+            bom = raw.startswith(b"\xef\xbb\xbf")
+            content = raw[3:].decode("utf-8") if bom else raw.decode("utf-8")
+            nl = "\r\n" if "\r\n" in content else "\n"
+            c.backup(p, vault)
+            content = content.rstrip() + nl + nl + "## Diktat " + zeit + nl + nl + text.strip().replace("\n", nl) + nl
+            c.write_text(p, content, bom)
+        res = {"target": target, "path": rel, "claude": False}
+        if _claude["status"] in ("ok", "unbekannt"):
+            enqueue("diktat", {"pfad": rel, "zeit": zeit, "datum": dt.date.today().strftime("%d.%m.%Y"), "termin": "1"}, front=True)
+            res["claude"] = True
+        ui_refresh_soon()
+        return res
+    if target == "braindump":
+        c.capture(vault, text)
+        ui_refresh_soon()
+        return {"target": target, "path": c.PATHS["inbox"] + "/Brain Dump.md"}
+    if target == "hint":
+        key = meta.get("key") or ""
+        hint_add(key, text)
+        ui_refresh_soon()
+        return {"target": target, "key": key}
+    raise c.Conflict("Unbekanntes Ziel")
+
+
+# ======================================================================= Kleinere Aktionen
+def os_open(path, reveal=False):
+    """Datei oder Ordner mit dem Standardprogramm öffnen (reveal: im Explorer bzw. Finder zeigen). Gibt True zurück, wenn es ging."""
+    try:
+        if IS_WIN:
+            if reveal:
+                subprocess.Popen(["explorer", "/select,", str(path)])
+            else:
+                os.startfile(str(path))
+            return True
+        if IS_MAC:
+            subprocess.Popen(["open", "-R", str(path)] if reveal else ["open", str(path)])
+            return True
+    except Exception as ex:
+        print("Öffnen:", ex)
+    return False
+
+
+def open_url(url):
+    if not re.match(r"^(https?://|obsidian://|mailto:|claude://)", url or ""):
+        raise c.Conflict("Adresse nicht erlaubt")
+    if IS_WIN:
+        os.startfile(url)
+    elif IS_MAC:
+        subprocess.Popen(["open", url])
+    else:
+        import webbrowser
+        webbrowser.open(url)
+
+
+def obsidian_url(rel):
+    vault = load_cfg()["vault_name"]
+    return "obsidian://open?vault=%s&file=%s" % (urllib.parse.quote(vault), urllib.parse.quote(re.sub(r"\.md$", "", rel)))
+
+
+def set_clipboard(text):
+    if IS_MAC:
+        try:
+            subprocess.run(["pbcopy"], input=text.encode("utf-8"), timeout=5, check=True)
+            return True
+        except Exception:
+            return False
+    if not IS_WIN:
+        return False
+    import ctypes
+    from ctypes import wintypes
+    k32, u32 = ctypes.windll.kernel32, ctypes.windll.user32
+    k32.GlobalAlloc.restype = wintypes.HGLOBAL
+    k32.GlobalAlloc.argtypes = [wintypes.UINT, ctypes.c_size_t]
+    k32.GlobalLock.restype = ctypes.c_void_p
+    k32.GlobalLock.argtypes = [wintypes.HGLOBAL]
+    k32.GlobalUnlock.argtypes = [wintypes.HGLOBAL]
+    u32.SetClipboardData.argtypes = [wintypes.UINT, wintypes.HANDLE]
+    u32.SetClipboardData.restype = wintypes.HANDLE
+    u32.OpenClipboard.argtypes = [wintypes.HWND]
+    data = (text + "\0").encode("utf-16-le")
+    for _ in range(5):
+        if u32.OpenClipboard(None):
+            break
+        time.sleep(0.1)
+    else:
+        return False
+    try:
+        u32.EmptyClipboard()
+        h = k32.GlobalAlloc(0x0042, len(data))
+        ptr = k32.GlobalLock(h)
+        ctypes.memmove(ptr, data, len(data))
+        k32.GlobalUnlock(h)
+        u32.SetClipboardData(13, h)
+        return True
+    finally:
+        u32.CloseClipboard()
+
+
+def claude_open(prompt, target):
+    cfg = load_cfg()
+    folder = cfg["vault_path"]
+    q = urllib.parse.quote(prompt[:13000], safe="")
+    f = urllib.parse.quote(folder, safe="")
+    url = ("claude://code/new?q=%s&folder=%s" if target == "code" else "claude://cowork/new?q=%s&folder=%s") % (q, f)
+    clip = set_clipboard(prompt)
+    open_url(url)
+    return {"ok": True, "clipboard": clip}
+
+
+def zusage_change(vault, req, today):
+    target = req.get("target")
+
+    def fn(line):
+        m = c.ZUSAGE_RE.match(line)
+        if not m and re.match(r"^\s*[-*]\s+\[.\]\s", line) and "#zusage" in line:
+            if target in ("plus7", "tomorrow", "week"):      # bei einer Zusage zählt die Frist: sie rückt mit
+                d_ = today + dt.timedelta(days=1 if target == "tomorrow" else 7 if target == "plus7" else (4 - today.weekday()) % 7 or 7)
+                while target == "tomorrow" and d_.weekday() >= 5:
+                    d_ += dt.timedelta(days=1)
+                neu_ = "📅 " + d_.isoformat()
+                line = re.sub(r"\s*⏳\s*\d{4}-\d{2}-\d{2}", "", line)
+                return re.sub(r"📅\s*\d{4}-\d{2}-\d{2}", neu_, line, count=1) if "📅" in line else line.rstrip() + " " + neu_
+            return c.set_marker(line, target, today)     # Zusage als Aufgabe mit #zusage: Haken und Frist wie bei jeder Aufgabe
+        if not m:
+            raise c.Conflict("Keine Zusage-Zeile")
+        if target == "done":
+            if "✅" in line or re.match(r"^\s*[-*]\s+\[[xX]\]", line):
+                return line     # schon erledigt: nicht noch ein ✅ anhängen
+            return re.sub(r"\[ \]", "[x]", line, count=1) + " ✅ " + today.isoformat()
+        if target in ("tomorrow", "week", "plus7"):
+            d = next_workday(today) if target == "tomorrow" else today + dt.timedelta(days=7) if target == "plus7" else \
+                today + dt.timedelta(days=(4 - today.weekday()) % 7 or 7)
+            ds = "%d.%d." % (d.day, d.month)
+            if re.search(r"(bis|fällig)\s+\d{1,2}\.\d{1,2}\.(\d{2,4})?", line):
+                return re.sub(r"(bis|fällig)\s+\d{1,2}\.\d{1,2}\.(\d{2,4})?", "bis " + ds, line, count=1)
+            parts = line.split(" · ")
+            parts.insert(1, "bis " + ds)
+            return " · ".join(parts)
+        raise c.Conflict("Unbekanntes Ziel")
+    return c.modify_line(vault, req["path"], int(req["line"]), req["raw"], fn)
+
+
+def settings_view():
+    cfg = load_cfg()
+    A = cfg["app"]
+    ok, msg = REC.available()
+    return {"app": {k: v for k, v in A.items() if k != "routines"}, "routines": [
+        {"name": R["name"], "label": R["label"], "days": ", ".join(DAYNAMES[d] for d in R["days"]) if len(R["days"]) < 7 else "täglich",
+         "times": ", ".join(A["routines"][R["name"]]["times"]), "on": A["routines"][R["name"]]["on"],
+         "last": state_get().get("last_run", {}).get(R["name"])} for R in ROUTINES],
+        "vault_path": cfg["vault_path"], "self_names": ", ".join(cfg.get("self_names", [])), "paths": dict(c.PATHS),
+        "workday_start": cfg["workday_start"], "workday_end": cfg["workday_end"],
+        "calendar_set": bool(cfg.get("calendar_html_url")), "calendar_file": cfg.get("calendar_file"),
+        "calendar_ics_set": bool(cfg.get("calendar_url")),
+        "version": VERSION, "program_dir": str(APP_DIR), "data_dir": str(DATA_DIR),
+        "claude": dict(_claude), "rec_ok": ok, "rec_msg": msg, "autostart": HOOKS["autostart_state"](),
+        "hotkeys": HOOKS["hotkeys_state"](), "leser_start": LESER_START}
+
+
+def ws_list(cfg):
+    """Arbeitsbereiche (Entwickleransicht). Der aktuelle steht immer drin."""
+    L = [w for w in (cfg["app"].get("workspaces") or []) if isinstance(w, dict) and w.get("path")]
+    cur = cfg.get("vault_path") or ""
+    if cur and not any(w["path"] == cur for w in L):
+        L.insert(0, {"name": "Mein Arbeitsbereich", "path": cur, "paths": dict(c.PATHS)})
+    for w in L:
+        w["current"] = w["path"] == cur
+        w["exists"] = Path(w["path"]).is_dir()
+    return L
+
+
+WS_OPTS = ("daily_subfolders", "no_client_folders", "tpl_dir")     # gelten je Arbeitsbereich
+
+
+def ws_badge(cfg):
+    """Name des aktiven Arbeitsbereichs, wenn es nicht der erste (eigene) ist."""
+    L = cfg["app"].get("workspaces") or []
+    cur = cfg.get("vault_path")
+    return next((w["name"] for i, w in enumerate(L) if i > 0 and w.get("path") == cur), "")
+
+
+def ws_add(cfg, name, path, paths):
+    L = [w for w in ws_list(cfg) if w["path"] != path]
+    L.append({"name": name, "path": path, "paths": paths})
+    save_cfg_patch({"workspaces": [{k: w.get(k) for k in ("name", "path", "paths", "opts") if w.get(k) is not None} for w in L]})
+
+
+def ws_switch(path):
+    cfg = load_cfg()
+    L = ws_list(cfg)
+    w = next((x for x in L if x["path"] == path), None)
+    if not w:
+        raise c.Conflict("Diesen Arbeitsbereich kenne ich nicht.")
+    if not Path(path).is_dir():
+        raise c.Conflict("Den Ordner gibt es nicht mehr: %s" % path)
+    for x in L:          # aktuelle Zuordnung und ordnerbezogene Einstellungen beim alten Arbeitsbereich merken
+        if x["current"]:
+            x["paths"] = dict(c.PATHS) if c.WORKPLACE else dict(cfg.get("paths") or {}, **c.PATHS)   # eigene Schlüssel (z. B. trash) behalten
+            x["opts"] = {k: cfg["app"].get(k) for k in WS_OPTS}
+    opts = dict({"tpl_dir": ""}, **(w.get("opts") or {"daily_subfolders": daten.is_workplace(path),
+                                                       "no_client_folders": APP_DEFAULTS["no_client_folders"]}))
+    save_cfg_patch(dict({"workspaces": [{k: x.get(k) for k in ("name", "path", "paths", "opts") if x.get(k) is not None} for x in L]},
+                        **{k: v for k, v in opts.items() if k in WS_OPTS}),
+                   {"vault_path": path, "vault_name": Path(path).name, "paths": w.get("paths") or dict(c.PATHS)})
+    c.PATHS.update(w.get("paths") or {})
+    c.apply_paths(load_cfg())
+    _an.update(data=None, at=0)
+    log_protocol("Cockpit: Arbeitsbereich gewechselt zu %s" % w["name"])
+    ui_refresh_soon()
+    return {"name": w["name"], "path": path}
+
+
+THEMES = ("klassisch", "siebdruck", "sanft", "nuechtern", "natur", "weltraum", "pixel", "bunt")
+THEME_FARBE_RE = re.compile(r"(?:weiss|grau|blau|mint|flieder|rose|sand)?\+(?:blau|tuerkis|gruen|violett|pink|orange|rot|anthrazit)?")   # Hintergrund+Hauptfarbe, siehe FB_B und FB_H in cockpit.html
+HM_RE = re.compile(r"(?:[01]?\d|2[0-3]):[0-5]\d")
+NUM_RANGES = {"float_opacity": (0.2, 1.0), "remind_before_min": (0, 240), "avatar_every": (1, 3600),
+              "backup_day": (0, 6), "backup_keep_full": (1, 3650), "backup_keep_notes": (1, 3650), "backup_keep_min": (1, 50), "backup_max_gb": (0, 100000), "mobil_every": (2, 60), "float_x": (-10000, 10000), "float_y": (-10000, 10000)}
+
+
+def as_bool(v):
+    if isinstance(v, str):
+        return v.strip().lower() not in ("", "0", "false", "nein", "no", "off", "aus")
+    return bool(v)
+
+
+def as_num(k, v, typ):
+    import math
+    try:
+        n = typ(v)
+    except (TypeError, ValueError):
+        raise c.Conflict("Ungültige Zahl bei %s" % k)
+    if isinstance(n, float) and not math.isfinite(n):
+        raise c.Conflict("Ungültige Zahl bei %s" % k)
+    lo, hi = NUM_RANGES.get(k, (None, None))
+    if lo is not None:
+        n = typ(min(max(n, lo), hi))
+    return n
+
+
+def settings_save(req):
+    if not isinstance(req, dict):
+        raise c.Conflict("Ungültige Anfrage")
+    cfg = load_cfg()
+    A = cfg["app"]
+    patch, root = {}, {}
+    for k, v in (req.get("app") or {}).items():
+        if k not in APP_DEFAULTS or k in ("routines", "workspaces"):
+            continue
+        dv = APP_DEFAULTS[k]
+        if isinstance(dv, bool):
+            v = as_bool(v)
+        elif isinstance(dv, (int, float)) and not isinstance(dv, bool):
+            v = as_num(k, v, float if isinstance(dv, float) else int)
+        elif k in ("prep_evening", "prep_from", "prep_until"):
+            if not HM_RE.fullmatch(str(v)):
+                raise c.Conflict("Uhrzeit bitte als HH:MM zwischen 00:00 und 23:59")
+        elif k == "lunch":
+            v = str(v or "").strip().replace("–", "-").replace(" bis ", "-")
+            if v and not re.fullmatch(r"(?:[01]?\d|2[0-3]):[0-5]\d\s*-\s*(?:[01]?\d|2[0-3]):[0-5]\d", v):
+                raise c.Conflict("Mittagspause bitte als 12:00-13:00 oder leer lassen")
+        elif k == "lang" and v not in LANGS and v != "auto":
+            raise c.Conflict("Unbekannte Sprache")
+        elif k == "theme" and v not in THEMES:
+            raise c.Conflict("Unbekanntes Design-Set")
+        elif k == "theme_farben":
+            if not isinstance(v, dict) or any(a not in THEMES or not THEME_FARBE_RE.fullmatch(str(b)) for a, b in v.items()):
+                raise c.Conflict("Unbekannte Farbwahl")
+        elif k == "backup_every" and v not in ("stündlich", "täglich", "wöchentlich"):
+            raise c.Conflict("Unbekannter Abstand für die Sicherung")
+        elif k == "backup_scope" and v not in ("alles", "notizen", "wechsel"):
+            raise c.Conflict("Unbekannter Umfang für die Sicherung")
+        elif k == "backup_time" and not HM_RE.fullmatch(str(v)):
+            raise c.Conflict("Uhrzeit der Sicherung bitte als HH:MM")
+        elif k == "backup_dir":
+            v = str(v or "").strip()
+            if v and not Path(v).is_dir():
+                raise c.Conflict("Sicherungsordner nicht gefunden: " + v)
+        elif k == "mobil_dir":
+            v = str(v or "").strip()
+            if v and not Path(v).is_dir():
+                raise c.Conflict("Ordner fürs Handy nicht gefunden: " + v)
+            if v and c.inside(Path(cfg["vault_path"]), Path(v)):
+                raise c.Conflict("Der Ordner fürs Handy darf nicht im Vault liegen. Nimm einen eigenen Ordner in Nextcloud, z. B. „Workplace“.")
+        elif k == "unterwegs_url":
+            try:
+                v = unterwegs.url_norm(v)
+            except ValueError as ex:
+                raise c.Conflict(str(ex))
+        elif k == "tpl_dir":
+            v = str(v or "").replace("\\", "/").strip().strip("/")
+            if v and (".." in Path(v).parts or Path(v).is_absolute() or re.match(r"^[A-Za-z]:", v)):
+                raise c.Conflict("Der Vorlagenordner muss im Vault liegen (Pfad relativ zum Vault, ohne „..“)")
+            if v and not (Path(cfg["vault_path"]) / v).is_dir():
+                raise c.Conflict("Vorlagenordner im Vault nicht gefunden: " + v)
+        elif k == "tpl_roles":
+            v = {str(a): str(b) for a, b in (v or {}).items() if str(b) in ("", "ppt", "konzept", "brief", "protokoll", "angebot")} if isinstance(v, dict) else {}
+        elif k == "doc_model" and v not in ("sonnet", "opus"):
+            raise c.Conflict("Unbekanntes Modell")
+        elif k == "open_with" and v not in ("obsidian", "cockpit"):
+            raise c.Conflict("Unbekannte Auswahl")
+        elif k == "whisper_model" and v not in ("base", "small", "medium", "large-v3-turbo", "large-v3"):
+            raise c.Conflict("Unbekanntes Sprachmodell")
+        elif k == "claude_target" and v not in ("cowork", "code"):
+            raise c.Conflict("Unbekanntes Ziel")
+        elif k == "avatar_anim" and v not in ("aus", "dezent", "lebhaft", "verrueckt"):
+            raise c.Conflict("Unbekannte Animation")
+        elif k == "avatar" and not re.fullmatch(r"([answxgfqb]\d{1,2}|me)?", str(v)):
+            raise c.Conflict("Unbekannter Avatar")
+        elif k == "avatar_me":      # Avatar aus dem Foto: nur Farben, Frisur und zwei Schalter
+            v = v if isinstance(v, dict) else {}
+            col = lambda x: x if re.fullmatch(r"#[0-9a-fA-F]{6}", str(x or "")) else ""
+            v = {"skin": col(v.get("skin")), "hair": col(v.get("hair")),
+                 "st": v.get("st") if v.get("st") in ("short", "side", "long", "curly", "bun", "pony", "buzz", "bald") else "short",
+                 "beard": bool(v.get("beard")), "glasses": bool(v.get("glasses"))}
+        elif k == "leser":          # Leserrollen: Name und Blickwinkel, höchstens 20
+            v = [{"name": str(x.get("name") or "").strip()[:60], "blick": str(x.get("blick") or "").strip()[:400]}
+                 for x in (v if isinstance(v, list) else []) if isinstance(x, dict) and str(x.get("name") or "").strip()][:20]
+        elif k == "energy":
+            v = {str(int(h)): str(l) for h, l in (v or {}).items()
+                 if str(h).isdigit() and 0 <= int(h) <= 23 and str(l) in ("h", "m", "l")} if isinstance(v, dict) else {}
+        elif isinstance(dv, list):
+            v = [str(x).strip() for x in (v if isinstance(v, list) else ("" if v is None else str(v)).split(",")) if str(x).strip()]
+        elif isinstance(dv, str) and k in ("user_name", "user_role", "company") and len(str(v or "")) > 200:
+            raise c.Conflict("Text zu lang")
+        elif isinstance(dv, str) and k not in ("prep_evening", "prep_from", "prep_until", "whisper_model", "claude_target", "lunch", "backup_every", "backup_scope", "backup_time", "backup_dir", "open_with", "tpl_dir", "doc_model"):
+            v = "" if v is None else str(v)
+        patch[k] = v
+    if "routines" in req:
+        r = {}
+        for x in (req["routines"] if isinstance(req["routines"], list) else []):
+            if not isinstance(x, dict) or not any(R["name"] == x.get("name") for R in ROUTINES):
+                continue
+            times = [t.strip() for t in str(x.get("times", "")).split(",") if t.strip()]
+            if not times or not all(HM_RE.fullmatch(t) for t in times):
+                raise c.Conflict("Zeiten bei %s bitte als HH:MM, mehrere mit Komma" % x.get("name"))
+            r[x["name"]] = {"on": bool(x.get("on")), "times": times}
+        patch["routines"] = r
+    if "vault_path" in req:
+        vp = str(req["vault_path"]).strip()
+        if not Path(vp).is_dir():
+            raise c.Conflict("Vault-Ordner nicht gefunden: " + vp)
+        root["vault_path"] = vp
+        root["vault_name"] = Path(vp).name
+    if isinstance(req.get("paths"), dict):
+        merged = dict(cfg.get("paths") or {})          # nur die genannten Ordner ändern, die anderen behalten
+        for k, v in req["paths"].items():
+            v = str(v or "").strip().strip("/\\").replace("\\", "/")
+            if k not in c.PATHS or not v:
+                continue
+            if Path(v).is_absolute() or ":" in v or ".." in Path(v).parts:
+                raise c.Conflict("Ordner bitte relativ zum Vault angeben: " + v)
+            merged[k] = v
+        root["paths"] = merged
+    if "self_names" in req:
+        sn = req["self_names"]
+        root["self_names"] = [str(s).strip() for s in (sn if isinstance(sn, list) else str(sn or "").split(",")) if str(s).strip()]
+    wd = {}
+    for k in ("workday_start", "workday_end"):
+        if k in req:
+            try:
+                wd[k] = int(req[k])
+            except (TypeError, ValueError):
+                raise c.Conflict("Arbeitszeit bitte als volle Stunde von 0 bis 23")
+            if not 0 <= wd[k] <= 23:
+                raise c.Conflict("Arbeitszeit bitte als volle Stunde von 0 bis 23")
+    if wd:
+        s_h = wd.get("workday_start", int(cfg.get("workday_start", 8)))
+        e_h = wd.get("workday_end", int(cfg.get("workday_end", 18)))
+        if s_h >= e_h:
+            raise c.Conflict("Das Ende der Arbeitszeit muss nach dem Beginn liegen")
+        root.update(wd)
+    if (req.get("calendar_html_url") or "").strip():
+        root["calendar_html_url"] = req["calendar_html_url"].strip()
+    if (req.get("calendar_url") or "").strip():
+        u = req["calendar_url"].strip()
+        if not u.startswith(("https://", "http://", "webcal://")):
+            raise c.Conflict("Der Kalender-Link muss mit https:// oder webcal:// beginnen.")
+        root["calendar_url"] = u
+    save_cfg_patch(patch, root)
+    if "autostart" in req:
+        HOOKS["set_autostart"](bool(req["autostart"]))
+    HOOKS["settings_changed"](load_cfg())
+    ui_refresh_soon()
+    return settings_view()
+
+
+def setup_needed():
+    """Assistent nur zeigen, wenn noch nichts eingerichtet ist (bestehende Installationen bleiben unberührt)."""
+    cfg = load_cfg()
+    if cfg["app"].get("setup_done"):
+        return False
+    v = Path(cfg.get("vault_path") or "")
+    return not (str(v) not in ("", ".") and v.is_dir() and (v / c.PATHS["daily"]).is_dir())
+
+
+def version_key(v):
+    """'1.10.0' -> (1, 10, 0, 1). Vorabfassungen ('1.9.0-beta') zählen weniger als die fertige Fassung."""
+    v = str(v or "").strip("\ufeff \t\r\n").lstrip("vV")
+    core, _, pre = v.partition("-")
+    nums = []
+    for part in core.split("."):
+        m = re.match(r"\d+", part)
+        nums.append(int(m.group(0)) if m else 0)
+    while len(nums) < 3:
+        nums.append(0)
+    return tuple(nums) + (0 if pre else 1,)
+
+
+def update_check():
+    raw = str(load_cfg()["app"].get("update_source") or "").strip()
+    if not raw or raw == ".":
+        return {"installed": VERSION, "available": None, "source": "", "newer": False,
+                "error": "Keine Update-Quelle eingestellt"}
+    src = Path(raw)
+    try:    # Paket umgezogen? Dann zeigt UMZUG.txt im alten Ordner auf den neuen, und die Quelle wird umgestellt
+        mv = src / "UMZUG.txt"
+        if mv.exists():
+            new = Path(mv.read_text(encoding="utf-8").strip().splitlines()[0].strip())
+            if (new / "version.txt").exists() and new != src:
+                save_cfg_patch({"update_source": str(new)})
+                src = new
+    except Exception as ex:
+        print("Umzug der Update-Quelle:", ex)
+    v = (src / "version.txt").read_text(encoding="utf-8").strip() if (src / "version.txt").exists() else None
+    out = {"installed": VERSION, "available": v, "source": str(src),
+           "newer": bool(v and version_key(v) > version_key(VERSION))}
+    if not src.is_dir():
+        out["error"] = "Update-Quelle nicht erreichbar: " + str(src)
+    return out
+
+
+# ======================================================================= Webserver
+MAX_BODY = 200 * 1024 * 1024
+
+
+class Handler(c.Handler):
+    timeout = 120     # hängende Verbindungen (falsche Content-Length) blockieren keinen Thread mehr
+
+    def host_ok(self):
+        """Nur Anfragen an 127.0.0.1/localhost annehmen. Schützt vor DNS-Rebinding: Eine fremde Seite, deren
+        Domain auf 127.0.0.1 zeigt, schickt ihren eigenen Namen als Host und wird abgewiesen."""
+        host = (self.headers.get("Host") or "").strip().lower()
+        return bool(re.fullmatch(r"(127\.0\.0\.1|localhost|\[::1\])(:\d+)?", host))
+
+    def do_GET(self):
+        if not self.host_ok():
+            return self.send(403, json.dumps({"error": "nicht erlaubt"}))
+        path, _, qs = self.path.partition("?")
+        q = urllib.parse.parse_qs(qs)
+        try:
+            if path in ("/", "/index.html", "/app"):
+                return self.send(200, lang_page("cockpit.html"), "text/html; charset=utf-8")
+            if path == "/api/v2/social/linkedin/callback":   # Rückkehr aus der LinkedIn-Anmeldung im Browser
+                cfg = load_cfg()
+                try:
+                    if q.get("error"):
+                        raise social.Fehler((q.get("error_description") or q.get("error"))[0])
+                    art = social.li_callback(DATA_DIR, li_redirect(cfg), (q.get("code") or [""])[0], (q.get("state") or [""])[0])
+                    log_protocol("Social Media: LinkedIn verbunden (%s)" % ("lesen" if art == "dma" else "posten"))
+                    msg, ok_ = "LinkedIn ist mit work/place verbunden. Du kannst dieses Fenster schließen.", True
+                except social.Fehler as e:
+                    msg, ok_ = str(e), False
+                ui_refresh_soon()
+                html = "<!doctype html><meta charset=utf-8><title>work/place</title><body style='font:16px system-ui;padding:40px;color:#0f1b33'><h2>%s</h2><p>%s</p>" % ("Verbunden" if ok_ else "Nicht verbunden", msg.replace("<", "&lt;"))
+                return self.send(200, html, "text/html; charset=utf-8")
+            if path.startswith("/i18n/"):        # Übersetzung der Oberfläche (web/i18n)
+                name = path.rsplit("/", 1)[-1]
+                f = c.WEB_DIR / "i18n" / name
+                if re.fullmatch(r"[a-z0-9_-]+\.js", name) and f.exists():
+                    return self.send(200, f.read_bytes(), "application/javascript; charset=utf-8")
+                return self.send(404, json.dumps({"error": "nicht gefunden"}))
+            if path in ("/zeitreise.js", "/spiel.js"):   # Zeitreise mit Projektweg und das Spiel darin, erst beim ersten Öffnen geladen
+                return self.send(200, (c.WEB_DIR / path[1:]).read_bytes(), "application/javascript; charset=utf-8")
+            if path.startswith("/vendor/"):      # Fremde Bausteine: Umrisse der Bundesländer (CC BY 4.0) und Three.js (MIT), Lizenztexte liegen daneben
+                name = path.rsplit("/", 1)[-1]
+                f = c.WEB_DIR / "vendor" / name
+                if re.fullmatch(r"[a-z0-9_.-]+\.(js|css)", name) and f.exists():
+                    return self.send(200, f.read_bytes(), ("text/css" if name.endswith(".css") else "application/javascript") + "; charset=utf-8")
+                return self.send(404, json.dumps({"error": "nicht gefunden"}))
+            if path.startswith("/bilder/"):      # Bild-Piktogramme (Fluent Emoji, MIT, siehe web/bilder/LIZENZ-Fluent-Emoji.txt)
+                name = path.rsplit("/", 1)[-1]
+                f = c.WEB_DIR / "bilder" / name
+                if re.fullmatch(r"[a-z0-9-]+\.png", name) and f.exists():
+                    return self.send(200, f.read_bytes(), "image/png")
+                return self.send(404, json.dumps({"error": "nicht gefunden"}))
+            if path.startswith("/handbuch/"):
+                name = path.rsplit("/", 1)[-1]
+                f = c.WEB_DIR / "handbuch" / name
+                if re.fullmatch(r"[a-z0-9_-]+\.jpg", name) and f.exists():
+                    return self.send(200, f.read_bytes(), "image/jpeg")
+                return self.send(404, json.dumps({"error": "nicht gefunden"}))
+            if path == "/float":
+                return self.send(200, lang_page("float.html"), "text/html; charset=utf-8")
+            if path == "/api/ui":
+                # Nach einer Aktion läuft der Neuaufbau schon (want > have): nicht noch einen zweiten erzwingen, nur auf den laufenden warten.
+                # Das halbiert die Wartezeit nach Anlegen, Archivieren usw.
+                pending = _ui.get("have", 0) < _ui.get("want", 0) or _ui["building"]
+                data = ui_get(force="force" in q and not pending and time.time() - _ui["built"] > 3)
+                if _ui.get("have", 0) < _ui.get("want", 0):
+                    data = ui_fresh(20) or data     # nach einer Änderung den neuen Stand zeigen, nicht den alten
+                if data is None:
+                    return self.send(500, json.dumps({"error": _ui["error"] or "Daten nicht verfügbar"}, ensure_ascii=False))
+                CFG = load_cfg(); A = CFG["app"]
+                return self.send(200, json.dumps(dict(data, eingang=inbox_jetzt(data), aufr=aufr_summary(Path(CFG["vault_path"])) if CFG.get("vault_path") else None, ver=_ui.get("have", 0), built_at=int(_ui.get("built", 0) * 1000), ampel=ampel(), workday=[CFG.get("workday_start", 8), CFG.get("workday_end", 18)], app=dict({k: A[k] for k in ("prep_evening", "prep_auto", "claude_target", "user_name", "user_role", "doc_hint_pptx", "doc_hint_docx", "avatar", "avatar_anim", "avatar_every", "avatar_eyes", "avatar_icon", "avatar_me", "photo_anim", "photo_ring", "setup_done", "energy", "theme", "theme_dark", "theme_farben", "lang", "stamm_web", "logo_anim")}, web_filled=state_get().get("web_filled", {}), lang_eff=ui_lang(A), photo=(DATA_DIR / "profilbild.jpg").exists(), photo_rand=(DATA_DIR / "profilbild-rand.jpg").exists(), face=(DATA_DIR / "gesicht.png").exists(), logo=firmenlogo_stand(), setup_needed=setup_needed(), ws=ws_badge(CFG), open_with=open_with(CFG), obsidian=obsidian_installed(), lunch=A.get("lunch", ""), kunde_ruhig=state_get().get("kunde_ruhig", []), kunde_status=state_get().get("kunde_status", {}), kunde_wv={k: v for k, v in state_get().get("kunde_wv", {}).items() if v > dt.date.today().isoformat()}, workplace=c.WORKPLACE, company=A.get("company", ""), kanban=kanban_get(), wp_recent=[n for n in state_get().get("wp_recent", []) if n in {p["name"] for p in workplace.project_list(data)}][:5], ft=FILE_TOKEN)), ensure_ascii=False))
+            if path == "/api/float":
+                return self.send(200, json.dumps(float_data(), ensure_ascii=False))
+            if path == "/api/status":
+                return self.send(200, json.dumps(ampel(), ensure_ascii=False))
+            if path == "/api/rec":
+                return self.send(200, json.dumps(REC.status(), ensure_ascii=False))
+            if path == "/api/settings":
+                return self.send(200, json.dumps(settings_view(), ensure_ascii=False))
+            if path == "/api/update":
+                return self.send(200, json.dumps(update_check(), ensure_ascii=False))
+            if path == "/api/v2/avatar":
+                f = DATA_DIR / "profilbild.jpg"
+                if q.get("rand") and (DATA_DIR / "profilbild-rand.jpg").exists():
+                    f = DATA_DIR / "profilbild-rand.jpg"
+                if not f.exists():
+                    return self.send(404, json.dumps({"error": "kein Bild"}))
+                return self.send(200, f.read_bytes(), "image/jpeg")
+            if path == "/api/v2/firmenlogo":
+                f = DATA_DIR / "firmenlogo.png"
+                if not f.exists():
+                    return self.send(404, json.dumps({"error": "kein Logo"}))
+                return self.send(200, f.read_bytes(), "image/png")
+            if path == "/api/v2/face.png":
+                f = DATA_DIR / "gesicht.png"
+                if not f.exists():
+                    return self.send(404, json.dumps({"error": "kein Bild"}))
+                return self.send(200, f.read_bytes(), "image/png")
+            if path == "/api/v2/trash":
+                cfg = load_cfg()
+                return self.send(200, json.dumps({"items": neu.trash_list(Path(cfg["vault_path"]), cfg, 1000), "dir": neu.trash_rel(cfg)}, ensure_ascii=False))
+            if path in ("/api/v2/office/pdf", "/api/v2/office/seite"):
+                cfg = load_cfg()
+                if (q.get("t") or [""])[0] != FILE_TOKEN:
+                    return self.send(403, json.dumps({"error": "nicht erlaubt"}))
+                try:
+                    pdf, k = office.preview_pdf(Path(cfg["vault_path"]), (q.get("rel") or [""])[0])
+                    if path.endswith("/pdf"):
+                        return self.send(200, pdf.read_bytes(), "application/pdf")
+                    return self.send(200, office.page_png(pdf, k, int((q.get("nr") or ["1"])[0]), int((q.get("w") or ["480"])[0])), "image/png")
+                except (c.Conflict, ValueError) as ex:
+                    return self.send(404, json.dumps({"error": str(ex)}, ensure_ascii=False))
+            if path == "/api/v2/file":
+                try:
+                    body, mt = vault_file(load_cfg(), (q.get("rel") or [""])[0], (q.get("t") or [""])[0])
+                except c.Conflict as ex:
+                    return self.send(404, json.dumps({"error": str(ex)}, ensure_ascii=False))
+                return self.send(200, body, mt)
+            if path == "/api/ping":
+                return self.send(200, json.dumps({"ok": True, "version": VERSION}))
+        except Exception as ex:
+            traceback.print_exc()
+            return self.send(500, json.dumps({"error": str(ex)}, ensure_ascii=False))
+        return super().do_GET()
+
+    def do_POST(self):
+        origin = self.headers.get("Origin", "")
+        if not self.host_ok() or self.headers.get("X-Cockpit") != "1" or \
+                (origin and not re.match(r"^http://(127\.0\.0\.1|localhost):\d+$", origin)):
+            return self.send(403, json.dumps({"error": "nicht erlaubt"}))
+        path = self.path.split("?", 1)[0]
+        try:
+            n = int(self.headers.get("Content-Length", "0"))
+        except ValueError:
+            n = -1
+        if not 0 <= n <= MAX_BODY:
+            return self.send(400, json.dumps({"error": "Ungültige Länge der Anfrage"}, ensure_ascii=False))
+        body = self.rfile.read(n)
+        self._body = body
+        try:
+            if path == "/api/v2/inbox/upload":
+                from urllib.parse import unquote
+                cfg0 = load_cfg()
+                d = unquote(self.headers.get("X-Dir", ""))
+                kind = self.headers.get("X-Kind", "")
+                if kind == "owntpl":
+                    base = Path(cfg0["vault_path"]) / vorlagen.own_dir(Path(cfg0["vault_path"]), cfg0)
+                elif kind == "tpl":
+                    base = project_docs_dir(cfg0, d).parent / "Vorlagen"
+                else:
+                    base = project_docs_dir(cfg0, d) if d else None
+                if base is not None and not c.inside(Path(cfg0["vault_path"]), base):
+                    raise c.Conflict("Ablage nur innerhalb des Vaults möglich.")
+                rel = inbox_save(cfg0, unquote(self.headers.get("X-Rel", "")), body, base)
+                ui_refresh_soon()
+                return self.send(200, json.dumps({"ok": True, "rel": rel}, ensure_ascii=False))
+            try:
+                req = json.loads(body.decode("utf-8") or "{}")
+            except ValueError:
+                return self.send(400, json.dumps({"error": "Ungültige Anfrage (kein JSON)"}, ensure_ascii=False))
+            if not isinstance(req, dict):
+                return self.send(400, json.dumps({"error": "Ungültige Anfrage"}, ensure_ascii=False))
+            cfg = load_cfg()
+            vault = Path(cfg["vault_path"])
+            today = dt.date.today()
+            ok = lambda extra=None: self.send(200, json.dumps(dict({"ok": True}, **(extra or {})), ensure_ascii=False))
+            if path == "/api/todo":
+                kopien = task_copies(_ui.get("data"), req["path"], req["raw"], req["line"], vault)      # vor dem Schreiben, danach steht der Haken schon
+                new = c.modify_line(vault, req["path"], int(req["line"]), req["raw"], lambda l: c.set_marker(l, req["target"], today))
+                extra = {"raw": new}
+                if new != req["raw"]:       # auch „morgen“ und „nächste Woche“: beide Zeilen tragen danach dasselbe Datum
+                    copies = []
+                    for cp in kopien:
+                        try:
+                            nr = c.modify_line(vault, cp["path"], cp["line"], cp["raw"], lambda l: c.set_marker(l, req["target"], today))
+                            copies.append({"path": cp["path"], "line": cp["line"], "raw": nr, "old": cp["raw"]})
+                        except Exception:
+                            traceback.print_exc()
+                    if req.get("target") in ("done", "cancel"):
+                        ui_task_gone([(req["path"], req["raw"])] + [(x["path"], x["old"]) for x in copies])
+                    extra["copies"] = copies
+                ui_refresh_soon()
+                return ok(extra)
+            if path == "/api/todo/restore":     # „Rückgängig“ nach Abhaken/Verschieben: nur, wenn die Zeile noch so ist wie gerade geschrieben
+                old = str(req.get("old") or "")
+                if not c.TASK_RE.match(old):
+                    raise c.Conflict("Keine Aufgabe")
+                new = c.modify_line(vault, req["path"], int(req["line"]), req["raw"], lambda l: old)
+                ui_refresh_soon()
+                return ok({"raw": new})
+            if path == "/api/todo/wieder":      # aus der Spalte „Erledigt“: Haken zurücknehmen
+                a_ = workplace.kern_read(vault, lambda k: k.aufgabe(req.get("nr")))
+                if not a_:
+                    raise c.Conflict("Diese Aufgabe gibt es nicht mehr.")
+                L_ = c.read(c.safe_path(vault, a_["pfad"])).split("\n")
+                hit = [(n, l.rstrip("\r")) for n, l in enumerate(L_, 1) if re.search(r"🆔\s*A-%d(?!\d)" % a_["nr"], l) and re.match(r"^\s*[-*]\s+\[[xX]\]", l)]
+                if len(hit) != 1:
+                    raise c.Conflict("Die Aufgabe steht nicht mehr als erledigt in der Notiz. Bitte neu laden.")
+                new = c.modify_line(vault, a_["pfad"], hit[0][0], hit[0][1],
+                                    lambda l: re.sub(r"\s*✅\s*\d{4}-\d{2}-\d{2}", "", re.sub(r"\[[xX]\]", "[ ]", l, count=1)))
+                ui_refresh_soon()
+                return ok({"raw": new})
+            if path == "/api/v3/kern/erledigt":
+                return ok({"rows": workplace.kern_read(vault, lambda k: k.erledigt()) if workplace.kern_on(vault) else []})
+            if path == "/api/zusage":
+                new = zusage_change(vault, req, today)
+                if req.get("target") in ("done", "cancel"):
+                    ui_task_gone([(req.get("path"), req.get("raw"))])
+                ui_refresh_soon()
+                return ok({"raw": new})
+            if path == "/api/capture":
+                if lern_merk(req.get("text", ""), "festgehalten"):
+                    return ok({"lernen": True})
+                c.capture(vault, req.get("text", ""))
+                ui_refresh_soon()
+                return ok({"braindump": c.load_inbox(vault)["braindump"]})      # die Liste stimmt sofort, nicht erst nach dem Neuaufbau
+            if path == "/api/followup":
+                rel, created = c.create_followup(vault, req.get("project") or "", req.get("title", ""), req.get("date", ""),
+                                                 req.get("persons") or [], req.get("meta", ""))
+                ui_refresh_soon()
+                view = False
+                if req.get("open"):
+                    # Einstellung „Notizen öffnen mit“ gilt auch hier: sonst zeigt die App die Notiz selbst
+                    if open_with(cfg) == "obsidian" and (Path(cfg["vault_path"]) / ".obsidian").is_dir():
+                        open_url(obsidian_url(rel))
+                    else:
+                        view = True
+                return ok({"path": rel, "created": created, "view": view})
+            if path == "/api/open":
+                if req.get("path") and not req.get("url") and not (Path(cfg["vault_path"]) / ".obsidian").is_dir():
+                    # Kein Obsidian-Tresor (z. B. Workplace-Ordner): Obsidian würde „Vault not found“ melden
+                    return ok({"view": True})
+                url = req.get("url") or (obsidian_url(req["path"]) if req.get("path") else "")
+                open_url(url)
+                return ok()
+            if path == "/api/claude/open":
+                return ok(claude_open(req.get("prompt", ""), req.get("target") or cfg["app"]["claude_target"]))
+            if path == "/api/claude/setup_token":
+                claude_setup_token()
+                return ok()
+            if path == "/api/claude/token":
+                return ok(claude_token_save(req.get("token")))
+            if path == "/api/claude/login":
+                claude_login()
+                return ok()
+            if path == "/api/claude/check":
+                claude_check()
+                return ok()
+            if path == "/api/claude/install":
+                return ok(claude_install())
+            if path == "/api/claude/token_remove":
+                return ok(ki_token_remove())
+            if path == "/api/prep/now":
+                e = req.get("event") or {}
+                if not re.fullmatch(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}", (e.get("start") or "")[:16]):
+                    raise c.Conflict("Termin ungültig")
+                state_update(lambda st: st.get("prep_fail", {}).pop(ev_key(e), None))
+                enqueue("prep", {"event": {k: e.get(k) for k in ("start", "end", "title", "loc", "project", "persons")},
+                                 "renew": bool(req.get("renew"))}, front=True)
+                return ok({"queue": len(_queue)})
+            if path == "/api/prep/day":
+                d = req.get("date", "")
+                if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", d):
+                    raise c.Conflict("Datum ungültig")
+                state_update(lambda st: st.__setitem__("force_days", sorted(set(st.get("force_days", []) + [d]))[-10:]))
+                tick_preps(dict(cfg, app=dict(cfg["app"], prep_from="00:00", prep_until="23:59")), _ui["data"], dt.datetime.now())
+                return ok({"queue": len(_queue)})
+            if path == "/api/routine/run":
+                nm = req.get("name")
+                if not isinstance(nm, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,60}", nm) \
+                        or not (APP_DIR / "routinen" / (nm + ".md")).exists():
+                    raise c.Conflict("Unbekannte Routine")
+                enqueue("routine", req["name"], front=True)
+                return ok()
+            if path == "/api/hint":
+                if req.get("kind"):
+                    hint_set(req.get("key", ""), req["kind"], req.get("text", ""))
+                elif req.get("delete") is not None:
+                    hint_del(req["key"], int(req["delete"]))
+                else:
+                    hint_add(req.get("key", ""), req.get("text", ""), "Text")
+                ui_refresh_soon()
+                return ok({"hints": hints_all().get(req.get("key", ""), [])})
+            if path == "/api/rec/start":
+                return ok(REC.start(req.get("target") or "auto", req.get("meta") or {}))
+            if path == "/api/rec/stop":
+                return ok(REC.stop(bool(req.get("cancel"))))
+            if path == "/api/rec/assign":
+                res = assign(req.get("target"), req.get("text") or REC.text, req.get("meta") or {})
+                REC.result, REC.state = res, "idle"
+                return ok({"result": res})
+            if path == "/api/rec/reset":
+                REC.state, REC.text, REC.error = "idle", "", ""
+                return ok()
+            if path == "/api/dnd":
+                m = req.get("mode")
+                until = None
+                if m == "1h":
+                    until = (dt.datetime.now() + dt.timedelta(hours=1)).isoformat(timespec="minutes")
+                elif m == "morning":
+                    until = dt.datetime.combine(dt.date.today() + dt.timedelta(days=1), dt.time(7, 0)).isoformat(timespec="minutes")
+                state_update(lambda st: st.__setitem__("dnd_until", until))
+                HOOKS["status_changed"](ampel())
+                return ok({"dnd_until": until})
+            if path == "/api/msg/dismiss":
+                state_update(lambda st: st.__setitem__("msgs", [m for m in st.get("msgs", []) if m.get("id") != req.get("id")]))
+                return ok()
+            if path == "/api/settings":
+                return ok({"settings": settings_save(req)})
+            # ---------- großes Cockpit (ab 1.2.0): nie löschen, immer Papierkorb im Vault
+            if path.startswith("/api/v2/quellen"):    # Einstellungen › Quellen
+                op = path.rsplit("/", 1)[-1]
+                L, R_ = lambda k: int(req.get(k) or 0), lambda k: str(req.get(k) or "")
+                if op == "quellen":
+                    res = {"sources": quellen.sources(vault), "feeds": quellen.ev_feeds(vault), "terms": quellen.terms(vault),
+                           "ki": quellen_ki_stand(cfg)}
+                elif op == "vorschlagen":
+                    res = quellen_ki_start(cfg, R_("wunsch"))
+                elif op == "kistand":
+                    res = quellen_ki_stand(cfg)
+                elif op == "toggle":
+                    res = quellen.source_toggle(vault, cfg, L("line"), R_("raw"), bool(req.get("on")))
+                elif op == "remove":
+                    res = quellen.source_remove(vault, cfg, L("line"), R_("raw"))
+                elif op == "add":
+                    res = quellen.source_add(vault, cfg, R_("section"), R_("name"), R_("art") or "rss", R_("url"), R_("bezug"))
+                elif op == "test":
+                    res = quellen.source_test(R_("url"), R_("art"))
+                elif op == "feedadd":
+                    res = quellen.ev_feed_add(vault, cfg, R_("url"), R_("label"))
+                elif op == "feedremove":
+                    res = quellen.ev_feed_remove(vault, cfg, L("line"), R_("raw"))
+                elif op == "feedtest":
+                    res = quellen.ev_feed_test(R_("url"))
+                elif op == "terms":
+                    res = quellen.terms_save(vault, cfg, req.get("terms") or {})
+                elif op == "person":
+                    res = quellen.person_set(vault, cfg, R_("name"), R_("funktion"), R_("k"))
+                else:
+                    raise c.Conflict("Unbekannte Aktion")
+                if res.get("changed"):
+                    log_protocol("Cockpit: Quellen geändert (%s, Papierkorb: %s)" % (op, res.get("trash")))
+                    ui_refresh_soon()
+                return ok(res)
+            if path == "/api/v2/bulk":
+                items = [{"path": str(x["path"]), "line": int(x.get("line") or 0), "raw": str(x["raw"])} for x in (req.get("items") or [])][:500]
+                da, mit = {(x["path"], x["raw"]) for x in items}, []
+                if req.get("target") != "archiv":
+                    for x in items:        # dieselbe Aufgabe in Daily Note und Projekt geht mit, wie beim einzelnen Haken
+                        for cp in task_copies(_ui.get("data"), x["path"], x["raw"], x["line"], vault):
+                            if (cp["path"], cp["raw"]) not in da:
+                                da.add((cp["path"], cp["raw"]))
+                                mit.append(cp)
+                res = neu.bulk(vault, cfg, req.get("target", ""), items + mit, today)
+                res["changed"] = min(res["changed"], len(items))      # gezählt werden Aufgaben, nicht mitgezogene Zeilen
+                log_protocol("Cockpit: %s, %d Aufgaben (Papierkorb: %s)" % (neu.LABELS[req["target"]], res["changed"], res["trash"]))
+                ui_refresh_soon()
+                return ok(res)
+            if path == "/api/v3/daily/suche":
+                q = str(req.get("q") or "").strip().casefold()
+                root = vault / c.PATHS["daily"]
+                return ok({"paths": [p.relative_to(vault).as_posix() for p in sorted(root.rglob("*.md")) if q in (c.read(p) or "").casefold()]
+                           if len(q) > 1 and root.is_dir() else []})
+            if path == "/api/v3/daily/today":
+                return ok(daily_today())
+            if path == "/api/v3/kern/status":
+                return ok(kern_status(cfg))
+            if path == "/api/v3/kern/rows":
+                return ok({"rows": kern_rows(cfg, str(req.get("typ") or ""), bool(req.get("deleted")))})
+            if path == "/api/v3/kern/build":
+                res = workplace.kern_build(vault, cfg, bool(req.get("apply")))
+                if req.get("apply"):
+                    log_protocol("Cockpit: Datenbank aufgebaut (%s)" % ", ".join("%d %s" % (n, t) for t, n in res["angelegt"].items()))
+                    ui_refresh_soon()
+                return ok(res)
+            if path == "/api/v3/kern/adopt":
+                if not workplace.kern_on(vault):
+                    raise c.Conflict("Keine Datenbank in diesem Arbeitsbereich")
+                def adopt(k):
+                    return k.import_files(c.frontmatter, apply=True)
+                res = workplace.kern_write(vault, cfg, adopt)
+                log_protocol("Cockpit: Dateien in die Datenbank übernommen (%s)" % ", ".join("%d %s" % (n, t) for t, n in res["angelegt"].items()))
+                ui_refresh_soon()
+                return ok(res)
+            if path == "/api/v2/stamm":
+                if req.get("op") == "plan":
+                    return ok(stamm_plan(load_cfg()))
+                if req.get("op") == "stop":
+                    return ok(stamm_stop())
+                nur = [str(x) for x in req.get("nur") or []][:20]
+                modus = str(req.get("modus") or "luecken")
+                if not nur and modus not in ("luecken", "alle"):
+                    raise c.Conflict("Ungültige Angabe")
+                return ok(vs_stamm(load_cfg(), nur=nur or None, modus=modus))
+            if path == "/api/v3/luecken":
+                return ok(luecken(load_cfg()))
+            if path == "/api/v3/luecken/save":
+                return ok(luecken_save(cfg, req))
+            if path == "/api/v3/person/merge":
+                return ok(person_merge(cfg, str(req.get("weg") or ""), str(req.get("bleibt") or "")))
+            if path == "/api/v3/person/anders":      # „Sind verschiedene Personen“: nicht wieder vorschlagen
+                paar = sorted(str(x)[:40] for x in (req.get("a"), req.get("b")) if x)
+                if len(paar) != 2:
+                    raise c.Conflict("Ungültige Angabe")
+                state_update(lambda st: st.__setitem__("nicht_doppelt", ([x for x in st.get("nicht_doppelt") or [] if x != paar] + [paar])[-500:]))
+                return ok({"ok": True})
+            if path == "/api/v3/kern/do":
+                res = kern_do(cfg, req)
+                if req.get("typ") in ("organisation", "termin") or req.get("op") == "undo":
+                    neben_jetzt(vault)
+                if req.get("op") != "export" and not (req.get("op") == "import" and not req.get("apply")):
+                    log_protocol("Cockpit: Datenbank %s %s" % (req.get("op"), req.get("typ") or ""))
+                    ui_refresh_soon()
+                return ok(res)
+            if path == "/api/v3/kontakte":
+                return ok(kontakte(load_cfg()))
+            if path == "/api/v3/org":
+                ix = ix_now(load_cfg())
+                hit = ix and (ix.find(str(req.get("name") or ""), "organisation") or ix.find(workplace.hiess(str(req.get("name") or ""), "organisation") or "-", "organisation"))
+                if not hit:
+                    raise c.Conflict("„%s“ steht nicht als Organisation in deinen Kontakten." % str(req.get("name") or ""))
+                return ok(ix.org_view(hit["rel"]))
+            if path == "/api/v3/org/save":
+                if not c.WORKPLACE:
+                    raise c.Conflict("Organisationen gibt es nur im work/place-Ordner")
+                f = {k: req[k] for k in ("art", "kurz", "region", "ort", "adresse", "website", "telefon", "email", "notiz", "notiz_alt", "alias", "neuer_name", "vorher") if k in req}
+                r = workplace.wp_org_save(vault, cfg, str(req.get("name") or ""), f, bool(req.get("create")))
+                umbenannt(r, "org")
+                if req.get("create"):
+                    stamm_bald(cfg, str(req.get("name") or ""))
+                ui_refresh_soon()
+                return ok(r)
+            if path == "/api/v3/person":
+                return ok(person_view(load_cfg(), str(req.get("name") or "")))
+            if path == "/api/v3/person/save":
+                if not c.WORKPLACE:
+                    raise c.Conflict("Kontaktkarten gibt es nur im work/place-Ordner")
+                f = {k: req[k] for k in ("funktion", "organisation", "weitere", "alias", "email", "telefon", "status", "notiz", "notiz_alt", "neuer_name", "vorher") if k in req}
+                r = workplace.wp_person_save(vault, cfg, str(req.get("name") or ""), f, bool(req.get("create")))
+                umbenannt(r, "person")
+                if req.get("create"):
+                    stamm_bald(cfg, str(req.get("name") or ""))
+                ui_refresh_soon()
+                return ok(r)
+            if path == "/api/v3/pruefung":
+                return ok(pruefung(cfg))
+            if path == "/api/v3/link":
+                if req.get("ersatz"):        # Verweis ins Leere: Ziel durch einen vorhandenen Namen ersetzen
+                    res = workplace.wp_link_ersetzen(vault, cfg, str(req.get("rel", "")), str(req.get("name", "")), str(req["ersatz"]))
+                else:
+                    res = workplace.wp_link_name(vault, cfg, str(req.get("rel", "")), req.get("line"), str(req.get("name", "")))
+                ui_refresh_soon()
+                return ok(res)
+            if path == "/api/v2/aufgaben/plan":      # Vorschau: was wird Heimat, was Verweis, wie viele IDs
+                return ok(aufgaben.view(aufgaben.plan(vault, cfg)))
+            if path == "/api/v2/aufgaben/aufraeumen":
+                res = aufgaben.apply(vault, cfg, lambda rows: workplace.task_ids(vault, rows), kanban_get()["map"])
+                if res.get("kanban"):
+                    kanban_set({"move": [{"key": a, "col": b} for a, b in res["kanban"].items()]})
+                if res.get("changed"):
+                    try:
+                        aufr_sync(vault)
+                    except Exception as ex:
+                        print("Aufgaben-IDs abgleichen:", ex)
+                    log_protocol("Aufgaben aufgeräumt: %d Zeilen in %d Notizen (Papierkorb: %s)" % (res["changed"], res["files"], res.get("trash", "")))
+                    _aufr["sig"] = None
+                    ui_refresh_soon()
+                return ok(res)
+            if path == "/api/v2/stand":      # klein und schnell: Hat sich seit dem letzten Laden etwas geändert?
+                return self.send(200, json.dumps({"ver": _ui.get("have", 0), "want": _ui.get("want", 0), "building": bool(_ui.get("building"))}))
+            if path == "/api/v2/kanban":
+                return ok(kanban_set(req))
+            if path == "/api/v3/ids":
+                k_ = kanban_get()["map"]
+                res = neu.ids_assign(vault, cfg, bool(req.get("apply")), k_, (lambda rows: workplace.task_ids(vault, rows)))
+                if res.get("applied"):
+                    if res.get("kanban"):
+                        kanban_set({"move": [{"key": a, "col": b} for a, b in res["kanban"].items()]})
+                    log_protocol("Cockpit: Aufgaben-IDs vergeben, %d Aufgaben (Papierkorb: %s)" % (res["changed"], res["trash"]))
+                    ui_refresh_soon()
+                return ok(res)
+            if path == "/api/v2/kanban/sug":
+                return ok({"sug": board_sug(vault)} if not req.get("op") else board_sug_act(cfg, req))
+            if path == "/api/v2/trash/archive":
+                res = neu.trash_archive(vault, cfg, int(req.get("days") or 90))
+                log_protocol("Cockpit: %d Papierkorb-Einträge ins Archiv verschoben (%s)" % (res["moved"], res["archiv"]))
+                ui_refresh_soon()
+                return ok(res)
+            if path == "/api/v2/undo":
+                if any(o.get("trash") and o.get("trash") == str(req.get("id", "")) and o.get("status") in ("wartet", "läuft") for o in list(_oki.values())):
+                    raise c.Conflict("Die KI arbeitet noch an dieser Datei. Bitte warten, bis der Auftrag fertig ist, und dann zurücknehmen.")
+                res = neu.trash_undo(vault, cfg, str(req.get("id", "")))
+                ablage_zurueck(Path(vault), res)
+                log_protocol("Cockpit: zurückgenommen %s, %d Zeilen" % (req.get("id"), res["restored"]))
+                ui_refresh_soon()
+                return ok(res)
+            if path == "/api/v2/setup/vaults":
+                return ok({"vaults": einrichtung.find_vaults(), "current": cfg.get("vault_path", "")})
+            if path == "/api/v2/setup/scan":
+                return ok(einrichtung.scan(str(req.get("vault") or "")))
+            if path == "/api/v2/setup/apply":
+                sv = Path(str(req.get("vault") or "").strip())
+                if str(req.get("vault") or "").strip() and sv.is_absolute() and (einrichtung.ist_wp(sv) or einrichtung.ist_neu(sv)):
+                    # Ordner mit work/place-Aufbau: nur Fehlendes ergänzen, die Ordnernamen stehen fest
+                    if APP_DIR.resolve() == sv.resolve() or APP_DIR.resolve() in sv.resolve().parents:
+                        raise c.Conflict("Der Vault darf nicht im Programmordner liegen.")
+                    sv.mkdir(exist_ok=True)
+                    res = dict(einrichtung.apply_wp(str(sv)), workplace=True)
+                    save_cfg_patch({"daily_subfolders": as_bool(req.get("daily_subfolders"))}, {"vault_path": str(sv), "vault_name": sv.name})
+                    load_cfg()
+                    ui_refresh_soon()
+                    return ok(res)
+                try:
+                    res = einrichtung.apply(str(req.get("vault") or ""), req.get("paths") if isinstance(req.get("paths"), dict) else {},
+                                            APP_DIR, bool(req.get("claude_md", True)))
+                except ValueError as ex:
+                    raise c.Conflict(str(ex))
+                vp = str(req.get("vault")).strip()
+                save_cfg_patch({"daily_subfolders": as_bool(req.get("daily_subfolders"))},
+                               {"vault_path": vp, "vault_name": Path(vp).name, "paths": res["paths"]})
+                c.PATHS.update(res["paths"])
+                ui_refresh_soon()
+                return ok(res)
+            if path == "/api/v2/struct/status":
+                A = cfg["app"]
+                wpm = c.WORKPLACE and not c.vault_layout()     # Vault-Aufbau: die bisherigen Ordner prüfen, nie Projekte/ usw. anlegen
+                return ok({"status": einrichtung.status_wp(cfg["vault_path"]) if wpm else einrichtung.status(cfg["vault_path"], dict(c.PATHS)),
+                           "plan": einrichtung.plan_wp(cfg["vault_path"]) if wpm else einrichtung.plan(cfg["vault_path"], dict(c.PATHS), APP_DIR, False),
+                           "workspaces": ws_list(cfg), "dev": bool(A.get("dev_mode")), "demo_default": str(Path.home() / "Workplace Test"), "wp_default": str(Path.home() / "Workplace Beispiel")})
+            if path == "/api/v2/struct/apply":
+                if c.WORKPLACE and not c.vault_layout():
+                    res = einrichtung.apply_wp(cfg["vault_path"])
+                    ui_refresh_soon()
+                    return ok(res)
+                todo = einrichtung.plan(cfg["vault_path"], dict(c.PATHS), APP_DIR, False)
+                if not todo:
+                    return ok({"made": []})
+                res = einrichtung.apply(cfg["vault_path"], dict(c.PATHS), APP_DIR, False)
+                log_protocol("Cockpit: Ordnerstruktur ergänzt (%d neu: %s)" % (len(res["made"]), ", ".join(res["made"][:8])))
+                ui_refresh_soon()
+                return ok(res)
+            if path == "/api/v2/ws/wpdemo":
+                # Workplace-Ordner (neue Datenstruktur): vorhandenen hinzufügen oder Beispiel mit erfundenen Namen anlegen
+                tgt = Path(str(req.get("path") or (Path.home() / "Workplace Beispiel"))).expanduser()
+                if not daten.is_workplace(tgt):
+                    if tgt.exists() and any(tgt.iterdir()):
+                        raise c.Conflict("Der Ordner ist nicht leer und kein work/place-Ordner: %s" % tgt)
+                    r_ = subprocess.run([sys.executable, str(APP_DIR / "werkzeuge" / "workplace_demo.py"), str(tgt)], capture_output=True,
+                                        text=True, timeout=60, creationflags=NO_WINDOW)
+                    if r_.returncode:
+                        raise c.Conflict("Beispiel konnte nicht angelegt werden: " + (r_.stderr or r_.stdout)[-300:])
+                ws_add(cfg, "Workplace Beispiel", str(tgt), dict(c.WP_PATHS))
+                return ok({"path": str(tgt)})
+            if path == "/api/v2/ws/demo":
+                res = einrichtung.make_demo(str(req.get("path") or (Path.home() / "Workplace Test")), APP_DIR)
+                ws_add(cfg, "Testarbeitsbereich", res["path"], dict(einrichtung.DEFAULT_NAMES))
+                return ok(res)
+            if path == "/api/v2/analyse":
+                return ok(analyse_get(cfg, bool(req.get("force"))))
+            if path == "/api/v2/radar/rolle":
+                return ok(radar_rolle(cfg, req))
+            if path == "/api/v2/radar/region":
+                return ok(radar_region(cfg, req))
+            if path == "/api/v2/radar/task":
+                return ok(radar_task(cfg, req))
+            if path == "/api/v2/vorschlag":
+                return ok(vs_list(str(req.get("art") or "")))
+            if path == "/api/v2/vorschlag/set":
+                return ok(vs_set(cfg, req))
+            if path == "/api/v2/vorschlag/regionen":
+                return ok(vs_regionen(cfg, web=req.get("web", True) is not False))
+            if path == "/api/v2/vorschlag/kontakte":
+                return ok({"ok": True, "n": vs_linkedin(cfg)})
+            if path == "/api/v2/aktiv":
+                return ok(aktiv_view(cfg))
+            if path == "/api/v2/hinweis":
+                return ok(hint_get(cfg))
+            if path == "/api/v2/hinweis/set":
+                return ok(tageshinweis_set(req))
+            if path == "/api/v2/radar/frage":
+                return ok(radar_frage(cfg, req))
+            if path == "/api/v2/radar/frage/status":
+                return ok(radar_frage_status())
+            if path == "/api/v2/radar/linkedin":
+                return ok(radar_linkedin(cfg, req))
+            if path == "/api/v2/tpl/status":
+                return ok(vorlagen.status(vault, cfg, str(req.get("kunde") or "")))
+            if path == "/api/v2/unterwegs/status":
+                return ok(uw_status(cfg, bool(req.get("pruefen"))))
+            if path == "/api/v2/unterwegs/paket":
+                return ok(uw_paket(cfg))
+            if path == "/api/v2/unterwegs/koppeln":
+                return ok(uw_koppeln(cfg, str(req.get("name") or "")))
+            if path == "/api/v2/unterwegs/weg":
+                return ok(uw_weg(cfg, str(req.get("geraet") or "")))
+            if path == "/api/v2/unterwegs/jetzt":
+                _uw["spiegel_at"] = 0.0
+                _uw["kern"] = ""
+                uw_tick(cfg, force=True)
+                return ok(uw_status(cfg))
+            if path == "/api/v2/mobil/status":
+                return ok(mobil_status(load_cfg()))
+            if path == "/api/v2/mobil/now":
+                cfg_ = load_cfg()
+                if not cfg_["app"].get("mobil_dir") or not Path(cfg_["app"]["mobil_dir"]).is_dir():
+                    raise c.Conflict("Bitte zuerst den Ordner fürs Handy wählen und speichern.")
+                _mob["last"] = time.time()
+                mobil_write(cfg_, ui_get(), force=True)
+                return ok(mobil_status(cfg_))
+            if path == "/api/v2/wp/list":
+                return ok(wp_list(load_cfg()))
+            if path == "/api/v2/wp/view":
+                return ok(wp_view(load_cfg(), str(req.get("name") or "")))
+            if path == "/api/v2/wp/act":
+                return ok(wp_act(load_cfg(), req))
+            if path == "/api/v2/kunde/people":
+                cfg = load_cfg()
+                return ok(workplace.kunde_people(Path(cfg["vault_path"]), str(req.get("kunde") or ""), cfg.get("self_names") or []))
+            if path == "/api/v2/werk/info":
+                return ok({"tpl": vorlagen.status(vault, cfg, str(req.get("kunde") or "")),
+                           "sources": werk_sources(cfg, str(req.get("kunde") or ""), str(req.get("project_dir") or "")),
+                           "recent": vorlagen.recent_docs(vault), "claude": bool(c.find_claude()),
+                           "kdocs": vorlagen.kunde_docs(vault, str(req.get("kunde") or ""), (c.LAST or {}).get("projects") or []),
+                           "jobs": [j for k, j in c.JOBS.items() if k.startswith("doc:")][-6:]})
+            if path == "/api/v2/eingang/zeile":
+                return ok(eingang_zeile(load_cfg(), req))
+            if path == "/api/v2/werk/vorbilder":
+                return ok({"items": vorlagen.vorbilder(vault, str(req.get("kind") or ""), str(req.get("title") or ""), str(req.get("kunde") or ""))})
+            if path == "/api/v2/werk/prompt":
+                p, out = werk_prompt(cfg, req)
+                return ok({"prompt": p, "out": out})
+            if path == "/api/v2/werk/start":
+                return ok(werk_start(cfg, req))
+            if path == "/api/v2/office/info":
+                return ok(office.info(vault, str(req.get("path") or ""), req.get("pdf", True)))
+            if path == "/api/v2/office/liste":
+                rel = str(req.get("path") or "")
+                if "/" not in rel:                    # Verweis wie [[Name]] im Editor: erst die Datei dazu suchen
+                    rel = _note_path(vault, rel).relative_to(vault.resolve()).as_posix()
+                return ok(dict(workplace.doc_list(vault, rel), rel=rel))
+            if path == "/api/v2/werk/stand":      # Läuft das bestellte Dokument noch? Die Projektseite holt die Datei, sobald sie da ist.
+                return ok(werk_stand(vault, [str(x) for x in req.get("out") or []][:10]))
+            if path == "/api/v2/office/leser":
+                return ok(office_leser(vault, cfg, str(req.get("path") or ""), req.get("rollen") or [], req.get("seiten"), req.get("quellen") or []))
+            if path == "/api/v2/office/ki":
+                return ok(office_ki_start(vault, cfg, str(req.get("path") or ""), req.get("auftrag"), req.get("seiten"), str(req.get("modus") or "aendern"),
+                                          req.get("quellen") or [], stelle=req.get("stelle")))
+            if path == "/api/v2/office/quellen":
+                return ok(office_quellen(vault, cfg, str(req.get("path") or "")))
+            if path == "/api/v2/office/folie":
+                return ok(office_folie(vault, cfg, str(req.get("path") or ""), str(req.get("op") or ""), req.get("nr") or 0, req.get("to") or 0))
+            if path == "/api/v2/office/stelle":
+                pdf, _ = office.preview_pdf(vault, str(req.get("path") or ""))
+                return ok({"text": office.stelle(pdf, int(req.get("seite") or 0), float(req.get("x") or 0), float(req.get("y") or 0))})
+            if path == "/api/v2/office/uebersetzen":
+                return ok(office_uebersetzen(vault, cfg, str(req.get("path") or ""), str(req.get("sprache") or "en")))
+            if path == "/api/v2/office/umwandeln":
+                return ok(office_umwandeln(vault, cfg, str(req.get("path") or ""), str(req.get("ziel") or ""), req.get("quellen") or []))
+            if path == "/api/v2/office/merk":
+                office._file(vault, str(req.get("path") or ""))
+                return ok({"merk": office_merk(str(req.get("path") or ""), req.get("nr") or 0, req.get("text"))})
+            if path == "/api/v2/office/ki/status":
+                return ok(office_ki_status(str(req.get("path") or "")))
+            if path == "/api/v2/office/oeffnen":        # mit dem Standardprogramm (Word, PowerPoint, Bildanzeige …)
+                if not os_open(office._file(vault, str(req.get("path") or ""))):
+                    raise c.Conflict("Für diese Datei wurde kein passendes Programm gefunden.")
+                return ok()
+            if path == "/api/v2/office/zeigen":
+                rel_ = str(req.get("path") or "")
+                if rel_ and c.inside(vault, Path(vault) / rel_) and (Path(vault) / rel_).is_dir():
+                    os_open(Path(vault) / rel_)          # Ordner öffnen
+                else:
+                    os_open(office._file(vault, rel_), reveal=True)
+                return ok()
+            if path == "/api/v2/office/zurueck":
+                return ok(office_ki_undo(vault, cfg, str(req.get("path") or ""), str(req.get("id") or "")))
+            if path == "/api/v2/pdf":
+                return ok({"pdf": vorlagen.pdf_export(vault, str(req.get("path") or ""))})
+            if path == "/api/v2/note/read":
+                return ok(note_read(vault, str(req.get("path") or "")))
+            if path == "/api/v2/note/save":
+                return ok(note_save(vault, cfg, str(req.get("path") or ""), req.get("text", ""), req.get("mtime")))
+            if path == "/api/v2/pick_folder":
+                st0 = str(req.get("start") or "")
+                if st0 == "vault":
+                    st0 = load_cfg().get("vault_path") or ""          # Auswahl beginnt im Vault, nicht im zuletzt benutzten Ordner
+                return ok({"path": HOOKS["pick_folder"](st0) or ""})
+            if path == "/api/v2/backup/status":
+                return ok(backup_info(cfg))
+            if path == "/api/v2/backup/plan":
+                return ok(backup_clean_plan(cfg, req))
+            if path == "/api/v2/backup/clean":
+                return ok(backup_clean(cfg, {str(x) for x in req.get("files") or []}))
+            if path == "/api/v2/backup/now":
+                backup_start(cfg, manual=True)
+                return ok()
+            if path == "/api/v2/inbox/desktop":
+                return ok(desktop_link(cfg))
+            if path == "/api/v2/ws/switch":
+                return ok(ws_switch(str(req.get("path") or "")))
+            if path == "/api/v2/setup/caltest":
+                return ok(einrichtung.caltest(str(req.get("url") or "")))
+            if path == "/api/v2/setup/done":
+                save_cfg_patch({"setup_done": True})
+                return ok()
+            if path == "/api/v2/export":
+                res = einrichtung.export(APP_DIR, DATA_DIR, VERSION)
+                os_open(res["path"], reveal=True)
+                return ok(res)
+            if path == "/api/v2/avatar":    # Profilbild; das alte wird nie gelöscht, sondern umbenannt
+                f = DATA_DIR / "profilbild.jpg"
+                data = str(req.get("data") or "")
+                raw = None
+                if data:      # erst prüfen, dann das alte Bild beiseitelegen: ein ungültiger Upload lässt das Foto stehen
+                    m = re.match(r"^data:image/jpeg;base64,([A-Za-z0-9+/=]+)$", data)
+                    if not m or len(data) > 2_000_000:
+                        raise c.Conflict("Bild bitte als JPEG, höchstens etwa 1,5 MB")
+                    try:
+                        raw = base64.b64decode(m.group(1), validate=True)
+                    except ValueError:
+                        raise c.Conflict("Bild bitte als JPEG, höchstens etwa 1,5 MB")
+                    if not raw.startswith(b"\xff\xd8"):
+                        raise c.Conflict("Das ist kein JPEG-Bild")
+                wide = None       # zweites Bild mit Reserve am Rand, damit das bewegte Foto keine Kanten zeigt
+                wd = str(req.get("wide") or "")
+                if raw and wd:
+                    m = re.match(r"^data:image/jpeg;base64,([A-Za-z0-9+/=]+)$", wd)
+                    try:
+                        wide = base64.b64decode(m.group(1), validate=True) if m and len(wd) <= 3_000_000 else None
+                    except ValueError:
+                        wide = None
+                    if wide and not wide.startswith(b"\xff\xd8"):
+                        wide = None
+                fr = DATA_DIR / "profilbild-rand.jpg"
+                if "data" in req:   # neues Bild oder ausdrücklich „Foto entfernen“ (data leer)
+                    for src, nm in ((f, "profilbild-"), (fr, "profilbild-rand-")):
+                        if src.exists():
+                            src.replace(_backup_name(nm, ".jpg"))
+                if raw:
+                    f.write_bytes(raw)
+                    if wide:
+                        fr.write_bytes(wide)
+                    save_cfg_patch({"avatar": ""})
+                if "name" in req:
+                    save_cfg_patch({"user_name": str(req.get("name") or "").strip()[:60]})
+                ui_refresh_soon()
+                return ok({"photo": f.exists()})
+            if path == "/api/v2/firmenlogo":    # die Oberfläche schickt immer ein PNG; leer heißt entfernen
+                return ok(firmenlogo_set(str(req.get("data") or "")))
+            if path == "/api/v2/face":    # rundes Gesicht fürs App-Symbol; das alte wandert in backup/
+                f = DATA_DIR / "gesicht.png"
+                data = str(req.get("data") or "")
+                if data:
+                    m = re.match(r"^data:image/png;base64,([A-Za-z0-9+/=]+)$", data)
+                    if not m or len(data) > 1_500_000:
+                        raise c.Conflict("Symbol bitte als PNG")
+                    try:
+                        raw = base64.b64decode(m.group(1), validate=True)
+                    except ValueError:
+                        raise c.Conflict("Symbol bitte als PNG")
+                    if not raw.startswith(b"\x89PNG\r\n\x1a\n"):
+                        raise c.Conflict("Das ist kein PNG-Bild")
+                    if f.exists() and f.read_bytes() == raw:
+                        return ok({"face": True})
+                if "data" not in req:      # ohne Angabe nichts ändern; entfernen nur mit ausdrücklich leerem data
+                    return ok({"face": f.exists()})
+                if f.exists():
+                    f.replace(_backup_name("gesicht-", ".png"))
+                if data:
+                    f.write_bytes(raw)
+                HOOKS["icon_changed"]()
+                return ok({"face": f.exists()})
+            if path == "/api/v2/focus":
+                d_ = str(req.get("date") or today.isoformat())[:10]
+                txt = str(req.get("text") or "").strip()[:200]
+                state_update(lambda st: st.setdefault("focus", {}).__setitem__(d_, txt))
+                ui_refresh_soon()
+                return ok({"focus": txt})
+            if path == "/api/v2/slot":
+                act = req.get("action")
+                s_ = {k: str(req.get(k) or "") for k in ("date", "start", "end", "title", "for_key")}
+                if act == "add":
+                    if not (re.fullmatch(r"\d{4}-\d{2}-\d{2}", s_["date"]) and re.fullmatch(r"\d{2}:\d{2}", s_["start"]) and re.fullmatch(r"\d{2}:\d{2}", s_["end"])):
+                        raise c.Conflict("Zeit ungültig")
+                    if workplace.kern_on(vault):
+                        s_["id"] = workplace.kern_write(vault, cfg, lambda k: k.block_neu(s_["date"], s_["start"], s_["end"], s_["title"] or "Eingeplant", s_["for_key"], str(req.get("projekt") or "")))
+                        ui_refresh_soon()
+                        return ok({"slots": slots_lesen(vault)})
+                    s_["id"] = hashlib.sha1((s_["date"] + s_["start"] + s_["title"]).encode()).hexdigest()[:10]
+                    s_["status"] = "eingeplant"
+                    state_update(lambda st: st.__setitem__("slots", [x for x in st.get("slots", []) if x.get("id") != s_["id"]][-200:] + [s_]))
+                elif act == "drop":   # nicht löschen, nur als verworfen markieren
+                    rid = str(req.get("id") or "")
+                    if workplace.kern_on(vault):
+                        workplace.kern_write(vault, cfg, lambda k: k.delete("termin", rid, "Nicht mehr eingeplant: " + k.name_of("termin", rid)) or {"ok": True})
+                        ui_refresh_soon()
+                        return ok()
+                    state_update(lambda st: [x.__setitem__("status", "verworfen") for x in st.get("slots", []) if x.get("id") == rid])
+                else:
+                    raise c.Conflict("Unbekannte Aktion")
+                ui_refresh_soon()
+                return ok()
+            if path == "/api/v2/kunde/ruhig":         # Kunde als Nebenprojekt: Ampel nie rot (state.json, nichts im Vault)
+                n, on = str(req.get("kunde") or "").strip()[:200], bool(req.get("on"))
+                if not n:
+                    raise c.Conflict("Kunde fehlt")
+                state_update(lambda s: s.__setitem__("kunde_status", dict({a: b for a, b in (s.get("kunde_status") or {}).items() if a != n or b != "nebenprojekt"},
+                                                                          **({n: "nebenprojekt"} if on else {}))))
+                state_update(lambda s: s.__setitem__("kunde_ruhig", sorted(set([x for x in s.get("kunde_ruhig", []) if x != n] + ([n] if on else [])))))
+                return ok({"kunde_ruhig": state_get().get("kunde_ruhig", [])})
+            if path == "/api/v2/kunde/status":       # Kundenstatus (aktiv, nebenprojekt, ruht, ehemalig) in state.json, nichts im Vault
+                n, stt = str(req.get("kunde") or "").strip()[:200], str(req.get("status") or "aktiv").strip()
+                if not n or stt not in KUNDE_STATUS:
+                    raise c.Conflict("Kunde oder Status fehlt")
+                def fn(s):
+                    d = dict(s.get("kunde_status", {}))
+                    if stt == "aktiv":
+                        d.pop(n, None)
+                    else:
+                        d[n] = stt
+                    s["kunde_status"] = d
+                    s["kunde_ruhig"] = sorted(set([x for x in s.get("kunde_ruhig", []) if x != n] + ([n] if stt == "nebenprojekt" else [])))
+                state_update(fn)
+                log_protocol("Kundenstatus: %s → %s" % (n, KUNDE_STATUS[stt]))
+                neben_jetzt(vault)
+                ui_refresh_soon()
+                return ok({"kunde_status": state_get().get("kunde_status", {})})
+            if path == "/api/v2/kunde/wv":           # Wiedervorlage: Ampel schweigt bis zum Datum, dazu eine Aufgabe mit Frist in der Daily Note
+                n, tage = str(req.get("kunde") or "").strip()[:200], int(req.get("tage") or 0)
+                if not n or not 1 <= tage <= 120:
+                    raise c.Conflict("Kunde oder Termin fehlt")
+                bis = (dt.date.today() + dt.timedelta(days=tage)).isoformat()
+                state_update(lambda s: s.__setitem__("kunde_wv", dict({k: v for k, v in s.get("kunde_wv", {}).items() if v > dt.date.today().isoformat()}, **{n: bis})))
+                r = {}
+                if req.get("task", True):
+                    r = workplace.task_add(Path(cfg["vault_path"]), cfg, daily_today()["path"], "Wiedervorlage: %s" % n, due=bis)
+                log_protocol("Wiedervorlage %s am %s" % (n, bis))
+                ui_refresh_soon()
+                return ok({"bis": bis, "task": bool(r)})
+            if path.startswith("/api/v2/social/"):
+                return ok(social_route(cfg, path.rsplit("/", 1)[-1], req))
+            if path == "/api/v2/eingang/ablegen":
+                return ok(eingang_ablegen(load_cfg(), req))
+            if path == "/api/v2/eingang/zurueck":
+                return ok(eingang_zurueck(load_cfg(), req))
+            if path == "/api/v2/beitraege":
+                return ok(beitraege_read(load_cfg()))
+            if path == "/api/v2/beitraege/set":
+                return ok(beitraege_set(load_cfg(), req))
+            if path == "/api/v2/beitraege/bild":
+                return ok(beitraege_bild(load_cfg(), req))
+            if path == "/api/v2/beitraege/alt":
+                return ok(bt_alt_start(load_cfg(), req))
+            if path == "/api/v2/beitraege/alt/status":
+                return ok(bt_alt_status(load_cfg()))
+            if path == "/api/v2/beitraege/neu":
+                enqueue("routine", "beitraege", front=True)
+                return ok({"queue": len(_queue)})
+            if path == "/api/v2/eingang":
+                return ok(eingang_start(req))
+            if path == "/api/refresh":
+                ui_get(force=True, wait=False)
+                return ok()
+            if path == "/api/update/apply":
+                u = update_check()
+                if u.get("error"):
+                    raise c.Conflict(u["error"])
+                if not u["available"]:
+                    raise c.Conflict("Kein Update gefunden in " + u["source"])
+                if not u["newer"] and not req.get("force"):
+                    raise c.Conflict("Fassung %s ist nicht neuer als die installierte %s" % (u["available"], u["installed"]))
+                HOOKS["apply_update"](u["source"])
+                return ok(u)
+            if path == "/api/app":
+                act = req.get("action")
+                if act in ("doc_window", "doc_window_close"):
+                    rel = str(req.get("arg") or "")
+                    if act == "doc_window":
+                        office._file(vault, rel)          # nur Dateien im Vault
+                    return ok({"opened": bool(HOOKS[act](rel))})
+                if act not in ("show_main", "toggle_float", "show_float", "float_opacity", "float_flags", "float_size", "float_hover", "float_drag", "quit", "reload"):
+                    raise c.Conflict("Unbekannte Aktion")
+                if act == "float_opacity":
+                    save_cfg_patch({"float_opacity": float(req.get("value", 0.82))})
+                    HOOKS[act](float(req.get("value", 0.82)))
+                elif act == "float_flags":
+                    flags = {k: bool(v) for k, v in (req.get("flags") or {}).items()
+                             if k in ("float_hide_share", "float_hide_meeting", "float_clickthrough", "float_compact")}
+                    save_cfg_patch(flags)
+                    HOOKS[act](flags)
+                else:
+                    HOOKS[act](req.get("arg"))
+                return ok()
+        except (c.Conflict, K.KernFehler) as cf:
+            return self.send(409, json.dumps({"error": str(cf)}, ensure_ascii=False))
+        except sqlite3.OperationalError as ex:
+            traceback.print_exc()
+            return self.send(409, json.dumps({"error": "Die Datenbank ist gerade belegt oder nicht lesbar (%s). Bitte gleich noch einmal versuchen." % ex}, ensure_ascii=False))
+        except KeyError as ex:
+            return self.send(400, json.dumps({"error": "Angabe fehlt: %s" % ex}, ensure_ascii=False))
+        except UnicodeDecodeError:
+            traceback.print_exc()
+            return self.send(409, json.dumps({"error": "Die Datei ist nicht als UTF-8 gespeichert. Bitte einmal in Obsidian öffnen und neu speichern, dann geht es hier."}, ensure_ascii=False))
+        except (ValueError, TypeError, AttributeError, StopIteration) as ex:
+            traceback.print_exc()     # im Protokoll für die Fehlersuche, für die Oberfläche eine verständliche Meldung
+            return self.send(400, json.dumps({"error": "Ungültige Angabe (%s)" % (str(ex) or type(ex).__name__)}, ensure_ascii=False))
+        except Exception as ex:
+            traceback.print_exc()
+            return self.send(500, json.dumps({"error": str(ex)}, ensure_ascii=False))
+        # alles Übrige (z. B. /api/event, /api/news/merken) wie bisher
+        self.rfile = __import__("io").BytesIO(body)
+        # Schreibende Altwege: Neuaufbau anmelden, bevor die Antwort rausgeht. Sonst lädt die Oberfläche direkt danach
+        # den alten Stand und der nächste Klick scheitert mit „Zeile wurde inzwischen geändert“.
+        self._wr_refresh = path in ("/api/event", "/api/news/merken", "/api/followup", "/api/capture", "/api/todo")
+        return super().do_POST()
+
+    def send(self, code, body, ctype="application/json; charset=utf-8"):
+        if getattr(self, "_wr_refresh", False) and code == 200:
+            self._wr_refresh = False
+            ui_refresh_soon()
+        return super().send(code, body, ctype)
+
+
+def start_server():
+    cfg = load_cfg()
+    port = int(cfg["port"])
+    srv = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    threading.Thread(target=scheduler, daemon=True).start()
+    threading.Thread(target=uw_loop, daemon=True).start()
+    threading.Thread(target=vault_watch, daemon=True).start()
+
+    def _leer_beim_start():
+        try:
+            cf = load_cfg()
+            if cf.get("vault_path"):
+                inbox_leere_ordner(Path(cf["vault_path"]), cf)
+        except Exception:
+            traceback.print_exc()
+    _t = threading.Timer(30, _leer_beim_start)
+    _t.daemon = True
+    _t.start()
+    threading.Thread(target=lambda: ui_get(wait=False), daemon=True).start()
+    return srv, "http://127.0.0.1:%d" % port
+
+
+if __name__ == "__main__":
+    srv, url = start_server()
+    print("Workplace (ohne Desktop-Hülle) auf", url)
+    try:
+        while True:
+            time.sleep(3600)
+    except KeyboardInterrupt:
+        pass

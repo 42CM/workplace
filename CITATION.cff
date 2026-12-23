@@ -1,0 +1,16 @@
+cff-version: 1.2.0
+message: "Wenn du work/place zitierst, nutze bitte diese Angaben. / If you cite work/place, please use these details."
+title: "work/place"
+type: software
+abstract: "Desktop app for Windows and macOS that reads a folder of Markdown notes and a calendar and uses an AI assistant to prepare meetings, file dictated notes and draft documents."
+authors:
+  - family-names: Mainka
+    given-names: Christian
+    website: "https://www.christian-mainka.de"
+license: EUPL-1.2
+keywords:
+  - obsidian
+  - claude
+  - meeting preparation
+  - markdown notes
+  - voice dictation

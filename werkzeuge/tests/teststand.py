@@ -1,0 +1,296 @@
+"""Startet work/place auf einer Wegwerf-Kopie, damit Klick- und Aufgabentests nie einen echten Ordner berühren.
+
+Aufruf: python werkzeuge/tests/teststand.py <arbeitsordner> [--port 8801] [--vorlage <ordner>]
+
+Ohne --vorlage entsteht der Beispiel-Workplace mit erfundenen Namen (workplace_demo.py) samt Zusatzdaten für die Tests.
+Mit --vorlage wird <ordner>/vault und <ordner>/data (config.json, state.json, aliases.json) kopiert; die Vorlage bleibt unverändert.
+
+Im Teststand gilt immer: kein Netz, kein Mikrofon (Diktat liefert den Text aus <arbeitsordner>/diktat.txt), keine echte KI (ein Platzhalter-Programm antwortet), nichts wird in Word, Obsidian oder
+im Browser geöffnet. Was geöffnet worden wäre, steht in <arbeitsordner>/geoeffnet.log.
+"""
+import argparse
+import datetime as dt
+import json
+import os
+import shutil
+import stat
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+HIER = Path(__file__).resolve().parent
+CODE = HIER.parent.parent
+
+KI = '''#!/usr/bin/env python3
+import json, re, sys, time
+a = sys.argv[1:]
+if "--version" in a:
+    print("2.0.0 (Claude Code)"); sys.exit(0)
+if a[:1] == ["auth"]:
+    print(json.dumps({"loggedIn": True, "authMethod": "claude.ai"})); sys.exit(0)
+try:
+    auftrag = sys.stdin.read() + " ".join(a)
+except Exception:
+    auftrag = ""
+time.sleep(1.5)
+m = re.search("Ändere die bestehende Datei „([^“]+[.]pptx)“", auftrag)
+if m and "TESTKÜRZUNG" in auftrag:      # echte Änderung an der Datei: Folie 3 behält nur den ersten Punkt
+    from pptx import Presentation
+    p = Presentation(m.group(1))
+    tf = p.slides[2].placeholders[1].text_frame
+    for x in list(tf.paragraphs)[1:]:
+        x._p.getparent().remove(x._p)
+    p.save(m.group(1))
+    print("GEÄNDERT: Folie 3 gekürzt."); sys.exit(0)
+if "STAMMDATEN:" in auftrag:      # Kontakte im Internet prüfen: feste Funde für Personen, eine verbotene und eine private Quelle dazu
+    P, O = [], []
+    for l in auftrag.splitlines():
+        m = re.match("- id ([a-z]+-[0-9a-f]+): ([^|]+) [|] (.*)", l)
+        if not m:
+            continue
+        i, n, st = m.groups()
+        q = lambda w, u="https://www.beispiel.example.org/team", **k: dict(wert=w, quelle=u, **k)
+        if i.startswith("org"):
+            O.append({"id": i, "angaben": {"ort": q("Musterstadt"), "website": q("https://www.beispiel.example.org")}})
+        elif "Niemand" in n:
+            P.append({"id": i, "angaben": {}})
+        else:
+            mail = n.split()[-1].lower().replace("ä", "ae").replace("ö", "oe").replace("ü", "ue").replace("ß", "ss") + "@example.org"
+            P.append({"id": i, "angaben": {"funktion": q("Leitung Testbereich", hinweis="laut Teamseite"), "email": q(mail),
+                                           "organisation": q("Netzwerk Fremdquelle", "https://www.linkedin.com/in/x")}})
+    print("Ich habe gesucht.")
+    print("STAMMDATEN: " + json.dumps({"organisationen": O, "personen": P}, ensure_ascii=False)); sys.exit(0)
+if "EINSORTIERT:" in auftrag:      # Dateien aus der Inbox: Zuordnung allein nach dem ausgelesenen Inhalt, damit der Test merkt, wenn eine Dateiart nicht lesbar ist
+    if "TESTABBRUCH" in auftrag:
+        print("Testabbruch"); sys.exit(1)
+    projekte = re.findall("(?m)^- (.+?)(?: [(][^|]*[)])? [|] ", auftrag.split("## Projekte")[1].split("## Andere Ordner")[0])
+    ordner = re.findall("(?m)^- (.+)$", auftrag.split("## Andere Ordner")[1].split("## Antwort")[0])
+    out = []
+    for teil in re.split("(?m)^### ", auftrag.split("## Einträge")[1])[1:]:
+        name, inhalt = teil.splitlines()[0].split(": ", 1)[1], teil[len(teil.splitlines()[0]):]
+        if "OHNEANTWORT" in inhalt:
+            continue
+        p = next((x for x in projekte if x in inhalt), "")
+        o = {"name": name, "titel": "Beispielinhalt zu " + (p or "einem allgemeinen Thema"), "notizen": ["Erste Notiz aus dem Inhalt", "- [ ] Zweite Notiz mit Kästchen"], "projekt": p, "ziel": "", "sicher": bool(p), "grund": "Der Inhalt nennt das Projekt."}
+        if not p:
+            o.update(ziel=ordner[0] if ordner and "NURKUNDE" not in inhalt else "Projekte", alternativen=projekte[:1], grund="Der Inhalt nennt kein Projekt.")
+        if "Frist" in inhalt:
+            o["frage"] = "Soll die Frist als Aufgabe ins Projekt?"
+        out.append(o)
+    print("Ich habe alles gelesen."); print("EINSORTIERT:"); print(json.dumps(out, ensure_ascii=False)); sys.exit(0)
+if "mit QUELLEN: beginnt" in auftrag:     # Quellensuche: feste Antwort mit guten, toten, doppelten und verbotenen Adressen
+    e = lambda n, pfad, **k: dict({"name": n, "url": "https://www.example.org/" + pfad, "bezug": "Datenkultur", "grund": "Passt zum Thema."}, **k)
+    print("QUELLEN: " + json.dumps({
+        "news": [e("Fachportal Beispiel", "fachportal", art="web"), e("Totes Portal", "tot", art="rss"), e("Podcast Beispiel", "podcast.xml", art="podcast"),
+                 e("Altes Portal", "alt.xml", art="rss"), dict(e("Eigenes Netz", ""), url="http://127.0.0.1/feed", art="rss")],
+        "suche": [{"begriff": "Stadt Musterstadt", "bezug": "Datenkultur", "grund": "Kein eigener Feed."}],
+        "event": [e("Verband Beispiel", "termine"), e("Verein ohne Termine", "leer.ics")],
+        "thema": [{"name": "Datenkultur", "begriffe": ["Datenkultur", "Datenkompetenz"], "grund": "Kommt in Projekten vor."}]}, ensure_ascii=False))
+    sys.exit(0)
+print("Testlauf ohne KI: nichts geändert.")
+'''
+
+
+def zusatz(v: Path):
+    """Mehr Stoff für die Tests: Brain Dump, Datei in der Inbox, Dokumente, gleiche Aufgabe an zwei Stellen, Zusagen."""
+    bd = v / "Inbox" / "Brain Dump.md"
+    bd.write_text(bd.read_text(encoding="utf-8") + "\n- Idee: Checkliste für den Lenkungskreis\n- Rückruf bei der Stadt Musterstadt\n", encoding="utf-8")
+    up = v / "Inbox" / "Inbox Upload"
+    up.mkdir(parents=True, exist_ok=True)
+    (up / "Protokoll Beispiel.txt").write_text("Protokoll, erfundener Inhalt.\n", encoding="utf-8")
+    projekte = sorted(p for p in (v / "Projekte").rglob("*.md") if p.stem in (p.parent.name, "! " + p.parent.name))
+    heute = dt.date.today()
+    if projekte:
+        (projekte[0].parent / "Dokumente").mkdir(exist_ok=True)
+        office_dateien(projekte[0].parent / "Dokumente")
+    for i, p in enumerate(projekte):
+        dok = p.parent / "Dokumente"
+        dok.mkdir(exist_ok=True)
+        for name in ("Konzept V1.md", "Konzept V2.md"):
+            (dok / name).write_text("# %s\n\nBeispieltext, %s.\n" % (name[:-3], p.parent.name), encoding="utf-8")
+        t = p.read_text(encoding="utf-8").rstrip("\n")
+        t += "\n\n## Aufgaben Test\n\n- [ ] Unterlagen für %s zusammenstellen 📅 %s\n- [ ] Rückmeldung zu %s einholen 📅 %s\n- [ ] Offener Punkt ohne Datum zu %s\n" % (
+            p.parent.name, heute, p.parent.name, heute - dt.timedelta(days=2), p.parent.name)
+        p.write_text(t, encoding="utf-8")
+    tag = v / "Tage" / str(heute.year) / heute.strftime("%Y-%m") / ("%s.md" % heute)
+    if projekte:
+        n = projekte[0].parent.name
+        zeilen = "\n## [[%s]]\n\nTestnotiz.\n- [ ] Unterlagen für %s zusammenstellen 📅 %s\n- [ ] Zahlen liefern #zusage an [[Anna Weber]] 📅 %s\n" % (n, n, heute, heute)
+        tag.parent.mkdir(parents=True, exist_ok=True)
+        alt = tag.read_text(encoding="utf-8") if tag.exists() else "---\ntyp: daily\ndatum: %s\n---\n# %s\n" % (heute, heute)
+        tag.write_text(alt.rstrip("\n") + "\n" + zeilen, encoding="utf-8")
+    kalender(v, projekte[0].parent.name if projekte else "Beispiel")
+
+
+def kalender(v: Path, projekt=""):
+    """Kleiner Kalender (System/calendar.ics): Einzeltermine, eine Serie, ein mehrtägiger und ein privater Termin."""
+    tag = dt.date.today()
+    werktag = lambda n: tag + dt.timedelta(days=n + (0 if (tag + dt.timedelta(days=n)).weekday() < 5 else 2))
+    z = lambda d, h: d.strftime("%Y%m%dT") + "%02d0000" % h
+    ev = [("t1", werktag(0), 15, "Rückblick %s" % projekt, ""), ("t2", werktag(1), 10, "Lenkungskreis %s" % projekt, ""), ("t3", werktag(2), 14, "Abstimmung Anna Weber", ""),
+          ("t4", werktag(3), 9, "Privater Termin", ""), ("t5", werktag(6), 11, "Workshop Quellen", ""), ("t6", werktag(1), 8, "Wochenrunde", "RRULE:FREQ=WEEKLY;COUNT=6\r\n")]
+    out = ["BEGIN:VCALENDAR\r\nVERSION:2.0\r\n"]
+    for uid, d, h, titel, rr in ev:
+        out.append("BEGIN:VEVENT\r\nUID:%s@example.org\r\nDTSTART:%s\r\nDTEND:%s\r\nSUMMARY:%s\r\nLOCATION:Raum 1\r\n%sEND:VEVENT\r\n" % (uid, z(d, h), z(d, h + 1), titel, rr))
+    out.append("BEGIN:VEVENT\r\nUID:t7@example.org\r\nDTSTART;VALUE=DATE:%s\r\nDTEND;VALUE=DATE:%s\r\nSUMMARY:Messe Musterstadt\r\nEND:VEVENT\r\n"
+               % ((tag + dt.timedelta(days=9)).strftime("%Y%m%d"), (tag + dt.timedelta(days=12)).strftime("%Y%m%d")))
+    (v / "System").mkdir(exist_ok=True)
+    (v / "System" / "calendar.ics").write_text("".join(out) + "END:VCALENDAR\r\n", encoding="utf-8", newline="")
+
+
+def office_dateien(ordner: Path):
+    """Präsentation und Textdokument für die Ansichten des Editors. Ohne python-pptx/python-docx entfallen sie."""
+    try:
+        from docx import Document
+        from pptx import Presentation
+    except ImportError:
+        return
+    pr = Presentation()
+    s = pr.slides.add_slide(pr.slide_layouts[0])
+    s.shapes.title.text, s.placeholders[1].text = "Projektstand Beispiel", "Muster GmbH"
+    for titel, punkte in (("Ziel", ["Ein gemeinsamer Katalog", "Klare Zuständigkeit"]), ("Stand", ["Workshop durchgeführt", "Quellen gesammelt", "Rückfragen offen"]),
+                          ("Quellen", ["Lager: zehn Quellen", "Einkauf: fünf Quellen"]), ("Stand", ["Beispieltext mit vielen Wörtern " * 25]), ("Ausblick", ["Start im Januar"])):
+        s = pr.slides.add_slide(pr.slide_layouts[1])
+        s.shapes.title.text, tf = titel, s.placeholders[1].text_frame
+        tf.text = punkte[0]
+        for x in punkte[1:]:
+            tf.add_paragraph().text = x
+    pr.save(str(ordner / "Teststand Folien.pptx"))
+    d = Document()
+    d.add_heading("Protokoll Beispiel", 0)
+    for titel in ("Ergebnisse", "Vereinbarungen", "Offene Punkte"):
+        d.add_heading(titel, 1)
+        for _ in range(9):
+            d.add_paragraph("Am 10. Dezember haben sechs Abteilungen ihre Quellen vorgestellt. Ziel war ein gemeinsames Bild. " * 4)
+    d.save(str(ordner / "Teststand Protokoll.docx"))
+
+
+def aufbauen(ziel: Path, port: int, vorlage=None):
+    if ziel.exists() and any(ziel.iterdir()) and not (ziel / "teststand.txt").exists():
+        sys.exit("Der Arbeitsordner ist nicht leer und kein Teststand: %s" % ziel)
+    shutil.rmtree(ziel, ignore_errors=True)
+    for d in ("data", "sicher", "tmp", "home", "bin"):
+        (ziel / d).mkdir(parents=True)
+    (ziel / "teststand.txt").write_text("Wegwerf-Ordner von werkzeuge/tests/teststand.py\n", encoding="utf-8")
+    v = ziel / "vault"
+    if vorlage:
+        shutil.copytree(Path(vorlage) / "vault", v)
+        for f in ("config.json", "state.json", "aliases.json"):
+            q = Path(vorlage) / "data" / f
+            if q.exists():
+                shutil.copy2(q, ziel / "data" / f)
+        cfg = json.loads((ziel / "data" / "config.json").read_text(encoding="utf-8-sig"))
+    else:
+        subprocess.run([sys.executable, str(CODE / "werkzeuge" / "workplace_demo.py"), str(v)], check=True, stdout=subprocess.DEVNULL)
+        zusatz(v)
+        cfg = {"vault_name": "Beispiel", "self_names": ["Alex Beispiel"], "app": {"user_name": "Alex Beispiel", "user_role": "Beratung"}}
+    # alles, was nach außen wirkt, aus
+    cfg.update(vault_path=str(v), port=port, calendar_html_url="", calendar_folder_id="", calendar_url="", calendar_file="")
+    a = cfg.setdefault("app", {})
+    a.update(mobil_on=False, mobil_dir="", unterwegs_on=False, unterwegs_url="", backup_on=False, backup_dir=str(ziel / "sicher"),
+             update_source="", prep_auto=False, stamm_web=False, workspaces=[], tpl_dir="", lang="de")
+    a["routines"] = {k: dict(r, on=False) for k, r in (a.get("routines") or {}).items() if isinstance(r, dict)}
+    (ziel / "data" / "config.json").write_text(json.dumps(cfg, ensure_ascii=False, indent=1), encoding="utf-8")
+    ki = ziel / "bin" / "claude"
+    ki.write_text(KI, encoding="utf-8")
+    ki.chmod(ki.stat().st_mode | stat.S_IXUSR)
+    if os.name == "nt":
+        (ziel / "bin" / "claude.cmd").write_text('@"%s" "%%~dp0claude" %%*\r\n' % sys.executable, encoding="utf-8")
+
+
+def diktat_attrappe(ziel: Path):
+    """Mikrofon und Spracherkennung ersetzen: Jede Aufnahme „hört“ den Text aus <arbeitsordner>/diktat.txt."""
+    import importlib.machinery
+    import types
+    satz = ziel / "diktat.txt"
+    satz.write_text("Rückmeldung an Erika Musterfrau bis Freitag schicken.", encoding="utf-8")
+
+    class InputStream:
+        def __init__(self, callback=None, blocksize=1600, **k):
+            self.cb, self.n, self.an = callback, blocksize, False
+
+        def start(self):
+            import threading
+
+            def lauf():
+                import numpy as np
+                while self.an:
+                    self.cb(np.full((self.n, 1), 0.05, dtype="float32"), self.n, None, None)
+                    time.sleep(0.02)
+            self.an = True
+            threading.Thread(target=lauf, daemon=True).start()
+
+        def stop(self):
+            self.an = False
+
+        close = stop
+
+    class WhisperModel:
+        def __init__(self, *a, **k):
+            pass
+
+        def transcribe(self, *a, **k):
+            return [types.SimpleNamespace(text=satz.read_text(encoding="utf-8"))], None
+    for name, inhalt in (("sounddevice", {"InputStream": InputStream}), ("faster_whisper", {"WhisperModel": WhisperModel})):
+        m = types.ModuleType(name)
+        m.__spec__ = importlib.machinery.ModuleSpec(name, None)
+        m.__dict__.update(inhalt)
+        sys.modules[name] = m
+
+
+def quellen_attrappe(quellenvorschlag):
+    """Antworten für die Quellensuche: Das Netz ist im Teststand aus, die Prüfung der Quellen soll trotzdem laufen."""
+    tag = lambda n: dt.date.today() + dt.timedelta(days=n)
+    rss = lambda d: "<?xml version='1.0'?><rss><channel><item><title>Beispielmeldung</title><link>https://www.example.org/1</link><pubDate>%s</pubDate></item></channel></rss>" % d.isoformat()
+    ics = lambda *t: "BEGIN:VCALENDAR\r\n" + "".join("BEGIN:VEVENT\r\nUID:%d@example.org\r\nDTSTART;VALUE=DATE:%s\r\nSUMMARY:Beispieltagung\r\nEND:VEVENT\r\n" % (i, d.strftime("%Y%m%d")) for i, d in enumerate(t)) + "END:VCALENDAR\r\n"
+    seiten = {"/fachportal": ('<html><link rel="alternate" type="application/rss+xml" href="/feed.xml"></html>', "text/html"), "/feed.xml": (rss(tag(-2)), "text/xml"),
+              "/podcast.xml": (rss(tag(-9)), "text/xml"), "/alt.xml": (rss(tag(-900)), "text/xml"), "/rss/search": (rss(tag(-1)), "text/xml"),
+              "/termine": ('<html><a href="webcal:' + '//www.example.org/termine.ics">Kalender abonnieren</a></html>', "text/html"),
+              "/termine.ics": (ics(tag(-30), tag(20), tag(40)), "text/calendar"), "/leer.ics": (ics(tag(-30)), "text/calendar")}
+
+    def holen(url):
+        from urllib.parse import urlparse
+        u = urlparse(url)
+        if u.hostname not in ("www.example.org", "news.google.com") or u.path not in seiten:
+            raise OSError("404 (Teststand): " + url)
+        return seiten[u.path] + (url,)
+    quellenvorschlag._holen = holen
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("ordner")
+    ap.add_argument("--port", type=int, default=8801)
+    ap.add_argument("--vorlage")
+    o = ap.parse_args()
+    ziel = Path(o.ordner).resolve()
+    aufbauen(ziel, o.port, o.vorlage)
+    tot = "http://127.0.0.1:9"
+    os.environ.update(BRIEFING_DATA=str(ziel / "data"), HOME=str(ziel / "home"), APPDATA=str(ziel / "home"), TMP=str(ziel / "tmp"), TEMP=str(ziel / "tmp"),
+                      PATH=str(ziel / "bin") + os.pathsep + os.environ.get("PATH", ""),
+                      HTTP_PROXY=tot, HTTPS_PROXY=tot, http_proxy=tot, https_proxy=tot, NO_PROXY="127.0.0.1,localhost", no_proxy="127.0.0.1,localhost")
+    sys.dont_write_bytecode = True
+    sys.path.insert(0, str(CODE))
+    os.chdir(CODE)
+    diktat_attrappe(ziel)
+    import quellenvorschlag
+    import server
+    quellen_attrappe(quellenvorschlag)
+
+    def merken(art):
+        def f(ziel_, *a, **k):
+            with open(ziel / "geoeffnet.log", "a", encoding="utf-8") as fh:
+                fh.write("%s\t%s\n" % (art, ziel_))
+            return True
+        return f
+    server.os_open = merken("Datei")
+    server.open_url = merken("Adresse")
+    server.start_server()
+    print("Teststand bereit: http://127.0.0.1:%d  (Ordner %s)" % (o.port, ziel), flush=True)
+    while True:
+        time.sleep(3600)
+
+
+if __name__ == "__main__":
+    main()

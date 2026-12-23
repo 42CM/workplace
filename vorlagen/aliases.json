@@ -1,0 +1,21 @@
+{
+  "_hinweis": "Stichworte im Termintitel -> Name des Projektordners. Reihenfolge zählt: das erste passende Stichwort gewinnt. Groß- und Kleinschreibung egal.",
+  "zuordnung": [
+    [
+      "Beispielkunde",
+      "Name des Projektordners"
+    ]
+  ],
+  "themen_ausblenden": [
+    "daily",
+    "gespräch",
+    "gespraech",
+    "projekt",
+    "vortrag",
+    "workshop",
+    "inbox",
+    "dashboard"
+  ],
+  "_hinweis_optional": "Serientermine, an denen du meist nicht teilnimmst: werden angezeigt, aber nicht vorbereitet und nicht als belegte Zeit gezählt. Teil des Titels, Groß- und Kleinschreibung egal.",
+  "optionale_termine": []
+}

@@ -1,0 +1,667 @@
+/* work/place unterwegs: Handy-App (ab 2.0.70, Woche, Termine, Projekte und Kunden ab 2.0.75, Kopplung bleibt ab 2.0.78, Personen ab 2.0.90)
+   Einsprechen zuerst. Alle Inhalte sind Ende-zu-Ende verschlüsselt: Der Schlüssel liegt nur hier (nicht auslesbar
+   im Browser-Speicher) und auf dem PC. Der Webspace speichert nur unlesbare Pakete.
+   Paketformat und Ableitung wie in unterwegs.py. */
+"use strict";
+(() => {
+const AAD = "workplace-unterwegs/v1/";
+const ALPHA = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+const ITER = 210000;
+const MAX_TON_S = 600;            // 10 Minuten je Aufnahme
+const $ = s => document.querySelector(s);
+const APP = $("#app");
+const enc = new TextEncoder(), dec = new TextDecoder();
+const S = {geraet: null, key: null, sp: null, wartet: 0, aufnahme: null, gesendet: {}, laden: false, offline: false};
+
+/* ---------------------------------------------------------- Hilfen */
+const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
+const b64u = buf => { let s = ""; const b = new Uint8Array(buf); for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode.apply(null, b.subarray(i, i + 0x8000)); return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); };
+const b64uDec = s => { s = String(s || "").replace(/-/g, "+").replace(/_/g, "/"); while (s.length % 4) s += "="; const r = atob(s); const b = new Uint8Array(r.length); for (let i = 0; i < r.length; i++) b[i] = r.charCodeAt(i); return b; };
+const hm = iso => String(iso || "").slice(11, 16);
+const WT = ["So", "Mo", "Di", "Mi", "Do", "Fr", "Sa"];
+const tagName = iso => { const d = new Date(String(iso).slice(0, 10) + "T12:00:00"); const h = new Date(); h.setHours(12, 0, 0, 0); const diff = Math.round((d - h) / 864e5); return diff === 0 ? "heute" : diff === 1 ? "morgen" : diff === -1 ? "gestern" : WT[d.getDay()] + " " + d.getDate() + "." + (d.getMonth() + 1) + "."; };
+const standalone = () => window.matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+const ios = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+let toastT = 0;
+function toast(t, lang) { const el = $("#toast"); el.textContent = t; el.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => { el.hidden = true; }, lang ? 6000 : 3500); }
+
+/* ---------------------------------------------------------- Speicher (IndexedDB)
+   iOS verliert nach längerer Zeit im Hintergrund manchmal die Verbindung zum Speicher. Dann sind die Daten noch da,
+   aber nicht lesbar. Deshalb: Zeitlimit, zweiter Versuch mit neuer Verbindung, und ein Lesefehler gilt nie als „nicht gekoppelt“. */
+let DB = null;
+function db() {
+  if (DB) return DB;
+  DB = new Promise((ok, no) => {
+    const r = indexedDB.open("workplace-unterwegs", 1);
+    r.onupgradeneeded = () => r.result.createObjectStore("kv");
+    r.onsuccess = () => { const d = r.result; d.onclose = () => { DB = null; }; d.onversionchange = () => { d.close(); DB = null; }; ok(d); };
+    r.onerror = () => { DB = null; no(r.error); };
+    r.onblocked = () => { DB = null; no(new Error("Speicher blockiert")); };
+  });
+  return DB;
+}
+function kvEinmal(key, val) {
+  return new Promise(async (ok, no) => {
+    const uhr = setTimeout(() => no(new Error("Speicher antwortet nicht")), 4000);
+    try {
+      const d = await db();
+      const t = d.transaction("kv", val === undefined ? "readonly" : "readwrite"); const s = t.objectStore("kv");
+      const r = val === undefined ? s.get(key) : val === null ? s.delete(key) : s.put(val, key);
+      r.onsuccess = () => { clearTimeout(uhr); ok(r.result); }; r.onerror = () => { clearTimeout(uhr); no(r.error); };
+    } catch (e) { clearTimeout(uhr); no(e); }
+  });
+}
+async function kv(key, val) {
+  try { return await kvEinmal(key, val); }
+  catch (e) { try { DB && (await DB).close(); } catch (x) {} DB = null; return kvEinmal(key, val); }
+}
+/* Gerätedaten ohne Schlüssel zusätzlich im einfachen Speicher: so weiß die App auch bei Speicherproblemen, dass sie gekoppelt ist */
+const merk = {
+  lies() { try { return JSON.parse(localStorage.getItem("wu-geraet") || "null"); } catch (e) { return null; } },
+  setz(g) { try { g ? localStorage.setItem("wu-geraet", JSON.stringify({id: g.id, name: g.name || "", passkey: g.passkey || ""})) : localStorage.removeItem("wu-geraet"); } catch (e) {} },
+};
+
+/* ---------------------------------------------------------- Verschlüsselung */
+async function ableiten(code) {
+  const n = String(code || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+  if (n.length !== 16 || [...n].some(c => !ALPHA.includes(c))) throw new Error("Der Code hat 16 Zeichen, z. B. ABCD-EFGH-JKLM-NPQR.");
+  const slot = n.slice(0, 4), geheim = n.slice(4);
+  const base = await crypto.subtle.importKey("raw", enc.encode(geheim), "PBKDF2", false, ["deriveBits"]);
+  const bits = new Uint8Array(await crypto.subtle.deriveBits({name: "PBKDF2", hash: "SHA-256", salt: enc.encode(AAD + "kopplung/" + slot), iterations: ITER}, base, 512));
+  return {slot, wrap: bits.slice(0, 32), nachweis: bits.slice(32)};
+}
+async function aesKey(raw, nutzen) { return crypto.subtle.importKey("raw", raw, {name: "AES-GCM"}, false, nutzen); }
+async function auf(key, art, geraet, blob) {
+  const raw = b64uDec(blob);
+  if (raw.length < 30 || raw[0] !== 1) throw new Error("Unbekanntes Paketformat");
+  const pt = await crypto.subtle.decrypt({name: "AES-GCM", iv: raw.slice(1, 13), additionalData: enc.encode(AAD + art + "/" + geraet)}, key, raw.slice(13));
+  return new Uint8Array(pt);
+}
+async function zu(key, art, geraet, bytes) {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = new Uint8Array(await crypto.subtle.encrypt({name: "AES-GCM", iv, additionalData: enc.encode(AAD + art + "/" + geraet)}, key, bytes));
+  const out = new Uint8Array(13 + ct.length); out[0] = 1; out.set(iv, 1); out.set(ct, 13);
+  return b64u(out);
+}
+
+/* Tresor: Der Passkey liefert bei Face ID einen festen geheimen Wert (WebAuthn-Erweiterung PRF). Damit verschlüsselt,
+   liegt der Geräteschlüssel auf dem Webspace. Geht der Speicher des Handys verloren, holt Face ID ihn zurück, ohne neu zu koppeln. */
+const PRF_SALZ = enc.encode(AAD + "tresor-salz");
+async function tresorKey(prf, geraet) {
+  const base = await crypto.subtle.importKey("raw", prf, "HKDF", false, ["deriveKey"]);
+  return crypto.subtle.deriveKey({name: "HKDF", hash: "SHA-256", salt: enc.encode(AAD + "tresor/" + geraet), info: enc.encode("geraeteschluessel")}, base, {name: "AES-GCM", length: 256}, false, ["encrypt", "decrypt"]);
+}
+const prfWert = cred => { try { const r = cred.getClientExtensionResults(); return r && r.prf && r.prf.results && r.prf.results.first ? new Uint8Array(r.prf.results.first) : null; } catch (e) { return null; } };
+
+/* ---------------------------------------------------------- Server */
+async function api(a, body) {
+  let r;
+  try {
+    r = await fetch("api.php?a=" + a, body === undefined ? {credentials: "same-origin", cache: "no-store"} :
+      {method: "POST", credentials: "same-origin", cache: "no-store", headers: {"Content-Type": "application/json", "X-Workplace": "1"}, body: JSON.stringify(body)});
+  } catch (e) { const x = new Error("Keine Verbindung. Bitte Netz prüfen."); x.netz = true; throw x; }
+  let j = {};
+  try { j = await r.json(); } catch (e) { j = {fehler: "Unerwartete Antwort (" + r.status + ")"}; }
+  if (!r.ok || !j.ok) { const x = new Error(j.fehler || "Fehler " + r.status); x.status = r.status; throw x; }
+  return j;
+}
+
+/* ---------------------------------------------------------- Ablauf */
+async function start() {
+  if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+  const m = location.hash.match(/k=([A-Za-z0-9-]{16,24})/);
+  if (m) history.replaceState(null, "", location.pathname);
+  let lesefehler = false;
+  S.geraet = await kv("geraet").catch(() => { lesefehler = true; return null; });
+  S.key = await kv("schluessel").catch(() => { lesefehler = true; return null; });
+  if (S.geraet) merk.setz(S.geraet); else S.geraet = merk.lies();
+  if (lesefehler && !sessionStorage.getItem("wu-neu")) { sessionStorage.setItem("wu-neu", "1"); return location.reload(); }   // einmal neu laden heilt die Verbindung meist
+  sessionStorage.removeItem("wu-neu");
+  if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+  if (!S.key) {
+    if (S.geraet || lesefehler) return zeigeSperre(lesefehler ? "Der Speicher des Handys war kurz nicht lesbar. Entsperren holt den Schlüssel zurück." : "");
+    return zeigeKoppeln(m ? m[1] : "");
+  }
+  if (m) toast("Dieses Handy ist schon gekoppelt.");
+  start2();
+  await laden(true);
+}
+
+function start2() {                  // einmal: Abgleich im Vordergrund jede Minute, beim Zurückkehren und wenn das Netz wieder da ist
+  if (S.intervall) return;
+  S.intervall = setInterval(() => { if (document.visibilityState === "visible" && S.sp && !S.aufnahme) laden(); }, 60000);
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && S.sp && !S.aufnahme) laden(); });
+  window.addEventListener("online", () => { ausgangSenden(); laden(); });
+}
+
+async function laden(erst) {
+  if (S.laden) return; S.laden = true;
+  try {
+    const j = await api("spiegel");
+    S.wartet = j.wartet || 0; S.offline = false;
+    if (j.paket) {
+      S.sp = JSON.parse(dec.decode(await auf(S.key, "spiegel", S.geraet.id, j.paket)));
+      await kv("spiegel", j.paket); await kv("entsperrt", Date.now());
+    } else S.sp = S.sp || {leer: true};
+    ausgangSenden();
+    zeigeHaupt();
+  } catch (e) {
+    if (e.status === 401) return zeigeSperre(e.message !== "Bitte anmelden" ? e.message : "");
+    if (e.netz) {
+      S.offline = true;
+      const zuletzt = await kv("entsperrt").catch(() => 0);
+      const blob = await kv("spiegel").catch(() => null);
+      if (!S.sp && blob && Date.now() - (zuletzt || 0) < 12 * 3600e3) { try { S.sp = JSON.parse(dec.decode(await auf(S.key, "spiegel", S.geraet.id, blob))); } catch (x) {} }
+      if (S.sp) return zeigeHaupt();
+      return zeigeSperre("Keine Verbindung. Bitte Netz prüfen.");
+    }
+    if (erst) return zeigeSperre(e.message);
+    toast(e.message);
+  } finally { S.laden = false; }
+}
+
+/* ---------------------------------------------------------- Kopplung */
+function zeigeKoppeln(code, hinweis) {
+  const imBrowser = ios() && !standalone();
+  APP.innerHTML = `<section class="karte mitte">
+    <img class="marke" src="icon-192.png" alt="">
+    <h1>work/place unterwegs</h1>
+    ${imBrowser ? "" : `<p><b>Schon gekoppelt?</b> Auch nach neu angelegter Verknüpfung oder geleertem Speicher reicht die Gesichtserkennung.</p>
+    <button class="gross" data-act="anmelden">Mit Gesichtserkennung entsperren</button>
+    <p class="trenn mute">Neues Handy</p>`}
+    <p>Koppel dieses Handy einmalig mit work/place auf deinem PC. Den Code zeigt work/place unter <b>Einstellungen › Handy › Handy koppeln</b>.</p>
+    ${imBrowser ? `<div class="tipp"><b>Tipp fürs iPhone:</b> Erst über <b>Teilen › Zum Home-Bildschirm</b> ablegen, dann die App dort öffnen und koppeln. Im Browser gekoppelt, gilt die Kopplung nur im Browser.${code ? `<div class="code-gross">${esc(code)}</div>Diesen Code dann in der App eingeben.` : ""}</div>` : ""}
+    <label for="code">Code vom PC</label>
+    <input id="code" inputmode="text" autocapitalize="characters" autocomplete="one-time-code" spellcheck="false" placeholder="ABCD-EFGH-JKLM-NPQR" value="${esc(code)}">
+    <button class="${imBrowser ? "gross" : "gross zweit"}" data-act="koppeln">Koppeln</button>
+    <p class="klein mute">Danach bestätigst du mit Gesichtserkennung, Fingerabdruck oder Gerätecode. Ein Passwort gibt es nicht.</p>
+    ${hinweis ? `<p class="fehler">${esc(hinweis)}</p>` : ""}
+    ${imBrowser ? `<button class="link" data-act="anmelden">Schon gekoppelt? Mit Gesichtserkennung entsperren</button>` : ""}
+  </section>`;
+}
+
+async function koppeln() {
+  const btn = $("[data-act=koppeln]");
+  const code = $("#code").value;
+  btn.disabled = true; btn.textContent = "Kopple …";
+  try {
+    const d = await ableiten(code);
+    const j = await api("koppeln_holen", {slot: d.slot, nachweis: b64u(d.nachweis)});
+    const inhalt = JSON.parse(dec.decode(await auf(await aesKey(d.wrap, ["decrypt"]), "kopplung", d.slot, j.paket)));
+    if (inhalt.geraet !== j.geraet) throw new Error("Kopplung passt nicht zusammen");
+    const cred = await navigator.credentials.create({publicKey: {
+      rp: {name: "work/place", id: j.rp},
+      user: {id: enc.encode(inhalt.geraet), name: "work/place " + (inhalt.name || "Handy"), displayName: "work/place " + (inhalt.name || "Handy")},
+      challenge: b64uDec(j.challenge),
+      pubKeyCredParams: [{type: "public-key", alg: -7}, {type: "public-key", alg: -257}],
+      authenticatorSelection: {residentKey: "required", requireResidentKey: true, userVerification: "required"},
+      extensions: {prf: {eval: {first: PRF_SALZ}}},
+      attestation: "none", timeout: 120000}});
+    const r = await api("koppeln_fertig", {slot: d.slot, nachweis: b64u(d.nachweis),
+      clientData: b64u(cred.response.clientDataJSON), attestation: b64u(cred.response.attestationObject)});
+    const key = await aesKey(b64uDec(inhalt.schluessel), ["encrypt", "decrypt"]);   // nicht auslesbar gespeichert
+    S.geraet = {id: inhalt.geraet, name: inhalt.name, passkey: r.passkey};
+    S.key = key;
+    await kv("schluessel", key); await kv("geraet", S.geraet); merk.setz(S.geraet);
+    let roh = b64uDec(inhalt.schluessel), prf = prfWert(cred);
+    if (!prf) {                        // viele Handys liefern den Wert erst bei der ersten Anmeldung: einmal bestätigen
+      toast("Noch einmal bestätigen, damit die Kopplung dauerhaft bleibt.", true);
+      prf = await anmeldenPasskey(S.geraet.id).then(x => x.prf).catch(() => null);
+    }
+    const tresorOk = prf ? await tresorSetzen(prf, S.geraet.id, roh).then(() => true).catch(() => false) : false;
+    roh.fill(0);
+    S.tresorFehlt = !tresorOk;
+    toast(tresorOk ? "Gekoppelt. Ab jetzt reicht die Gesichtserkennung, auch nach neuer Verknüpfung." :
+      "Gekoppelt, aber ohne Tresor: Nach neu angelegter Verknüpfung braucht dieses Handy wieder einen Code vom PC.", true);
+    start2();
+    await laden(true);
+  } catch (e) {
+    zeigeKoppeln(code, e.name === "NotAllowedError" ? "Abgebrochen. Bitte erneut und mit Gesichtserkennung, Fingerabdruck oder Gerätecode bestätigen." : e.message);
+  }
+}
+
+/* ---------------------------------------------------------- Anmeldung */
+function zeigeSperre(hinweis) {
+  S.sp = null;
+  APP.innerHTML = `<section class="karte mitte">
+    <img class="marke" src="icon-192.png" alt="">
+    <h1>work/place</h1>
+    <p class="mute">${esc(S.geraet ? S.geraet.name || "Dieses Handy" : "")} ist gekoppelt.</p>
+    <button class="gross" data-act="anmelden">Entsperren</button>
+    <p class="klein mute">Mit Gesichtserkennung, Fingerabdruck oder Gerätecode. Die Anmeldung gilt 12 Stunden.</p>
+    ${hinweis ? `<p class="fehler">${esc(hinweis)}</p>` : ""}
+    <button class="link" data-act="neuKoppeln">Neu koppeln</button>
+  </section>`;
+}
+
+
+async function tresorSetzen(prf, geraet, roh) {
+  const k = await tresorKey(prf, geraet);
+  await api("tresor", {tresor: await zu(k, "tresor", geraet, roh)});
+}
+
+/* Face ID: ohne Gerät (Speicher leer) wählt das Handy den Passkey selbst, der Webspace erkennt daran das Gerät */
+async function anmeldenPasskey(geraetId) {
+  const j = await api("anmelden_start", {geraet: geraetId || ""});
+  const a = await navigator.credentials.get({publicKey: {challenge: b64uDec(j.challenge), rpId: j.rp, userVerification: "required", timeout: 120000,
+    allowCredentials: (j.passkeys || []).map(id => ({type: "public-key", id: b64uDec(id)})), extensions: {prf: {eval: {first: PRF_SALZ}}}}});
+  const r = await api("anmelden_fertig", {probe: j.probe, passkey: b64u(a.rawId), clientData: b64u(a.response.clientDataJSON),
+    authData: b64u(a.response.authenticatorData), signatur: b64u(a.response.signature)});
+  return {r, prf: prfWert(a), passkey: b64u(a.rawId)};
+}
+
+async function anmelden() {
+  const btn = $("[data-act=anmelden]"); if (btn) { btn.disabled = true; btn.textContent = "Einen Moment …"; }
+  try {
+    const {r, prf, passkey} = await anmeldenPasskey(S.geraet && S.geraet.id);
+    if (!S.key) {                    // Schlüssel verloren: aus dem Tresor zurückholen
+      if (!r.tresor || !prf) return zeigeKoppeln("", r.tresor ? "Dieses Handy kann den Schlüssel nicht zurückholen. Bitte am PC einmal neu koppeln." : "Für dieses Handy liegt noch kein Tresor. Bitte am PC einmal neu koppeln, danach bleibt die Kopplung.");
+      const roh = await auf(await tresorKey(prf, r.geraet), "tresor", r.geraet, r.tresor);
+      S.key = await aesKey(roh, ["encrypt", "decrypt"]); roh.fill(0);
+      S.geraet = {id: r.geraet, name: r.name, passkey};
+      await kv("schluessel", S.key).catch(() => {}); await kv("geraet", S.geraet).catch(() => {}); merk.setz(S.geraet);
+      toast("Schlüssel zurückgeholt. Die Kopplung bleibt.");
+    } else if (!r.tresor && prf && S.geraet && S.geraet.id === r.geraet) {
+      S.tresorFehlt = true;          // ältere Kopplung ohne Tresor: Schlüssel ist nicht auslesbar, Hinweis in der Ansicht
+    }
+    if (S.geraet && r.geraet && S.geraet.id !== r.geraet) return zeigeSperre("Dieser Passkey gehört zu einem anderen Gerät.");
+    start2();
+    await laden(true);
+  } catch (e) {
+    if (e.status === 404) return zeigeKoppeln("", e.message);
+    zeigeSperre(e.name === "NotAllowedError" ? "Abgebrochen. Bitte erneut versuchen." : e.message);
+  }
+}
+
+async function neuKoppeln() {
+  if (!confirm("Kopplung auf diesem Handy löschen? Danach am PC neu koppeln.")) return;
+  await kv("schluessel", null).catch(() => {}); await kv("geraet", null).catch(() => {}); await kv("spiegel", null).catch(() => {}); await kv("ausgang", null).catch(() => {}); merk.setz(null);
+  await api("abmelden", {}).catch(() => {});
+  S.geraet = S.key = S.sp = null;
+  zeigeKoppeln("");
+}
+
+/* ---------------------------------------------------------- Senden (mit Ausgang bei fehlendem Netz) */
+async function senden(nachricht, still) {
+  const paket = await zu(S.key, "eingang", S.geraet.id, enc.encode(JSON.stringify(Object.assign({at: new Date().toISOString()}, nachricht))));
+  try {
+    await api("senden", {paket});
+    S.wartet++;
+    if (!still) toast(nachricht.typ === "text" || nachricht.typ === "audio" ? (nachricht.projekt ? "Gesendet. work/place legt es in der Daily Note ab und überträgt es ins Projekt, sobald der PC läuft." : "Gesendet. work/place legt es in der Daily Note von heute ab, sobald der PC läuft.") : "Gesendet.");
+    return true;
+  } catch (e) {
+    if (e.status === 401) { zeigeSperre("Bitte erneut entsperren. Die Nachricht liegt im Ausgang."); }
+    const L = (await kv("ausgang").catch(() => null)) || [];
+    if (L.length < 30) { L.push(paket); await kv("ausgang", L); }
+    toast(e.netz ? "Kein Netz. Liegt im Ausgang und geht raus, sobald Netz da ist." : e.message + " Liegt im Ausgang.", true);
+    return false;
+  } finally { if (S.sp) zeigeHaupt(); }
+}
+async function ausgangSenden() {
+  const L = (await kv("ausgang").catch(() => null)) || [];
+  if (!L.length) return;
+  let i = 0;
+  for (; i < L.length; i++) { try { await api("senden", {paket: L[i]}); S.wartet++; } catch (e) { break; } }
+  const rest = L.slice(i);
+  await kv("ausgang", rest.length ? rest : null);
+  if (i) toast("Ausgang gesendet (" + i + ").");
+}
+
+/* ---------------------------------------------------------- Einsprechen (Ton aufnehmen, der PC verschriftet) */
+async function aufnahme() {
+  if (S.aufnahme) return stopp();
+  if (!navigator.mediaDevices || !window.MediaRecorder) { zeigeHaupt(); toast("Aufnahme geht in diesem Browser nicht. Nutze das Textfeld mit der Diktiertaste der Tastatur.", true); $("#text") && $("#text").focus(); return; }
+  try {
+    const strom = await navigator.mediaDevices.getUserMedia({audio: {echoCancellation: true, noiseSuppression: true}});
+    const typ = ["audio/mp4", "audio/webm;codecs=opus", "audio/webm", "audio/ogg"].find(t => MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(t)) || "";
+    const rec = new MediaRecorder(strom, typ ? {mimeType: typ, audioBitsPerSecond: 48000} : undefined);
+    const teile = [];
+    rec.ondataavailable = e => { if (e.data && e.data.size) teile.push(e.data); };
+    rec.onstop = async () => {
+      strom.getTracks().forEach(t => t.stop());
+      const a = S.aufnahme; S.aufnahme = null; clearInterval(a.uhr);
+      S.zweck = null;
+      if (S.vonDort) { S.tab = S.vonDort.tab; S.detail = S.vonDort.detail; S.person = S.vonDort.person; S.vonDort = null; }   // zurück zum Projekt, Kunden, Termin oder zur Person
+      zeigeHaupt();
+      if (a.abbruch) return;
+      const blob = new Blob(teile, {type: rec.mimeType || typ || "audio/mp4"});
+      if ((Date.now() - a.seit) < 1200 || blob.size < 800) return toast("Zu kurz. Halte den Knopf nicht, tipp einmal zum Start und einmal zum Ende.", true);
+      toast("Verschlüssele und sende …");
+      const ton = b64u(await blob.arrayBuffer());
+      const z = a.zweck || {zweck: "diktat"};
+      await senden({typ: "audio", mime: blob.type, dauer: Math.round((Date.now() - a.seit) / 1000), ton, zweck: z.zweck, termin: z.termin, kunde: z.kunde, projekt: z.projekt, person: z.person});
+    };
+    S.aufnahme = {rec, seit: Date.now(), zweck: S.zweck, uhr: setInterval(() => {
+      const s = Math.floor((Date.now() - S.aufnahme.seit) / 1000);
+      const el = $("#uhr"); if (el) el.textContent = Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
+      if (s >= MAX_TON_S) stopp();
+    }, 250)};
+    rec.start(1000);
+    zeigeHaupt();
+    if (navigator.vibrate) navigator.vibrate(30);
+  } catch (e) {
+    zeigeHaupt();                    // zeigt das Textfeld mit dem gewählten Zweck als Ausweg
+    toast(e.name === "NotAllowedError" ? "Kein Zugriff aufs Mikrofon. Bitte in den Einstellungen des Handys erlauben." : "Aufnahme nicht möglich: " + e.message, true);
+  }
+}
+function stopp(abbruch) { if (!S.aufnahme) return; S.aufnahme.abbruch = !!abbruch; try { S.aufnahme.rec.stop(); } catch (e) {} if (navigator.vibrate) navigator.vibrate([20, 40, 20]); }
+
+/* ---------------------------------------------------------- Hauptansicht */
+const SPERRE_MIN = 5;             // nach 5 Minuten im Hintergrund wieder Gesichtserkennung
+const ZWECK = {
+  diktat: {wort: "Einsprechen", unter: "Diktat, Aufgabe oder Auftrag", ablage: "Landet in deiner Daily Note von heute. Die KI ordnet Aufgaben, Zusagen und Aufträge zu."},
+  notiz: {wort: "Notiz einsprechen", unter: "", ablage: "Landet in der Daily Note von heute. Die KI ordnet sie als Gespräch ein und überträgt sie ins Projekt."},
+  auftrag: {wort: "Auftrag einsprechen", unter: "z. B. Präsentation für Kunde X zum Thema Y", ablage: "Die KI baut das Dokument am PC. Du siehst unter „Vom PC“, wenn es fertig ist."},
+  merken: {wort: "Merk dir", unter: "Regel, Vorliebe oder Schreibweise", ablage: "work/place merkt es sich für alle künftigen Aufträge."},
+  abschluss: {wort: "Tag abschließen", unter: "Was war heute, was bleibt offen?", ablage: "Landet als Tagesabschluss in der Daily Note von heute."}
+};
+const AMP = {r: "rot", y: "gelb", g: "gruen"};
+const heuteIso = () => { const d = new Date(); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); };
+const jetztIso = () => heuteIso() + "T" + String(new Date().getHours()).padStart(2, "0") + ":" + String(new Date().getMinutes()).padStart(2, "0");
+const tagLang = iso => { const t = tagName(iso); const d = new Date(String(iso).slice(0, 10) + "T12:00:00"); return t === "heute" || t === "morgen" ? t[0].toUpperCase() + t.slice(1) + ", " + WT[d.getDay()] + " " + d.getDate() + "." + (d.getMonth() + 1) + "." : WT[d.getDay()] + " " + d.getDate() + "." + (d.getMonth() + 1) + "."; };
+const seit = t => t == null ? "noch kein Kontakt erfasst" : t === 0 ? "Kontakt heute" : t === 1 ? "Kontakt gestern" : "letzter Kontakt vor " + t + " Tagen";
+
+function alleTermine(sp) { const L = []; (sp.tage || []).forEach(t => (t.termine || []).forEach(e => L.push(e))); if (sp.naechstes && !L.some(e => e.key === sp.naechstes.key)) L.push(sp.naechstes); return L; }
+function terminZu(key) { return alleTermine(S.sp || {}).find(e => e.key === key); }
+function letzterTermin(sp) {      // gerade vorbei (bis 3 Stunden): Notiz dazu anbieten
+  const jetzt = jetztIso(), vor3 = new Date(Date.now() - 3 * 3600e3);
+  const grenze = heuteIso() + "T" + String(vor3.getHours()).padStart(2, "0") + ":" + String(vor3.getMinutes()).padStart(2, "0");
+  const heute = ((sp.tage || [])[0] || {}).datum === heuteIso() ? sp.tage[0].termine || [] : [];
+  return heute.filter(e => e.end && e.end <= jetzt && (vor3.getDate() !== new Date().getDate() || e.end >= grenze)).pop();
+}
+const terminDaten = e => ({titel: e.titel, start: e.start, projekt: e.projekt || "", kunde: e.kunde || "", personen: e.personen || []});
+
+function statusZeile(sp) {
+  if (S.offline) return `<span class="punkt gelb"></span>Ohne Netz · Stand ${esc(hm(sp.stand))}`;
+  if (!sp.stand) return `<span class="punkt grau"></span>Wartet auf den ersten Abgleich vom PC`;
+  const alt = (Date.now() - new Date(sp.stand).getTime()) / 60000;
+  const t = tagName(sp.stand) === "heute" ? hm(sp.stand) : tagName(sp.stand) + " " + hm(sp.stand);
+  const w = S.wartet ? ` · ${S.wartet} ${S.wartet === 1 ? "wartet" : "warten"} auf den PC` : "";
+  return alt < 20 ? `<span class="punkt gruen"></span>Stand ${esc(t)} · PC aktiv${w}` : `<span class="punkt gelb"></span>Stand ${esc(t)} · PC aus${w}`;
+}
+
+function terminZeile(e, mitTag) {
+  const jetzt = jetztIso(), vorbei = e.end && e.end < jetzt, laeuft = e.start <= jetzt && (!e.end || e.end > jetzt);
+  return `<li><button class="zeile${vorbei ? " vorbei" : ""}${laeuft ? " jetzt" : ""}" data-act="termin" data-key="${esc(e.key)}">
+    <span class="zeit">${mitTag ? esc(tagName(e.start)) + " " : ""}${esc(hm(e.start))}${e.end ? `<small>${esc(hm(e.end))}</small>` : ""}</span>
+    <span class="was"><b>${esc(e.titel)}</b>${e.kunde || e.ort ? `<span class="mute">${esc([e.kunde, e.ort].filter(Boolean).join(" · "))}</span>` : ""}
+      ${laeuft ? `<span class="marke-klein blau">läuft</span>` : e.vorbereitet ? `<span class="marke-klein gruen">Vorbereitung bereit</span>` : ""}</span>
+    <span class="pfeil" aria-hidden="true">›</span></button></li>`;
+}
+
+function haken(x, i, art) {
+  const k = art + ":" + (x.ref ? x.ref.path + ":" + x.ref.line : i);
+  const done = S.gesendet[k];
+  return `<li class="haken${done ? " erledigt" : ""}"><button class="box" data-act="erledigt" data-art="${art}" data-i="${i}" aria-label="Erledigt" ${done ? "disabled" : ""}>${done ? "✓" : ""}</button>
+    <span class="htext">${esc(x.text)}${x.projekt ? `<span class="mute"> · ${esc(x.projekt)}</span>` : ""}${x.faellig ? `<span class="mute"> · bis ${esc(tagName(x.faellig))}</span>` : ""}${x.person ? `<span class="mute"> · an ${esc(x.person)}</span>` : ""}
+    ${art === "aufgabe" && !done ? `<span class="spaeter"><button class="link klein" data-act="schieben" data-i="${i}" data-ziel="tomorrow">Morgen</button><button class="link klein" data-act="schieben" data-i="${i}" data-ziel="next">Nächste Woche</button></span>` : ""}</span></li>`;
+}
+
+function sprechKnopf() {
+  const a = S.aufnahme, z = (a && a.zweck) || S.zweck || {zweck: "diktat"}, Z = ZWECK[z.zweck] || ZWECK.diktat;
+  return `<button class="sprechen${a ? " an" : ""}" data-act="aufnahme" aria-label="${a ? "Aufnahme beenden und senden" : esc(Z.wort)}">
+    <span class="mikro" aria-hidden="true"></span>
+    <span class="wort">${a ? "Fertig, senden" : esc(Z.wort)}</span>
+    ${a ? `<span class="uhr" id="uhr">0:00</span>${z.label ? `<span class="unter weiss">${esc(z.label)}</span>` : ""}` : `<span class="unter">${esc(z.label || Z.unter)}</span>`}
+  </button>
+  ${a ? `<button class="link mitte-text" data-act="abbrechen">Aufnahme verwerfen</button>` : `<p class="ablage">${esc(Z.ablage)}${S.zweck ? ` <button class="link klein" data-act="zweckWeg">Normal einsprechen</button>` : ""}</p>`}`;
+}
+
+function schnell(sp) {
+  if (S.aufnahme) return "";
+  const lt = letzterTermin(sp), h = new Date().getHours();
+  const L = [];
+  if (lt) L.push(`<button class="chip" data-act="zweck" data-zweck="notiz" data-key="${esc(lt.key)}">Notiz zu „${esc(lt.titel.length > 26 ? lt.titel.slice(0, 25) + "…" : lt.titel)}“</button>`);
+  L.push(`<button class="chip" data-act="zweck" data-zweck="auftrag">Dokument beauftragen</button>`);
+  L.push(`<button class="chip" data-act="zweck" data-zweck="merken">Merk dir</button>`);
+  if (h >= 15) L.push(`<button class="chip" data-act="zweck" data-zweck="abschluss">Tag abschließen</button>`);
+  return `<div class="chips">${L.join("")}</div>`;
+}
+
+function hinweisKarte(h) {
+  if (!h || h.erledigt || S.gesendet["h:" + h.k]) return "";
+  return `<h2>Daran hast du noch nicht gedacht</h2><section class="karte hinweis"><div class="titel">${esc(h.t)}</div>${h.b ? `<div class="mute">${esc(h.b)}</div>` : ""}
+    <div class="knoepfe">${h.aufgabe ? `<button class="knopf primaer" data-act="hinweis" data-mode="task">Aufgabe: ${esc(h.aufgabe.length > 30 ? h.aufgabe.slice(0, 29) + "…" : h.aufgabe)}</button>` : ""}
+    <button class="knopf" data-act="hinweis" data-mode="later">Später</button><button class="knopf" data-act="hinweis" data-mode="ok">Passt so</button></div></section>`;
+}
+
+function ansichtHeute(sp) {
+  const n = sp.naechstes, vsDone = id => S.gesendet["v:" + id];
+  const t0 = (sp.tage || [])[0], heute = t0 && t0.datum === heuteIso() ? t0 : null;
+  const vs = (sp.vorschlaege || []).filter(v => !vsDone(v.id));
+  return `${sprechKnopf()}${schnell(sp)}
+  ${sp.leer ? `<section class="karte"><p>Gekoppelt. Sobald work/place auf dem PC läuft, erscheint hier dein Tag.</p></section>` : ""}
+  ${(sp.wichtig || []).length ? `<h2>Jetzt wichtig</h2><section class="karte"><ul class="liste">${sp.wichtig.map(t => `<li>${esc(t)}</li>`).join("")}</ul></section>` : ""}
+  ${n ? `<h2>Als Nächstes</h2><section class="karte">
+    <button class="karten-knopf" data-act="termin" data-key="${esc(n.key || "")}"><div class="titel">${esc(tagName(n.start) === "heute" ? "" : tagName(n.start) + " ")}${esc(hm(n.start))}–${esc(hm(n.end))} ${esc(n.titel)}</div>
+    ${n.kunde || n.ort ? `<div class="mute">${esc([n.kunde, n.ort].filter(Boolean).join(" · "))}</div>` : ""}
+    ${(n.personen || []).length ? `<div class="mute">Mit: ${esc(n.personen.join(", "))}</div>` : ""}
+    ${(n.punkte || []).length ? `<ul class="liste">${n.punkte.map(t => `<li>${esc(t)}</li>`).join("")}</ul>` : ""}
+    <div class="klein blau-t">Details, Vorbereitung und Personen ›</div></button>
+    ${n.vorbereitet ? `<div class="klein gruen-t">Vorbereitung liegt bereit</div>` : n.vorbereitbar ? (S.gesendet["prep:" + n.start] ? `<div class="klein">Vorbereitung angefragt</div>` : `<div class="knoepfe"><button class="knopf primaer" data-act="vorbereiten" data-key="${esc(n.key || "")}">Vorbereitung bauen</button></div>`) : ""}
+  </section>` : ""}
+  ${hinweisKarte(sp.hinweis)}
+  ${heute && (heute.termine || []).length ? `<h2>Dein Tag</h2><section class="karte eng"><ul class="termine">${heute.termine.map(e => terminZeile(e)).join("")}</ul></section>` : ""}
+  ${vs.length ? `<h2>Vorschläge</h2>${vs.map(v => `<section class="karte">
+    <div>${esc(v.titel)}</div>${v.beleg ? `<div class="klein mute">${esc(v.beleg)}</div>` : ""}
+    <div class="knoepfe"><button class="knopf primaer" data-act="vorschlag" data-id="${esc(v.id)}" data-mode="ok">Ja</button><button class="knopf" data-act="vorschlag" data-id="${esc(v.id)}" data-mode="no">Nein</button></div>
+  </section>`).join("")}` : ""}
+  ${(sp.aufgaben || []).length ? `<h2>Aufgaben heute</h2><section class="karte"><ul class="liste ohne">${sp.aufgaben.map((x, i) => haken(x, i, "aufgabe")).join("")}</ul></section>` : ""}
+  ${(sp.fristen || []).length ? `<h2>Zusagen und Fristen</h2><section class="karte"><ul class="liste ohne">${sp.fristen.map((x, i) => haken(x, i, "zusage")).join("")}</ul></section>` : ""}
+  <h2>Schreiben</h2>
+  <section class="karte"><textarea id="text" rows="3" placeholder="Tippen oder die Diktiertaste der Tastatur nutzen"></textarea>
+    <div class="knoepfe"><button class="knopf primaer" data-act="text">Senden</button></div></section>
+  ${(sp.laeuft || []).length || (sp.fertig || []).length || (sp.log || []).length ? `<h2>Vom PC</h2><section class="karte"><ul class="liste klein">
+    ${(sp.laeuft || []).map(t => `<li><span class="marke-klein blau">läuft</span> ${esc(t)}</li>`).join("")}
+    ${(sp.fertig || []).map(x => `<li><span class="mute">${esc(hm(x.at))}</span> ${esc(x.text)}</li>`).join("")}
+    ${(sp.log || []).map(x => `<li><span class="mute">${esc(tagName(x.at) === "heute" ? hm(x.at) : tagName(x.at))}</span> ${esc(x.text)}</li>`).join("")}</ul></section>` : ""}`;
+}
+
+function ansichtWoche(sp) {
+  const T = sp.tage || [];
+  if (!T.length) return `<section class="karte"><p class="mute">In den nächsten sieben Tagen stehen keine Termine an.</p></section>`;
+  return T.map(t => `<h2>${esc(tagLang(t.datum))}</h2><section class="karte eng">
+    ${(t.termine || []).length ? `<ul class="termine">${t.termine.map(e => terminZeile(e)).join("")}</ul>` : ""}
+    ${(t.fristen || []).length ? `<ul class="liste klein fristen">${t.fristen.map(f => `<li><span class="marke-klein gelb">Frist</span> ${esc(f.text)}${f.person ? `<span class="mute"> · an ${esc(f.person)}</span>` : ""}</li>`).join("")}</ul>` : ""}
+  </section>`).join("");
+}
+
+function ansichtProjekte(sp) {
+  const P = sp.projekte || [];
+  if (!P.length) return `<section class="karte"><p class="mute">Keine aktiven Projekte gefunden.</p></section>`;
+  return `<p class="klein mute rand">${P.length} aktive Projekte, die mit Handlungsbedarf zuerst.</p>` + P.map((p, i) => `<section class="karte">
+    <div class="kopfzeile"><span class="ampel ${AMP[p.ampel] || "gruen"}" aria-hidden="true"></span><div><div class="titel">${esc(p.name)}</div>
+    <div class="mute klein">${esc([p.kunde, p.phase].filter(Boolean).join(" · "))}</div></div></div>
+    <ul class="fakten klein">
+      ${p.naechster ? `<li><span class="mute">Nächster Termin</span> ${esc(tagName(p.naechster.start))} ${esc(hm(p.naechster.start))} · ${esc(p.naechster.titel)}</li>` : ""}
+      ${p.gespraech ? `<li><span class="mute">Letztes Gespräch</span> ${esc(tagName(p.gespraech.datum))} · ${esc(p.gespraech.titel)}</li>` : ""}
+      <li><span class="mute">Offene Aufgaben</span> ${esc(p.aufgaben)}</li>
+    </ul>
+    <div class="knoepfe"><button class="knopf" data-act="zweck" data-zweck="notiz" data-projekt="${i}">${MIK}Notiz einsprechen</button></div></section>`).join("");
+}
+
+const MIK = '<span class="mik" aria-hidden="true"></span>';
+const telLink = t => "tel:" + String(t).replace(/\(0\)/g, "").replace(/[^\d+*#]/g, "");
+const personZu = name => (S.sp && S.sp.personen || []).findIndex(p => p.name === name);
+const personKey = p => p.name + "|" + ((p.orgs || [])[0] || "");      // gleiche Namen in zwei Organisationen bleiben getrennt
+const personOffen = () => (S.sp && S.sp.personen || []).find(p => personKey(p) === S.person);
+const personName = name => { const i = personZu(name); return i < 0 ? esc(name) : `<button class="link name-link" data-act="person" data-i="${i}">${esc(name)}</button>`; };
+const falten = s => String(s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/ß/g, "ss");
+
+function umschalter() {
+  return `<div class="seg" role="group" aria-label="Kunden oder Personen">${[["kunden", "Kunden"], ["personen", "Personen"]].map(([k, l]) =>
+    `<button class="${(S.kt || "kunden") === k ? "an" : ""}" aria-pressed="${(S.kt || "kunden") === k}" data-act="kt" data-kt="${k}">${l}</button>`).join("")}</div>`;
+}
+function personenListe(sp) {
+  const q = falten(S.suche).split(/\s+/).filter(Boolean);
+  const L = (sp.personen || []).map((p, i) => [p, i]).filter(([p]) => { const t = falten([p.name, p.funktion, (p.orgs || []).join(" ")].join(" ")); return q.every(w => t.includes(w)); });
+  if (!L.length) return `<section class="karte"><p class="mute">Keine Person gefunden.</p></section>`;
+  let bst = "";
+  const zeilen = L.map(([p, i]) => {
+    const b = falten(p.name)[0].toUpperCase(), kopf = !q.length && b !== bst ? `<li class="bst" aria-hidden="true">${esc(b)}</li>` : ""; bst = b;
+    return `${kopf}<li class="pz"><button class="zeile" data-act="person" data-i="${i}"><span class="was"><b>${esc(p.name)}</b><span class="mute">${esc([p.funktion, (p.orgs || [])[0]].filter(Boolean).join(" · "))}</span></span></button>
+      ${p.tel ? `<a class="rund" href="${esc(telLink(p.tel))}" aria-label="${esc(p.name)} anrufen">${IC.tel}</a>` : ""}${p.mail ? `<a class="rund" href="mailto:${esc(encodeURIComponent(p.mail).replace(/%40/g, "@"))}" aria-label="${esc(p.name)} schreiben">${IC.mail}</a>` : ""}</li>`; }).join("");
+  return `<section class="karte eng"><ul class="termine personen">${zeilen}</ul></section>`;
+}
+const IC = {tel: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 4h3l1.5 4-2 1.5a11 11 0 0 0 5.5 5.5l1.5-2 4 1.5v3a2 2 0 0 1-2.2 2A16 16 0 0 1 4.5 6.2 2 2 0 0 1 6.5 4z"/></svg>',
+  mail: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5.5" width="17" height="13" rx="2"/><path d="M4 7l8 6 8-6"/></svg>'};
+function ansichtPersonen(sp) {
+  if (sp.personen_an === false) return `${umschalter()}<section class="karte"><p class="mute">Personen aufs Handy ist am PC ausgeschaltet (Einstellungen › Handy).</p></section>`;
+  if (!(sp.personen || []).length) return `${umschalter()}<section class="karte"><p class="mute">${sp.personen ? "Noch keine Kontakte angelegt." : "Die Personen kommen mit dem nächsten Abgleich vom PC (ab work/place 2.0.90)."}</p></section>`;
+  return `${umschalter()}<input id="psuche" type="search" placeholder="Name, Organisation oder Funktion" aria-label="Personen suchen" autocomplete="off" autocorrect="off" spellcheck="false" value="${esc(S.suche || "")}">
+    <div id="pliste">${personenListe(sp)}</div>`;
+}
+function ansichtPerson(p) {
+  const zur = `<button class="link zurueck" data-act="zurueck">‹ Zurück</button>`;
+  if (!p) return `${zur}<section class="karte"><p class="mute">Diese Person gibt es nicht mehr.</p></section>`;
+  return `${zur}
+  <section class="karte"><h1 class="termin-titel">${esc(p.name)}</h1>
+    ${p.funktion ? `<div>${esc(p.funktion)}</div>` : ""}${(p.orgs || []).length ? `<div class="mute">${esc(p.orgs.join(" · "))}</div>` : ""}
+    <div class="knoepfe"><button class="knopf primaer" data-act="zweck" data-zweck="notiz" data-person="1">${MIK}Notiz einsprechen</button></div>
+  </section>
+  <section class="karte eng"><ul class="termine kontakt">
+    ${p.tel ? `<li><a class="zeile" href="${esc(telLink(p.tel))}">${IC.tel}<span class="was"><b>${esc(p.tel)}</b><span class="mute">Anrufen</span></span></a></li>` : ""}
+    ${p.mail ? `<li><a class="zeile" href="mailto:${esc(encodeURIComponent(p.mail).replace(/%40/g, "@"))}">${IC.mail}<span class="was"><b>${esc(p.mail)}</b><span class="mute">E-Mail schreiben</span></span></a></li>` : ""}
+    ${!p.tel && !p.mail ? `<li class="leer mute">Telefon und E-Mail sind noch nicht eingetragen. Das geht am PC unter Kontakte.</li>` : ""}
+  </ul></section>
+  ${p.zuletzt || (p.projekte || []).length ? `<section class="karte"><ul class="fakten klein erst">
+    ${p.zuletzt ? `<li><span class="mute">Letzter Kontakt</span> ${esc(tagName(p.zuletzt))}${p.zuletzt.slice(0, 4) !== heuteIso().slice(0, 4) ? esc(p.zuletzt.slice(0, 4)) : ""}</li>` : ""}
+    ${(p.projekte || []).length ? `<li><span class="mute">Projekte</span> <span>${p.projekte.map(esc).join("<br>")}</span></li>` : ""}</ul></section>` : ""}
+  ${(p.zusagen || []).length ? `<h2>Offene Zusagen</h2><section class="karte"><ul class="liste">${p.zusagen.map(z => `<li>${z.mine ? "Du hast zugesagt: " : "Erwartest du: "}${esc(z.text)}${z.faellig ? " · bis " + esc(tagName(z.faellig)) : ""}</li>`).join("")}</ul></section>` : ""}`;
+}
+
+function ansichtKunden(sp) {
+  if (S.kt === "personen") return ansichtPersonen(sp);
+  const K = sp.kunden || [];
+  if (!K.length) return umschalter() + `<section class="karte"><p class="mute">Keine Kunden mit aktiven Projekten gefunden.</p></section>`;
+  return umschalter() + `<p class="klein mute rand">Kunden, bei denen der letzte Kontakt am längsten her ist, stehen oben.</p>` + K.map((k, i) => `<section class="karte">
+    <div class="kopfzeile"><span class="ampel ${AMP[k.ampel]}" aria-hidden="true"></span><div><div class="titel">${esc(k.name)}</div>
+    <div class="mute klein">${esc(seit(k.tage))} · ${k.projekte} ${k.projekte === 1 ? "Projekt" : "Projekte"}</div></div></div>
+    <ul class="fakten klein">
+      ${k.naechster ? `<li><span class="mute">Nächster Termin</span> ${esc(tagName(k.naechster.start))} ${esc(hm(k.naechster.start))} · ${esc(k.naechster.titel)}</li>` : ""}
+      ${(k.zusagen || []).map(z => `<li><span class="mute">${z.mine ? "Du an " + esc(z.person) : esc(z.person) + " an dich"}</span> ${esc(z.text)}${z.faellig ? " · bis " + esc(tagName(z.faellig)) : ""}</li>`).join("")}
+      ${(k.personen || []).length ? `<li><span class="mute">Personen</span> <span>${k.personen.map(personName).join(", ")}</span></li>` : ""}
+    </ul>
+    <div class="knoepfe"><button class="knopf" data-act="zweck" data-zweck="notiz" data-kunde="${i}">${MIK}Notiz einsprechen</button></div></section>`).join("");
+}
+
+function ansichtTermin(e, sp) {
+  if (!e) return `<button class="link zurueck" data-act="zurueck">‹ Zurück</button><section class="karte"><p class="mute">Diesen Termin gibt es nicht mehr.</p></section>`;
+  return `<button class="link zurueck" data-act="zurueck">‹ Zurück</button>
+  <section class="karte"><div class="klein mute">${esc(tagLang(e.start))} · ${esc(hm(e.start))}${e.end ? "–" + esc(hm(e.end)) : ""}</div>
+    <h1 class="termin-titel">${esc(e.titel)}</h1>
+    ${e.kunde || e.projekt || e.ort ? `<div class="mute">${esc([e.kunde, e.projekt && e.projekt !== e.titel ? e.projekt : "", e.ort].filter(Boolean).join(" · "))}</div>` : ""}
+    <div class="knoepfe"><button class="knopf primaer" data-act="zweck" data-zweck="notiz" data-key="${esc(e.key)}">Notiz zu diesem Termin einsprechen</button></div>
+    ${e.vorbereitbar && !e.vorbereitet ? (S.gesendet["prep:" + e.start] ? `<div class="klein">Vorbereitung angefragt</div>` : `<div class="knoepfe"><button class="knopf" data-act="vorbereiten" data-key="${esc(e.key)}">Vorbereitung bauen</button></div>`) : ""}
+  </section>
+  ${(e.vorbereitung || []).length ? `<h2>Vorbereitung</h2><section class="karte vorb">${e.vorbereitung.map(x => `<h3>${esc(x.h)}</h3><div class="vtext">${esc(x.t)}</div>`).join("")}</section>`
+    : e.vorbereitet ? `<section class="karte"><p class="mute klein">${sp.vorbereitung_an === false ? "Die Vorbereitung liegt am PC. Die Kurzfassung aufs Handy ist in den Einstellungen ausgeschaltet." : "Die Vorbereitung liegt am PC."}</p></section>` : ""}
+  ${(e.punkte || []).length ? `<h2>Offene Punkte</h2><section class="karte"><ul class="liste">${e.punkte.map(t => `<li>${esc(t)}</li>`).join("")}</ul></section>` : ""}
+  ${(e.leute || []).length ? `<h2>Wer dabei ist</h2>${e.leute.map(p => `<section class="karte">
+    <div class="titel">${personName(p.name)}</div>${p.funktion || p.inst ? `<div class="mute klein">${esc([p.funktion, p.inst].filter(Boolean).join(" · "))}</div>` : ""}
+    ${p.zuletzt ? `<div class="klein">Zuletzt gesehen ${esc(tagName(p.zuletzt))}</div>` : ""}
+    ${(p.zusagen || []).length ? `<ul class="liste klein">${p.zusagen.map(z => `<li>${z.mine ? "Du hast zugesagt: " : "Erwartest du: "}${esc(z.text)}${z.faellig ? " · bis " + esc(tagName(z.faellig)) : ""}</li>`).join("")}</ul>` : ""}
+  </section>`).join("")}` : (e.personen || []).length ? `<h2>Wer dabei ist</h2><section class="karte"><p>${esc(e.personen.join(", "))}</p></section>` : ""}
+  ${(e.zuletzt || []).length ? `<h2>Zuletzt dazu</h2><section class="karte"><ul class="liste klein">${e.zuletzt.map(z => `<li><span class="mute">${esc(tagName(z.datum))}</span> ${esc(z.text)}</li>`).join("")}</ul></section>` : ""}`;
+}
+
+const REITER = [["heute", "Heute", '<path d="M12 3v2M12 19v2M4.2 4.2l1.4 1.4M18.4 18.4l1.4 1.4M3 12h2M19 12h2M4.2 19.8l1.4-1.4M18.4 5.6l1.4-1.4"/><circle cx="12" cy="12" r="4"/>'],
+  ["woche", "Woche", '<rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/>'],
+  ["projekte", "Projekte", '<path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/>'],
+  ["kunden", "Kunden", '<circle cx="9" cy="9" r="3.2"/><path d="M3.5 19c.8-3 3-4.5 5.5-4.5s4.7 1.5 5.5 4.5"/><circle cx="17" cy="9.5" r="2.4"/><path d="M15.5 14.6c2.3-.3 4.3 1 5 3.9"/>']];
+
+function zeigeHaupt() {
+  const sp = S.sp || {};
+  const tab = S.tab || "heute";
+  const inhalt = S.person ? ansichtPerson(personOffen()) : S.detail ? ansichtTermin(terminZu(S.detail), sp) : tab === "woche" ? ansichtWoche(sp) : tab === "projekte" ? ansichtProjekte(sp) : tab === "kunden" ? ansichtKunden(sp) : ansichtHeute(sp);
+  const oben = window.scrollY;
+  // Der Abgleich zeichnet jede Minute neu: Getipptes und die Schreibmarke bleiben dabei stehen
+  const feld = document.activeElement && /^(text|psuche)$/.test(document.activeElement.id) ? document.activeElement : null;
+  const marke = feld ? {id: feld.id, a: feld.selectionStart, b: feld.selectionEnd} : null, getippt = $("#text") ? $("#text").value : S.getippt || "";
+  S.getippt = getippt;
+  APP.innerHTML = `
+  <header class="kopf"><span class="name">${esc(sp.vorname ? "Hallo " + sp.vorname : "work/place")}</span><span class="stand">${statusZeile(sp)}</span></header>
+  ${S.aufnahme && (S.person || S.detail || tab !== "heute") ? sprechKnopf() : ""}
+  ${inhalt}
+  <footer class="fuss"><button class="link" data-act="neu">Aktualisieren</button> · <button class="link" data-act="abmelden">Sperren</button> · <button class="link" data-act="neuKoppeln">Neu koppeln</button>
+    ${S.tresorFehlt ? `<div class="klein">Tipp: Einmal „Neu koppeln“, dann bleibt die Kopplung auch, wenn das Handy seinen Speicher leert.</div>` : ""}
+    <div class="klein mute">Ende-zu-Ende verschlüsselt. Der Webspace sieht nur unlesbare Daten.</div></footer>
+  <nav class="reiter" aria-label="Bereiche">${REITER.map(([k, l, ic]) => `<button class="${!S.detail && !S.person && tab === k ? "an" : ""}" data-act="reiter" data-tab="${k}" aria-label="${l}"><svg viewBox="0 0 24 24" aria-hidden="true">${ic}</svg><span>${l}</span></button>`).join("")}</nav>`;
+  if ($("#text")) $("#text").value = getippt;
+  if (marke && $("#" + marke.id)) { const f = $("#" + marke.id); f.focus({preventScroll: true}); try { f.setSelectionRange(marke.a, marke.b); } catch (e) {} }
+  if (S.halteScroll || marke) window.scrollTo(0, oben);
+  S.halteScroll = false;
+}
+
+/* ---------------------------------------------------------- Bedienung */
+function zweckSetzen(b) {
+  const sp = S.sp || {}, z = b.dataset.zweck;
+  if (z === "notiz" && b.dataset.key) { const e = terminZu(b.dataset.key); if (!e) return null; return {zweck: "notiz", termin: terminDaten(e), label: "Notiz zu „" + e.titel + "“"}; }
+  if (z === "notiz" && b.dataset.kunde != null) { const k = (sp.kunden || [])[+b.dataset.kunde]; if (!k) return null; return {zweck: "notiz", kunde: k.name, label: "Notiz zu " + k.name}; }
+  if (z === "notiz" && b.dataset.projekt != null) { const p = (sp.projekte || [])[+b.dataset.projekt]; if (!p) return null; return {zweck: "notiz", projekt: p.id || p.name, kunde: p.kunde, label: "Notiz zum Projekt " + p.name}; }
+  if (z === "notiz" && b.dataset.person) { const p = personOffen(); if (!p) return null; return {zweck: "notiz", person: p.name, kunde: (p.orgs || [])[0] || "", label: "Notiz zu " + p.name}; }
+  return ZWECK[z] ? {zweck: z} : null;
+}
+
+APP.addEventListener("click", async e => {
+  const b = e.target.closest("[data-act]"); if (!b) return;
+  const act = b.dataset.act, sp = S.sp || {};
+  if (act === "koppeln") return koppeln();
+  if (act === "anmelden") return anmelden();
+  if (act === "neuKoppeln") return neuKoppeln();
+  if (act === "aufnahme") return aufnahme();
+  if (act === "abbrechen") return stopp(true);
+  if (act === "neu") { toast("Aktualisiere …"); return laden(); }
+  if (act === "abmelden") { await api("abmelden", {}).catch(() => {}); return zeigeSperre(""); }
+  if (act === "reiter") { S.tab = b.dataset.tab; S.detail = S.person = null; zeigeHaupt(); return window.scrollTo(0, 0); }
+  if (act === "termin") { if (!b.dataset.key) return; S.detail = b.dataset.key; zeigeHaupt(); return window.scrollTo(0, 0); }
+  if (act === "kt") { S.kt = b.dataset.kt; zeigeHaupt(); return window.scrollTo(0, 0); }
+  if (act === "person") { const p = (sp.personen || [])[+b.dataset.i]; if (!p) return; S.personOben = window.scrollY; S.person = personKey(p); zeigeHaupt(); return window.scrollTo(0, 0); }
+  if (act === "zurueck") { const y = S.person ? S.personOben || 0 : 0; if (S.person) S.person = null; else S.detail = null; zeigeHaupt(); return window.scrollTo(0, y); }
+  if (act === "zweckWeg") { S.zweck = S.vonDort = null; return zeigeHaupt(); }
+  if (act === "zweck") {         // ein Tipp: Zweck wählen und gleich aufnehmen
+    const z = zweckSetzen(b); if (!z) return;
+    if (z.projekt || z.person || z.kunde || z.termin) S.vonDort = {tab: S.tab, detail: S.detail, person: S.person};
+    S.zweck = z; S.detail = S.person = null; S.tab = "heute";
+    window.scrollTo(0, 0);
+    return aufnahme();
+  }
+  if (act === "text") {
+    const t = $("#text").value.trim(); if (!t) return toast("Bitte erst etwas schreiben.");
+    const z = S.zweck || {zweck: "diktat"};
+    if (await senden({typ: "text", text: t, zweck: z.zweck, termin: z.termin, kunde: z.kunde, projekt: z.projekt, person: z.person})) { if ($("#text")) $("#text").value = ""; S.getippt = ""; S.zweck = S.vonDort = null; zeigeHaupt(); }
+    return;
+  }
+  if (act === "erledigt" || act === "schieben") {
+    const art = act === "schieben" ? "aufgabe" : b.dataset.art;
+    const L = art === "zusage" ? sp.fristen : sp.aufgaben; const x = L && L[+b.dataset.i]; if (!x) return;
+    const ziel = act === "schieben" ? b.dataset.ziel : "done";
+    S.gesendet[art + ":" + x.ref.path + ":" + x.ref.line] = 1; S.halteScroll = true;
+    return senden({typ: "erledigt", art, ziel, ref: x.ref, text: x.text}, true).then(ok => ok && toast(ziel === "tomorrow" ? "Auf morgen verschoben." : ziel === "next" ? "Auf nächste Woche verschoben." : "Abgehakt. work/place trägt es ein."));
+  }
+  if (act === "vorschlag") {
+    S.gesendet["v:" + b.dataset.id] = 1; S.halteScroll = true;
+    return senden({typ: "vorschlag", id: b.dataset.id, mode: b.dataset.mode}, true).then(ok => ok && toast(b.dataset.mode === "ok" ? "Übernommen. work/place setzt es um." : "Abgelehnt. Kommt nicht wieder."));
+  }
+  if (act === "hinweis" && sp.hinweis) {
+    S.gesendet["h:" + sp.hinweis.k] = 1; S.halteScroll = true;
+    return senden({typ: "hinweis", k: sp.hinweis.k, mode: b.dataset.mode}, true).then(ok => ok && toast(b.dataset.mode === "task" ? "Aufgabe wird angelegt." : b.dataset.mode === "later" ? "Kommt in 7 Tagen wieder." : "Erledigt."));
+  }
+  if (act === "vorbereiten") {
+    const t = b.dataset.key ? terminZu(b.dataset.key) : sp.naechstes; if (!t || !t.termin) return;
+    S.gesendet["prep:" + t.start] = 1; S.halteScroll = true;
+    return senden({typ: "vorbereiten", termin: t.termin}, true).then(ok => ok && toast("work/place baut die Vorbereitung."));
+  }
+});
+
+/* nach einigen Minuten im Hintergrund sperren: wer das entsperrte Handy kurz in die Hand bekommt, sieht danach nichts mehr */
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "hidden") { S.weg = Date.now(); return; }
+  if (S.weg && S.sp && !S.aufnahme && Date.now() - S.weg > SPERRE_MIN * 60e3) { S.weg = 0; api("abmelden", {}).catch(() => {}); zeigeSperre("Nach " + SPERRE_MIN + " Minuten im Hintergrund gesperrt."); }
+  S.weg = 0;
+});
+APP.addEventListener("input", e => { if (e.target.id === "psuche") { S.suche = e.target.value; $("#pliste").innerHTML = personenListe(S.sp || {}); } });
+APP.addEventListener("keydown", e => { if (e.key === "Enter" && e.target.id === "code") koppeln(); });
+
+start().catch(e => { APP.innerHTML = `<section class="karte mitte"><h1>work/place</h1><p class="fehler">${esc(e.message)}</p></section>`; });
+})();

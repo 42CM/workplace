@@ -1,0 +1,51 @@
+name: Idea or planned contribution / Idee oder geplanter Beitrag
+description: Suggest an improvement or announce a contribution. / Eine Verbesserung vorschlagen oder einen Beitrag ankündigen.
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Ideas are reviewed in batches, usually about once a month, without a promise of a reply. Please write in English or German.
+        Ideen werden gesammelt geprüft, in der Regel etwa einmal im Monat, ohne Zusage einer Antwort. Bitte auf Deutsch oder Englisch schreiben.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What is it for? / Wofür wird es gebraucht?
+      description: Describe the situation in which something is missing. / Beschreibe die Situation, in der etwas fehlt.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Your suggestion / Dein Vorschlag
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area / Bereich
+      options:
+        - "App in general / App allgemein"
+        - "Another AI provider / Weiterer KI-Anbieter"
+        - "macOS"
+        - "Translation or texts / Übersetzung oder Texte"
+        - "Other / Anderes"
+    validations:
+      required: true
+  - type: dropdown
+    id: self
+    attributes:
+      label: Would you build it yourself? / Würdest du es selbst umsetzen?
+      options:
+        - "No / Nein"
+        - "Yes / Ja"
+        - "Perhaps / Vielleicht"
+    validations:
+      required: true
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: Privacy / Datenschutz
+      options:
+        - label: This text contains no personal data. / Dieser Text enthält keine persönlichen Daten.
+          required: true

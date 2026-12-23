@@ -1,0 +1,207 @@
+"""Zwei Info-Seiten der Website: „Daten und Sicherheit“ und „Mitmachen“.
+
+Daten: Die Aussagen folgen dem Code (kern.py, server.py, unterwegs.py, unterwegs/api.php, unterwegs/app.js).
+Ändert sich dort etwas Grundsätzliches (neue Verbindung ins Internet, andere Verschlüsselung), hier nachziehen.
+Keine Zusagen, die der Code nicht hält: KI-Aufträge gehen an den KI-Anbieter (USA), das steht offen da.
+§CLAUDE§ und §OBSIDIAN§ schützen Produktnamen vor neutral() in bauen.py (§OBSIDIAN§ nur hier, Wunsch des Inhabers 21.12.: Notizordner mit Link erklären).
+
+Blöcke: ("h2", Text, Anker), ("p", HTML), ("ul", [(fett, Text)]), ("tbl", [(links, rechts)]),
+("note", HTML), ("cards", [(Titel, Marke, Text)]), ("cta", [(Ziel, Beschriftung)]).
+Ziele für cta: "repo", "issues" oder ein Seitenschlüssel aus PAGES.
+"""
+
+DATEN = {
+ "de": {
+  "title": "Daten und Sicherheit",
+  "eyebrow": "Wie work/place mit deinen Daten umgeht",
+  "h": "Deine Notizen bleiben auf deinem Rechner.",
+  "lead": "Diese Seite erklärt den Aufbau von work/place für Menschen, die noch nie mit einem Notizordner gearbeitet haben: wo deine Daten liegen, was auf deinem Rechner bleibt, was die KI bekommt und wie die Handy-App verschlüsselt ist. Wo Daten deinen Rechner verlassen, steht das hier offen.",
+  "jump": [("vault", "Der Notizordner"), ("orte", "Wo was liegt"), ("lokal", "Was lokal bleibt"), ("ki", "Was die KI bekommt"), ("netz", "Weitere Verbindungen"), ("handy", "Die Handy-App"), ("du", "Was du selbst tun solltest")],
+  "blocks": [
+   ("h2", "Der Notizordner, einfach erklärt", "vault"),
+   ("p", "work/place speichert alles lokal auf deinem Rechner, in einem ganz normalen Ordner. Darin liegen einfache Textdateien, wie du sie von <code>.txt</code>-Dateien kennst. Sie tragen nur die Endung <code>.md</code> für Markdown. Ein solcher Ordner heißt oft auch „Vault“, auf Deutsch etwa Tresor. Gemeint ist schlicht: alle deine Notizen an einem Ort."),
+   ("p", "<b>Was ist Markdown?</b> Markdown ist eine einfache Schreibweise für Text. Wenige Zeichen genügen für die Gestaltung: <code># Überschrift</code>, <code>- Listenpunkt</code>, <code>**fett**</code> oder <code>[[Name]]</code> für einen Verweis auf eine andere Notiz. Die Datei bleibt dabei reiner Text, ohne verstecktes Format und ohne Bindung an ein bestimmtes Programm."),
+   ("ul", [("Daily Notes", "Eine Datei pro Tag mit Briefing, Diktaten und Aufgaben."),
+           ("Projekte", "Eine Übersichtsnotiz pro Projekt, dazu Gesprächsnotizen und Dokumente."),
+           ("Kontakte und Organisationen", "Lesbare Steckbriefe, die work/place aus seiner Datenbank erzeugt."),
+           ("Anweisungen", "Regeln, die du der KI gibst, ebenfalls als Textdatei.")]),
+   ("p", "<b>Ansehen und bearbeiten</b> kannst du jede Datei mit einem normalen Texteditor, wie er unter Windows und macOS schon dabei ist. Bequemer geht es mit Notiz-Programmen, die solche Ordner direkt öffnen, zum Beispiel <a href=\"https://obsidian.md\" rel=\"noopener\">§OBSIDIAN§</a>. Es zeigt Ordner, Dateien und die Verweise zwischen Notizen übersichtlich an und lässt dich alles bearbeiten. work/place und §OBSIDIAN§ arbeiten nebeneinander mit demselben Ordner. Nötig ist das nicht."),
+   ("note", "<b>Warum das wichtig ist:</b> Das System ist transparent. Jede Datei lässt sich ohne work/place öffnen, prüfen und weiterverwenden, auch mit anderen Programmen und anderen KI-Modellen. Deine Notizen bleiben über Jahre lesbar. Du entscheidest, wo sie liegen und wer sie liest."),
+
+   ("h2", "Wo was liegt", "orte"),
+   ("tbl", [("Notizordner", "Deine Notizen, Projekte, Daily Notes und Dokumente. Dazu die Datei <code>System/kern.db</code>: eine kleine Datenbank für Aufgaben, Termine, Projekte, Personen und Organisationen mit ihren Beziehungen, jeder Eintrag mit fester Nummer. Aus ihr erzeugt work/place lesbare Markdown-Dateien. Gelöscht wird dort nichts endgültig, jede Änderung lässt sich zurücknehmen."),
+            ("Datenordner", "Einstellungen, Kalender-Link, Zugangsschlüssel der Handy-App, Protokolle. Unter Windows im Benutzerordner unter <code>AppData\\Local\\Workplace</code>, auf dem Mac unter <code>Library/Application Support/Workplace</code>."),
+            ("Programmordner", "Nur das Programm. Ein Update ersetzt nur diesen Ordner, deine Daten bleiben unberührt."),
+            ("Sicherungen", "Dort, wo du sie einstellst, zum Beispiel auf einer externen Festplatte oder in einem Cloud-Ordner. Für einen Cloud-Ordner gelten die Bedingungen seines Anbieters.")]),
+   ("p", "Es gibt kein Konto bei work/place und keinen Server von work/place. Das Programm sendet keine Nutzungsstatistik."),
+
+   ("h2", "Was auf deinem Rechner bleibt", "lokal"),
+   ("ul", [("Speichern", "Alle Notizen, die Datenbank und die Einstellungen liegen auf deinem Rechner."),
+           ("Spracherkennung", "Diktate verschriftet ein Sprachmodell auf deinem Rechner. Der Ton geht dafür an keinen Dienst im Internet. Das Modell lädt work/place einmalig beim ersten Diktat herunter."),
+           ("Zählen und Auswerten", "Ampeln, Radar-Zahlen, Aufmerksamkeit, Suche und Kalender rechnet work/place selbst aus."),
+           ("Ohne KI", "Termine, Aufgaben, Notizen, Diktat und Radar-Zahlen funktionieren auch ganz ohne KI. Dann verlässt kein Inhalt deiner Notizen den Rechner.")]),
+
+   ("h2", "Was die KI bekommt, und wann", "ki"),
+   ("p", "Die KI-Funktionen von work/place nutzen §CLAUDE§ von Anthropic, einem Unternehmen mit Sitz in den USA. Das Programm §CLAUDE§ Code läuft auf deinem Rechner und meldet sich mit deinem eigenen §CLAUDE§-Konto an. Für die eigentliche Verarbeitung schickt es den Auftrag und die dafür gelesenen Inhalte an die Server von Anthropic."),
+   ("p", "Das passiert nur bei einem KI-Auftrag. Beispiele: die Vorbereitung eines Termins, das Morgenbriefing, das Einordnen eines Diktats, ein neues Dokument, eine Frage an das Radar oder das Prüfen von Kontakten per Websuche. Je nach Auftrag liest die KI die passenden Notizen, also zum Beispiel den Termin, frühere Gesprächsnotizen und die beteiligten Kontakte. Darin können Namen und andere personenbezogene Daten stehen."),
+   ("note", "Offen gesagt: Bei KI-Aufträgen gehen Inhalte deiner Notizen, auch personenbezogene, an Anthropic in den USA. Bei work/place selbst kommt davon nichts an, denn es gibt keinen Server von work/place. Was Anthropic mit den Daten tun darf, regeln dein Vertrag mit Anthropic und die Einstellungen in deinem §CLAUDE§-Konto, zum Beispiel ob Inhalte zur Verbesserung der Modelle genutzt werden dürfen. Prüfe beides, bevor du dienstliche oder fremde personenbezogene Daten verarbeitest."),
+   ("p", "Oben rechts in work/place zeigt die Statusanzeige jederzeit, welcher KI-Auftrag gerade läuft. Automatische Aufträge (Routinen) kannst du in den Einstellungen einzeln abschalten."),
+
+   ("h2", "Weitere Verbindungen ins Internet", "netz"),
+   ("p", "Außer der KI baut work/place nur Verbindungen auf, die du selbst einrichtest:"),
+   ("ul", [("Kalender", "Der Kalender-Link, den du hinterlegst, wird regelmäßig abgerufen."),
+           ("News und Events", "Die Quellen, die du in den Einstellungen einträgst oder als Vorschlag bestätigst. Lässt du Quellen vorschlagen, sucht die KI im Internet, und work/place ruft jede vorgeschlagene Adresse einmal zum Testen ab."),
+           ("Firmendaten ergänzen", "Eine Websuche über die KI, abschaltbar in den Einstellungen."),
+           ("Netzwerke für Beiträge", "Nur, wenn du einen Kanal ausdrücklich verbindest."),
+           ("Handy-App", "Verschlüsselte Pakete über deine eigene Webadresse, siehe unten."),
+           ("Updates", "work/place holt neue Fassungen aus einem Ordner, den du festlegst. Es fragt dafür keinen fremden Server ab.")]),
+
+   ("h2", "Die Handy-App: verschlüsselt über deine eigene Webadresse", "handy"),
+   ("p", "Die Handy-App ist eine Web-App. Sie liegt auf deinem eigenen Webspace, zum Beispiel unter einer Unteradresse deiner Domain. Dein Rechner und dein Handy tauschen dort Pakete aus wie über einen Briefkasten. Lesen können sie nur die beiden."),
+   ("ul", [("Ende-zu-Ende-Verschlüsselung", "work/place verschlüsselt eine knappe Tagesansicht für jedes Handy mit dessen eigenem Schlüssel (AES-256-GCM). Diktate, Häkchen und Antworten kommen ebenso verschlüsselt zurück. Entschlüsselt und verschriftet wird auf deinem Rechner."),
+           ("Schlüssel", "Die Schlüssel liegen nur auf deinem Rechner und auf dem gekoppelten Handy. Der Webspace speichert ausschließlich unlesbare Pakete."),
+           ("Kopplung", "Einmal am Rechner, danach bleibt das Handy dauerhaft gekoppelt. work/place zeigt dafür einen Code und einen QR-Code. Nur dieser Code ist kurz gültig: 15 Minuten, höchstens fünf Versuche."),
+           ("Anmeldung am Handy", "Mit einem Passkey: Gesichtserkennung, Fingerabdruck oder Gerätecode. Der geheime Teil des Passkeys verlässt das Handy nie, der Webspace kennt nur den öffentlichen Teil."),
+           ("Schlüssel zurückholen", "Löscht das Handy den Speicher der Web-App, entsperrst du sie mit der Gesichtserkennung wieder. Der Geräteschlüssel liegt dafür verschlüsselt auf dem Webspace und lässt sich nur mit dem Passkey öffnen."),
+           ("Entsperren statt neu koppeln", "Nach 5 Minuten im Hintergrund und spätestens nach 12 Stunden fragt die App wieder nach Gesichtserkennung, Fingerabdruck oder Gerätecode. Ein Blick genügt, neu koppeln musst du nicht. Am Rechner siehst du alle Geräte und entfernst jedes einzeln.")]),
+   ("p", "Was der Webspace trotzdem sieht: wann und von welcher Adresse ein Gerät Pakete abholt und wie groß sie sind. Den Inhalt sieht er nicht. Die Handy-App ist freiwillig. Ohne sie verlässt nichts davon deinen Rechner."),
+
+   ("h2", "Was du selbst tun solltest", "du"),
+   ("p", "Lokal gespeichert heißt: Die Sicherheit hängt an deinem Rechner. Diese Punkte helfen:"),
+   ("ul", [("Rechner schützen", "Festplattenverschlüsselung einschalten, Bildschirmsperre nutzen, Updates des Betriebssystems einspielen."),
+           ("Sicherungen", "In work/place einen Sicherungsort einstellen und gelegentlich prüfen, ob die Sicherung vollständig ist."),
+           ("Dienstliche Nutzung", "Vor dem Einsatz mit dienstlichen oder fremden personenbezogenen Daten mit der IT und der oder dem Datenschutzbeauftragten klären, ob die KI-Nutzung zulässig ist.")]),
+   ("note", "Diese Seite beschreibt die Technik und ist keine Rechtsberatung. Für work/place gibt es keine Gewährleistung, soweit gesetzlich zulässig."),
+  ],
+  "more": [("privacy", "Datenschutz dieser Website"), ("imprint#rechtliches", "Rechtliche Hinweise")],
+ },
+ "en": {
+  "title": "Data and security",
+  "eyebrow": "How work/place handles your data",
+  "h": "Your notes stay on your computer.",
+  "lead": "This page explains how work/place is built, for people who have never worked with a notes folder: where your data lives, what stays on your computer, what the AI receives and how the phone app is encrypted. Where data leaves your computer, this page says so openly.",
+  "jump": [("vault", "The notes folder"), ("orte", "Where things are"), ("lokal", "What stays local"), ("ki", "What the AI receives"), ("netz", "Other connections"), ("handy", "The phone app"), ("du", "What you should do")],
+  "blocks": [
+   ("h2", "The notes folder, explained simply", "vault"),
+   ("p", "work/place stores everything locally on your computer, in an ordinary folder. It holds plain text files, just like the <code>.txt</code> files you know. They simply carry the ending <code>.md</code> for Markdown. Such a folder is often called a “vault”. It simply means: all your notes in one place."),
+   ("p", "<b>What is Markdown?</b> Markdown is a simple way of writing text. A few characters are enough for formatting: <code># Heading</code>, <code>- list item</code>, <code>**bold**</code> or <code>[[Name]]</code> to link to another note. The file remains plain text, with no hidden format and no tie to any particular program."),
+   ("ul", [("Daily notes", "One file per day with briefing, dictations and tasks."),
+           ("Projects", "One overview note per project, plus conversation notes and documents."),
+           ("Contacts and organisations", "Readable profiles that work/place generates from its database."),
+           ("Instructions", "Rules you give the AI, also as a text file.")]),
+   ("p", "<b>You can view and edit</b> every file with an ordinary text editor, like the one that comes with Windows and macOS. It is more convenient with note-taking programs that open such folders directly, for example <a href=\"https://obsidian.md\" rel=\"noopener\">§OBSIDIAN§</a>. It shows folders, files and the links between notes clearly and lets you edit everything. work/place and §OBSIDIAN§ work side by side on the same folder. You don't need it, though."),
+   ("note", "<b>Why this matters:</b> The system is transparent. Every file can be opened, checked and reused without work/place, also with other programs and other AI models. Your notes stay readable for years. You decide where they live and who reads them."),
+
+   ("h2", "Where things are", "orte"),
+   ("tbl", [("Notes folder", "Your notes, projects, daily notes and documents. Plus the file <code>System/kern.db</code>: a small database of tasks, appointments, projects, people and organisations with their relationships, each entry with a fixed number. work/place generates readable Markdown files from it. Nothing there is deleted for good, every change can be undone."),
+            ("Data folder", "Settings, calendar link, phone app keys, logs. On Windows in your user folder under <code>AppData\\Local\\Workplace</code>, on the Mac under <code>Library/Application Support/Workplace</code>."),
+            ("Program folder", "Only the program. An update replaces only this folder, your data stays untouched."),
+            ("Backups", "Wherever you set them, for example an external drive or a cloud folder. A cloud folder is subject to its provider's terms.")]),
+   ("p", "There is no work/place account and no work/place server. The program sends no usage statistics."),
+
+   ("h2", "What stays on your computer", "lokal"),
+   ("ul", [("Storage", "All notes, the database and the settings live on your computer."),
+           ("Speech recognition", "A speech model on your computer transcribes dictations. The audio is not sent to any online service for this. work/place downloads the model once, at the first dictation."),
+           ("Counting and analysis", "Traffic lights, radar figures, attention list, search and calendar are calculated by work/place itself."),
+           ("Without AI", "Appointments, tasks, notes, dictation and radar figures also work entirely without AI. Then no content of your notes leaves your computer.")]),
+
+   ("h2", "What the AI receives, and when", "ki"),
+   ("p", "The AI features of work/place use §CLAUDE§ by Anthropic, a company based in the USA. The program §CLAUDE§ Code runs on your computer and signs in with your own §CLAUDE§ account. For the actual processing it sends the task and the content it has read for it to Anthropic's servers."),
+   ("p", "This happens only for an AI task. Examples: preparing an appointment, the morning briefing, sorting a dictation, a new document, a question to the radar or completing company details by web search. Depending on the task, the AI reads the relevant notes, for example the appointment, earlier conversation notes and the contacts involved. These can contain names and other personal data."),
+   ("note", "To be clear: for AI tasks, content from your notes, including personal data, goes to Anthropic in the USA. None of it reaches work/place itself, because there is no work/place server. What Anthropic may do with the data is governed by your contract with Anthropic and the settings in your §CLAUDE§ account, for example whether content may be used to improve the models. Check both before you process work-related or other people's personal data."),
+   ("p", "The status display at the top right of work/place shows at all times which AI task is running. You can switch off automatic tasks (routines) one by one in the settings."),
+
+   ("h2", "Other connections to the internet", "netz"),
+   ("p", "Apart from the AI, work/place only opens connections you set up yourself:"),
+   ("ul", [("Calendar", "The calendar link you enter is fetched regularly."),
+           ("News and events", "The sources you enter in the settings or confirm as a suggestion. If you ask for suggestions, the AI searches the web and work/place opens each suggested address once to test it."),
+           ("Completing company details", "A web search via the AI, can be switched off in the settings."),
+           ("Networks for posts", "Only if you explicitly connect a channel."),
+           ("Phone app", "Encrypted packages via your own web address, see below."),
+           ("Updates", "work/place fetches new versions from a folder you choose. It does not query any outside server for this.")]),
+
+   ("h2", "The phone app: encrypted via your own web address", "handy"),
+   ("p", "The phone app is a web app. It lives on your own web space, for example under a subdomain of your domain. Your computer and your phone exchange packages there as if through a letterbox. Only the two of them can read them."),
+   ("ul", [("End-to-end encryption", "work/place encrypts a compact day view for each phone with that phone's own key (AES-256-GCM). Dictations, ticks and replies come back encrypted the same way. Decryption and transcription happen on your computer."),
+           ("Keys", "The keys exist only on your computer and on the paired phone. The web space stores nothing but unreadable packages."),
+           ("Pairing", "Once at the computer, after that the phone stays paired permanently. work/place shows a code and a QR code for this. Only this code is short-lived: 15 minutes, at most five attempts."),
+           ("Signing in on the phone", "With a passkey: face recognition, fingerprint or device code. The secret part of the passkey never leaves the phone; the web space only knows the public part."),
+           ("Recovering the key", "If the phone clears the web app's storage, you unlock it again with face recognition. For this, the device key is stored encrypted on the web space and can only be opened with the passkey."),
+           ("Unlock instead of re-pairing", "After 5 minutes in the background and at the latest after 12 hours, the app asks again for face recognition, fingerprint or device code. A glance is enough, you do not need to pair again. On your computer you see all devices and can remove each one.")]),
+   ("p", "What the web space can still see: when and from which address a device collects packages and how large they are. It cannot see the content. The phone app is optional. Without it, none of this leaves your computer."),
+
+   ("h2", "What you should do yourself", "du"),
+   ("p", "Stored locally means: security depends on your computer. These points help:"),
+   ("ul", [("Protect your computer", "Turn on disk encryption, use the screen lock, install operating system updates."),
+           ("Backups", "Set a backup location in work/place and check now and then that the backup is complete."),
+           ("Work use", "Before using work-related or other people's personal data, check with your IT and your data protection officer whether the use of AI is permitted.")]),
+   ("note", "This page describes the technology and is not legal advice. work/place comes without warranty, to the extent permitted by law."),
+  ],
+  "more": [("privacy", "Privacy policy of this website"), ("imprint#rechtliches", "Legal notes")],
+ },
+}
+
+MITMACHEN = {
+ "de": {
+  "title": "Mitmachen",
+  "eyebrow": "Open Source",
+  "h": "Bau work/place mit weiter.",
+  "lead": "work/place ist offen und kostenlos. Vieles kann ich allein nicht testen oder bauen: andere Rechner, andere KI-Modelle, Teams. Wenn du Erfahrung, Geräte oder Zeit mitbringst, ist deine Hilfe willkommen. Schon ein guter Fehlerbericht bringt das Projekt weiter.",
+  "jump": [("wie", "So kannst du helfen"), ("wunsch", "Wunschliste"), ("start", "Bevor du loslegst")],
+  "blocks": [
+   ("h2", "So kannst du helfen", "wie"),
+   ("ul", [("Testen und Fehler melden", "Beschreibe auf GitHub, was du getan hast, was du erwartet hast und was passiert ist. Dazu Betriebssystem und Fassung von work/place."),
+           ("Ideen vorschlagen", "Was fehlt dir im Alltag? Eine kurze Beschreibung des Problems hilft mehr als eine fertige Lösung."),
+           ("Code beitragen", "Kopie des Repositorys anlegen, ändern, als Pull Request einreichen. Kleine, klar beschriebene Änderungen lassen sich am besten prüfen."),
+           ("Handbuch und Übersetzungen", "Unklare Stellen im Handbuch verbessern oder work/place in weitere Sprachen übersetzen."),
+           ("Weitersagen", "Ein Stern auf GitHub hilft anderen, work/place zu finden.")]),
+   ("cta", [("issues", "Fehler melden oder Idee vorschlagen"), ("repo", "Quellcode auf GitHub")]),
+
+   ("h2", "Wunschliste: hier wird Hilfe gesucht", "wunsch"),
+   ("cards", [("Mac im Alltag testen", "Testen", "Die Mac-Fassung ist eine Vorschau. Installation, Start und Spickzettel prüft eine automatische Testumgebung, den Alltag auf einem echten Mac nicht. Gesucht: Menschen, die work/place auf ihrem Mac nutzen und berichten, was hakt, zum Beispiel bei Mikrofon, Tastenkürzeln oder der Menüleiste."),
+              ("Weitere KI-Modelle", "Entwickeln", "Heute arbeitet work/place nur mit §CLAUDE§. Wünschenswert sind Anbindungen an weitere Cloud-Modelle großer Anbieter und an lokale Modelle, die ganz auf dem eigenen Rechner laufen. Mit einem lokalen Modell würden auch KI-Aufträge den Rechner nicht mehr verlassen. Dafür braucht es eine Zwischenschicht, die Aufträge, Dateizugriffe und Antworten für verschiedene Modelle übersetzt, und Menschen, die die Ergebnisse vergleichen."),
+              ("work/place für Teams", "Entwickeln", "Eine gemeinsame Lösung für Teams: geteilte Projekte, Kontakte und Termine, Rechte für Personen und Rollen, Abgleich ohne Datenverlust bei gleichzeitigen Änderungen. Betrieb auf einem selbst betriebenen Server oder in der Cloud, mit Verschlüsselung wie bei der Handy-App. Gesucht: Ideen zur Architektur und Erfahrung mit Synchronisation."),
+              ("Handy-App auf vielen Geräten", "Testen", "Die Handy-App ist auf wenigen Geräten erprobt. Gesucht: Rückmeldungen von verschiedenen Handys und Browsern, besonders zu Kopplung, Entsperren und Diktat."),
+              ("Andere Rechner und Kalender", "Testen", "Dienstrechner mit Einschränkungen, verschiedene Windows-Einstellungen, Kalender anderer Anbieter: Jede Umgebung bringt eigene Überraschungen. Berichte helfen, work/place robuster zu machen."),
+              ("Barrierefreiheit und Sprachen", "Verbessern", "Bedienung mit Bildschirmleser und Tastatur prüfen, weitere Sprachen für Oberfläche und Spracherkennung ergänzen.")]),
+
+   ("h2", "Bevor du loslegst", "start"),
+   ("ul", [("Erst beschreiben, dann bauen", "Für größere Vorhaben zuerst ein Issue anlegen und den Plan kurz beschreiben. So lässt sich klären, ob er zum Projekt passt."),
+           ("Lizenz", "work/place steht unter der EUPL-1.2. Beiträge stehen unter derselben Lizenz."),
+           ("Keine persönlichen Daten", "Bitte nie Inhalte aus deinem Notizordner, echte Namen oder Zugangsdaten in Issues, Bildschirmfotos oder Code stellen. Für Beispiele erfundene Namen verwenden."),
+           ("Kein Support", "Das Projekt bietet keinen Support und keine Zusage, dass ein Vorschlag umgesetzt wird. Jeder Beitrag wird aber gelesen.")]),
+  ],
+  "more": [("data", "Daten und Sicherheit"), ("imprint#rechtliches", "Rechtliche Hinweise")],
+ },
+ "en": {
+  "title": "Contribute",
+  "eyebrow": "Open source",
+  "h": "Help build work/place.",
+  "lead": "work/place is open and free. Much of it I cannot test or build on my own: other computers, other AI models, teams. If you bring experience, devices or time, your help is welcome. Even a good bug report moves the project forward.",
+  "jump": [("wie", "How you can help"), ("wunsch", "Wish list"), ("start", "Before you start")],
+  "blocks": [
+   ("h2", "How you can help", "wie"),
+   ("ul", [("Test and report bugs", "Describe on GitHub what you did, what you expected and what happened. Add your operating system and work/place version."),
+           ("Suggest ideas", "What is missing in your day-to-day work? A short description of the problem helps more than a finished solution."),
+           ("Contribute code", "Fork the repository, make your change, submit it as a pull request. Small, clearly described changes are easiest to review."),
+           ("Manual and translations", "Improve unclear parts of the manual or translate work/place into more languages."),
+           ("Spread the word", "A star on GitHub helps others find work/place.")]),
+   ("cta", [("issues", "Report a bug or suggest an idea"), ("repo", "Source code on GitHub")]),
+
+   ("h2", "Wish list: help wanted", "wunsch"),
+   ("cards", [("Test the Mac in daily use", "Testing", "The Mac version is a preview. An automated test environment checks installation, start and cheat sheet, but not daily use on a real Mac. Wanted: people who use work/place on their Mac and report what gets stuck, for example microphone, shortcuts or the menu bar."),
+              ("More AI models", "Development", "Today work/place only works with §CLAUDE§. Connections to other cloud models from large providers and to local models that run entirely on your own computer would be valuable. With a local model, AI tasks would no longer leave the computer either. This needs an intermediate layer that translates tasks, file access and answers for different models, and people who compare the results."),
+              ("work/place for teams", "Development", "A shared solution for teams: shared projects, contacts and appointments, rights for people and roles, synchronisation without data loss when changes happen at the same time. Running on a self-hosted server or in the cloud, with encryption like the phone app. Wanted: architecture ideas and experience with synchronisation."),
+              ("Phone app on many devices", "Testing", "The phone app has been tried on few devices. Wanted: feedback from different phones and browsers, especially on pairing, unlocking and dictation."),
+              ("Other computers and calendars", "Testing", "Restricted work computers, different Windows settings, calendars from other providers: every environment brings its own surprises. Reports help make work/place more robust."),
+              ("Accessibility and languages", "Improving", "Check operation with screen readers and keyboard, add more languages for the interface and speech recognition.")]),
+
+   ("h2", "Before you start", "start"),
+   ("ul", [("Describe first, then build", "For larger plans, open an issue first and briefly describe the idea. That way we can check whether it fits the project."),
+           ("Licence", "work/place is licensed under the EUPL-1.2. Contributions are under the same licence."),
+           ("No personal data", "Please never put content from your notes folder, real names or credentials into issues, screenshots or code. Use made-up names for examples."),
+           ("No support", "The project offers no support and no promise that a suggestion will be implemented. Every contribution is read, though.")]),
+  ],
+  "more": [("data", "Data and security"), ("imprint#rechtliches", "Legal notes")],
+ },
+}

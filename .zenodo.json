@@ -1,0 +1,12 @@
+{
+  "title": "work/place",
+  "upload_type": "software",
+  "description": "<p>Desktop app for Windows and macOS (preview) that reads a folder of Markdown notes, such as an Obsidian vault, and a calendar. It uses Claude to prepare meetings, file dictated notes and draft documents.</p><p>Desktop-App für Windows und macOS (Vorschau), die einen Ordner mit Markdown-Notizen, zum Beispiel einen Obsidian-Vault, und einen Kalender liest. Sie bereitet mit Claude Termine vor, sortiert Diktate ein und erstellt Dokumente.</p>",
+  "creators": [
+    {"name": "Mainka, Christian"}
+  ],
+  "keywords": ["obsidian", "claude", "meeting preparation", "markdown notes", "voice dictation", "productivity"],
+  "license": "eupl-1.2",
+  "access_right": "open",
+  "language": "eng"
+}

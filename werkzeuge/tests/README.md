@@ -1,0 +1,34 @@
+# Testroutinen
+
+Alle Tests laufen auf einer Wegwerf-Kopie, nie auf einem echten Vault. Der Teststand hat kein Netz, kein Mikrofon und keine echte KI. Die Klicktests brauchen Node.js mit Playwright.
+
+```
+python werkzeuge/tests/regeltest.py
+python werkzeuge/tests/teststand.py <arbeitsordner> --port 8801
+node werkzeuge/tests/rueckfalltest.js http://127.0.0.1:8801 <arbeitsordner> <ergebnisordner>
+node werkzeuge/tests/klicktest.js http://127.0.0.1:8801 <ergebnisordner>
+node werkzeuge/tests/aufgabentest.js http://127.0.0.1:8801 <arbeitsordner> <ergebnisordner>
+python werkzeuge/tests/kreislauf.py http://127.0.0.1:8801 <arbeitsordner>
+node werkzeuge/tests/seitentest.js http://127.0.0.1:8801 <arbeitsordner> <ergebnisordner>
+node werkzeuge/tests/zahlentest.js http://127.0.0.1:8801 <arbeitsordner> <ergebnisordner>
+node werkzeuge/tests/quellentest.js http://127.0.0.1:8801 <arbeitsordner> <ergebnisordner>
+node werkzeuge/tests/zeitreisetest.js http://127.0.0.1:8801 <arbeitsordner> <ergebnisordner>
+python werkzeuge/tests/inboxlauf.py http://127.0.0.1:8801 <arbeitsordner>
+node werkzeuge/tests/inboxtest.js http://127.0.0.1:8801 <arbeitsordner> <ergebnisordner>
+```
+
+| Datei | Prüft |
+|---|---|
+| `regeltest.py` | Regeln ohne Oberfläche: doppelte Aufgaben, Zurücknehmen, Sicherungen löschen, Verweise (unter einer Sekunde) |
+| `rueckfalltest.js` | Fehler, die schon einmal aufgetreten sind, mit verzögerten Antworten nachgestellt |
+| `klicktest.js` | Wege zwischen allen Seiten, Knöpfe, Dialoge und Zufallsklicks (`--teil`, `--schritte`, `--start`) |
+| `aufgabentest.js` | Abhaken, Verschieben, Sammelaktionen und Zurücknehmen, verglichen mit den Notizen auf der Platte |
+| `kreislauf.py` | Hinein: Jeder Weg, etwas zu ändern (Seiten, Sprache, Notiz in einem anderen Programm, KI, CSV), danach Vergleich von Datenbank, Notiz und allen Ansichten. Am Ende prüft er sich selbst: Jeder Aufruf der Oberfläche muss geprüft oder mit Grund ausgenommen sein |
+| `seitentest.js` | Zurück: Alle Einträge der Datenbank bekommen neue Namen, danach muss jede Seite und Unterseite den neuen Namen zeigen, nach „Rückgängig“ wieder den alten (rund fünf Minuten) |
+| `zahlentest.js` | Jede Zahl in Hinweisen, Menüpunkten und Überschriften gegen die Seite, zu der sie führt. Füllt vorher die Inbox und legt viele Aufgaben ohne Datum an, damit alle Hinweise erscheinen (unter einer Minute) |
+| `quellentest.js` | KI-Vorschläge für News- und Event-Quellen: Wunsch einsprechen, Suche, Prüfung der Adressen, Auswahl per Sprache, Eintrag in die Notizen, nichts doppelt (unter einer Minute). KI und Netz sind durch feste Antworten ersetzt |
+| `zeitreisetest.js` | Verlaufsleiste auf Heute, Zeitreise (Karten, Galaxie, Aufstieg), Projektweg und das Spiel „Dienst nach Vorsprung“: blättern, umschalten, filtern, sprechen, schließen, auch auf Rechnern ohne 3D (unter einer Minute) |
+| `inboxlauf.py` | Inbox mit echten Dateien (Word, Excel, PowerPoint, PDF, eingescannte PDF, Ordner): Aufräumen, danach Vergleich mit dem Ordner auf der Platte, Notizen, Vorschläge, Rückgängig, Abbruch der KI. Läuft auch auf Windows und macOS bei GitHub |
+| `inboxtest.js` | Dasselbe über die Oberfläche: Zahl im Menü, Überschrift und Liste gegen den Ordner, Vorschlag ändern und übernehmen, Sprachbefehle |
+
+Für jeden Lauf einen frischen Arbeitsordner nehmen. Manche Funde sind erwartet, zum Beispiel abgelehnte Aufrufe, weil im Teststand eine Datei fehlt oder eine Notiz inzwischen geändert wurde.

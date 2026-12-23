@@ -1,0 +1,74 @@
+name: Mac-Prüfung
+# Prüft die Mac-Fassung auf einem echten macOS-Rechner von GitHub: Installation mit install.sh,
+# Start der App (Hauptfenster, Spickzettel, Menüleiste), Antwort des lokalen Servers, Bildschirmfoto als Ergebnis.
+on:
+  workflow_dispatch:
+    inputs:
+      rechner:
+        description: "Mac-Rechner, falls der übliche gerade nicht frei ist (z. B. macos-14, macos-15-intel)"
+        default: "macos-latest"
+  pull_request:
+    paths: ["app_mac.py", "install.sh", "requirements.txt", "server.py", "cockpit.py", "dokfenster.py", "office.py", "workplace.py", "neu.py", "einsortieren.py", "web/**", ".github/workflows/mac.yml"]
+  push:
+    branches: ["claude/mac-*"]
+jobs:
+  mac:
+    runs-on: ${{ inputs.rechner || 'macos-latest' }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Installieren (install.sh)
+        run: |
+          # Kein Autostart-Test: der Rechner wird danach verworfen
+          # Beispiel-Vault mit erfundenen Namen, damit auch das Editorfenster geprüft werden kann
+          D="$HOME/Library/Application Support/Workplace"; mkdir -p "$D"
+          python3 werkzeuge/handbuch_demo.py "$HOME/Beispiel-Vault"
+          python3 -c "import json,os,sys; d=json.load(open('config.beispiel.json',encoding='utf-8')); d['vault_path']=os.path.expanduser('~/Beispiel-Vault'); json.dump(d,open(sys.argv[1],'w',encoding='utf-8'),ensure_ascii=False)" "$D/config.json"
+          bash install.sh
+      - name: App läuft und antwortet
+        run: |
+          D="$HOME/Library/Application Support/Workplace"
+          for i in $(seq 1 60); do curl -s -m 2 http://127.0.0.1:8765/ >/dev/null && break; sleep 2; done
+          curl -s -m 5 -o /tmp/seite.html -w "Startseite HTTP %{http_code}\n" http://127.0.0.1:8765/
+          grep -q "mac.js" /tmp/seite.html && echo "Mac-Anpassung eingebunden"
+          curl -s -m 20 -w " Spickzettel HTTP %{http_code}\n" -X POST -H "X-Cockpit: 1" -H "Content-Type: application/json" -d '{"action":"show_float","arg":"dock"}' http://127.0.0.1:8765/api/app || echo "Spickzettel: keine Antwort"
+          sleep 4
+          curl -s -m 10 -w " Status HTTP %{http_code}\n" -o /dev/null http://127.0.0.1:8765/api/settings -H "X-Cockpit: 1" || true
+          screencapture -x /tmp/mac-bildschirm.png || true
+          pgrep -fl app_mac.py || true
+          echo "---- app.log ----"; tail -n 80 "$D/logs/app.log"
+          curl -s -m 20 -X POST -H "X-Cockpit: 1" -H "Content-Type: application/json" -d '{"action":"show_float","arg":"dock"}' http://127.0.0.1:8765/api/app
+          ! grep -E "ImportError|ModuleNotFoundError|NameError|AttributeError|TypeError|SyntaxError" "$D/logs/app.log"
+      - name: Editor öffnet ein Fenster und wechselt darin das Dokument
+        run: |
+          D="$HOME/Library/Application Support/Workplace"
+          app(){ curl -s -m 20 -X POST -H "X-Cockpit: 1" -H "Content-Type: application/json" -d "{\"action\":\"$1\",\"arg\":\"$2\"}" http://127.0.0.1:8765/api/app; echo; }
+          A="03 Projekte/Stadt Musterstadt/Datenplattform/! Datenplattform.md"; B="03 Projekte/Landkreis Beispiel/Strategie 2030/! Strategie 2030.md"
+          app doc_window "$A" | tee /tmp/a.txt; sleep 8; screencapture -x /tmp/mac-editor.png || true
+          app doc_window "$B" | tee /tmp/b.txt; sleep 5; screencapture -x /tmp/mac-editor2.png || true
+          app doc_window_close "$B"; sleep 2; app doc_window "$A" | tee /tmp/c.txt; sleep 3
+          grep -Eq '"opened": ?true' /tmp/a.txt && grep -Eq '"opened": ?true' /tmp/b.txt && grep -Eq '"opened": ?true' /tmp/c.txt
+          tail -n 40 "$D/logs/app.log"
+          ! grep -E "Traceback|ImportError|NameError|AttributeError|TypeError" "$D/logs/app.log"
+      - name: Pakete laden (Diktat, Fenster)
+        run: |
+          "$HOME/Applications/Workplace.app/Contents/Resources/venv/bin/python3" -c "import webview, sounddevice, faster_whisper, AppKit, pypdfium2; print('Pakete ok', webview.__version__ if hasattr(webview, '__version__') else '')"
+      - name: Inbox mit echten Dateien
+        run: |
+          python3 -m pip install -q --disable-pip-version-check numpy Pillow pypdfium2 cryptography segno python-pptx python-docx
+          python3 werkzeuge/tests/teststand.py /tmp/inbox --port 8802 >/tmp/inbox.log 2>&1 &
+          for i in $(seq 1 60); do curl -s -m 2 http://127.0.0.1:8802/ >/dev/null && break; sleep 2; done
+          python3 werkzeuge/tests/inboxlauf.py http://127.0.0.1:8802 /tmp/inbox || { tail -n 40 /tmp/inbox.log; exit 1; }
+      - name: Ergebnis sichern
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mac-ergebnis
+          path: |
+            /tmp/mac-bildschirm.png
+            /tmp/mac-editor.png
+            /tmp/mac-editor2.png
+            ~/Library/Application Support/Workplace/logs/app.log
