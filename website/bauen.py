@@ -257,7 +257,7 @@ def hb_path(lang, cid):
 # ---------------------------------------------------------------- Texte
 TXT = {
  "de": {
-  "nav": [("features", "Funktionen"), ("manual", "Handbuch"), ("install", "Installation"), ("download", "Download")],
+  "nav": [("features", "Funktionen"), ("manual", "Handbuch"), ("install", "Installation")],
   "nav_proj": "Projekt", "nav_proj_items": [("contribute", "Mitmachen"), (REPO_URL + "/issues", "Fehler melden"), (REPO_URL, "Quellcode")],
   "nav_sub": "Untermenü %s", "nav_all": "Alle Kapitel im Überblick", "nav_film": "Film ansehen", "new_win": "öffnet in neuem Fenster", "m_all": "Alle Kapitel",
   "dl_btn": "Herunterladen", "lang_sel": "Sprache", "menu": "Menü", "skip": "Zum Inhalt springen",
@@ -403,7 +403,7 @@ TXT = {
                    "<h2>Links zu GitHub</h2><p>Download und Quellcode liegen bei GitHub. Beim Aufruf gelten die Datenschutzbestimmungen von GitHub.</p>"),
  },
  "en": {
-  "nav": [("features", "Features"), ("manual", "Manual"), ("install", "Installation"), ("download", "Download")],
+  "nav": [("features", "Features"), ("manual", "Manual"), ("install", "Installation")],
   "nav_proj": "Project", "nav_proj_items": [("contribute", "Contribute"), (REPO_URL + "/issues", "Report a bug"), (REPO_URL, "Source code")],
   "nav_sub": "%s submenu", "nav_all": "All chapters at a glance", "nav_film": "Watch the film", "new_win": "opens in a new window", "m_all": "All chapters",
   "dl_btn": "Download", "lang_sel": "Language", "menu": "Menu", "skip": "Skip to content",
@@ -688,7 +688,7 @@ def layout(lang, path, other, title, body, cur="", desc=None):
  <a class="brand" href="{link(lang, path, 'home')}"><img src="{A('img/zeichen.svg')}" alt="" width="34" height="34"><span>work<i>/</i>place</span></a>
  <button type="button" class="menu" aria-expanded="false" aria-controls="nav">{E(T['menu'])}</button>
  <nav class="nav" id="nav">{nav}{lang_html(lang, path, other)}
- <a class="btn p" href="{link(lang, path, 'download')}">{E(T['dl_btn'])}</a></nav>
+ <a class="btn p" href="{link(lang, path, 'download')}"{' aria-current="page"' if cur == 'download' else ''}>{E(T['dl_btn'])}</a></nav>
 </div></header>
 <main id="inhalt">
 {body}
