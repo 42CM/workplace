@@ -1017,11 +1017,15 @@ def wirkung(lang, path, w, n):
         bild = img(lang, path, w["img"], w["h"])
         if w["id"] == "vorbereitet":
             bild = '<div class="mitspick">%s%s</div>' % (bild, img(lang, path, "spick", "Spickzettel" if lang == "de" else "Cheat sheet", cls="shot spk"))
-    fx = "".join('<li><a href="%s">%s</a><span>%s</span></li>' % (rel(path, hb_path(lang, c)), E(h), E(t)) for h, t, c in w["fx"])
+    fx = "".join('<li class="rv"><a href="%s"><b>%s</b><span>%s</span></a></li>' % (rel(path, hb_path(lang, c)), E(h), E(t)) for h, t, c in w["fx"])
+    k = len(w["fx"])     # Spalten so gewählt, dass die Reihen möglichst voll werden
+    sp = 5 if k % 5 == 0 else 4 if k % 4 == 0 or k == 7 else 3
     note = '<p class="wn">%s</p>' % E(w["n"]) if w.get("n") else ""
-    return f"""<section class="wk{' alt' if n % 2 == 0 else ''}" id="{w['id']}"><div class="wrap"><div class="feat{' rev' if n % 2 else ''}">
- <div class="txt rv"><h2>{E(w['h'])}</h2><p class="vor"><b>{E(S['w_before'])}:</b> {E(w['b'])}</p><p class="bp">{E(w['p'])}</p><ul class="fx">{fx}</ul>{note}</div>
- <div class="rv">{bild}</div></div></div></section>
+    return f"""<section class="wk{' alt' if n % 2 == 0 else ''}" id="{w['id']}"><div class="wrap"><div class="wkk{' rev' if n % 2 else ''}">
+ <div class="txt rv"><div class="wke">{pk(w['i'])}{E(w['k'])}</div><h2>{E(w['h'])}</h2>
+  <div class="vn"><p class="vor"><b>{E(S['w_before'])}</b>{E(w['b'])}</p><p class="nun"><b>{E(S['w_now'])}</b>{E(w['p'])}</p></div></div>
+ <div class="rv">{bild}</div></div>
+ <ul class="fxg s{sp}">{fx}</ul>{note}</div></section>
 """
 
 
@@ -1061,7 +1065,7 @@ def page_home(lang):
 {"".join(wirk[:4])}
 <section class="dark" id="filme"><div class="wrap">
  <div class="head rv"><div class="eyebrow">{E(T['film_eyebrow'])}</div><h2>{E(T['film_h'])}</h2></div>
- <div class="films" style="grid-template-columns:minmax(0,760px);justify-content:center">{films(lang, path, (0,))}</div>
+ <div class="films">{films(lang, path)}</div>
 </div></section>
 
 {"".join(wirk[4:])}
@@ -1124,7 +1128,7 @@ def page_features(lang):
     other_cards = "".join(f'<div class="card rv"><h3 style="margin-top:0">{E(h)}</h3><p>{E(p)}</p></div>' for h, p in T["fx_other"])
     inno = "".join(f'<div class="card rv"><div class="ico">{pk(i)}</div><h3>{E(h)}</h3><p>{E(p)}</p><div class="ex">{E(ex)}</div></div>' for i, h, p, ex in T["inno"])
     H, S = HOME[lang], start.S[lang]
-    jump = " ".join(f'<a class="btn s" href="#{a}">{E(x)}</a>' for a, x in S["fx_jump"])
+    jump = " ".join(f'<a href="#{a}">{pk(FX_ICON[a])}{E(x)}</a>' for a, x in S["fx_jump"])
     ul = lambda xs: "<ul>%s</ul>" % "".join("<li>%s</li>" % E(x) for x in xs)
     b0 = H["ben"][0]
     q = (lambda x: "„%s“" % x) if lang == "de" else (lambda x: "“%s”" % x)
@@ -1147,8 +1151,7 @@ def page_features(lang):
 <section class="hero" style="padding:44px 0 56px"><div class="wrap" style="gap:24px"><div class="text">
  <div class="eyebrow">{E(T['title_features'])}</div><h1 style="font-size:clamp(34px,4.4vw,54px)">{E(T['fx_h'])}</h1><p class="lead" style="margin:0">{E(T['fx_lead'])}</p>
 </div>
- <div class="fxfilm" id="film">{films(lang, path, (1,))}</div>
- <p class="cta fxjump">{jump}</p>
+ <div class="fxtop"><div class="fxfilm" id="film">{films(lang, path, (1,))}</div><nav class="fxjump" aria-label="{E(T['title_features'])}">{jump}</nav></div>
 </div></section>
 {details}
 <section class="alt" id="hintergrund"><div class="wrap">
@@ -1170,7 +1173,7 @@ def page_features(lang):
 </div></section>
 <section style="padding-top:40px"><div class="wrap">
  <div class="head rv"><div class="eyebrow">{E(T['i_eyebrow'])}</div><h2>{E(T['i_h'])}</h2></div>
- <div class="grid4">{inno}</div>
+ <div class="grid4 inno5">{inno}</div>
 </div></section>
 <section class="alt"><div class="wrap">
  <div class="head rv" id="bereiche"><h2>{E(T['fx_areas_h'])}</h2></div>

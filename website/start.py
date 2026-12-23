@@ -11,7 +11,7 @@ S = {
   "lead": "Für alle, die viele Termine, Kunden und Projekte unter einen Hut bringen. work/place denkt einen Schritt voraus. Du entscheidest.",
   "w_eyebrow": "Wirkung und Funktionen",
   "w_h": "Was leichter wird und was dafür sorgt.",
-  "w_before": "Bisher",
+  "w_before": "Bisher", "w_now": "Mit work/place",
   "w_all": "Alle Funktionen ansehen",
   # Anker, Piktogramm, Bild, Kachel, Überschrift, bisher, Text, Funktionen, Hinweis
   "wirk": [
@@ -26,7 +26,7 @@ S = {
         h="Du sprichst, work/place ordnet.", b="Gedanken gehen zwischen zwei Terminen verloren.",
         p="Nach einem Gespräch genügen drei Sätze. Daraus werden Mitschrift, Aufgaben und Zusagen im richtigen Projekt.",
         fx=[("Einsprechen auf jeder Seite", "Die Spracherkennung läuft auf deinem Rechner.", "eingang"),
-            ("Inbox aufräumen", "Ein Knopf liest Sprachnotizen, Gedanken und Dateien, schreibt Notizen dazu und legt sie im passenden Projekt ab. Bei Unklarheit fragt work/place mit einem Vorschlag, den du änderst oder übernimmst.", "eingang"),
+            ("Inbox aufräumen", "Ein Knopf liest Sprachnotizen, Gedanken und Dateien und legt sie im passenden Projekt ab. Bei Unklarheit fragt er nach.", "eingang"),
             ("Merk dir", "Eine gesprochene Regel gilt ab dann für jeden Auftrag an die KI.", "lernen"),
             ("Zustimmen per Satz", "„Alles übernehmen außer Probe Handel“ genügt als Antwort auf Vorschläge.", "automatik")]),
    dict(id="unterwegs", i="unterwegs", img="handy", k="Unterwegs alles dabei",
@@ -116,7 +116,7 @@ S = {
   "lead": "For everyone juggling lots of meetings, clients and projects. work/place thinks one step ahead. You decide.",
   "w_eyebrow": "Benefits and features",
   "w_h": "What gets easier, and what makes it happen.",
-  "w_before": "Until now",
+  "w_before": "Until now", "w_now": "With work/place",
   "w_all": "See all features",
   "wirk": [
    dict(id="vorbereitet", i="heute", img="heute", k="Prepared for every meeting",
@@ -130,7 +130,7 @@ S = {
         h="You speak, work/place sorts.", b="Thoughts get lost between two meetings.",
         p="Three sentences after a conversation are enough. They become minutes, tasks and commitments in the right project.",
         fx=[("Dictate on every page", "Speech recognition runs on your computer.", "eingang"),
-            ("Tidy up the inbox", "One button reads voice notes, thoughts and files, writes notes on them and files them in the matching project. If something is unclear, work/place asks with a suggestion you can change or apply.", "eingang"),
+            ("Tidy up the inbox", "One button reads voice notes, thoughts and files and files them in the matching project. If something is unclear, it asks.", "eingang"),
             ("Remember this", "A spoken rule applies to every AI task from then on.", "lernen"),
             ("Agree with a sentence", "“Accept all except Probe Handel” is enough to answer suggestions.", "automatik")]),
    dict(id="unterwegs", i="unterwegs", img="handy", k="Everything with you on the go",
