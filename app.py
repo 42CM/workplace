@@ -876,11 +876,11 @@ def _editor_vorn(w):
     bring_to_front(w, dokfenster.TITEL)
 
 
-def _editor_schutz(w):
-    """Beim Bildschirmteilen unsichtbar wie das Hauptfenster (gleiche Einstellung)."""
+def _editor_schutz(w, zeigen=False):
+    """Beim Bildschirmteilen unsichtbar wie das Hauptfenster (gleiche Einstellung), außer solange eine Präsentation läuft."""
     h = hwnd_of(w, dokfenster.TITEL)
     if h:
-        user32.SetWindowDisplayAffinity(h, 0x11 if S.load_cfg()["app"].get("main_hide_share", True) else 0)
+        user32.SetWindowDisplayAffinity(h, 0x11 if not zeigen and S.load_cfg()["app"].get("main_hide_share", True) else 0)
 
 
 EDITOR = dokfenster.Editorfenster(_editor_neu, _editor_vorn, lambda: S.load_cfg()["port"], lambda: STATE["quitting"], _editor_schutz)
@@ -900,6 +900,7 @@ def main():
     S.HOOKS["pick_folder"] = pick_folder
     S.HOOKS["doc_window"] = EDITOR.oeffnen
     S.HOOKS["doc_window_close"] = EDITOR.schliessen
+    S.HOOKS["doc_full"] = EDITOR.vollbild
     try:
         srv, url = S.start_server()
     except OSError:

@@ -30,6 +30,15 @@ Eng begrenzt und mit Sicherungskopie: Aufgaben abhaken, verschieben oder ins Arc
 
 work/place ist kostenlos und wird ohne Gewähr bereitgestellt. Es gibt keinen Support. Die Nutzung geschieht auf eigene Verantwortung. Soweit gesetzlich zulässig, haftet der Herausgeber nicht für Schäden oder Datenverluste. Bitte sichere deine Daten selbst. Mehr unter „Rechtliche Hinweise“. Lizenz: EUPL-1.2 (Datei LICENSE). Die ausführliche Fassung steht in der README und im Handbuch.
 
+## Neu in 2.1.4
+
+Editor: Vollbild und Präsentation.
+
+- **Vollbild:** ein Knopf oben im Editor (oder F11) legt ihn auf den ganzen Bildschirm, Escape führt zurück.
+- **Präsentation:** führt Folien, PDF und Textdokumente ohne Menüs vor (F5, ab der offenen Seite mit Umschalt+F5). Weiter mit Klick, Tasten, Mausrad oder Presenter, auf Wunsch selbst durchlaufend mit einstellbarer Zeit und endlos.
+- **Zu zweit:** Hochformatige Seiten stehen nebeneinander, einzeln geht auch.
+- **Bildschirmteilen:** Während der Präsentation ist der Editor für andere sichtbar, sonst bleibt er unsichtbar wie eingestellt.
+
 ## Neu in 2.1.3
 
 Das Handbuch ist vollständig: jede Einstellung einzeln erklärt, dazu Arbeitsweise und Updates.

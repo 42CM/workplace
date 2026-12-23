@@ -70,6 +70,7 @@ HOOKS["hotkeys_state"] = lambda: {}
 HOOKS["pick_folder"] = lambda start="": None      # Ordner-Auswahl der Desktop-Hülle
 HOOKS["doc_window"] = lambda rel: False             # Dokument in eigenem Fenster (ab 2.0.63); ohne Hülle öffnet der Browser es
 HOOKS["doc_window_close"] = lambda rel: False
+HOOKS["doc_full"] = lambda art: False                # Vollbild und Präsentation im Editorfenster (ab 2.1.4); ohne Hülle macht das der Browser
 
 # ======================================================================= Einstellungen
 APP_DEFAULTS = {
@@ -8183,6 +8184,8 @@ class Handler(c.Handler):
                     if act == "doc_window":
                         office._file(vault, rel)          # nur Dateien im Vault
                     return ok({"opened": bool(HOOKS[act](rel))})
+                if act == "doc_full":
+                    return ok({"opened": bool(HOOKS[act](str(req.get("arg") or "")))})
                 if act not in ("show_main", "toggle_float", "show_float", "float_opacity", "float_flags", "float_size", "float_hover", "float_drag", "quit", "reload"):
                     raise c.Conflict("Unbekannte Aktion")
                 if act == "float_opacity":

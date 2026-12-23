@@ -263,7 +263,7 @@ def stelle_text(st, art):
 
 
 def page_png(pdf: Path, k, nr, width=480):
-    width = max(120, min(int(width or 480), 2000))
+    width = max(120, min(int(width or 480), 3840))
     out = cache_dir() / ("%s-%d-%d-b.png" % (k, nr, width))    # „-b“: ältere Bilder konnten vertauscht sein, werden nicht mehr genutzt
     if out.exists():
         return out.read_bytes()

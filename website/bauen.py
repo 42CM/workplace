@@ -191,7 +191,7 @@ EXTRA = [  # Handbuch-Kapitel, die es in der App (noch) nicht als eigene Seite g
                   "Clients and people only appear in ideas if the information is public."],
             "v": "Access data stays in your data folder only. Every published post is logged."}},
 ]
-HB_IMG = {"unterwegs": "handy", "dokfenster": "dokfenster", "aufm": "aufm", "pstat": "pstat", "kunden": "kontakte", "spick": "spick", "papierkorb": "papierkorb", "wp": "wp", "werk": "werk",
+HB_IMG = {"unterwegs": "handy", "dokfenster": "dokfenster", "praesentation": "praesentation", "aufm": "aufm", "pstat": "pstat", "kunden": "kontakte", "spick": "spick", "papierkorb": "papierkorb", "wp": "wp", "werk": "werk",
           "woche": "woche", "eingang": "eingang"}
 
 
@@ -236,7 +236,7 @@ ICON_ID = {"start": "entscheidung", "arbeitsweise": "schloss", "updates": "updat
            "st-allg": "einstellungen", "st-profil": "personen", "st-look": "look", "st-energie": "frist", "st-ordner": "projekte", "st-vorl": "dokumente", "st-sicher": "schloss",
            "st-handy": "unterwegs", "st-quellen": "news", "st-kanaele": "stift", "st-kal": "woche", "st-vorb": "briefing", "st-erin": "warnung", "st-spick": "spick",
            "st-claude": "claude", "st-leser": "personen", "st-ueber": "update", "st-dev": "tasten",
-           "zeitreise": "frist", "spiel": "idee", "projektweg": "termin", "bilanz": "geschafft", "unterwegs": "unterwegs", "datenbank": "haken", "dokfenster": "dokumente", "mac": "einstellungen", "lernen": "idee", "aufm": "frist", "pstat": "projekte", "kmap": "personen", "tasten": "tasten", "themen": "themen", "tage": "tage", "spick": "spick"}  # Website-Piktogramm je Handbuch-Kapitel
+           "zeitreise": "frist", "spiel": "idee", "projektweg": "termin", "bilanz": "geschafft", "unterwegs": "unterwegs", "datenbank": "haken", "dokfenster": "dokumente", "praesentation": "praesentation", "mac": "einstellungen", "lernen": "idee", "aufm": "frist", "pstat": "projekte", "kmap": "personen", "tasten": "tasten", "themen": "themen", "tage": "tage", "spick": "spick"}  # Website-Piktogramm je Handbuch-Kapitel
 ICON_FOR = {"spark": "claude", "sun": "heute", "inbox": "inbox", "pres": "projekte", "cal": "woche", "board": "board", "funnel": "entscheidung",
             "people": "personen", "book": "notizen", "heat": "radar", "ticket": "events", "news": "news", "note": "spick",
             "trash": "papierkorb", "gear": "einstellungen"}

@@ -65,6 +65,7 @@ fs.mkdirSync(ZIEL, {recursive: true});
     await p.evaluate(() => ACT.themeSet("klassisch")); await ruhe(p); await p.evaluate(() => dlgCloseNow()) }
   if(will("dokfenster")){ await p.goto(URL_ + "/?dok=" + encodeURIComponent(DOK)); await ruhe(p); await p.waitForTimeout(2000); await p.evaluate(() => ACT.dwGo("4")); await ruhe(p);
     await p.fill("#dwtx", L === "de" ? "Kürzer, Zahl fett" : "Shorter, number in bold"); await foto(p, "dokfenster") }
+  if(will("praesentation")){ await p.goto(URL_ + "/?dok=" + encodeURIComponent(DOK)); await ruhe(p); await p.waitForTimeout(2000); await p.evaluate(() => { DW.cur = 4; return dwPraes(4) }); await p.waitForFunction(() => document.querySelector(".dwprb img"), null, {timeout: 30000}); await ruhe(p); await p.evaluate(() => dwPrWach(60000)); await foto(p, "praesentation"); await p.evaluate(() => dwPrEnde()) }
   if(will("spick")){ p = await neu({viewport: {width: 380, height: 560}, deviceScaleFactor: 2}); await p.goto(URL_ + "/float"); await ruhe(p); await foto(p, "spick") }
   await br.close();
 })().catch(e => { console.error(e); process.exit(1) });

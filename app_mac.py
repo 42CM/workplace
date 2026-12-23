@@ -638,14 +638,24 @@ def _editor_vorn(w):
         on_main(lambda: AppKit.NSApp.activateIgnoringOtherApps_(True))
 
 
-def _editor_schutz(w):
-    """Beim Bildschirmteilen unsichtbar wie das Hauptfenster (gleiche Einstellung)."""
+def _editor_schutz(w, zeigen=False):
+    """Beim Bildschirmteilen unsichtbar wie das Hauptfenster (gleiche Einstellung), außer solange eine Präsentation läuft."""
     n = nswin(w)
     if n:
-        on_main(n.setSharingType_, 0 if S.load_cfg()["app"].get("main_hide_share", True) else 1)
+        on_main(n.setSharingType_, 0 if not zeigen and S.load_cfg()["app"].get("main_hide_share", True) else 1)
 
 
-EDITOR = dokfenster.Editorfenster(_editor_neu, _editor_vorn, lambda: S.load_cfg()["port"], lambda: STATE["quitting"], _editor_schutz)
+def _editor_raus(w):
+    """Vollbild über den grünen Knopf verlassen: pywebview merkt sich sonst weiter „im Vollbild“ und das nächste Umschalten scheitert."""
+    try:
+        from webview.platforms.cocoa import BrowserView
+        BrowserView.instances[w.uid].is_fullscreen = False
+    except Exception:
+        traceback.print_exc()
+
+
+EDITOR = dokfenster.Editorfenster(_editor_neu, _editor_vorn, lambda: S.load_cfg()["port"], lambda: STATE["quitting"], _editor_schutz,
+                                   ausblende_pause=1.2, verlassen=_editor_raus)      # Vollbild ist auf dem Mac ein eigener Schreibtisch, der Wechsel zurück dauert
 
 
 def main():
@@ -661,6 +671,7 @@ def main():
     S.HOOKS["pick_folder"] = pick_folder
     S.HOOKS["doc_window"] = EDITOR.oeffnen
     S.HOOKS["doc_window_close"] = EDITOR.schliessen
+    S.HOOKS["doc_full"] = EDITOR.vollbild
     try:
         srv, url = S.start_server()
     except OSError:

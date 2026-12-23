@@ -13,6 +13,7 @@ node werkzeuge/tests/seitentest.js http://127.0.0.1:8801 <arbeitsordner> <ergebn
 node werkzeuge/tests/zahlentest.js http://127.0.0.1:8801 <arbeitsordner> <ergebnisordner>
 node werkzeuge/tests/quellentest.js http://127.0.0.1:8801 <arbeitsordner> <ergebnisordner>
 node werkzeuge/tests/zeitreisetest.js http://127.0.0.1:8801 <arbeitsordner> <ergebnisordner>
+node werkzeuge/tests/praesentationstest.js http://127.0.0.1:8801 <arbeitsordner> <ergebnisordner>
 python werkzeuge/tests/inboxlauf.py http://127.0.0.1:8801 <arbeitsordner>
 node werkzeuge/tests/inboxtest.js http://127.0.0.1:8801 <arbeitsordner> <ergebnisordner>
 ```
@@ -28,6 +29,7 @@ node werkzeuge/tests/inboxtest.js http://127.0.0.1:8801 <arbeitsordner> <ergebni
 | `zahlentest.js` | Jede Zahl in Hinweisen, Menüpunkten und Überschriften gegen die Seite, zu der sie führt. Füllt vorher die Inbox und legt viele Aufgaben ohne Datum an, damit alle Hinweise erscheinen (unter einer Minute) |
 | `quellentest.js` | KI-Vorschläge für News- und Event-Quellen: Wunsch einsprechen, Suche, Prüfung der Adressen, Auswahl per Sprache, Eintrag in die Notizen, nichts doppelt (unter einer Minute). KI und Netz sind durch feste Antworten ersetzt |
 | `zeitreisetest.js` | Verlaufsleiste auf Heute, Zeitreise (Karten, Galaxie, Aufstieg), Projektweg und das Spiel „Dienst nach Vorsprung“: blättern, umschalten, filtern, sprechen, schließen, auch auf Rechnern ohne 3D (unter einer Minute) |
+| `praesentationstest.js` | Editor: Vollbild und Präsentation mit Klick, Tasten und automatischem Lauf, zwei Seiten nebeneinander, ausgeblendete Folien, Rückkehr in den Editor (unter einer Minute) |
 | `inboxlauf.py` | Inbox mit echten Dateien (Word, Excel, PowerPoint, PDF, eingescannte PDF, Ordner): Aufräumen, danach Vergleich mit dem Ordner auf der Platte, Notizen, Vorschläge, Rückgängig, Abbruch der KI. Läuft auch auf Windows und macOS bei GitHub |
 | `inboxtest.js` | Dasselbe über die Oberfläche: Zahl im Menü, Überschrift und Liste gegen den Ordner, Vorschlag ändern und übernehmen, Sprachbefehle |
 
