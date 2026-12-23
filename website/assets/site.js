@@ -3,7 +3,31 @@
   var top = document.querySelector(".top");
   if (top) { var f = function () { top.classList.toggle("sc", window.scrollY > 8) }; f(); window.addEventListener("scroll", f, {passive: true}) }
   var m = document.querySelector(".menu"), n = document.querySelector(".nav");
-  if (m && n) m.addEventListener("click", function () { var o = n.classList.toggle("open"); m.setAttribute("aria-expanded", o) });
+  if (m && n) {
+    var all = [].slice.call(n.querySelectorAll(".ni.has")), breit = window.matchMedia("(min-width:1101px)");
+    var set = function (ni, o) { ni.classList.toggle("open", o); ni.querySelector(".nb").setAttribute("aria-expanded", o) };
+    var zu = function (ausser) { all.forEach(function (x) { if (x !== ausser) set(x, false) }) };
+    var menu = function (o) { n.classList.toggle("open", o); m.setAttribute("aria-expanded", o); if (!o) zu() };
+    m.addEventListener("click", function () { menu(!n.classList.contains("open")) });
+    all.forEach(function (ni) {
+      var t, perMaus = false, b = ni.querySelector(".nb");
+      /* Breites Fenster: die Maus öffnet das Untermenü, beim Verlassen schließt es kurz verzögert */
+      ni.addEventListener("pointerenter", function (e) { if (e.pointerType !== "mouse" || !breit.matches) return; clearTimeout(t); perMaus = !ni.classList.contains("open") || perMaus; zu(ni); set(ni, true) });
+      ni.addEventListener("pointerleave", function (e) { if (e.pointerType !== "mouse" || !breit.matches) return; t = setTimeout(function () { perMaus = false; set(ni, false) }, 180) });
+      /* Klick auf den Pfeil: auf und zu. Hat die Maus gerade erst geöffnet, bleibt es beim ersten Klick offen */
+      b.addEventListener("click", function () { if (perMaus) { perMaus = false; return } var o = !ni.classList.contains("open"); zu(ni); set(ni, o) });
+      ni.addEventListener("focusout", function (e) { if (breit.matches && e.relatedTarget && !ni.contains(e.relatedTarget)) set(ni, false) });
+      ni.querySelector(".sub").addEventListener("click", function (e) { if (e.target.closest("a")) { clearTimeout(t); perMaus = false; menu(false) } });
+    });
+    document.addEventListener("click", function (e) { if (!n.contains(e.target) && !m.contains(e.target)) menu(false) });
+    document.addEventListener("keydown", function (e) {
+      if (e.key !== "Escape") return;
+      var o = n.querySelector(".ni.open"); if (o) { if (o.contains(document.activeElement)) o.querySelector(".nb").focus(); zu() } else if (n.classList.contains("open")) { menu(false); m.focus() }
+    });
+    breit.addEventListener("change", function () { menu(false) });
+  }
+  var hm = document.querySelector(".hbmob");
+  if (hm) hm.addEventListener("click", function () { hm.setAttribute("aria-expanded", hm.parentNode.classList.toggle("open")) });
 
   var still = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   var els = document.querySelectorAll(".rv");
