@@ -6,7 +6,12 @@
 
 Eine Desktop-App für Windows und macOS (Vorschau), die deinen Obsidian-Vault und deinen Kalender liest und mit Claude Termine vorbereitet, Diktate einsortiert und Dokumente erstellt.
 
-**Website mit Rundgang, Handbuch und Download:** [www.workplace-app.de](https://www.workplace-app.de)
+**Mehr auf der Website: [www.workplace-app.de](https://www.workplace-app.de/)**
+
+- [Alle Funktionen](https://www.workplace-app.de/funktionen.html) mit Bildern und Erklärungen
+- [Filme](https://www.workplace-app.de/#filme): ein Tag mit work/place und die Funktionen erklärt (Text im Bild, ohne Ton)
+- [Vollständiges Handbuch](https://www.workplace-app.de/handbuch/index.html), auch mit jeder Einstellung
+- [Download](https://www.workplace-app.de/download.html)
 
 ![Projektseite mit Beispieldaten](website/bilder/de/wp.jpg)
 
@@ -115,7 +120,7 @@ Neue Fassung als ZIP herunterladen, entpacken und wieder **`Installieren.cmd`** 
 
 ## Bedienung
 
-Das Handbuch steckt in der App (Seitenleiste › **Handbuch**, oder das „?“ oben rechts auf jeder Seite). Eine Übersicht mit Tastenkürzeln und den Neuerungen je Fassung steht in [`LIESMICH.md`](LIESMICH.md).
+Das Handbuch steckt in der App (Seitenleiste › **Handbuch**, oder das „?“ oben rechts auf jeder Seite) und steht auch [auf der Website](https://www.workplace-app.de/handbuch/index.html). Eine Übersicht mit Tastenkürzeln und den Neuerungen je Fassung steht in [`LIESMICH.md`](LIESMICH.md).
 
 ## Lizenz
 

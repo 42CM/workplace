@@ -6,7 +6,12 @@
 
 A desktop app for Windows and macOS (preview) that reads your Obsidian vault and your calendar and uses Claude to prepare meetings, file dictated notes and draft documents.
 
-**Website with tour, handbook and download:** [www.workplace-app.de](https://www.workplace-app.de/en/)
+**More on the website: [www.workplace-app.de](https://www.workplace-app.de/en/)**
+
+- [All features](https://www.workplace-app.de/en/features.html) with pictures and explanations
+- [Films](https://www.workplace-app.de/en/#filme): a day with work/place and the features explained (captions in German, no sound)
+- [Complete manual](https://www.workplace-app.de/en/manual/index.html), including every setting
+- [Download](https://www.workplace-app.de/en/download.html)
 
 ![Project page with sample data](website/bilder/en/wp.jpg)
 
@@ -100,7 +105,7 @@ The program runs only on your computer (`http://127.0.0.1:8765`). work/place wri
 
 ## Documentation
 
-The manual is part of the app: **Handbook** in the sidebar, or the “?” at the top right of every page. Keyboard shortcuts and release notes are in [`LIESMICH.md`](LIESMICH.md) (German). Code comments and commit messages are in German too. Issues in English are welcome.
+The manual is part of the app: **Handbook** in the sidebar, or the “?” at the top right of every page. You can also read it [on the website](https://www.workplace-app.de/en/manual/index.html). Keyboard shortcuts and release notes are in [`LIESMICH.md`](LIESMICH.md) (German). Code comments and commit messages are in German too. Issues in English are welcome.
 
 ## Licence
 
