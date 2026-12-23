@@ -1227,7 +1227,8 @@ CHG_WARN = re.compile(r"\b(Obsidian|Anthropic|LinkedIn|Nextcloud|Outlook|PowerPo
 
 
 def changelog():
-    """Abschnitte „## Neu in X“ aus LIESMICH.md, mit Datum aus der Git-Geschichte von version.txt."""
+    """Abschnitte „## Neu in X“ aus LIESMICH.md, mit Datum aus der Git-Geschichte von version.txt.
+    Fassungen vor der Geschichte dieses Repositorys stehen mit Datum in versionsdaten.json."""
     import subprocess
     txt = (REPO / "LIESMICH.md").read_text(encoding="utf-8")
     dates = {}
@@ -1243,6 +1244,7 @@ def changelog():
                 dates[v] = d
     except Exception:
         pass
+    dates.update(json.loads((HERE / "versionsdaten.json").read_text(encoding="utf-8")))
     out, cur = [], None
     for line in txt.splitlines():
         m = re.match(r"^## Neu in (\S+)(?::\s*(.*))?", line)
