@@ -260,7 +260,7 @@ TXT = {
   "nav": [("features", "Funktionen"), ("manual", "Handbuch"), ("install", "Installation")],
   "nav_proj": "Projekt", "nav_proj_items": [("contribute", "Mitmachen"), (REPO_URL + "/issues", "Fehler melden"), (REPO_URL, "Quellcode")],
   "nav_sub": "Untermenü %s", "nav_all": "Alle Kapitel im Überblick", "nav_film": "Film ansehen", "new_win": "öffnet in neuem Fenster", "m_all": "Alle Kapitel",
-  "dl_btn": "Herunterladen", "lang_sel": "Sprache", "menu": "Menü", "skip": "Zum Inhalt springen",
+  "dl_btn": "Download", "lang_sel": "Sprache", "menu": "Menü", "skip": "Zum Inhalt springen",
   "draft": "Entwurf, noch nicht veröffentlicht",
   "foot_tag": "Die Desktop-App, die deinen Arbeitstag managt. Open Source.",
   "foot_cols": [("Produkt", [("features", "Funktionen"), ("download", "Download"), ("changes", "Neuigkeiten"), ("home#filme", "Filme")]),
