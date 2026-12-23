@@ -6,6 +6,8 @@
 
 Eine Desktop-App für Windows und macOS (Vorschau), die deinen Obsidian-Vault und deinen Kalender liest und mit Claude Termine vorbereitet, Diktate einsortiert und Dokumente erstellt.
 
+**Website mit Rundgang, Handbuch und Download:** [www.workplace-app.de](https://www.workplace-app.de)
+
 ![Projektseite mit Beispieldaten](website/bilder/de/wp.jpg)
 
 *Alle Bilder zeigen einen Beispiel-Vault mit erfundenen Namen.*

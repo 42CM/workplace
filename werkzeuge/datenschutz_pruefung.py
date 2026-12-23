@@ -34,7 +34,7 @@ ROOT_ONLY = {"aliases.json"}   # vorlagen/aliases.json ist erlaubt, eine aliases
 ALLOW_LINES = [("web/cockpit.html", 'if(stTab === "ueber") b = `<div class="about">'),
                # Urheberzeile (Zustimmung des Inhabers 19.12.2026): nur Name, Jahr und Website
                ("NOTICE", "Copyright (c) 2026 Christian Mainka (www.christian-mainka.de)"),
-               ("README.md", "Copyright (c) 2026 Christian Mainka (www.christian-mainka.de)"),
+               ("README.md", "Copyright (c) 2026 Christian Mainka (www.workplace-app.de)"),
                ("CITATION.cff", "  - family-names: Mainka"),
                ("CITATION.cff", "    given-names: Christian"),
                ("CITATION.cff", '    website: "https://www.christian-mainka.de"'),

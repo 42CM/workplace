@@ -6,6 +6,8 @@
 
 A desktop app for Windows and macOS (preview) that reads your Obsidian vault and your calendar and uses Claude to prepare meetings, file dictated notes and draft documents.
 
+**Website with tour, handbook and download:** [www.workplace-app.de](https://www.workplace-app.de/en/)
+
 ![Project page with sample data](website/bilder/en/wp.jpg)
 
 *All screenshots show a sample vault with invented names. Its notes are in German, the interface is set to English.*
@@ -102,7 +104,7 @@ The manual is part of the app: **Handbook** in the sidebar, or the “?” at th
 
 ## Licence
 
-Copyright (c) 2026 Christian Mainka (www.christian-mainka.de)
+Copyright (c) 2026 Christian Mainka (www.workplace-app.de)
 
 work/place is open source under the **EUPL-1.2** (European Union Public Licence 1.2), see [`LICENSE`](LICENSE) and [`NOTICE`](NOTICE). To cite it: [`CITATION.cff`](CITATION.cff). Name and logo: [`TRADEMARKS.md`](TRADEMARKS.md).
 
