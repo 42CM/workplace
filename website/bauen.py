@@ -258,7 +258,9 @@ def hb_path(lang, cid):
 TXT = {
  "de": {
   "nav": [("features", "Funktionen"), ("manual", "Handbuch"), ("install", "Installation"), ("download", "Download")],
-  "dl_btn": "Herunterladen", "lang_other": "English", "menu": "Menü", "skip": "Zum Inhalt springen",
+  "nav_proj": "Projekt", "nav_proj_items": [("contribute", "Mitmachen"), (REPO_URL + "/issues", "Fehler melden"), (REPO_URL, "Quellcode")],
+  "nav_sub": "Untermenü %s", "nav_all": "Alle Kapitel im Überblick", "nav_film": "Film ansehen", "new_win": "öffnet in neuem Fenster", "m_all": "Alle Kapitel",
+  "dl_btn": "Herunterladen", "lang_sel": "Sprache", "menu": "Menü", "skip": "Zum Inhalt springen",
   "draft": "Entwurf, noch nicht veröffentlicht",
   "foot_tag": "Die Desktop-App, die deinen Arbeitstag managt. Open Source.",
   "foot_cols": [("Produkt", [("features", "Funktionen"), ("download", "Download"), ("changes", "Neuigkeiten"), ("home#filme", "Filme")]),
@@ -402,7 +404,9 @@ TXT = {
  },
  "en": {
   "nav": [("features", "Features"), ("manual", "Manual"), ("install", "Installation"), ("download", "Download")],
-  "dl_btn": "Download", "lang_other": "Deutsch", "menu": "Menu", "skip": "Skip to content",
+  "nav_proj": "Project", "nav_proj_items": [("contribute", "Contribute"), (REPO_URL + "/issues", "Report a bug"), (REPO_URL, "Source code")],
+  "nav_sub": "%s submenu", "nav_all": "All chapters at a glance", "nav_film": "Watch the film", "new_win": "opens in a new window", "m_all": "All chapters",
+  "dl_btn": "Download", "lang_sel": "Language", "menu": "Menu", "skip": "Skip to content",
   "draft": "Draft, not yet published",
   "foot_tag": "The desktop app that manages your working day. Open source.",
   "foot_cols": [("Product", [("features", "Features"), ("download", "Download"), ("changes", "What's new"), ("home#filme", "Films")]),
@@ -580,10 +584,85 @@ def head_extra(lang, path, other):
             '<link rel="alternate" hreflang="x-default" href="%s">\n%s\n%s' % (_abs(path), _abs(path), _abs(de), _abs(en), _abs(de), GOOGLE_VERIFY, UMAMI))
 
 
+def chapters_cached(lang, _c={}):
+    if lang not in _c:
+        _c[lang] = chapters(lang)
+    return _c[lang]
+
+
+FX_ICON = {"film": "praesentation", "vorbereitet": "termin", "schreibtisch": "projekte", "dokumente": "dokumente", "unterwegs": "unterwegs", "markt": "radar",
+           "hintergrund": "claude", "arbeitsweise": "schloss", "updates": "update", "bereiche": "board", "zeichen": "look"}
+
+
+def submenu(lang, path, key):
+    """Inhalt des Untermenüs zu einem Menüpunkt. Die Einträge kommen aus denselben Listen wie die Seiten selbst."""
+    T = TXT[lang]
+    a = lambda k, t, i="": '<a href="%s">%s%s</a>' % (link(lang, path, k), pk(i) if i else "", E(t))
+    if key == "features":
+        return "".join(a("features#" + k, t, FX_ICON[k]) for k, t in [("film", T["nav_film"])] + list(start.S[lang]["fx_jump"]))
+    if key == "install":
+        return "".join(a("install#" + k, t) for k, t in installation.T[lang]["menu"])
+    if key == "project":
+        return "".join(a(k, t) for k, t in T["nav_proj_items"])
+    if key == "manual":
+        byid = {c["id"]: c for c in chapters_cached(lang)}
+        out = '<a class="all" href="%s">%s →</a>' % (link(lang, path, "manual"), E(T["nav_all"]))
+        grp = {g: (t, ids) for g, t, ids in HB_GRP}
+        spalten = [["auto", "day"], ["work"], ["look", "analysis", "system"], ["settings"]]   # breites Fenster: Gruppen nebeneinander
+        spalten[2] += [g for g in grp if not any(g in x for x in spalten)]
+        for sp in spalten:
+            out += '<div class="sc%s">' % (" s2" if sp == ["settings"] else "")
+            for g in sp:
+                t, ids = grp[g]
+                out += '<div class="sg"><a class="sgh" href="%s">%s</a>%s</div>' % (link(lang, path, "manual#g-" + g), E(tr(lang, t)), "".join(
+                '<a href="%s">%s</a>' % (rel(path, hb_path(lang, i)), E(kurz(byid[i]))) for i in ids if i in byid))
+            out += "</div>"
+        return out
+    return ""
+
+
+def nav_html(lang, path, cur):
+    """Hauptmenü. Die Seite selbst ist ein Link, der Pfeil daneben klappt das Untermenü auf (Maus, Tastatur, Handy)."""
+    T = TXT[lang]
+    pfeil = '<svg viewBox="0 0 12 8" width="11" height="8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1.5 1.5L6 6l4.5-4.5"/></svg>'
+    out = ""
+    for k, t in list(T["nav"]) + [("project", T["nav_proj"])]:
+        sub = submenu(lang, path, k)
+        on = ' class="on" aria-current="page"' if k == cur else ""
+        if not sub:
+            out += '<div class="ni"><a href="%s"%s>%s</a></div>' % (link(lang, path, k), on, E(t))
+            continue
+        if k == "project":   # keine eigene Seite: der ganze Punkt klappt auf
+            kopf = '<button type="button" class="nb%s" aria-expanded="false" aria-controls="sub-%s">%s%s</button>' % (" on" if cur == "contribute" else "", k, E(t), pfeil)
+        else:
+            kopf = '<a href="%s"%s>%s</a><button type="button" class="nb" aria-expanded="false" aria-controls="sub-%s" aria-label="%s">%s</button>' % (
+                link(lang, path, k), on, E(t), k, E(T["nav_sub"] % t), pfeil)
+        out += '<div class="ni has%s">%s<div class="sub sub-%s" id="sub-%s">%s</div></div>' % (" wide" if k == "manual" else "", kopf, k, k, sub)
+    return out
+
+
+def lang_html(lang, path, other):
+    """Beide Sprachen mit Flagge, die aktive hervorgehoben. SVG statt Emoji, weil Windows keine Flaggen-Emojis zeigt."""
+    out = ""
+    for k, t, f in (("de", "Deutsch", "de"), ("en", "English", "gb")):
+        on = k == lang
+        out += '<a href="%s" lang="%s" hreflang="%s"%s><img src="%s" alt="" width="21" height="14">%s</a>' % (
+            rel(path, path if on else other), k, k, ' class="on" aria-current="true"' if on else "", rel(path, "assets/img/flagge-%s.svg" % f), t)
+    return '<div class="lang" role="group" aria-label="%s">%s</div>' % (E(TXT[lang]["lang_sel"]), out)
+
+
+def externe_links(html, lang):
+    """Links zu anderen Websites öffnen ein neues Fenster, mit Hinweis für Vorleseprogramme."""
+    def neu(m):
+        attr = re.sub(r'\s(?:target|rel)="[^"]*"', "", m.group(1))
+        return '<a%s target="_blank" rel="noopener">%s<span class="vh"> (%s)</span></a>' % (attr, m.group(3), E(TXT[lang]["new_win"]))
+    return re.sub(r'<a((?=[^>]*\shref="(https?://[^"]*)")[^>]*)>(.*?)</a>', lambda m: m.group(0) if m.group(2).startswith(SITE_URL) else neu(m), html, flags=re.S)
+
+
 def layout(lang, path, other, title, body, cur="", desc=None):
     T = TXT[lang]
     A = lambda p: rel(path, "assets/" + p)
-    nav = "".join('<a href="%s"%s>%s</a>' % (link(lang, path, k), ' class="on" aria-current="page"' if k == cur else "", E(t)) for k, t in T["nav"])
+    nav = nav_html(lang, path, cur)
     cols = "".join("<div><h4>%s</h4>%s</div>" % (E(h), "".join('<a href="%s">%s</a>' % (link(lang, path, k), E(t)) for k, t in items)) for h, items in T["foot_cols"])
     full = title if title.startswith("work/place") else "%s · work/place" % title
     return f"""<!DOCTYPE html>
@@ -607,8 +686,8 @@ def layout(lang, path, other, title, body, cur="", desc=None):
 {'' if LIVE else '<div class="draft">' + E(T['draft']) + '</div>'}
 <header class="top"><div class="wrap">
  <a class="brand" href="{link(lang, path, 'home')}"><img src="{A('img/zeichen.svg')}" alt="" width="34" height="34"><span>work<i>/</i>place</span></a>
- <button class="menu" aria-expanded="false" aria-controls="nav">{E(T['menu'])}</button>
- <nav class="nav" id="nav">{nav}<a class="lang" href="{rel(path, other)}" hreflang="{'en' if lang == 'de' else 'de'}" lang="{'en' if lang == 'de' else 'de'}">{E(T['lang_other'])}</a>
+ <button type="button" class="menu" aria-expanded="false" aria-controls="nav">{E(T['menu'])}</button>
+ <nav class="nav" id="nav">{nav}{lang_html(lang, path, other)}
  <a class="btn p" href="{link(lang, path, 'download')}">{E(T['dl_btn'])}</a></nav>
 </div></header>
 <main id="inhalt">
@@ -1065,10 +1144,12 @@ def page_features(lang):
  <div class="dex dex3">{''.join('<div class="dexc rv"><h3>%s %s</h3><p>%s</p></div>' % (pk(ic), E(hh), E(x)) for ic, hh, x in H['mk_cards'])}</div>
 </div></section>"""
     body = f"""
-<section class="hero" style="padding-bottom:60px"><div class="wrap"><div class="text">
- <div class="eyebrow">{E(T['title_features'])}</div><h1 style="font-size:clamp(34px,4.4vw,54px)">{E(T['fx_h'])}</h1><p class="lead">{E(T['fx_lead'])}</p>
-<p class="cta" style="display:flex;flex-wrap:wrap;gap:10px">{jump}</p>
-</div></div></section>
+<section class="hero" style="padding:44px 0 56px"><div class="wrap" style="gap:24px"><div class="text">
+ <div class="eyebrow">{E(T['title_features'])}</div><h1 style="font-size:clamp(34px,4.4vw,54px)">{E(T['fx_h'])}</h1><p class="lead" style="margin:0">{E(T['fx_lead'])}</p>
+</div>
+ <div class="fxfilm" id="film">{films(lang, path, (1,))}</div>
+ <p class="cta fxjump">{jump}</p>
+</div></section>
 {details}
 <section class="alt" id="hintergrund"><div class="wrap">
  <div class="head rv"><div class="eyebrow">{E(T['p_eyebrow'])}</div><h2>{E(T['fx_auto_h'])}</h2><p>{E(T['fx_auto_p'])}</p></div>
@@ -1098,7 +1179,6 @@ def page_features(lang):
 <style>@media (max-width:900px){{section .wrap[style]{{grid-template-columns:1fr!important}}}}</style>
 {sign_block(T)}
 <section class="alt"><div class="wrap"><div class="head rv"><h2>{E(T['fx_other_h'])}</h2></div><div class="grid4">{other_cards}</div></div></section>
-<section class="dark"><div class="wrap"><div class="head rv"><div class="eyebrow">{E(T['film_eyebrow'])}</div><h2>{E(T['fx_film'])}</h2></div><div class="films" style="grid-template-columns:minmax(0,760px)">{films(lang, path, (1,))}</div></div></section>
 """
     return path, layout(lang, path, other, T["title_features"], body, cur="features")
 
@@ -1161,7 +1241,8 @@ def hb_nav(lang, path, ch, cur):
         items = [byid[i] for i in ids if i in byid]
         out.append("<h4>%s</h4>" % E(tr(lang, dict((k, t) for k, t, _ in HB_GRP)[g])) + "".join(
             '<a href="%s"%s>%s%s</a>' % (rel(path, hb_path(lang, c["id"])), ' class="on" aria-current="page"' if c["id"] == cur else "", pk(chap_icon(c)), E(kurz(c))) for c in items))
-    return '<nav class="hbnav" aria-label="%s">%s</nav>' % (E(T["m_h"]), "".join(out))
+    return ('<div class="hbside"><button type="button" class="btn s hbmob" aria-expanded="false" aria-controls="hbnav">%s</button>'
+            '<nav class="hbnav" id="hbnav" aria-label="%s">%s</nav></div>') % (E(T["m_all"]), E(T["m_h"]), "".join(out))
 
 
 def page_manual(lang):
@@ -1169,12 +1250,13 @@ def page_manual(lang):
     ch = chapters(lang)
     res = []
     path, other = PAGES["manual"][0 if lang == "de" else 1], PAGES["manual"][1 if lang == "de" else 0]
+    jump = " ".join(f'<a class="btn s" href="#g-{g}">{E(tr(lang, t))}</a>' for g, t, _ in HB_GRP)
     cards = ""
     for g, ids in HB_GROUPS:
         cs = [c for c in ch if c["id"] in ids]
-        cards += f'<h2 style="font-size:22px;margin:34px 0 14px">{E(tr(lang, dict((k, t) for k, t, _ in HB_GRP)[g]))}</h2><div class="grid3">' + "".join(
+        cards += f'<h2 id="g-{g}" style="font-size:22px;margin:34px 0 14px">{E(tr(lang, dict((k, t) for k, t, _ in HB_GRP)[g]))}</h2><div class="grid3">' + "".join(
             f'<a class="card" href="{rel(path, hb_path(lang, c["id"]))}"><div class="ico">{pk(chap_icon(c))}</div><h3>{E(kurz(c))}</h3><p>{E(c["w"])}</p></a>' for c in cs) + "</div>"
-    body = f"""<div class="wrap" style="padding:56px 24px 90px"><div class="eyebrow">{E(T['m_h'])}</div><h1 style="font-size:clamp(34px,4.4vw,54px)">{E(T['m_h'])}</h1><p class="lead">{E(T['m_lead'])}</p>{cards}</div>"""
+    body = f"""<div class="wrap" style="padding:56px 24px 90px"><div class="eyebrow">{E(T['m_h'])}</div><h1 style="font-size:clamp(34px,4.4vw,54px)">{E(T['m_h'])}</h1><p class="lead">{E(T['m_lead'])}</p><p class="cta" style="gap:10px">{jump}</p>{cards}</div>"""
     res.append((path, layout(lang, path, other, T["title_manual"], body, cur="manual")))
     for n, c in enumerate(ch):
         path = hb_path(lang, c["id"])
@@ -1322,12 +1404,12 @@ def page_install(lang):
 <h1 style="font-size:clamp(34px,4.4vw,54px)">{E(I['h'])}</h1><p class="lead">{E(I['lead'])}</p>
 <p class="cta" style="display:flex;flex-wrap:wrap;gap:10px">{jump}</p>
 <h2>{E(I['gh_h'])}</h2><p>{E(I['gh_p'])}</p>
-<h2>{E(I['need_h'])}</h2><table class="tbl"><tbody>{need}</tbody></table>
+<h2 id="voraussetzungen">{E(I['need_h'])}</h2><table class="tbl"><tbody>{need}</tbody></table>
 {dl}
 <h2 id="windows">{E(I['win_h'])}</h2><ol class="steps">{li(I['win'])}</ol><p class="note blue">{I['win_done']}</p>
 <h2 id="mac">{E(I['mac_h'])}</h2><ol class="steps">{li(I['mac'])}</ol><p class="note blue">{I['mac_done']}</p>
 <h2 id="probleme">{E(I['prob_h'])}</h2>{prob}
-<h2>{E(I['upd_h'])}</h2><p>{I['upd_p']}</p>
+<h2 id="aktualisieren">{E(I['upd_h'])}</h2><p>{I['upd_p']}</p>
 <p class="note">{E(I['sup'])} <a href="{legal}">{E(I['sup_more'])}</a></p>
 </div>"""
     return path, layout(lang, path, other, I["title"], body, cur="install")
@@ -1456,6 +1538,7 @@ def main():
         f = OUT / p
         f.parent.mkdir(parents=True, exist_ok=True)
         h = neutral(h, "en" if p.startswith("en/") else "de").replace(KEEP, "Claude").replace(KEEP_OBS, "Obsidian")
+        h = externe_links(h, "en" if p.startswith("en/") else "de")
         f.write_text(mit_kennung(h, f), encoding="utf-8")
     if LIVE:
         (OUT / "robots.txt").write_text("User-agent: *\nAllow: /\n\nSitemap: %s/sitemap.xml\n" % SITE_URL, encoding="utf-8")
