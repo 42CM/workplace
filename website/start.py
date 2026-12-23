@@ -109,7 +109,7 @@ S = {
          ("schloss", "Lokal gespeichert", "Notizen liegen als einfache Textdateien auf deinem Rechner. Es gibt kein Konto und keinen Server von work/place."),
          ("pfeil", "Kostenlos und quelloffen", "Der Code liegt offen auf GitHub, unter der europäischen Lizenz EUPL. Jede und jeder kann ihn prüfen.")],
   "tr_more": [("data", "Wie work/place mit deinen Daten umgeht"), ("contribute", "Mitmachen")],
-  "fx_jump": [("vorbereitet", "Vorbereitet"), ("schreibtisch", "Schreibtisch"), ("dokumente", "Dokumente"), ("unterwegs", "Unterwegs"), ("markt", "Markt und Kunden"), ("bereiche", "Alle Bereiche"), ("zeichen", "Das Zeichen")],
+  "fx_jump": [("vorbereitet", "Vorbereitet"), ("schreibtisch", "Schreibtisch"), ("dokumente", "Dokumente"), ("unterwegs", "Unterwegs"), ("markt", "Markt und Kunden"), ("hintergrund", "Im Hintergrund"), ("arbeitsweise", "Arbeitsweise"), ("updates", "Updates"), ("bereiche", "Alle Bereiche"), ("zeichen", "Das Zeichen")],
  },
  "en": {
   "lead": "For everyone juggling lots of meetings, clients and projects. work/place thinks one step ahead. You decide.",
@@ -212,6 +212,6 @@ S = {
          ("schloss", "Stored locally", "Notes are plain text files on your computer. There is no work/place account and no work/place server."),
          ("pfeil", "Free and open source", "The code is open on GitHub under the European licence EUPL. Anyone can check it.")],
   "tr_more": [("data", "How work/place handles your data"), ("contribute", "Contribute")],
-  "fx_jump": [("vorbereitet", "Prepared"), ("schreibtisch", "Desk"), ("dokumente", "Documents"), ("unterwegs", "On the go"), ("markt", "Market and clients"), ("bereiche", "All areas"), ("zeichen", "The sign")],
+  "fx_jump": [("vorbereitet", "Prepared"), ("schreibtisch", "Desk"), ("dokumente", "Documents"), ("unterwegs", "On the go"), ("markt", "Market and clients"), ("hintergrund", "In the background"), ("arbeitsweise", "How it works"), ("updates", "Updates"), ("bereiche", "All areas"), ("zeichen", "The sign")],
  },
 }

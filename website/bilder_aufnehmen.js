@@ -18,17 +18,30 @@ const INBOX = L => { const de = L === "de", P = "Projekte/Muster Logistik GmbH/D
     [N[1]]: {titel: t("Foliensatz für Strategie-Workshops", "Slide deck for strategy workshops"), grund: t("Die Vorlage ist allgemein und passt zu mehreren Projekten.", "The template is general and fits several projects."), notizen: [t("Zwölf Folien mit Ablauf und Übungen.", "Twelve slides with agenda and exercises.")], ziel: P, projekt: "Datenplattform", alt: [], gelesen: true, frage: ""}},
     ergebnis: {protokoll: "", frueher: [], laeufe: [{art: "dateien", ok: true, von: "2026-12-18T10:18", at: "2026-12-18T10:21", offen: N.map(name => ({name})), abgelegt: [ab(t("Angebot Sensorik.pdf", "Quote sensors.pdf"), "a1", ""), ab(t("Kennzahlen November.xlsx", "Figures November.xlsx"), "a2", "")]}]}});
   rail(); R.eingang() };
+/* Je Bereich der Einstellungen ein Bild. Der Pfad des Beispiel-Ordners wird im Bild neutral gezeigt. */
+const REITER = ["allg", "profil", "look", "energie", "ordner", "vorl", "sicher", "handy", "quellen", "kanaele", "kal", "vorb", "erin", "spick", "claude", "leser", "ueber"];
+const NEUTRAL = de => { const t = s => s.replace(/(\/tmp|\/home|[A-Z]:)[^\s"„“<]*/g, x => de ? "D:\\Notizen" : "D:\\Notes");
+  const w = document.createTreeWalker(document.querySelector("#v-einstellungen"), NodeFilter.SHOW_TEXT); while(w.nextNode()) if(/(\/tmp|\/home)\//.test(w.currentNode.data)) w.currentNode.data = t(w.currentNode.data);
+  document.querySelectorAll("#v-einstellungen input").forEach(i => { if(/(\/tmp|\/home)\//.test(i.value)) i.value = t(i.value); if(/(\/tmp|\/home)\//.test(i.placeholder)) i.placeholder = t(i.placeholder) }) };
 /* Name → Seite, dazu bei Bedarf eine Handlung im Fenster */
 const B = {
   heute: ["", async () => { for(const n of ["Vortrag Datenkultur", "Rahmenvertrag", "Datenplattform"]){ await WPACT.wpGo(n); await new Promise(r => setTimeout(r, 1500)) } go("heute") }], eingang: ["eingang", INBOX, L], board: ["board"], woche: ["woche"], beitraege: ["beitraege"], tage: ["tage"], events: ["events"], news: ["news"],
   themen: ["themen"], radar: ["radar", () => ACT.radView("kunde")], netz: ["netz"], pipeline: ["pipeline"], aufm: ["aufm"], pstat: ["pstat"], kmap: ["kmap"],
   kunden: ["kunden", () => ACT.kSel("Beispiel Maschinenbau AG")], papierkorb: ["papierkorb"], kontakte: ["", async () => { ACT.subTab("kontakte|p"); await new Promise(r => setTimeout(r, 1500)); [...document.querySelectorAll('#v-kontakte [data-act="ktSel"]')].find(x => /Weber, Anna/.test(x.textContent) && !/Webers/.test(x.textContent)).click() }], datenbank: set("db", "daten"), einstellungen: set("allg"), look: set("look"),
+  /* Kontakte › Zu ergänzen: zwei Personen mit Vorschlägen der KI (der Ersatz für die KI liefert erfundene Funde) */
+  vorschlag: ["", async () => { KT.tab = "l"; GAP.f = "alle"; go("kontakte"); await new Promise(r => setTimeout(r, 2500)); const i = [...document.querySelectorAll('.gapr[data-typ="person"]')].slice(0, 2).map(z => z.dataset.id); await API("/api/v2/stamm", {nur: i});
+    for(let n = 0; n < 40 && !document.querySelector(".gapr .vor"); n++){ await new Promise(r => setTimeout(r, 1000)); ACT.gapReload() } }],
   bilanz: ["bilanz"], zeitreise: ["heute", () => zeitreise({art: "reise"})], projektweg: ["", async () => { await WPACT.wpGo("Datenplattform"); zeitreise({art: "weg", name: "Datenplattform"}) }],
   spiel: ["heute", () => zeitreise({art: "reise"})],
   handbuch: ["handbuch", () => ACT.hbSel("heute")], status: ["heute", () => ACT.status()],
   wp: ["", () => WPACT.wpGo("Datenplattform")], werk: ["werk", t => { const b = document.querySelector("#wk_brief"); b.value = t; b.dispatchEvent(new Event("input", {bubbles: true}));
     const k = document.querySelector("#wk_kunde"); k.value = "Muster Logistik GmbH"; k.dispatchEvent(new Event("change", {bubbles: true})) },
     L === "de" ? "Projektstand Datenplattform für den Vorstand, 10 Folien, in der Vorlage von Muster Logistik" : "Project status Datenplattform for the board, 10 slides, in the template of Muster Logistik"]};
+/* So sieht ein Bereich auf einem eingerichteten Rechner aus: KI und Aufnahme bereit, Beispielkurve, neutrale Ordner, keine Autorenzeile */
+const BEREIT = {claude: async () => { await ACT.kiCheck(); for(let n = 0; n < 30 && (SET.claude || {}).status !== "ok"; n++) await new Promise(r => setTimeout(r, 1000)); SET.rec_ok = true; R.einstellungen() }, energie: () => ACT.enPre("Morgenmensch"),
+  ueber: () => { SET.program_dir = "C:\\…\\Programs\\Workplace"; SET.data_dir = "C:\\…\\Workplace"; SET.app.update_source = "D:\\Downloads\\Workplace"; R.einstellungen(); document.querySelector("#v-einstellungen .about div > span").remove() },
+  quellen: async () => { if(QD && QD.err){ await ACT.qAnlegen(); await new Promise(r => setTimeout(r, 800)) } [...document.querySelectorAll("#v-einstellungen span")].forEach(x => { if(/^(Fehler|Error)$/.test(x.textContent.trim())) x.remove() }) }};
+for(const t of REITER) B["st-" + t] = set(t);
 const SETS = ["klassisch", "siebdruck", "natur", "weltraum", "bunt", "sanft", "pixel", "nuechtern"];
 fs.mkdirSync(ZIEL, {recursive: true});
 (async () => {
@@ -46,7 +59,7 @@ fs.mkdirSync(ZIEL, {recursive: true});
     if(n === "datenbank") await p.waitForFunction(() => document.querySelectorAll("#v-einstellungen tbody tr").length > 3, null, {timeout: 20000}).catch(() => console.log("Datenbank ohne Zeilen"));
     const zr = {zeitreise: ["karten", 34], projektweg: [null, 16.3], spiel: ["karten", 34]}[n];
     if(zr){ await p.waitForFunction(() => window.ZR && ZR.stand().da, null, {timeout: 60000}); await p.evaluate(([v, u]) => { if(v) document.querySelector(`#zr [data-si=${v}]`).click(); const a = document.querySelector("#zrp"); if(ZR.stand().spielt) a.click(); ZR.fest(u) }, zr); await p.waitForTimeout(500) }
-    if(n === "spiel") await spiel(p); await foto(p, n); if(zr) await p.evaluate(() => ZR.zu()); if(n === "status"){ await p.evaluate(() => ACT.aktClose()) } }
+    if(n.startsWith("st-")){ const f = BEREIT[n.slice(3)]; if(f){ await p.evaluate(f, L === "de"); await ruhe(p) } await p.evaluate(NEUTRAL, L === "de") } if(n === "spiel") await spiel(p); await foto(p, n); if(zr) await p.evaluate(() => ZR.zu()); if(n === "status"){ await p.evaluate(() => ACT.aktClose()) } }
   if(SETS.some(t => will("design-" + t))){ await p.evaluate(() => go("heute"));
     for(const t of SETS) if(will("design-" + t)){ await p.evaluate(x => ACT.themeSet(x), t); await ruhe(p); await p.evaluate(() => dlgCloseNow()); await p.waitForTimeout(500); await foto(p, "design-" + t) }
     await p.evaluate(() => ACT.themeSet("klassisch")); await ruhe(p); await p.evaluate(() => dlgCloseNow()) }

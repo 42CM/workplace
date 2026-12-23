@@ -56,3 +56,5 @@ document.querySelectorAll("[data-umami-optout]").forEach(function (b) {
   b.addEventListener("click", function () { try { if (get()) localStorage.removeItem("umami.disabled"); else localStorage.setItem("umami.disabled", "1") } catch (e) {} paint() });
   paint();
 });
+/* Handbuch: Im langen Menü links steht das offene Kapitel gleich im Blick */
+(function () { var n = document.querySelector(".hbnav"), a = n && n.querySelector("a.on"); if (a && n.scrollHeight > n.clientHeight) n.scrollTop = a.offsetTop - n.offsetTop - n.clientHeight / 2 })();

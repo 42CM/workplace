@@ -11,6 +11,7 @@ Quellen:
 - Bilder, Filme, CSS und JS bekommen eine Kennung aus dem Inhalt (?v=…), damit Browser geänderte Dateien sofort laden.
 Keine Fremdskripte, keine Cookies, keine eingebundenen Schriften von fremden Servern.
 """
+import handbuch
 import hashlib
 import html
 import json
@@ -46,7 +47,7 @@ def _hb():
     a = APP.index("const HB = [")
     b = APP.index("];", APP.index("{id: \"tasten\"", a)) + 1
     js = APP[a + len("const HB = "):b]
-    js = re.sub(r'([{,]\s*)(id|t|i|img|w|s|v):\s', r'\1"\2": ', js)
+    js = re.sub(r'([{,]\s*)(id|t|i|img|w|s|v|st|g|tag|gr|md|mn):\s', r'\1"\2": ', js)
     return json.loads(js)
 
 
@@ -62,7 +63,14 @@ def _en():
     return json.loads(s)["full"]
 
 
+def _grp():
+    m = re.search(r"const HB_GRP = (\[.*?\]);\n", APP, re.S)
+    return json.loads(m.group(1))
+
+
 HB, PK, EN = _hb(), _pk(), _en()
+HB_GRP = _grp()          # Reihenfolge und Überschriften des Handbuchs stehen in der App
+HB_GROUPS = [(k, ids) for k, _, ids in HB_GRP]
 # Texte, die das Wörterbuch der App (noch) nicht kennt
 EN.update({
     "Ordner Papierkorb (im work/place unter System/Papierkorb, im bisherigen Vault unter Sicherungen/Cockpit-Papierkorb).":
@@ -104,7 +112,7 @@ EN_SITE = {
 
 # Piktogramme der Website: 3D-Bilder aus dem Set „Bunt 3D“ der App (Fluent Emoji, MIT), damit Website
 # und Bilder neutral wirken. Die Bilder liegen in assets/img/3d/, die Zuordnung steht in site.css (.i-<name>).
-PK3 = {"board": "pin", "briefing": "t-kaffee", "claude": "spark", "diktat": "mic", "unterwegs": "talk", "dokumente": "doc", "e-mail": "mail",
+PK3 = {"update": "import", "suche": "search", "board": "pin", "briefing": "t-kaffee", "claude": "spark", "diktat": "mic", "unterwegs": "talk", "dokumente": "doc", "e-mail": "mail",
        "einstellungen": "gear", "entscheidung": "flag", "frist": "hour", "geschafft": "check", "haken": "check",
        "heute": "sun", "idee": "bulb", "inbox": "inbox", "notizen": "note", "papierkorb": "trash", "personen": "group",
        "pfeil": "f-hybrid", "projekte": "folder", "punkte": "note", "radar": "radar", "schloss": "lock", "stift": "pen",
@@ -163,19 +171,6 @@ EXTRA = [  # Handbuch-Kapitel, die es in der App (noch) nicht als eigene Seite g
                   "“Ask the radar” takes any question, spoken or typed. work/place counts the numbers, the AI picks the right chart (matrix, bars, map, timeline, network or table) and suggests three follow-up questions.",
                   "An analysis can be saved. It then sits under “Saved” and can be recalculated with today's numbers. Filters such as period or “only with a running project” are remembered."],
             "v": "The radar reads daily notes, conversation notes, projects, contacts, news and events. It writes nothing to the vault."}},
-    {"id": "netz", "i": "wissensnetz", "img": "netz",
-     "de": {"t": "Wissensnetz", "w": "Wie deine Notizen, Menschen und Themen zusammenhängen, als Netz zum Filtern, Suchen und Aufklappen.",
-            "s": ["Links wählst du, was erscheint: Projekte, Notizen, Daily Notes, Gespräche, Personen und Tags, dazu Zeitraum und Kunde.",
-                  "Klick auf einen Punkt: Details und Nachbarn. Doppelklick öffnet die Notiz. Ziehen verschiebt, Mausrad zoomt.",
-                  "„Einpassen“ zeigt wieder das ganze Netz.",
-                  "Die Farben folgen wahlweise der Art oder dem Kunden."],
-            "v": "Verbindungen entstehen aus Links in den Notizen und aus den Feldern im Kopf der Notiz. Das Netz ändert keine Datei."},
-     "en": {"t": "Knowledge network", "w": "How your notes, people and topics connect, as a network you can filter, search and expand.",
-            "s": ["On the left you choose what appears: projects, notes, daily notes, conversations, people and tags, plus period and client.",
-                  "Click a point: details and neighbours. Double-click opens the note. Drag to move, mouse wheel zooms.",
-                  "“Fit” shows the whole network again.",
-                  "Colours follow either the type or the client."],
-            "v": "Connections come from links in the notes and from the fields at the top of each note. The network changes no file."}},
     {"id": "beitraege", "i": "stift", "img": "beitraege",
      "de": {"t": "Social Media", "w": "Beiträge aus deiner eigenen Arbeit schreiben und in beruflichen Netzwerken posten. work/place postet nie von selbst.",
             "s": ["Reiter Beiträge: Jeden Montag schlägt die KI bis zu drei Ideen aus deinen letzten zwei Wochen vor. „Eigener Beitrag“ startet mit einem leeren Text, den du auch einsprechen kannst.",
@@ -196,18 +191,15 @@ EXTRA = [  # Handbuch-Kapitel, die es in der App (noch) nicht als eigene Seite g
                   "Clients and people only appear in ideas if the information is public."],
             "v": "Access data stays in your data folder only. Every published post is logged."}},
 ]
-HB_IMG = {"unterwegs": "handy", "dokfenster": "dokfenster", "aufm": "aufm", "pstat": "pstat", "automatik": "status", "kunden": "kontakte", "spick": "spick", "papierkorb": "papierkorb", "wp": "wp", "werk": "werk",
+HB_IMG = {"unterwegs": "handy", "dokfenster": "dokfenster", "aufm": "aufm", "pstat": "pstat", "kunden": "kontakte", "spick": "spick", "papierkorb": "papierkorb", "wp": "wp", "werk": "werk",
           "woche": "woche", "eingang": "eingang"}
-HB_GROUPS = [("auto", ["ki", "automatik", "lernen"]), ("day", ["heute", "zeitreise", "spiel", "eingang", "spick", "unterwegs"]), ("work", ["wp", "projektweg", "aufm", "pstat", "werk", "dokfenster", "beitraege", "board", "woche", "pipeline"]),
-             ("look", ["kunden", "kmap", "tage", "events", "news"]), ("analysis", ["themen", "radar", "bilanz", "netz"]),
-             ("system", ["papierkorb", "datenbank", "einstellungen", "mac", "tasten", "rechtliches"])]
 
 
 # Ausnahme zur Neutral-Regel (Entscheidung des Inhabers 20.12.2026): work/place läuft nur mit Claude.
 # Bei Voraussetzung und Einrichtung wird das klar gesagt. KEEP schützt diese Stellen vor neutral().
 KEEP = "§CLAUDE§"
 KEEP_OBS = "§OBSIDIAN§"   # nur auf der Seite Daten und Sicherheit (seiten.py)
-KEEP_CHAPTERS = {"ki"}
+KEEP_CHAPTERS = {"ki", "st-claude"}
 
 
 def keep(t):
@@ -219,7 +211,15 @@ def chapters(lang):
     for h in HB:
         img = HB_IMG.get(h["id"], h.get("img") or "")
         out.append({"id": h["id"], "i": h.get("i") or "info", "img": img, "t": tr(lang, h["t"]), "w": tr(lang, h["w"]),
-                    "s": [tr(lang, x) for x in h.get("s") or []], "v": tr(lang, h.get("v") or "")})
+                    "s": [tr(lang, x) for x in h.get("s") or []], "v": tr(lang, h.get("v") or ""), "st": h.get("st") or "",
+                    "tag": [[u, tr(lang, t), tr(lang, w)] for u, t, w in h.get("tag") or []],
+                    "g": [[tr(lang, t), i, tr(lang, w), im, [[tr(lang, x) for x in z] for z in L]] for t, i, w, im, L in h.get("g") or []]})
+        if h.get("gr"):
+            out[-1]["gr"] = {k: [[i, tr(lang, t), tr(lang, w)] for i, t, w in x] if k == "teile" else tr(lang, x) for k, x in h["gr"].items()}
+        if h.get("md"):
+            out[-1]["md"] = {k: x if k == "p" else tr(lang, x) for k, x in h["md"].items()}
+        if h.get("mn"):
+            out[-1]["mn"] = {"t": tr(lang, h["mn"]["t"]), "z": [tr(lang, z) for z in h["mn"]["z"]], "an": h["mn"]["z"].index("Nach Update suchen")}
         if h["id"] in KEEP_CHAPTERS:  # Einrichtung: hier bleibt der Name der KI stehen
             c = out[-1]
             for k in ("t", "w", "v"):
@@ -232,7 +232,11 @@ def chapters(lang):
     return [byid[i] for i in order]
 
 
-ICON_ID = {"zeitreise": "frist", "spiel": "idee", "projektweg": "termin", "bilanz": "geschafft", "unterwegs": "unterwegs", "datenbank": "haken", "dokfenster": "dokumente", "mac": "einstellungen", "lernen": "idee", "aufm": "frist", "pstat": "projekte", "kmap": "personen", "tasten": "tasten", "themen": "themen", "tage": "tage", "spick": "spick"}  # Website-Piktogramm je Handbuch-Kapitel
+ICON_ID = {"start": "entscheidung", "arbeitsweise": "schloss", "updates": "update", "vorbereitung": "termin", "einsprechen": "diktat", "suche": "suche", "netz": "wissensnetz",
+           "st-allg": "einstellungen", "st-profil": "personen", "st-look": "look", "st-energie": "frist", "st-ordner": "projekte", "st-vorl": "dokumente", "st-sicher": "schloss",
+           "st-handy": "unterwegs", "st-quellen": "news", "st-kanaele": "stift", "st-kal": "woche", "st-vorb": "briefing", "st-erin": "warnung", "st-spick": "spick",
+           "st-claude": "claude", "st-leser": "personen", "st-ueber": "update", "st-dev": "tasten",
+           "zeitreise": "frist", "spiel": "idee", "projektweg": "termin", "bilanz": "geschafft", "unterwegs": "unterwegs", "datenbank": "haken", "dokfenster": "dokumente", "mac": "einstellungen", "lernen": "idee", "aufm": "frist", "pstat": "projekte", "kmap": "personen", "tasten": "tasten", "themen": "themen", "tage": "tage", "spick": "spick"}  # Website-Piktogramm je Handbuch-Kapitel
 ICON_FOR = {"spark": "claude", "sun": "heute", "inbox": "inbox", "pres": "projekte", "cal": "woche", "board": "board", "funnel": "entscheidung",
             "people": "personen", "book": "notizen", "heat": "radar", "ticket": "events", "news": "news", "note": "spick",
             "trash": "papierkorb", "gear": "einstellungen"}
@@ -335,7 +339,15 @@ TXT = {
   # Funktionen-Seite
   "title_features": "Funktionen", "fx_h": "Alle Funktionen im Überblick",
   "fx_lead": "work/place ordnet deinen Arbeitstag in Bereiche. Jeder Bereich hat im Handbuch eine eigene Seite.",
-  "fx_auto_h": "Was im Hintergrund läuft", "fx_auto_p": "Diese Automatiken laufen von selbst. Jede ist in der Statusanzeige sichtbar, jede lässt sich abschalten.",
+  "fx_auto_h": "Was im Hintergrund läuft", "fx_auto_p": "work/place erledigt vieles von selbst, während du arbeitest. Hier steht in sieben Schritten, was das ist und wann du gefragt wirst. Ein Klick auf eine Zeile zeigt die Einzelheiten.",
+  "day_h": "Ein normaler Tag", "each": "Jede Einstellung einzeln", "good": "Gut zu wissen",
+  "aw_eyebrow": "Arbeitsweise", "aw_md_h": "Was sind Markdown-Dateien?", "aw_md_p": "Einfache Textdateien mit der Endung .md. Wenige Zeichen sorgen für die Gestaltung. Jeder Texteditor kann sie öffnen, auch in vielen Jahren noch.",
+  "aw_fragen": [("Wo liegen meine Notizen?", "In einem gewöhnlichen Ordner auf deinem Rechner.", "Du kannst den Ordner jederzeit im Dateimanager öffnen, kopieren und sichern. Es gibt kein Konto und keinen Server von work/place."),
+                ("Was macht die KI?", "Sie liest, was ein Auftrag braucht, und schreibt einen Entwurf.", "Zum Beispiel eine Terminvorbereitung, ein Briefing oder ein Dokument. Dafür gehen der Auftrag und die dafür gelesenen Notizen verschlüsselt an den Anbieter der KI. Die Antwort kommt auf deinen Rechner zurück."),
+                ("Was läuft ohne KI?", "Suchen, zählen, erinnern, ordnen und Gesprochenes aufschreiben.", "Das alles geschieht auf deinem Rechner. Auch die Spracherkennung läuft dort."),
+                ("Wer entscheidet?", "Du. Vorschläge gelten erst nach deinem Ja.", "Die KI löscht nichts, verschickt nichts und postet nichts. Vor jeder Änderung an einer Notiz liegt eine Kopie im Papierkorb."),
+                ("Und wenn ich aufhöre?", "Alle Notizen bleiben lesbar.", "Es sind normale Textdateien. Du brauchst dafür kein bestimmtes Programm.")],
+  "aw_data": "Daten und Sicherheit im Einzelnen", "aw_more": "Mehr dazu im Handbuch", "up_h": "Aktualisieren mit einem Rechtsklick.", "up_dl": "Zum Download",
   "fx_areas_h": "Die Bereiche der App", "fx_more": "Im Handbuch lesen",
   "fx_film": "Film: Die Funktionen erklärt",
   "sign_eyebrow": "Das Zeichen", "sign_h": "Ein Mensch am Tisch, von oben gesehen.",
@@ -378,7 +390,6 @@ TXT = {
   "d_cc": "Du nutzt Claude Code? Dann kannst du Claude bitten, das Repository zu holen und <code>Installieren.cmd</code> auszuführen. Nur die Frage nach Python und den Zugriff auf das Repository bestätigst du selbst.",
   # Handbuch
   "title_manual": "Handbuch", "m_h": "Handbuch", "m_lead": "Dieselben Texte wie im Handbuch der App, mit Bildschirmfotos. In der App öffnest du es über die Seitenleiste oder das „?“ oben rechts.",
-  "groups": {"auto": "Automatik", "day": "Tag", "work": "Arbeit", "look": "Nachschlagen", "analysis": "Analyse", "system": "System"},
   "how": "So geht’s", "vault": "Im Vault", "rule": "Grundregel: work/place löscht keine Notizen und Dokumente. Vor jeder Änderung liegt eine Kopie im Papierkorb.",
   "prev": "Zurück", "next": "Weiter", "shot_cap": "Bildschirmfoto mit Beispieldaten", "all_ch": "Alle Kapitel",
   # Recht
@@ -471,7 +482,15 @@ TXT = {
   "end_h": "Ready for a prepared day?", "end_p": "Download, run Installieren.cmd, the assistant does the rest.",
   "title_features": "Features", "fx_h": "All features at a glance",
   "fx_lead": "work/place organises your working day into areas. Each area has its own page in the manual.",
-  "fx_auto_h": "What runs in the background", "fx_auto_p": "These automations run by themselves. Each is visible in the status display, each can be switched off.",
+  "fx_auto_h": "What runs in the background", "fx_auto_p": "work/place does a lot by itself while you work. These seven steps show what that is and when you are asked. Click a line for the details.",
+  "day_h": "A normal day", "each": "Every setting explained", "good": "Good to know",
+  "aw_eyebrow": "How it works", "aw_md_h": "What are Markdown files?", "aw_md_p": "Plain text files ending in .md. A few characters take care of the formatting. Any text editor can open them, even many years from now.",
+  "aw_fragen": [("Where are my notes?", "In an ordinary folder on your computer.", "You can open, copy and back up the folder in your file manager at any time. There is no work/place account and no work/place server."),
+                ("What does the AI do?", "It reads what a request needs and writes a draft.", "For example a meeting preparation, a briefing or a document. For this, the request and the notes read for it are sent encrypted to the AI provider. The answer comes back to your computer."),
+                ("What works without AI?", "Searching, counting, reminding, organising and writing down what you say.", "All of this happens on your computer, including speech recognition."),
+                ("Who decides?", "You do. Suggestions only apply after your yes.", "The AI deletes nothing, sends nothing and posts nothing. Before every change to a note, a copy goes to the bin."),
+                ("What if I stop using it?", "All notes stay readable.", "They are normal text files. You don't need a particular program for them.")],
+  "aw_data": "Data and security in detail", "aw_more": "More in the handbook", "up_h": "Update with a right-click.", "up_dl": "Go to download",
   "fx_areas_h": "The areas of the app", "fx_more": "Read in the manual",
   "fx_film": "Film: The features explained",
   "sign_eyebrow": "The sign", "sign_h": "A person at a desk, seen from above.",
@@ -512,7 +531,6 @@ TXT = {
   "d_upd": "Download the new version, unpack it and run <code>Installieren.cmd</code> again (Mac: <code>install.sh</code> or “Check for update” in the menu bar). Only the program is replaced, your settings and data stay. <code>Deinstallieren.cmd</code> removes the program and shortcuts; your data stays unless you explicitly agree.",
   "d_cc": "Using Claude Code? You can ask Claude to fetch the repository and run <code>Installieren.cmd</code>. You only confirm the Python question and access to the repository yourself.",
   "title_manual": "Manual", "m_h": "Manual", "m_lead": "The same texts as the manual inside the app, with screenshots. In the app, open it from the sidebar or the “?” at the top right.",
-  "groups": {"auto": "Automation", "day": "Day", "work": "Work", "look": "Look up", "analysis": "Analysis", "system": "System"},
   "how": "How it works", "vault": "In the vault", "rule": "Basic rule: work/place never deletes notes or documents. Before every change a copy goes to the bin.",
   "prev": "Previous", "next": "Next", "shot_cap": "Screenshot with sample data", "all_ch": "All chapters",
   "title_imprint": "Imprint", "title_privacy": "Privacy",
@@ -671,6 +689,18 @@ def films(lang, path, which=(0, 1)):
 # GitHub (Ablage von Code und Download) bleiben, weil sie für Download und Quellcode nötig sind.
 NEUTRAL = {
  "de": [
+  # Handbuch der Einstellungen: Die App nennt hier die Dienste beim Namen, die Website nicht
+  ("Sonnet ist schnell und empfohlen. Opus arbeitet gründlicher und verbraucht mehr von deinem Kontingent.", "Zur Wahl stehen ein schnelles Modell (empfohlen) und ein gründlicheres, das mehr von deinem Kontingent verbraucht."),
+  ("LinkedIn, Posten</b> Du legst auf developer.linkedin.com eine eigene App an", "Berufliches Netzwerk, Posten</b> Du legst im Entwicklerbereich des Netzwerks eine eigene App an"),
+  ("LinkedIn, Lesen</b>", "Berufliches Netzwerk, Lesen</b>"),
+  ("<b>Mastodon</b> Adresse deines Servers", "<b>Kurznachrichtendienst mit eigenem Server</b> Adresse deines Servers"),
+  ("<b>Bluesky</b>", "<b>Kurznachrichtendienst mit App-Passwort</b>"),
+  ("Outlook-Kategorien (Farben)", "Kategorien (Farben)"),
+  ("Outlook-Kalender (HTML)</b> Der Link eines veröffentlichten Outlook-Kalenders. Du findest ihn in Outlook im Browser unter", "Veröffentlichter Kalender (HTML)</b> Der Link eines veröffentlichten Kalenders. Du findest ihn in deinem Kalenderprogramm im Browser, meist unter"),
+  ("eines beliebigen Kalenders, zum Beispiel aus Outlook, Google oder iCloud.", "eines beliebigen Kalenders. Fast jedes Kalenderprogramm bietet ihn an."),
+  ("+ Google-News-Suche", "+ News-Suche"),
+  ("in der eigenen Ansicht oder im Vault. Die Wahl", "in der eigenen Ansicht oder in einem Notizprogramm. Die Wahl"),
+  ("Obsidian ist nur wählbar, wenn es", "Das Notizprogramm ist nur wählbar, wenn es"),
   ("Andere KI-Anbieter, zum Beispiel ChatGPT, sind", "Andere KI-Anbieter sind"),
   ("Du brauchst Windows 10 oder 11 und Obsidian (kostenlos). Für Vorbereitungen, Briefings und Dokumente zusätzlich Claude Desktop mit Claude Code.",
    "Du brauchst Windows 10 oder 11 oder einen Mac mit macOS 12 (Vorschau) und einen Ordner für deine Notizen. Für Vorbereitungen, Briefings und Dokumente zusätzlich ein bezahltes §CLAUDE§-Abo."),
@@ -713,6 +743,18 @@ NEUTRAL = {
   ("Word und PowerPoint öffnen im Programm", "Office-Dateien öffnen im passenden Programm"),
  ],
  "en": [
+  # Handbuch der Einstellungen: Die App nennt hier die Dienste beim Namen, die Website nicht
+  ("Sonnet is fast and recommended. Opus works more thoroughly and uses more of your quota.", "You can choose between a fast model (recommended) and a more thorough one that uses more of your quota."),
+  ("LinkedIn, posting</b> You create your own app on developer.linkedin.com", "Professional network, posting</b> You create your own app in the network's developer area"),
+  ("LinkedIn, reading</b>", "Professional network, reading</b>"),
+  ("<b>Mastodon</b> The address", "<b>Short message service with its own server</b> The address"),
+  ("<b>Bluesky</b>", "<b>Short message service with an app password</b>"),
+  ("Outlook categories (colours)", "Categories (colours)"),
+  ("Outlook calendar (HTML)</b> The link of a published Outlook calendar. You find it in Outlook in the browser under", "Published calendar (HTML)</b> The link of a published calendar. You find it in your calendar program in the browser, usually under"),
+  ("of any calendar, for example from Outlook, Google or iCloud.", "of any calendar. Almost every calendar program offers one."),
+  ("+ Google News search", "+ News search"),
+  ("in its own view or in the vault. The choice", "in its own view or in a note-taking program. The choice"),
+  ("Obsidian can only be chosen if it", "The note-taking program can only be chosen if it"),
   ("Other AI providers, for example ChatGPT, are", "Other AI providers are"),
   ("You need Windows 10 or 11 and Obsidian (free). For preparations, briefings and documents also Claude Desktop with Claude Code.",
    "You need Windows 10 or 11 or a Mac with macOS 12 (preview) and a folder for your notes. For preparations, briefings and documents also a paid §CLAUDE§ plan."),
@@ -997,9 +1039,9 @@ def page_features(lang):
     path, other = PAGES["features"][0 if lang == "de" else 1], PAGES["features"][1 if lang == "de" else 0]
     ch = chapters(lang)
     auto = next(c for c in ch if c["id"] == "automatik")
-    rows = "".join("<tr><td>%s</td></tr>" % E(s) for s in auto["s"])
+    aw, up = (next(c for c in ch if c["id"] == i) for i in ("arbeitsweise", "updates"))
     cards = "".join(f'<a class="card rv" href="{rel(path, hb_path(lang, c["id"]))}"><div class="ico">{pk(chap_icon(c))}</div><h3>{E(c["t"])}</h3><p>{E(c["w"])}</p></a>'
-                    for c in ch if c["id"] not in ("automatik", "tasten"))
+                    for c in ch if c["id"] not in ("automatik", "tasten", "arbeitsweise", "updates") and not c.get("st"))
     other_cards = "".join(f'<div class="card rv"><h3 style="margin-top:0">{E(h)}</h3><p>{E(p)}</p></div>' for h, p in T["fx_other"])
     inno = "".join(f'<div class="card rv"><div class="ico">{pk(i)}</div><h3>{E(h)}</h3><p>{E(p)}</p><div class="ex">{E(ex)}</div></div>' for i, h, p, ex in T["inno"])
     H, S = HOME[lang], start.S[lang]
@@ -1028,6 +1070,23 @@ def page_features(lang):
 <p class="cta" style="display:flex;flex-wrap:wrap;gap:10px">{jump}</p>
 </div></div></section>
 {details}
+<section class="alt" id="hintergrund"><div class="wrap">
+ <div class="head rv"><div class="eyebrow">{E(T['p_eyebrow'])}</div><h2>{E(T['fx_auto_h'])}</h2><p>{E(T['fx_auto_p'])}</p></div>
+ <div class="rv">{handbuch.tag(auto['tag'], T['day_h'])}</div>
+ {gruppen(lang, path, auto, True)}
+ <p class="rv"><a href="{rel(path, hb_path(lang, 'automatik'))}">{E(T['fx_more'])} →</a></p>
+</div></section>
+<section id="arbeitsweise"><div class="wrap">
+ <div class="head rv"><div class="eyebrow">{E(T['aw_eyebrow'])}</div><h2>{E(aw['t'])}</h2><p>{E(aw['w'])}</p></div>
+ <div class="rv">{handbuch.schaubild(aw['gr'], pk)}</div>
+ <div class="hbaw rv"><div><h3>{E(T['aw_md_h'])}</h3><p>{E(T['aw_md_p'])}</p>{handbuch.markdown(aw['md'])}</div>
+  <div>{handbuch.einzeln(T['aw_fragen'])}</div></div>
+ <p class="rv" style="margin-top:22px"><a href="{link(lang, path, 'data')}">{E(T['aw_data'])} →</a> &nbsp; <a href="{rel(path, hb_path(lang, 'arbeitsweise'))}">{E(T['aw_more'])} →</a></p>
+</div></section>
+<section class="alt" id="updates"><div class="wrap">
+ <div class="feat"><div class="txt rv"><div class="eyebrow">{E(up['t'])}</div><h2>{E(T['up_h'])}</h2><p class="bp">{E(up['w'])}</p><ul>{"".join("<li>%s</li>" % handbuch.zeile(x) for x in up['s'][:2])}</ul>{handbuch.einzeln([(*x.split(": ", 1)[:1], "", x.split(": ", 1)[1]) for x in up['s'][2:]])}
+  <p style="margin-top:18px"><a href="{link(lang, path, 'download')}">{E(T['up_dl'])} →</a></p></div><div class="rv">{handbuch.menue(up['mn'], mark())}</div></div>
+</div></section>
 <section style="padding-top:40px"><div class="wrap">
  <div class="head rv"><div class="eyebrow">{E(T['i_eyebrow'])}</div><h2>{E(T['i_h'])}</h2></div>
  <div class="grid4">{inno}</div>
@@ -1035,11 +1094,6 @@ def page_features(lang):
 <section class="alt"><div class="wrap">
  <div class="head rv" id="bereiche"><h2>{E(T['fx_areas_h'])}</h2></div>
  <div class="grid3">{cards}</div>
-</div></section>
-<section><div class="wrap" style="display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:48px;align-items:start">
- <div class="rv"><div class="eyebrow">{E(T['p_eyebrow'])}</div><h2>{E(T['fx_auto_h'])}</h2><p style="color:var(--mut);font-size:17px">{E(T['fx_auto_p'])}</p>{img(lang, path, 'status', T['fx_auto_h'])}
-  <p style="margin-top:18px"><a href="{rel(path, hb_path(lang, 'automatik'))}">{E(T['fx_more'])} →</a></p></div>
- <table class="tbl rv"><tbody>{rows}</tbody></table>
 </div></section>
 <style>@media (max-width:900px){{section .wrap[style]{{grid-template-columns:1fr!important}}}}</style>
 {sign_block(T)}
@@ -1081,14 +1135,32 @@ def page_download(lang):
     return path, layout(lang, path, other, T["title_download"], body, cur="download")
 
 
+def kurz(c):
+    """In Listen unter der Überschrift „Einstellungen“ genügt der Name des Bereichs."""
+    return re.sub("^(Einstellungen|Settings) › ", "", c["t"])
+
+
+def gruppen(lang, path, c, feat=False):
+    """„Was im Hintergrund läuft“: je Gruppe ein Satz und ein Bild, die Einzelheiten zum Aufklappen."""
+    out = ""
+    for n, (t, i, w, im, L) in enumerate(c["g"]):
+        bild = img(lang, path, im, t) if im and (HERE / "bilder" / lang / (im + ".jpg")).exists() else ""
+        kopf = '<h3>%s<i>%d</i>%s</h3><p>%s</p>' % (pk(handbuch.IK.get(i, i)), n + 1, E(t), E(w))
+        if feat:
+            out += '<div class="feat hbg%s"><div class="txt rv">%s%s</div><div class="rv">%s</div></div>' % (" rev" if n % 2 else "", kopf, handbuch.einzeln(L), bild)
+        else:
+            out += '<section class="hbg">%s%s%s</section>' % (kopf, bild, handbuch.einzeln(L))
+    return out
+
+
 def hb_nav(lang, path, ch, cur):
     T = TXT[lang]
     byid = {c["id"]: c for c in ch}
     out = []
     for g, ids in HB_GROUPS:
         items = [byid[i] for i in ids if i in byid]
-        out.append("<h4>%s</h4>" % E(T["groups"][g]) + "".join(
-            '<a href="%s"%s>%s%s</a>' % (rel(path, hb_path(lang, c["id"])), ' class="on" aria-current="page"' if c["id"] == cur else "", pk(chap_icon(c)), E(c["t"])) for c in items))
+        out.append("<h4>%s</h4>" % E(tr(lang, dict((k, t) for k, t, _ in HB_GRP)[g])) + "".join(
+            '<a href="%s"%s>%s%s</a>' % (rel(path, hb_path(lang, c["id"])), ' class="on" aria-current="page"' if c["id"] == cur else "", pk(chap_icon(c)), E(kurz(c))) for c in items))
     return '<nav class="hbnav" aria-label="%s">%s</nav>' % (E(T["m_h"]), "".join(out))
 
 
@@ -1100,8 +1172,8 @@ def page_manual(lang):
     cards = ""
     for g, ids in HB_GROUPS:
         cs = [c for c in ch if c["id"] in ids]
-        cards += f'<h2 style="font-size:22px;margin:34px 0 14px">{E(T["groups"][g])}</h2><div class="grid3">' + "".join(
-            f'<a class="card" href="{rel(path, hb_path(lang, c["id"]))}"><div class="ico">{pk(chap_icon(c))}</div><h3>{E(c["t"])}</h3><p>{E(c["w"])}</p></a>' for c in cs) + "</div>"
+        cards += f'<h2 style="font-size:22px;margin:34px 0 14px">{E(tr(lang, dict((k, t) for k, t, _ in HB_GRP)[g]))}</h2><div class="grid3">' + "".join(
+            f'<a class="card" href="{rel(path, hb_path(lang, c["id"]))}"><div class="ico">{pk(chap_icon(c))}</div><h3>{E(kurz(c))}</h3><p>{E(c["w"])}</p></a>' for c in cs) + "</div>"
     body = f"""<div class="wrap" style="padding:56px 24px 90px"><div class="eyebrow">{E(T['m_h'])}</div><h1 style="font-size:clamp(34px,4.4vw,54px)">{E(T['m_h'])}</h1><p class="lead">{E(T['m_lead'])}</p>{cards}</div>"""
     res.append((path, layout(lang, path, other, T["title_manual"], body, cur="manual")))
     for n, c in enumerate(ch):
@@ -1110,15 +1182,20 @@ def page_manual(lang):
         shot = ""
         if c["img"] and (HERE / "bilder" / lang / (c["img"] + ".jpg")).exists():
             shot = '<figure style="margin:0">%s<figcaption>%s</figcaption></figure>' % (img(lang, path, c["img"], c["t"]), E(T["shot_cap"]))
+        teil = (handbuch.schaubild(c["gr"], pk) if c.get("gr") else "") + (handbuch.menue(c["mn"], mark()) if c.get("mn") else "") + shot
+        if c.get("g"):
+            teil += handbuch.tag(c["tag"], T["day_h"]) + gruppen(lang, path, c) + "<p>%s</p>" % E(c["s"][0])
+        else:
+            teil += '<h2>%s</h2><ul class="so%s">%s</ul>' % (E(T["each"] if c.get("st") else T["how"]), " hbe" if c.get("st") else "", "".join("<li>%s</li>" % handbuch.zeile(s, c.get("st")) for s in c["s"]))
+        teil += handbuch.markdown(c["md"]) if c.get("md") else ""
         prev, nxt = ch[n - 1] if n else None, ch[n + 1] if n + 1 < len(ch) else None
         pn = '<div class="pn"><span>%s</span><span style="text-align:right">%s</span></div>' % (
             '<a href="%s"><small>← %s</small>%s</a>' % (rel(path, hb_path(lang, prev["id"])), E(T["prev"]), E(prev["t"])) if prev else "",
             '<a href="%s"><small>%s →</small>%s</a>' % (rel(path, hb_path(lang, nxt["id"])), E(T["next"]), E(nxt["t"])) if nxt else "")
         body = f"""<div class="wrap hb">{hb_nav(lang, path, ch, c['id'])}
 <article class="hbx"><div class="crumb"><a href="{link(lang, path, 'manual')}">{E(T['m_h'])}</a> › {E(c['t'])}</div>
-<h1>{pk(chap_icon(c))}{E(c['t'])}</h1><p class="w">{E(c['w'])}</p>{shot}
-<h2>{E(T['how'])}</h2><ul class="so">{''.join('<li>%s</li>' % E(s) for s in c['s'])}</ul>
-{('<h2>%s</h2><p>%s</p>' % (E(T['vault']), E(c['v']))) if c['v'] else ''}
+<h1>{pk(chap_icon(c))}{E(c['t'])}</h1><p class="w">{E(c['w'])}</p>{teil}
+{('<h2>%s</h2><p>%s</p>' % (E(T['good'] if c.get('st') or c.get('gr') or c.get('mn') else T['vault']), E(c['v']))) if c['v'] else ''}
 <p class="note blue" style="margin-top:26px">{E(T['rule'])}</p>{pn}</article></div>"""
         res.append((path, layout(lang, path, other, "%s · %s" % (c["t"], T["m_h"]), body, cur="manual", desc=c["w"])))
     return res

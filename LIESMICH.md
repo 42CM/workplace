@@ -30,6 +30,17 @@ Eng begrenzt und mit Sicherungskopie: Aufgaben abhaken, verschieben oder ins Arc
 
 work/place ist kostenlos und wird ohne Gewähr bereitgestellt. Es gibt keinen Support. Die Nutzung geschieht auf eigene Verantwortung. Soweit gesetzlich zulässig, haftet der Herausgeber nicht für Schäden oder Datenverluste. Bitte sichere deine Daten selbst. Mehr unter „Rechtliche Hinweise“. Lizenz: EUPL-1.2 (Datei LICENSE). Die ausführliche Fassung steht in der README und im Handbuch.
 
+## Neu in 2.1.3
+
+Das Handbuch ist vollständig: jede Einstellung einzeln erklärt, dazu Arbeitsweise und Updates.
+
+- **Einstellungen:** für jeden Bereich ein eigenes Kapitel mit Bild. Jede Zeile der Einstellungen ist dort erklärt. „Einstellung öffnen“ führt direkt hin, das Fragezeichen in den Einstellungen führt zum passenden Kapitel.
+- **So arbeitet work/place:** eine Grafik zeigt, was auf deinem Rechner bleibt, was die KI bekommt und wer entscheidet. Dazu ein Beispiel, wie eine Markdown-Datei aussieht.
+- **Updates:** mit rechtem Mausklick auf das Symbol neben der Uhr und „Nach Update suchen“, Schritt für Schritt.
+- **Was im Hintergrund läuft:** neu geordnet in einen Tagesablauf und sieben Schritte mit Bildern. Die Einzelheiten klappst du auf.
+- **Weitere neue Kapitel:** Die ersten Schritte, Termine vor- und nachbereiten, Einsprechen und Festhalten, Suche und Wissensnetz.
+- **Menü im Handbuch:** nach Gruppen sortiert. Die Suche findet auch jede einzelne Einstellung.
+
 ## Neu in 2.1.2
 
 „Dienst nach Vorsprung“ ist gewachsen: neue Welten, eigene Gegenstände je Design-Set, neue Geräusche und ein Tarn-Dokument.

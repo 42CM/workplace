@@ -308,6 +308,28 @@ beteiligte: ["[[Bernd Christ]]"]
 """, encoding="utf-8")
 
 
+BEITRAEGE = {
+ "de": [("Datenkatalog: Warum die Struktur vor der Technik kommt", "Workshop Datenkatalog", "Datenplattform", "Kurzer Fachbeitrag", "Eigene Erfahrung aus zwei Wochen, ohne Kundennamen",
+         "Ein Datenkatalog beginnt mit einer Frage: Wer braucht welche Zahl, und wofür?\n\nDrei Punkte haben sich in Workshops bewährt:\n1. Erst die zehn wichtigsten Datenquellen, dann der Rest.\n2. Je Quelle eine Person, die Auskunft gibt.\n3. Begriffe in einem Satz erklären.\n\nWie habt ihr angefangen?"),
+        ("Drei Fragen vor jedem Meeting", "Wochenabschluss", "Arbeitsorganisation", "Liste", "Passt zu zwei früheren Beiträgen mit vielen Reaktionen",
+         "Vor jedem Meeting helfen drei Fragen:\n\n1. Was soll danach entschieden sein?\n2. Wer wartet noch auf etwas von mir?\n3. Was haben wir beim letzten Mal vereinbart?")],
+ "en": [("Data catalogue: why structure comes before technology", "Data catalogue workshop", "Data platform", "Short expert post", "Your own experience from the last two weeks, without client names",
+         "A data catalogue starts with one question: who needs which figure, and what for?\n\nThree points have proved useful in workshops:\n1. Start with the ten most important data sources.\n2. Name one contact person per source.\n3. Explain each term in one sentence.\n\nHow did you get started?"),
+        ("Three questions before every meeting", "Week wrap-up", "Organising work", "List", "Fits two earlier posts with many reactions",
+         "Three questions help before every meeting:\n\n1. What should be decided afterwards?\n2. Who is still waiting for something from me?\n3. What did we agree last time?")],
+}
+
+
+def beitraege(root, lang):
+    """Zwei Beitrags-Ideen, wie die KI sie montags vorschlägt."""
+    d = root / "System" / "Social Media" / "Texte"
+    d.mkdir(parents=True, exist_ok=True)
+    txt = "Stand: %s\n" % dt.date.today().isoformat()
+    for i, (t, anlass, thema, form, warum, text) in enumerate(BEITRAEGE[lang]):
+        txt += "\n## %s\n- id: b%d\n- status: offen\n- anlass: %s\n- thema: %s\n- format: %s\n- warum: %s\n\n%s\n" % (t, i + 1, anlass, thema, form, warum, text)
+    (d / "Workplace Beiträge.md").write_text(txt, encoding="utf-8")
+
+
 def swap(s):
     for a, b in SWAP:
         s = s.replace(a, b)
@@ -339,6 +361,7 @@ def main():
             k.mirror(trash=lambda rel, label: None)
             k.write_project_heads(cockpit.frontmatter)
     docs(root)
+    beitraege(root, lang)
     today = dt.date.today()
     mon = today - dt.timedelta(days=today.weekday())
     ev = []

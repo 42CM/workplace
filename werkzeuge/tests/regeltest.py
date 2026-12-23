@@ -5,6 +5,7 @@
 Jeder Fall ist ein Fehler, der schon einmal aufgetreten ist. Alle Namen sind erfunden.
 """
 import datetime as dt
+import json
 import os
 import re
 import sys
@@ -1388,6 +1389,41 @@ class Arbeitsbilanz(unittest.TestCase):
         self.assertEqual([x for x in L if x[2] in "tg"], [("2026-01-09", 0, "g"), ("2026-01-12", 0, "t"), ("2026-01-13", -1, "t")])   # Daily Note je Projekt einmal, Zukunft nie
         self.assertEqual(b["leute"], ["Anna Weber"])
         self.assertFalse([x for x in L if x[0] > "2026-01-14"])
+
+
+class Handbuch(unittest.TestCase):
+    """Das Handbuch ist vollständig: Wer eine Einstellung oder Seite baut, erklärt sie auch dort."""
+    @classmethod
+    def setUpClass(cls):
+        cls.app = (Path(c.__file__).resolve().parent / "web" / "cockpit.html").read_text(encoding="utf-8")
+        a = cls.app.index("const HB = [")
+        js = cls.app[a + 11:cls.app.index("];", cls.app.index('{id: "tasten"', a)) + 1]
+        cls.hb = json.loads(re.sub(r"([{,]\s*)(id|t|i|img|w|s|v|st|g|tag|gr|md|mn):\s", r'\1"\2": ', js))
+        cls.grp = json.loads(re.search(r"const HB_GRP = (\[.*?\]);\n", cls.app, re.S).group(1))
+
+    def test_jede_einstellung_ist_erklaert(self):
+        text = " ".join(x for h in self.hb if h.get("st") or h["id"] == "einstellungen" for x in h["s"])
+        fehlt = [t for t in sorted(set(re.findall(r'\bfr\("([^"]+)"', self.app))) if t.split(": ")[0] not in text]
+        self.assertEqual(fehlt, [], "Einstellung ohne Erklärung im Handbuch")
+
+    def test_jeder_bereich_hat_ein_kapitel(self):
+        reiter = re.findall(r'"(\w+)"', " ".join(re.findall(r"\[([^\[\]]*)\]", re.search(r"const ST_GROUPS = (.*?);\n", self.app, re.S).group(1))))
+        self.assertGreater(len(reiter), 15)
+        self.assertEqual([r for r in reiter if r not in {h.get("st") for h in self.hb}], [])
+
+    def test_jedes_kapitel_steht_genau_einmal_in_der_liste(self):
+        self.assertEqual(sorted(i for _, _, ids in self.grp for i in ids), sorted(h["id"] for h in self.hb))
+
+    def test_jedes_bild_ist_da(self):
+        bilder = {h.get("img") for h in self.hb} | {g[3] for h in self.hb for g in h.get("g") or []}
+        ordner = Path(c.__file__).resolve().parent / "web" / "handbuch"
+        self.assertEqual([b for b in sorted(filter(None, bilder)) if not (ordner / (b + ".jpg")).exists()], [])
+
+    def test_jeder_text_hat_eine_englische_fassung(self):
+        en = (Path(c.__file__).resolve().parent / "web" / "i18n" / "en.js").read_text(encoding="utf-8")
+        T = [x for h in self.hb for x in [h["t"], h["w"], h.get("v")] + h["s"] + [y for z in h.get("tag") or [] for y in z[1:]]
+             + [y for t, _, w, _, L in h.get("g") or [] for y in [t, w] + sum(L, [])] if x]
+        self.assertEqual([x for x in T if json.dumps(x, ensure_ascii=False) + ":" not in en], [])
 
 
 if __name__ == "__main__":
