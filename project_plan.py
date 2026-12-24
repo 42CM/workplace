@@ -1044,16 +1044,36 @@ def report(k, name):
     return "\n".join("- " + x if not x.startswith("  ") else "  - " + x.strip() for x in L)
 
 
-def goals_for_overview(k):
-    """Goals of all plans for the journey through the work, {project name: {"text", "goals": [{"t", "s", "done"}]}}."""
+def journey(k):
+    """Every plan for the journey through the work (time travel, project trail, telescope, game), {project name: {"text", "goals", "milestones", "packages", "share", "done", "count"}}."""
     out = {}
-    for r in _rows(k, "SELECT DISTINCT g.projekt_id AS pid FROM goal g JOIN projekt p ON p.id = g.projekt_id WHERE g.deleted IS NULL AND p.geloescht IS NULL"):
-        v, L = view(k, r["pid"]), []
+    for r in _rows(k, "SELECT p.id FROM projekt p WHERE p.geloescht IS NULL AND (p.id IN (SELECT projekt_id FROM goal WHERE deleted IS NULL) "
+                      "OR p.id IN (SELECT projekt_id FROM milestone WHERE deleted IS NULL) OR p.id IN (SELECT projekt_id FROM work_package WHERE deleted IS NULL))"):
+        v = view(k, r["id"])
+        s, finished = v["summary"], {a["id"] for a in v["packages"] if a["status"] in ("done", "approved")}
+        goals = []
         for g in v["goals"]:
             I = [i for i in g["indicators"] if i["target"] is not None]
-            L.append({"t": g["text"], "s": "", "done": bool(I) and all(reached(i) for i in I)})
-        out[v["project"]["name"]] = {"text": v["plan"].get("objective") or "", "goals": L}
+            done = bool(I) and all(reached(i) for i in I)
+            last = next((i for i in I if i["values"]), None)
+            goals.append({"id": g["id"], "t": g["text"], "done": done, "on": max(_reached_on(i) for i in I) if done else "",
+                          "packages": [len(finished & set(g["packages"])), len(g["packages"])],
+                          "value": {"now": last["values"][-1]["value"], "target": last["target"], "unit": last["unit"], "name": last["name"]} if last else None})
+        out[v["project"]["name"]] = {
+            "text": v["plan"].get("objective") or "", "goals": goals, "share": s["share"], "done": s["done"], "count": s["packages"],
+            "milestones": [{"id": m["id"], "t": m["name"], "due": m["due_on"] or "", "on": m["reached_on"] or "", "first": m["original_due_on"] or ""} for m in v["milestones"]],
+            "packages": [{"id": a["id"], "nr": a["number"], "t": a["name"], "status": a["status"], "start": a["starts_on"] or "", "end": a["ends_on"] or "", "on": a["done_on"] or a["approved_on"] or "",
+                          "tasks": [sum(t["done"] for t in a["tasks"]), len(a["tasks"])], "result": _line(a["result"], 200), "who": a["responsible"] or "",
+                          "goals": [i for i, g in enumerate(v["goals"]) if a["id"] in g["packages"]]} for a in v["packages"]]}
     return out
+
+
+def _reached_on(i):
+    """The day since which an indicator has been at its target."""
+    day = ""
+    for n, x in enumerate(i["values"]):
+        day = (day or x["measured_on"]) if reached(dict(i, values=i["values"][:n + 1])) else ""
+    return day
 
 
 def reached(i):

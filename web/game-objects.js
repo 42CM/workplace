@@ -1,4 +1,4 @@
-/* Moments of your work as things at the wayside of the game (web/spiel.js): 24 kinds (see landmarks.py), drawn anew for each of the nine design sets.
+/* Moments of your work as things at the wayside of the game (web/spiel.js): 24 kinds (see landmarks.py) and 3 out of the project plan, drawn anew for each of the nine design sets.
    window.GO(h) returns {set: {kind: draw}}. h holds the drawing helpers of the game. The origin is at the bottom centre, about 80 units are as high as a tree.
    A: outline, B: no edge, C: glows, D: glows with outline. T(n): clock with speed n, W(n, a): swings by a. */
 window.GO = h => {
@@ -252,4 +252,9 @@ weltall: {
  summit: () => { poly([-15, 0, -7, -52, 7, -52, 15, 0], "#8d97b8", A); limb(-11, -18, 11, -18, 1, 1, "#5a6cc0", B); limb(-9, -34, 9, -34, 1, 1, "#5a6cc0", B); at(0, -70, T(.5), () => star(0, 0, 17, "#ffd34d")); dot(0, -70, 5, "#ffffff", C); glow(0, -70, 74, "#ffe08a", 1); for(const s of [-1, 1]) poly([s * 10, -70, s * 40, -78, s * 40, -62], "#ffe08a44", C) },
  lantern: () => { box(-16, -8, 32, 8, "#8d97b8", A, 2); poly([-15, -8, -18, -44, -9, -56, 9, -56, 18, -44, 15, -8], "#c8f0ff44", D); const y = W(1.6, 2); [[-6, -34, 8], [6, -34, 8], [0, -40, 8], [0, -28, 8]].forEach(q => dot(q[0], q[1] + y, q[2], "#ff9ad0", D)); limb(0, -46 + y, 0, -24 + y, .8, .8, "#c44a8a", C); times(3, i => limb(-10 + i * 10, -62, -13 + i * 13, -72 - W(6, 3, i), 1.2, 1.2, "#ffd34d", C)); glow(0, -34, 48, "#ff9ad0", .8) },
  books: () => { box(-30, -7, 60, 7, "#5a6cc0", A, 2); [[-21, 30, "#5ad1ff"], [-7, 44, "#ff5fd0"], [8, 36, "#ffd34d"], [22, 26, "#5ff28a"]].forEach(([x, hh, f], i) => { const y = -10 + W(1.5, 2, i); poly([x - 6, y, x - 6, y - hh * .75, x, y - hh, x + 6, y - hh * .75, x + 6, y], f, D); times(3, k => limb(x - 3, y - 6 - k * 6, x + 3, y - 6 - k * 6, .7, .7, "#ffffff", C)); glow(x, y - hh * .5, 20, f, .6) }) } } };
- for(const k in SETS) SETS[k].away = away; return SETS };
+ /* Out of the project plan. Like the holidays they look alike in every world, only the drawing style changes. */
+ const PLAN = {
+ milestone: () => { poly([-26, 0, -26, -34, -20, -46, -8, -52, 4, -46, 10, -34, 10, 0], "#d9d1c0", A); box(-18, -34, 20, 4, "#8d877c", B); box(-18, -24, 20, 4, "#8d877c", B); limb(20, 0, 20, -92, 2.2, 2, "#8a5a34", A); dot(20, -95, 4, "#ffc62e", D); flag(22, -90, "#1f9d63", 30) },
+ package: () => { [[-34, 0, "#c99a5b"], [2, 0, "#d8ac6c"], [-16, -32, "#c99a5b"]].forEach(([x, y, f]) => { box(x, y - 32, 34, 32, f, A); box(x + 14, y - 32, 6, 32, "#8a5a34", B); box(x, y - 19, 34, 6, "#8a5a34", B) }); dot(1, -68, 8, "#1f9d63", D); limb(-3, -68, 0, -64, 1.2, 1.2, "#ffffff", C); limb(0, -64, 5, -72, 1.2, 1.2, "#ffffff", C) },
+ goal: () => { limb(-14, 0, -4, -50, 2.4, 2, "#7a5233", A); limb(14, 0, 4, -50, 2.4, 2, "#7a5233", A); [["#fffaf0", 32], ["#d9382c", 25], ["#fffaf0", 18], ["#d9382c", 11], ["#ffc62e", 5]].forEach(([f, r], i) => dot(0, -56, r, f, i ? B : A)); limb(0, -56, 34, -78 + W(1.4, 1), 1.4, 1.4, "#5b4630", A); poly([32, -80, 44, -90, 42, -78], "#1f9d63", D) }};
+ for(const k in SETS) Object.assign(SETS[k], PLAN, {away}); return SETS };

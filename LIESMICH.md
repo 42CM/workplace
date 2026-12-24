@@ -42,6 +42,7 @@ Jedes Projekt bekommt ein Projektmanagement in einem eigenen Fenster.
 - **In der Datenbank und als Datei:** Alle Angaben stehen in der Datenbank. Nach jeder Änderung schreibt work/place sie als „Projektplan <Projekt>.md“ in den Projektordner, damit die KI sie lesen kann.
 - **Rückgängig:** Jeder Schritt lässt sich zurücknehmen. Vor der Umstellung legt work/place eine Kopie der Datenbank an.
 - **Projektweg:** Regenwolken bleiben auf halber Höhe des Berges. Auf dem Gipfel ist die Aussicht einige Sekunden frei, danach öffnet sich das Fernrohr.
+- **Projektplan in allen Ansichten:** Meilensteine, Arbeitspakete und erreichte Ziele stehen am Projektweg. Im Fernrohr sind Ziele Inseln, die nächsten Meilensteine Bojen und Arbeitspakete Boote. Zeitreise und Spiel zeigen, was davon geschafft ist.
 
 ## Neu in 2.1.15
 

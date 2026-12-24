@@ -1366,12 +1366,30 @@ class ProjectPlan(Basis):
     def test_goals_of_the_plan_reach_the_journey(self):
         g = self.save("goal", {"text": "Fachbereiche nutzen den Leitfaden"})
         i = self.save("indicator", {"goal_id": g, "name": "Fachbereiche", "baseline": 2, "target": 8})
-        over = lambda: self.do(pp.goals_for_overview)["Strategie"]["goals"]
+        over = lambda: self.do(pp.journey)["Strategie"]["goals"]
         self.assertEqual([x["done"] for x in over()], [False])
         self.save("measurement", {"indicator_id": i, "value": 8, "measured_on": "2026-12-20"})
         self.assertEqual([x["done"] for x in over()], [True])
         self.assertFalse(pp.reached({"baseline": 10, "target": 3, "values": [{"value": 5}]}))        # should fall
         self.assertTrue(pp.reached({"baseline": 10, "target": 3, "values": [{"value": 2}]}))
+
+    def test_plan_shows_in_the_interactive_views(self):
+        import bilanz
+        day = lambda n: (dt.date.today() + dt.timedelta(days=n)).isoformat()
+        a = self.save("milestone", {"name": "Konzept abgenommen", "due_on": day(-9), "reached_on": day(-8)})
+        self.save("milestone", {"name": "Freigabe", "due_on": day(-2)})
+        self.save("milestone", {"name": "Start", "due_on": day(20)})
+        self.save("work_package", {"name": "Interviews", "status": "done"})
+        self.save("work_package", {"name": "Bericht", "status": "active", "starts_on": day(5), "ends_on": day(9)})      # begun earlier than planned: stands at today
+        self.save("work_package", {"name": "Schulung", "starts_on": day(-20), "ends_on": day(-4)})
+        self.save("work_package", {"name": "Abschluss", "starts_on": day(10)})
+        plan = self.do(pp.journey)["Strategie"]
+        marks = lambda known={}: [(m[2], m[3], m[0], m[13]["state"]) for m in bilanz.plan_marks(0, plan, "Strategie", known, day(-100), day(0))]
+        self.assertEqual(marks(), [("milestone", "Konzept abgenommen", day(-8), "done"), ("milestone", "Freigabe", day(-2), "late"), ("package", "Interviews", day(0), "done"),
+                                   ("package", "Bericht", day(0), "active"), ("package", "Schulung", day(-4), "late")])
+        key = bilanz.landmarks.key_of("plan " + a)
+        self.assertNotIn("Konzept abgenommen", [m[1] for m in marks({key: {"mark": "hidden"}})])
+        self.assertEqual(len(plan["milestones"]), 3)            # what is still ahead is for the telescope
 
     def test_subtasks_and_meetings_belong_to_a_package(self):
         server.aufr_summary(self.v)
