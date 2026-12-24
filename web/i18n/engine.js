@@ -57,7 +57,9 @@
   function doText(n){
     const p = n.parentElement; if(skip(p)) return;
     const v = n.nodeValue; if(n.__tr === v) return;
-    const o = tr(v); if(o !== v){ n.nodeValue = o } n.__tr = n.nodeValue;
+    const o = tr(v);
+    if(o !== v && p.nodeName === "OPTION" && !p.hasAttribute("value")) p.setAttribute("value", p.value);   // ohne value gilt der Text als Wert: der gespeicherte Wert bleibt deutsch
+    if(o !== v){ n.nodeValue = o } n.__tr = n.nodeValue;
   }
   const HARD = new Set(["SCRIPT", "STYLE", "NOSCRIPT"]);
   function doEl(el){                       // Attribute auch bei Textfeldern (placeholder), Inhalt nie

@@ -2,6 +2,8 @@
 window.I18N = window.I18N || {};
 window.I18N.en = {
 "full": {
+"Noch keine Projekte. Lege dein erstes an, dann erscheint es hier.": "No projects yet. Create your first one and it will appear here.",
+"Noch keine Kunden. Lege deinen ersten an, Projekte und Ansprechpersonen kommen danach dazu.": "No clients yet. Create your first one, projects and contact persons follow later.",
 "Du kannst work/place erst mit einem Beispiel kennenlernen oder gleich deine eigenen Notizen verbinden. Der Wechsel geht jederzeit.": "You can get to know work/place with an example first or connect your own notes right away. You can switch at any time.",
 "Beim Beispiel bleiben": "Stay with the example",
 "Erst mit einem Beispiel ansehen": "Look at an example first",

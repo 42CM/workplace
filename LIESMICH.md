@@ -37,7 +37,7 @@ Erster Start: Beispiel und Rundgang.
 - **Erst ansehen, dann einrichten:** Der Assistent bietet beim ersten Start ein Beispiel an. Es ist ein erfundenes Beratungshaus mit Kunden, Terminen, Aufgaben und einer fertigen Terminvorbereitung, in einem eigenen Ordner. KI, Kalender und eigene Notizen sind dafür nicht nötig.
 - **Rundgang:** Acht kurze Stationen führen durch Heute, Terminvorbereitung, Einsprechen, Inbox, Projekte, Aufgaben und Radar. Er lässt sich jederzeit beenden und unter Einstellungen › Über & Update erneut starten.
 - **Eigene Notizen bleiben unberührt:** Eine gelbe Leiste zeigt, dass die Daten erfunden sind, und führt mit einem Klick zu den eigenen Notizen. Erinnerungen, Sicherung und Handy-Abgleich ruhen im Beispiel.
-- **Behoben:** Ohne eingerichteten Notizordner blieb der Assistent beim ersten Start leer. Nach der Wahl der Sprache wartete die App bis zu 20 Sekunden.
+- **Behoben:** Ohne eingerichteten Notizordner blieb der Assistent beim ersten Start leer. Nach der Wahl der Sprache wartete die App bis zu 20 Sekunden. Auf Englisch speicherten Auswahllisten übersetzte Werte, dadurch fehlten der Region die Suchbegriffe und das Speichern der Einstellungen konnte scheitern. Projektstatus und Kunden führen ohne Einträge jetzt zum ersten Projekt und zum ersten Kunden.
 - **Hinweis zu LinkedIn:** Die Verbindung geht nicht direkt mit dem privaten LinkedIn-Konto, sondern nur über eine selbst angelegte App bei LinkedIn Developers. Das steht jetzt an der Stelle, an der du sie einrichtest.
 
 ## Neu in 2.1.4

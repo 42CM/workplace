@@ -2502,7 +2502,7 @@ const RXB = {
    if(!top.length) side.push(`<text x="${x0}" y="${y0 + 30}" class="rxt rxra nh">Noch nichts ausgewertet</text>`) });
   return `<svg viewBox="0 0 ${W} ${H}" class="radsvg rxov">${o.join("")}${labs.join("")}${side.join("")}</svg><div class="rxleg"><span><i style="background:#cbd5e1"></i>blass = länger her</span><span><i style="border:1.2px dashed ${RXC.warn};background:none"></i>still geworden</span><span>Nähe zur Mitte = wie kürzlich, Größe = wie oft</span><span class="mute">Klick auf einen Punkt oder eine Zeile: Vergleich unter „Mehr Auswertungen“</span></div>` },
  kunde: () => rxKuPic(),
- projekt: () => { const K = AN.kern; if(!K || !K.projects.length) return `<div class="empty">Projekte brauchen einen work/place-Ordner mit Datenbank.</div>`;
+ projekt: () => { const K = AN.kern; if(K && !K.projects.length) return rxLeer(); if(!K) return `<div class="empty">Projekte brauchen einen work/place-Ordner mit Datenbank.</div>`;
   const PH = ["Idee", "Gespräch", "Angebot", "Beauftragt", "pausiert", "abgeschlossen"], ph = p => p.phase === "aktiv" ? "Beauftragt" : p.phase, n = {}; K.projects.forEach(p => n[ph(p)] = (n[ph(p)] || 0) + 1);
   if(!RAD.ph || !n[RAD.ph]) RAD.ph = n.Beauftragt ? "Beauftragt" : PH.find(x => n[x]) || "Beauftragt";
   const L = K.projects.filter(p => ph(p) === RAD.ph).map(p => ({p, a: rxAge("projekt", p.name), n: (rxIt("projekt", p.name) || {}).n || 0})).sort((a, b) => (a.a >= 999) - (b.a >= 999) || b.a - a.a), mx = Math.max(1, ...L.map(x => x.n));
@@ -2540,7 +2540,7 @@ const RXB = {
   labs.sort((a, b) => a.y - b.y); labs.forEach((l, i) => { if(i && l.y - labs[i - 1].y < 16) l.y = labs[i - 1].y + 16; o.push(rxT(x1 + 12, l.y + 4, l.t + (l.tr === "neu" ? " · neu" : l.tr === "steigt" ? " ▲" : l.tr === "sinkt" || l.tr === "still" ? " ▼" : ""), l.c, {a: "start", b: 1, s: 12.5})) });
   RD.months.forEach((m, i) => o.push(rxT(X(i), H - 8, ML[+m.slice(5) - 1].slice(0, 3), "#6b6658", {s: 11})));
   return `<svg viewBox="0 0 ${W} ${H}" class="radsvg">${o.join("")}</svg><div class="rxleg"><span class="mute">Breite = wie oft das Thema in Notizen, Gesprächen und Dokumenten vorkommt · Klick: Vergleich</span></div>` },
- linse: () => { const K = AN.kern; if(!K || !K.projects.length) return `<div class="empty">„Blinde Flecken“ braucht einen work/place-Ordner mit Datenbank (Projekte, Personen, Organisationen).</div>`;
+ linse: () => { const K = AN.kern; if(K && !K.projects.length) return rxLeer(); if(!K) return `<div class="empty">„Blinde Flecken“ braucht einen work/place-Ordner mit Datenbank (Projekte, Personen, Organisationen).</div>`;
   const L = rxLens(), pr = L.pr, P = K.projects.filter(p => p.phase !== "abgeschlossen").sort((a, b) => a.name.localeCompare(b.name, "de"));
   const W = 640, H = 470, cx = 320, cy = 238, R1 = 70, R2 = 175, seg = 2 * Math.PI / ROLES.length, o = [], labs = [];
   const pt = (rr, A) => `${(cx + Math.cos(A) * rr).toFixed(1)},${(cy + Math.sin(A) * rr).toFixed(1)}`;
@@ -2567,6 +2567,8 @@ function rxLens(name){ const K = AN.kern; if(!K || !K.projects.length) return nu
 
 /* ---------- Mehr Auswertungen ---------- */
 const rxTab = (h, rows) => `<table class="rxtb"><thead><tr>${h.map(x => `<th>${x}</th>`).join("")}</tr></thead><tbody>${rows.join("") || `<tr><td colspan="${h.length}" class="mute">nichts</td></tr>`}</tbody></table>`;
+/* Datenbank da, aber noch kein Projekt: So sieht es direkt nach der Einrichtung aus */
+const rxLeer = () => `<div class="empty">Noch keine Projekte. Lege dein erstes an, dann erscheint es hier. <button class="act lite" data-act="wpNewProj">Neues Projekt</button></div>`;
 const rxLst = (A, typ) => A.map(x => `<button class="insi" data-act="radPick" data-arg="${esc(x.typ)}|${esc(x.name)}"><i style="background:${RXC[x.typ]}"></i><span>${esc(kS(x.name))}</span><small>${x.n}× · zuletzt ${rxDays(x.age)} · ${TRL[x.trend]}</small></button>`).join("") || '<div class="empty">nichts</div>';
 const RXM = {
  alle: [["cmp", "Vergleich" , () => `<div class="ph">${ic("people")}Vergleich<span class="mute small" style="margin-left:auto;font-weight:400">bis zu 4 Punkte im Bild anklicken</span></div>${radCmp(AN.radar)}`],
@@ -3705,7 +3707,7 @@ R.kunden = () => {
      ${box("check", "kb-t", "Offene Aufgaben", tds.length, tds.slice(0, 7).map(t => `<div class="kur"><span class="kub2"></span><span>${esc(t.text)}</span></div>`).join("") || '<div class="empty">keine</div>')}
      ${box("talk", "kb-g", "Gespräche", T.length, T.slice(0, 6).map(g => `<div class="kur"><em>${g.date ? dm(g.date) : ""}</em><a class="lnk" data-act="path" data-arg="${esc(g.path)}">${esc(g.title)}</a></div>`).join("") || '<div class="empty">keine Gesprächsnotizen</div>')}
      ${box("news", "kb-w", "News", nws.length, nws.map(n => `<div class="kur"><em>${dm(n.date)}</em>${n.link ? `<a class="lnk" data-act="url" data-arg="${esc(n.link)}">${esc(n.title)}</a>` : `<span>${esc(n.title)}</span>`}</div>`).join("") || '<div class="empty">keine</div>')}
-   </div></div></div>` : '<div class="empty">Noch keine Kunden gefunden. work/place liest sie aus deinem Projekte-Ordner (ein Unterordner je Kunde). <button class="act lite" data-act="ordnerGo">Ordner einstellen</button></div>'}`) };
+   </div></div></div>` : (S.app || {}).workplace ? `<div class="empty">Noch keine Kunden. Lege deinen ersten an, Projekte und Ansprechpersonen kommen danach dazu. <button class="act lite" data-act="wpNewKunde">Neuer Kunde</button></div>` : '<div class="empty">Noch keine Kunden gefunden. work/place liest sie aus deinem Projekte-Ordner (ein Unterordner je Kunde). <button class="act lite" data-act="ordnerGo">Ordner einstellen</button></div>'}`) };
 
 /* ================= Tage ================= */
 let dnR = store.get("dnr", "woche"), dnOff = 0, dnDay = null, dnQ = ""; const dnHit = {q: "", l: "", p: new Set()};   /* Treffer im Text der Notizen, sucht der Rechner */

@@ -33,7 +33,12 @@ const cfg = () => JSON.parse(fs.readFileSync(path.join(ORD, "data", "config.json
  await knopf('[data-act="wizDone"]'); await p.waitForTimeout(1500); await da(); await bild("eigener-ordner");
  ok(!await p.locator("#bsp").count() && !await p.locator("#rg").count(), "Eigener Ordner ohne Leiste und ohne Rundgang");
  ok(!/Muster Logistik|Birken/.test(await p.evaluate(() => JSON.stringify(S))), "Keine erfundenen Daten im eigenen Ordner");
+ await p.evaluate(() => go("pstat")); await p.waitForSelector('#v-pstat [data-act="wpNewProj"]'); await p.evaluate(() => go("kunden")); await p.waitForSelector('#v-kunden [data-act="wpNewKunde"]'); ok(true, "Leere Seiten Projektstatus und Kunden führen zum ersten Eintrag");
  /* noch einmal ansehen und zurück */
  await p.evaluate(() => ACT.rgStart()); await p.waitForSelector("#bsp"); await da(); ok(cfg().vault_path === bsp, "Das vorhandene Beispiel wird weiterverwendet");
  await knopf('#bsp [data-act="rgEigene"]'); await p.waitForFunction(() => !document.querySelector("#bsp")); await da(); ok(cfg().vault_path === eigen, "Zurück zu den eigenen Notizen mit einem Klick");
+ /* Auf Englisch dürfen Auswahllisten ihre gespeicherten Werte nicht mit übersetzen (Region, Sicherung) */
+ await p.evaluate(() => ACT.langSet("en")); await p.waitForFunction(() => window.LANG === "en"); await da();
+ await p.evaluate(async () => { await wizOpen(); W.step = WSTEPS.findIndex(x => x[0] === "quellen"); wizR() }); await p.waitForTimeout(400);
+ const O = await p.evaluate(() => [...document.querySelectorAll("#wiz option")].map(o => [o.text, o.value])); await bild("englisch-region"); ok(O.some(o => o[0] === "Bavaria" && o[1] === "Bayern"), "Englisch: Die Region Bavaria wird als Bayern gespeichert");
  ok(!js.length, "Keine JavaScript-Fehler " + js.join(" | ")); await br.close(); console.log(fehler ? fehler + " Punkte offen" : "Alles in Ordnung"); process.exit(fehler ? 1 : 0) })().catch(e => { console.error(e); process.exit(1) });
