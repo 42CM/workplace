@@ -102,6 +102,11 @@ def _parts(body):
 _GOAL_HEAD = re.compile(r"^#{2,4}\s+(projekt)?(ziele?|goals?|objectives?)\b", re.I)
 
 
+def _short_goal(text):
+    short = landmarks.headline(text)
+    return short if len(short) <= 48 else short[:48].rsplit(" ", 1)[0].rstrip(" ,;:–-") + " …"
+
+
 def goals_of(body):
     """Goal of a project out of its note, for the islands behind the summit: {"text", "goals": [{"t", "s", "done"}]} or None.
     Read are „Ziel“ on the pin board and a section „Ziel“ or „Ziele“. Nothing is guessed."""
@@ -125,11 +130,51 @@ def goals_of(body):
         return None
     out = []
     for p in points[:5] or [{"t": text, "done": False}]:
-        short = landmarks.headline(p["t"])
-        if len(short) > 48:
-            short = short[:48].rsplit(" ", 1)[0].rstrip(" ,;:–-") + " …"
-        out.append({"t": short, "s": "", "done": p["done"]})
+        out.append({"t": _short_goal(p["t"]), "s": "", "done": p["done"]})
     return {"text": landmarks.headline(text), "goals": out}
+
+
+def plans(vault):
+    """The project plans out of the database, {project name: see project_plan.journey}."""
+    import workplace
+    import project_plan
+    if not c.WORKPLACE or not workplace.kern_on(vault):
+        return {}
+    try:
+        return workplace.kern_read(vault, project_plan.journey)
+    except Exception as ex:       # the overview works without the plans
+        print("Projektpläne:", ex)
+        return {}
+
+
+def plan_marks(i, plan, name, known, start, today):
+    """What a plan says about the past, as moments like those out of the notes (see landmarks.collect), plus the facts of the entry at the end.
+    "state": done, active (package in progress) or late (milestone or package is overdue). What is still ahead stays in the plan itself."""
+    out = []
+
+    def add(kind, x, day, state, weight, people=(), **facts):
+        key = landmarks.key_of("plan " + x["id"])
+        k = known.get(key) or {}
+        if not day or not start <= day <= today or k.get("mark") == "hidden":
+            return
+        own = k["mark"] if k.get("mark") in landmarks.OWN else ""
+        out.append([day, i, kind, x["t"], "plan:%s|%s" % (name, x["id"]), key, weight, int(bool(own or k.get("mark"))), list(people), own, "", "", "", dict(facts, state=state)])
+
+    for m in plan["milestones"]:
+        late = not m["on"] and m["due"] and m["due"] < today
+        add("milestone", m, m["on"] or (m["due"] if late else ""), "late" if late else "done", 3, due=m["due"], first=m["first"])
+    for a in plan["packages"]:
+        facts = {f: a[f] for f in ("nr", "tasks", "end", "result", "who")}
+        if a["status"] in ("done", "approved"):
+            add("package", a, a["on"], "done", 2, [a["who"]], **facts)
+        elif a["end"] and a["end"] < today:
+            add("package", a, a["end"], "late", 2, [a["who"]], **facts)
+        elif a["status"] == "active":
+            add("package", a, a["start"] if a["start"] and a["start"] <= today else today, "active", 2, [a["who"]], **facts)
+    for g in plan["goals"]:
+        if g["done"]:
+            add("goal", g, g["on"], "done", 3, value=g["value"])
+    return out
 
 
 def build(vault, notes, cfg, today=None):
@@ -143,6 +188,7 @@ def build(vault, notes, cfg, today=None):
              "z": 1 if p.get("label") == "privat" else 0, **({"b": 1} if p.get("book") else {})} for p in P]
     by_rel = {p["path"]: i for i, p in enumerate(P) if p["path"]}
     by_name = {p["name"]: i for i, p in enumerate(P)}
+    planned = plans(vault)
     dirs = sorted(((p["dir"] + "/", i) for i, p in enumerate(P) if p.get("is_dir")), key=lambda x: -len(x[0]))
     leute, items, da = {}, [], set()
 
@@ -252,7 +298,21 @@ def build(vault, notes, cfg, today=None):
         m[8] = sorted({leute.setdefault(n, len(leute)) for n in m[8] if n and n.lower() not in me})
     # Was sich ohne die Notiz nicht verstehen lässt, zählt als Entscheidung mit, wird aber nicht als Moment gezeigt
     marks = [m[:10] + [m[10][:240] if m[10].strip(" .") != m[3] else "", m[11], m[12]] for m in marks if m[13]]
+    ahead = {}              # Projektnummer → Projektplan: Was noch kommt, zeigt das Fernrohr
+    for name, plan in planned.items():
+        i = by_name.get(name, -1)
+        if i < 0:
+            continue
+        if plan["goals"]:       # the project plan knows the goals and whether they are reached
+            goals[i] = {"text": landmarks.headline(plan["text"] or (goals.get(i) or {}).get("text") or plan["goals"][0]["t"]),
+                        "goals": [dict(g, t=_short_goal(g["t"]), s="") for g in plan["goals"][:5]]}
+        ahead[i] = {f: plan[f] for f in ("milestones", "packages", "share", "done", "count")}
+        marks += plan_marks(i, plan, name, known, ab, heute)
+    for m in marks:
+        if len(m) > 13:
+            m[8] = sorted({leute.setdefault(n, len(leute)) for n in m[8] if n and n.lower() not in me})
+    marks.sort(key=lambda m: m[0])
     others = [it["name"] for it in ix.items.values() if it.get("typ") == "person"] if ix else [x for n in notes for x in n["kont"]]
     items.sort(key=lambda x: x[0])
     return {"proj": proj, "leute": list(leute), "items": items, "docs": docs, "heute": heute,
-            "marks": marks, "goals": goals, "store": (Path(vault) / "System" / "kern.db").is_file(), "away": landmarks.away(vault, sources, me, others, ab, heute)}
+            "marks": marks, "goals": goals, "plans": ahead, "store": (Path(vault) / "System" / "kern.db").is_file(), "away": landmarks.away(vault, sources, me, others, ab, heute)}

@@ -283,6 +283,11 @@ def build_prompt(vault: Path, cfg, req, kontext=""):
     L += ["", "## Quellen aus dem Vault", "Lies diese Dateien, bevor du schreibst. Nutze nur Inhalte daraus und aus meiner Anweisung. Erfinde keine Zahlen, Namen oder Zusagen; markiere Lücken sichtbar als [offen: …]."]
     for p in req.get("sources") or []:
         L.append("- `%s`" % p)
+    if req.get("plan_facts"):
+        L += ["", "## Stand aus dem Projektmanagement (%s)" % today.strftime("%d.%m.%Y"),
+              "Diese Angaben kommen aus der Datenbank und gelten, wenn eine Notiz etwas anderes sagt. Nenne Zahlen, Termine und Messwerte genau so und nur, wenn sie zum Auftrag passen. "
+              "Ein Statusbericht nennt am Anfang Fortschritt, nächsten Meilenstein, Abweichungen vom ursprünglichen Termin und die Messwerte der Ziele, danach die Ergebnisse je Arbeitspaket. "
+              "Die Datei „Projektplan …“ im Projektordner enthält zusätzlich interne Angaben zu Personentagen und Team. Übernimm sie nicht in Dokumente für andere.", "", req["plan_facts"]]
     vb = [p for p in (req.get("vorbilder") or []) if isinstance(p, str)][:4]
     if vb:
         L += ["", "## Vorbilder aus früheren Arbeiten",

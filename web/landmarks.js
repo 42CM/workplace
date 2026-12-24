@@ -5,6 +5,10 @@
 (function(){
 /* kind: [neutral name, question, icon, trail: [name, meaning]] */
 const KIND = {
+ /* the first three come out of the project plan in the database (bilanz.py, plan_marks), all others out of the notes */
+ milestone: ["Meilenstein", "Wer sollte davon erfahren?", "M6 22V3M6 4h12l-3 4 3 4H6M3 22h6", ["Meilenstein", "Ein Meilenstein aus dem Projektmanagement. Weht die grüne Fahne, ist er erreicht. Bei roter Fahne ist der Termin vorbei und er steht noch aus."]],
+ package: ["Arbeitspaket", "Was davon lässt sich noch einmal verwenden?", "M3 7l9-4 9 4v10l-9 4-9-4zM3 7l9 4 9-4M12 11v10", ["Kisten", "Ein Arbeitspaket aus dem Projektmanagement. Verschnürte Kisten sind fertig, eine offene Kiste ist in Arbeit."]],
+ goal: ["Ziel erreicht", "Woran merken es die Menschen, für die es gedacht war?", "M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10M12 12h.01", ["Zielscheibe", "Ein Ziel aus dem Projektplan: Alle Messwerte haben ihren Zielwert erreicht."]],
  fork: ["Entscheidung", "Was wäre heute anders, wenn du den anderen Weg gegangen wärst?", "M12 21v-8M12 13L5 6M12 13l7-7M5 10V6h4M15 6h4v4", ["Wegweiser", "Eine Entscheidung. Nennt sie auch den verworfenen Weg („A statt B“), zweigt er ab und ist gesperrt."]],
  compass: ["Kurswechsel", "Welche Annahme von damals gilt nicht mehr?", "M4 17h9a5 5 0 0 0 0-10H6M9 3L5 7l4 4", ["Kompassstein", "Ein Kurswechsel: Ziel, Reihenfolge oder Schwerpunkt haben sich geändert."]],
  winter: ["Zurückgestellt", "Was müsste passieren, damit es wieder losgeht?", "M8 5v14M16 5v14", ["Winterlager", "Etwas wurde zurückgestellt. Brennt Licht im Fenster, hat sich seitdem im Projekt etwas bewegt."]],
@@ -34,7 +38,7 @@ const ORDER = Object.keys(KIND);
 const PRIVATE = ["jetty", "rockfall", "barrier", "winter", "fog", "bottle", "well", "key"];
 const AWAY = ["Urlaub", "M12 22V9M4 11a8 8 0 0 1 16 0zM7 22h10", ["Strand oder Skihütte", "Urlaub: im Winter eine Skihütte, sonst ein Strand."]];
 const REST = ["Pause", "M8 5v14M16 5v14", ["Zelt oder Höhle", "Zeit ohne Einträge: ein Zelt bis drei Wochen, danach eine Höhle."]];
-const COLOR = {fork: "#a3123f", compass: "#a8410a", winter: "#3f6f94", fog: "#5b6472", jetty: "#1f6f8b", key: "#8a5a00", gate: "#0b6b52", bridge: "#4c2fb8", bottle: "#1f6f8b", foundation: "#0b6b52", well: "#1d5fa8", barrier: "#b42318", house: "#1d4ed8", workshop: "#a8410a", campfire: "#b04a0c", stage: "#8b2fa0", school: "#a3123f", wheel: "#0b6b52", rockfall: "#7a2e1d", offshoot: "#2f7a3a", roots: "#4d6b1c", summit: "#8a5a00", lantern: "#8a5a00", books: "#6b2a24"};
+const COLOR = {milestone: "#0b6b52", package: "#8a5a00", goal: "#a3123f", fork: "#a3123f", compass: "#a8410a", winter: "#3f6f94", fog: "#5b6472", jetty: "#1f6f8b", key: "#8a5a00", gate: "#0b6b52", bridge: "#4c2fb8", bottle: "#1f6f8b", foundation: "#0b6b52", well: "#1d5fa8", barrier: "#b42318", house: "#1d4ed8", workshop: "#a8410a", campfire: "#b04a0c", stage: "#8b2fa0", school: "#a3123f", wheel: "#0b6b52", rockfall: "#7a2e1d", offshoot: "#2f7a3a", roots: "#4d6b1c", summit: "#8a5a00", lantern: "#8a5a00", books: "#6b2a24"};
 const sign = k => k === "away" ? AWAY[1] : k === "rest" ? REST[1] : k === "person" ? KIND.key[2] : k === "full" ? "M4 20V11M9 20V6M14 20V3M19 20v-7" : KIND[k][2];
 const icon = k => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${sign(k)}"/></svg>`;
 
@@ -47,7 +51,15 @@ function trail(h){ const {box, zyl, keg, kug, grp, mesh, basic, gg, LB, fenster,
  const schein = (c, s, x, y, z, o = .6) => { const l = new T3.Sprite(new T3.SpriteMaterial({map: glow(), color: c, transparent: true, opacity: o, depthWrite: false})); l.scale.set(s, s, 1); l.position.set(x, y, z); return l };
  const at = (g, x, y, z, ry = 0, s = 1) => { g.position.set(x, y, z); g.rotation.y = ry; g.scale.setScalar(s); return g };
  const kid = (c, i, x, z, ry) => { const m = mensch(c, i, {last: 0}); return [m, at(m.g, x, 0, z, ry)] };
+ const banner = (x, y, z, c, w = 1.1) => { const m = mesh(new T3.PlaneGeometry(w, .62, 6, 1), new T3.MeshLambertMaterial({color: c, side: T3.DoubleSide}), x + w / 2, y, z), p = m.geometry.attributes.position; LB.push(() => { for(let i = 0; i < p.count; i++) p.setZ(i, Math.sin(h.now() * 3.4 + p.getX(i) * 4) * .09 * (p.getX(i) + w / 2)); p.needsUpdate = true }); return m };
+ const crate = (x, y, z, s, ry, c) => { const g = grp(box(1, .86, 1, c, 0, .43, 0), ...[-.42, .42].flatMap(k => [box(.12, .9, 1.04, "#7a5233", k, .43, 0), box(1.04, .12, 1.04, "#7a5233", 0, .43 + k * .84, 0)])); g.position.set(x, y, z); g.rotation.y = ry; g.scale.setScalar(s); return g };
+ const facts = e => (e && e.plan) || {state: "done"};
  return {
+ milestone: e => { const ok = facts(e).state === "done"; return grp(zyl(.95, 1.1, .2, 10, "#b3ada1", 0, .1, 0), box(.95, 1.15, .5, "#d9d1c0", 0, .75, 0), zyl(.475, .475, .5, 18, "#d9d1c0", 0, 1.32, 0, [PI / 2, 0, 0]), box(.55, .08, .04, "#8d877c", 0, 1.2, .26), box(.55, .08, .04, "#8d877c", 0, .98, .26), zyl(.045, .06, 3, 7, "#7a5233", .8, 1.6, -.2), kug(.1, 1, "#ffc93c", .8, 3.14, -.2), banner(.84, 2.72, -.2, ok ? "#1f9d63" : "#d9382c")) },
+ package: e => { const q = facts(e), ok = q.state === "done", L = [crate(-.62, .02, 0, 1, .12, "#c99a5b"), crate(.62, .02, .1, 1, -.1, "#d8ac6c")]; if(ok) return grp(...L, crate(0, .92, 0, .95, .3, "#c99a5b"), box(.1, .84, .98, "#1f9d63", 0, 1.33, 0, [0, .3, 0]), box(.98, .84, .1, "#1f9d63", 0, 1.33, 0, [0, .3, 0]), kug(.16, 1, "#1f9d63", 0, 1.8, 0));
+  const li = schein(q.state === "late" ? "#ff8a6a" : "#ffd66b", 2.6, .62, 1.5, .1, .7); LB.push(() => { const k = 2.5 + Math.sin(h.now() * 2.2) * .25; li.scale.set(k, k, 1) }); return grp(...L, box(1, .06, 1, "#b98850", 1.35, .5, .5, [0, 0, 1.15]), zyl(.14, .17, .1, 8, "#37415c", .62, .95, .1), zyl(.12, .12, .3, 8, basic({color: q.state === "late" ? "#ff9a7a" : "#ffe08a"}), .62, 1.14, .1), keg(.17, .16, 8, "#37415c", .62, 1.36, .1), li) },
+ goal: () => { const a = grp(zyl(.035, .035, 1.2, 6, "#7a5233", 0, 0, .6, [PI / 2, 0, 0]), keg(.09, .2, 6, "#4b5566", 0, 0, 0, [-PI / 2, 0, 0]), ...[0, 1, 2].map(i => box(.03, .22, .26, "#1f9d63", 0, 0, 1.1, [0, 0, i * PI / 3]))); a.position.set(.06, 1.62, .2); a.rotation.set(-.12, .18, 0); LB.push(() => a.rotation.x = -.12 + Math.sin(h.now() * 1.4) * .02);
+  return grp(...[["#fffaf0", 1.05], ["#d9382c", .84], ["#fffaf0", .62], ["#d9382c", .4], ["#ffc93c", .18]].map(([c, r], i) => zyl(r, r, .14 + i * .03, 26, c, 0, 1.6, 0, [PI / 2, 0, 0])), box(.12, 2.6, .12, "#7a5233", -.7, 1.1, -.2, [0, 0, -.2]), box(.12, 2.6, .12, "#7a5233", .7, 1.1, -.2, [0, 0, .2]), box(.12, 2.4, .12, "#6f4824", 0, 1.05, -.6, [.3, 0, 0]), a) },
  compass: () => { const n = grp(keg(.13, .72, 4, "#d9382c", 0, .36, 0), keg(.13, .72, 4, "#fffaf0", 0, -.36, 0, [PI, 0, 0]), kug(.1, 1, "#ffc93c", 0, 0, .04)); n.position.set(0, 1.5, .24); LB.push(() => n.rotation.z = Math.sin(h.now() * .9) * 1.1 + Math.sin(h.now() * 2.3) * .16);
   return grp(kug(.75, 0, "#8d877c", 0, .25, -.05), box(.9, .5, .5, "#a19b8f", 0, .3, 0), zyl(1.08, 1.08, .3, 24, "#b3ada1", 0, 1.5, 0, [PI / 2, 0, 0]), zyl(.92, .92, .34, 24, "#f6efe0", 0, 1.5, 0, [PI / 2, 0, 0]), ...[0, 1, 2, 3, 4, 5, 6, 7].map(i => box(i % 2 ? .05 : .09, i % 2 ? .12 : .2, .06, "#5b4630", Math.sin(i * PI / 4) * .76, 1.5 + Math.cos(i * PI / 4) * .76, .19, [0, 0, -i * PI / 4])), n) },
  winter: e => { const li = e && e.lit, f = fenster([[-.5, .72, .82], [.5, .72, .82]], li ? "#ffd66b" : "#5a6b80"), s = grp(kug(.34, 1, "#fbfdff", 0, .3, 0), kug(.24, 1, "#fbfdff", 0, .78, 0), keg(.05, .22, 5, "#f07a2a", 0, .8, .26, [PI / 2, 0, 0]), kug(.03, 0, "#1b1a22", -.08, .87, .21), kug(.03, 0, "#1b1a22", .08, .87, .21), zyl(.17, .17, .2, 8, "#37415c", 0, 1.06, 0));
@@ -121,8 +133,8 @@ function sky(h){ const T3 = THREE, {LB, glow, tex, now} = h, add = {blending: T3
    its lane, for money the wording does. The user's own word always wins. */
 const LANES = {success: ["Erfolge", "Erfolg", "#ffc93c"], made: ["Gestaltet", "Gestaltet", "#5fe0c0"], shaped: ["Geprägt", "Geprägt", "#9fd4ff"], low: ["Tiefpunkte", "Tiefpunkt", "#ff9a76"], special: ["Besonderes", "Besonderes", "#c9b6ff"]};
 const LANE = {}, VALUE = {};
-[["success", {summit: 1.6, key: 1.6, foundation: 1.5, books: 1.5, roots: 1.4, gate: 1, well: .7}],
- ["made", {wheel: 1.3, offshoot: 1.2, house: 1.1, workshop: 1, stage: 1, bridge: .8, school: .6}],
+[["success", {milestone: 1.7, goal: 1.7, summit: 1.6, key: 1.6, foundation: 1.5, books: 1.5, roots: 1.4, gate: 1, well: .7}],
+ ["made", {package: 1.1, wheel: 1.3, offshoot: 1.2, house: 1.1, workshop: 1, stage: 1, bridge: .8, school: .6}],
  ["shaped", {lantern: 1.5, compass: 1.3, person: 1.1, fork: 1, jetty: .8}],
  ["low", {rockfall: 1.5, winter: .7, fog: .3, barrier: .2}],
  ["special", {away: 1, full: .8, campfire: .5, rest: .3, bottle: .1}]].forEach(([l, K]) => Object.entries(K).forEach(([k, v]) => { LANE[k] = l; VALUE[k] = v }));

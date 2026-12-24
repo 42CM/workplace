@@ -49,6 +49,8 @@ import vorschlag
 import lernen
 import aufgaben
 import office
+import plan_ai
+import project_plan
 import secrets
 import social
 import mimetypes
@@ -73,6 +75,7 @@ HOOKS["hotkeys_state"] = lambda: {}
 HOOKS["pick_folder"] = lambda start="": None      # Ordner-Auswahl der Desktop-Hülle
 HOOKS["doc_window"] = lambda rel: False             # Dokument in eigenem Fenster (ab 2.0.63); ohne Hülle öffnet der Browser es
 HOOKS["doc_window_close"] = lambda rel: False
+HOOKS["project_window"] = lambda name, place="": False      # Projektmanagement in eigenem Fenster (ab 2.1.16); ohne Hülle öffnet es der Browser
 HOOKS["doc_full"] = lambda art: False                # Vollbild und Präsentation im Editorfenster (ab 2.1.4); ohne Hülle macht das der Browser
 
 # ======================================================================= Einstellungen
@@ -830,7 +833,7 @@ def build_ui():
     data = {
         "version": VERSION, "today": today.isoformat(), "generated": now.isoformat(timespec="seconds"),
         "vault_name": cfg["vault_name"], "vault_path": cfg["vault_path"], "calendar": d["calendar"],
-        "days": [x.isoformat() for x in wd], "weekev": weekev, "allday": allday, "calev": calev, "calad": calad, "cap": cap,
+        "days": [x.isoformat() for x in wd], "planev": plan_days(Path(cfg["vault_path"])), "weekev": weekev, "allday": allday, "calev": calev, "calad": calad, "cap": cap,
         "todays": todays, "belegt": belegt, "upcoming": upcoming, "upcoming_p": upcoming_p,
         "kunden": kunden, "newsK": [nf(n) for n in items if n["level"] == "kunde"][:40],
         "newsT": [nf(n) for n in items if n["level"] == "thema"][:40],
@@ -986,7 +989,7 @@ def vault_sig(vault: Path):
     return (n, tot, mx, namen, kal)
 
 
-_aufr = {"sig": None, "sum": None}
+_aufr = {"sig": None, "sum": None, "free": []}       # free: offene Aufgaben ohne Nummer, wählbar im Projektmanagement
 
 
 def aufr_summary(vault):
@@ -996,7 +999,8 @@ def aufr_summary(vault):
         if _aufr["sig"] != sig:
             cfg = load_cfg()
             rows = aufgaben.scan(vault, cfg)
-            _aufr.update(sig=sig, sum=aufgaben.summary(aufgaben.plan(vault, cfg, rows)))
+            p = aufgaben.plan(vault, cfg, rows)
+            _aufr.update(sig=sig, sum=aufgaben.summary(p), free=[t for t in p["ohne_id"] if not t["tid"]])
             aufr_sync(vault, rows)
         return _aufr["sum"]
     except Exception as ex:
@@ -1018,8 +1022,11 @@ def aufr_sync(vault, rows=None):
             for p in k.rows("person"):
                 for n in [p["name"]] + k.aliases(p["id"]):
                     per.setdefault(n.casefold(), p["id"])
-            return k.task_sync(aufgaben.fuer_datenbank(rows, prj, per, kanban_get()["map"]), aufgaben.verbleib(
+            r = k.task_sync(aufgaben.fuer_datenbank(rows, prj, per, kanban_get()["map"]), aufgaben.verbleib(
                 vault, rows, {p["id"] for p in k.rows("projekt", True) if p["geloescht"]}))
+            if workplace.plans_stale(vault, k):      # Aufgabe eines Arbeitspakets abgehakt oder Ziel in der Notiz geändert: Projektplan nachführen
+                workplace.kern_sync(vault, load_cfg(), k, "Projektplan nachgeführt")
+            return r
     except Exception as ex:
         print("Aufgaben in die Datenbank:", ex)
         return None
@@ -1041,6 +1048,7 @@ def vault_watch():
                     _vwatch.update(vault=str(v), sig=sig)
                 elif sig != _vwatch["sig"]:
                     _vwatch["sig"] = sig
+                    aufr_summary(v)         # zuerst die Datenbank, damit Projektplan und Fenster den neuen Stand zeigen
                     ui_refresh_soon()
                 # langsame Laufwerke nicht dauernd durchsuchen: Pause wächst mit der Dauer
                 time.sleep(max(4.0, took * 20))
@@ -1667,6 +1675,8 @@ def _pump():
                                    vorschlag.region_prompt(q["payload"]["orgs"]), ("--allowedTools", "WebSearch,WebFetch"))
         elif q["kind"] == "quellen":
             j = c.start_claude_job(vault, "quellen:" + dt.datetime.now().strftime("%H%M%S"), q["payload"]["label"], q["payload"]["prompt"], quellenvorschlag.TOOLS)
+        elif q["kind"] == "plan":
+            j = c.start_claude_job(vault, "plan:" + dt.datetime.now().strftime("%H%M%S"), "Projektplan aus der Aufnahme vorbereiten", q["payload"]["prompt"], plan_ai.TOOLS)
         elif q["kind"] == "otherpath":
             j = c.start_claude_job(vault, "otherpath:" + q["payload"]["key"], "Der andere Weg: Gedankenspiel", landmarks.path_prompt(**q["payload"]["ask"]), landmarks.TOOLS)
         elif q["kind"] == "landmarks":
@@ -1677,6 +1687,8 @@ def _pump():
     except Exception as ex:
         if q["kind"] == "quellen":
             quellen_ki_ende(fehler="Die Suche ließ sich nicht starten.")
+        if q["kind"] == "plan":
+            _plan_jobs[q["payload"]["project"]] = {"state": "error", "error": "Der Auftrag an die KI ließ sich nicht starten.", "text": q["payload"]["text"]}
         if q["kind"] == "landmarks":
             _lm["running"] = False
         if q["kind"] == "otherpath":
@@ -1706,6 +1718,8 @@ def _watch(j, q):
             traceback.print_exc()
     if q["kind"] == "quellen":
         threading.Thread(target=quellen_ki_fertig, args=(j,), daemon=True).start()
+    if q["kind"] == "plan":
+        plan_job_done(j, q["payload"])
     if q["kind"] == "landmarks":
         landmarks_done(j, q["payload"])
     if q["kind"] == "otherpath":
@@ -1785,7 +1799,7 @@ def _watch(j, q):
         lab = j.get("label") or q["kind"]
         if j["status"] == "failed":
             akt_log("%s: nicht geklappt (%s)" % (lab, (j.get("message") or "")[:90]), "fehler")
-        elif q["kind"] not in ("regionen", "stamm", "quellen", "dateien", "landmarks", "otherpath"):          # melden ihr Ergebnis selbst
+        elif q["kind"] not in ("regionen", "stamm", "quellen", "dateien", "landmarks", "otherpath", "plan"):          # melden ihr Ergebnis selbst
             akt_log("%s: fertig" % lab, "ok", "note:" + q["payload"]["out"] if q["kind"] == "doc" and q["payload"].get("out") else "werk" if q["kind"] == "doc" else "page:eingang" if q["kind"] == "routine" and q["payload"] in AUFR_NAMEN else "")
     except Exception:
         traceback.print_exc()
@@ -1907,6 +1921,7 @@ def dateien_fertig(j, q):
                 try:
                     with _abl_lock:
                         ab.append(einsortieren.ablegen(vault, cfg, P, up, k, {"ordner": v["ziel"], "projekt": v["projekt"]}, v, lambda: daily_today()["path"]))
+                        plan_from_file(vault, ab[-1], v)
                     continue
                 except (c.Conflict, OSError) as ex:
                     v["grund"], v["sicher"] = str(ex), False
@@ -1937,7 +1952,7 @@ def eingang_start(req):
     """Knopf „Aufräumen“. Startet nur, was es zu tun gibt, und sagt, was das ist."""
     what, vault = req.get("what", "alles"), Path(load_cfg()["vault_path"])
     ib, los = c.load_inbox(vault), []
-    if what in ("alles", "neu", "inbox") and ib.get("upload"):
+    if what in ("alles", "neu", "inbox", "dateien") and ib.get("upload"):
         if what == "neu" or inbox_neu(vault):
             enqueue("dateien", {"alle": 1} if what == "neu" else {}, front=True)
             los.append("dateien")
@@ -1976,6 +1991,7 @@ def eingang_ablegen(cfg, req):
                 if not z:
                     raise c.Conflict("Für „%s“ fehlt ein gültiges Ziel. Bitte ein Projekt oder einen Ordner wählen." % name)
                 ab.append(einsortieren.ablegen(vault, cfg, P, up, name, z, v, lambda: daily_today()["path"]))
+                plan_from_file(vault, ab[-1], v)
             except (c.Conflict, OSError) as ex:
                 fehler.append({"name": name, "fehler": str(ex)[:300]})
     weg = {x["name"] for x in ab}
@@ -2000,6 +2016,252 @@ def eingang_zurueck(cfg, req):
     return r | _inbox_antwort(vault)
 
 
+# ======================================================================= Projektmanagement (ab 2.1.16): Fenster, Vorschläge, Export
+_plan_jobs = {}                     # Projekt-ID → {"state": waiting|error|done, "n", "error", "text"}
+_plan_export = {"timer": None}
+_plan_lock = threading.Lock()
+
+
+def plan_export_soon(cfg, wait=0.6):
+    """Nach einer Änderung im Plan: Projektplan als Datei, Projektkopf und Pinnwand nachführen. Mehrere schnelle Änderungen
+    ergeben einen Abgleich, das Fenster wartet nicht darauf. Beim Beenden bleibt nichts liegen: Der nächste Start gleicht ab."""
+    def run():
+        try:
+            workplace.kern_sync(Path(cfg["vault_path"]), cfg)
+        except Exception:
+            traceback.print_exc()
+        ui_refresh_soon()
+    with _plan_lock:
+        if _plan_export["timer"]:
+            _plan_export["timer"].cancel()
+        t = _plan_export["timer"] = threading.Timer(wait, run)
+        t.daemon = True
+        t.start()
+
+
+def plan_days(vault):
+    """Meilensteine aller Projekte für den Kalender, {Tag: [{id, name, project, reached}]}."""
+    out = {}
+    try:
+        if workplace.kern_on(vault):
+            for name, x in workplace.kern_read(vault, project_plan.overview).items():
+                for m in x["milestones"]:
+                    out.setdefault(m["due_on"], []).append({"id": m["id"], "name": m["name"], "project": name, "reached": m["reached"]})
+    except Exception:                       # der Kalender zeigt sich auch ohne Plan
+        traceback.print_exc()
+    return out
+
+
+def plan_from_file(vault, filed, v):
+    """Angaben aus einer abgelegten Datei als Vorschläge im Projektplan. Ein Fehler hier hält die Ablage nicht auf."""
+    if not v.get("plan") or not filed.get("projekt") or not workplace.kern_on(vault):
+        return
+    try:
+        with workplace.kern_of(vault) as k:
+            filed["plan"] = len(project_plan.suggest(k, filed["projekt"], v["plan"], filed["ziel"], v.get("titel") or ""))
+    except Exception:
+        traceback.print_exc()
+
+
+def plan_view(cfg, vault, name):
+    ui = ui_get(wait=False) or {}
+
+    def read(k):
+        v = project_plan.view(k, name)
+        pid = v["project"]["id"]
+        # Dieselben Termine wie auf dem Schreibtisch: auch solche, die nur an Stichwort oder Kunde erkannt sind
+        keys = {e["key"] for x in ("todays", "upcoming", "upcoming_p") for e in ui.get(x) or [] if e.get("project") == v["project"]["name"]}
+        v["meetings"] = sorted(v["meetings"] + project_plan.meetings_of_keys(k, keys), key=lambda m: m["start"])
+        v["loose"] = [{"tid": "A-%d" % r["nr"], "text": r["text"], "due": r["frist"], "path": r["pfad"]} for r in k.db.execute(
+            "SELECT * FROM aufgabe WHERE projekt_id = ? AND status = 'offen' AND nr NOT IN (SELECT aufgabe_nr FROM package_task) ORDER BY frist IS NULL, frist, nr LIMIT 200", (pid,))]
+        v["loose"] += [{"tid": task_key(t), "text": t["text"], "due": t["due"], "path": t["path"]} for t in free_tasks(k, vault, pid)]
+        v["contacts"] = [r["name"] for r in k.rows("person")]
+        last = k.db.execute("SELECT nr, text FROM protokoll WHERE typ = ? AND ref_id = ? AND zurueck IS NULL AND aktion <> 'zurückgenommen' ORDER BY nr DESC LIMIT 1",
+                            (project_plan.LOG_TYPE, pid)).fetchone()
+        v["last"] = {"nr": last["nr"], "text": last["text"]} if last else None
+        return v
+    v = workplace.kern_read(vault, read)
+    if not v["plan"].get("objective") and v["plan"].get("objective_note") is None and v["project"]["path"]:      # vor dem ersten Eintrag: Ziel von der Pinnwand zeigen
+        try:
+            v["plan"]["objective"] = workplace.read_pin(c.read(c.safe_path(vault, v["project"]["path"])) or "")["ziel"]
+        except (OSError, c.Conflict):
+            pass
+    v["job"] = _plan_jobs.get(v["project"]["id"])
+    v["ai"] = bool(c.find_claude()) and _claude["status"] not in ("abgemeldet", "fehlt")
+    v["today"] = dt.date.today().isoformat()
+    return v
+
+
+def task_key(t):
+    """Kennung einer Aufgabe ohne Nummer, solange sich ihre Zeile nicht ändert."""
+    return "neu-%08x" % zlib.crc32(("%s|%d|%s" % (t["path"], t["line"], t["raw"])).encode("utf-8", "replace"))
+
+
+def free_tasks(k, vault, pid):
+    """Offene Aufgaben eines Projekts, die noch keine Nummer haben. Die Nummer bekommen sie erst, wenn man sie einem Arbeitspaket zuordnet."""
+    if _aufr["sig"] is None or _aufr["sig"][0] != str(vault):
+        return []
+    L = _aufr["free"]
+    prj = [(p["id"], p["notiz_pfad"], [p["name"]] + k.aliases(p["id"])) for p in k.rows("projekt")]
+    return [dict(L[int(x["tid"])], due=x["frist"]) for x in aufgaben.fuer_datenbank([dict(t, tid=str(i)) for i, t in enumerate(L)], prj, {}) if x["projekt_id"] == pid]
+
+
+def task_numbered(vault, name, tid):
+    """Nummer einer Aufgabe. Eine Aufgabe ohne Nummer bekommt sie hier, am Ende ihrer Zeile in der Notiz."""
+    if not tid.startswith("neu-"):
+        return tid
+    t = next((t for t in workplace.kern_read(vault, lambda k: free_tasks(k, vault, project_plan.project_id(k, name))) if task_key(t) == tid), None)
+    if not t:
+        raise c.Conflict("Die Aufgabe wurde inzwischen geändert. Die Liste ist jetzt neu geladen.")
+    new = workplace.task_ids(vault, [(t["path"], t["text"])])[0]
+    c.modify_line(vault, t["path"], t["line"], t["raw"], lambda raw: aufgaben._add_tid(raw, new))
+    moved = kanban_get()["map"].get(t["path"] + "|" + t["text"])
+    if moved:
+        kanban_set({"move": [{"key": "id:" + new, "col": moved}]})
+    aufr_summary(vault)
+    return new
+
+
+def plan_task_toggle(vault, tid, done):
+    """Aufgabe eines Arbeitspakets abhaken oder wieder öffnen: in der Notiz, dort steht sie genau einmal."""
+    a = workplace.kern_read(vault, lambda k: k.aufgabe(tid))
+    t = aufgaben.finde(vault, load_cfg(), tid, (a or {}).get("pfad") or "")
+    if not t:
+        raise c.Conflict("Die Aufgabe %s steht in keiner Notiz mehr." % tid)
+    if done:
+        copies = task_copies(_ui.get("data"), t["path"], t["raw"], t["line"], vault)
+        for x in [t] + copies:
+            c.modify_line(vault, x["path"], int(x["line"]), x["raw"], lambda l: c.set_marker(l, "done", dt.date.today()))
+        ui_task_gone([(x["path"], x["raw"]) for x in [t] + copies])
+    else:
+        workplace.task_save(vault, load_cfg(), t, status="offen")
+    with workplace.kern_of(vault) as k:
+        k.aufgabe_setzen(tid, status="erledigt" if done else "offen")
+
+
+def plan_tasks_create(vault, cfg, name, ids):
+    """Übernommene Aufgaben zuerst in die Projektnotiz schreiben, dort hat jede Aufgabe ihren Platz. Gibt {Vorschlag: [Nummern]}.
+    Steht eine Aufgabe mit demselben Wortlaut schon offen im Projekt, wird diese genommen."""
+    def read(k):
+        want = project_plan.suggested_tasks(k, name, ids)
+        pid = project_plan.project_id(k, name)
+        have = {r["text"].casefold(): r["nr"] for r in k.db.execute("SELECT nr, text FROM aufgabe WHERE projekt_id = ? AND status = 'offen' AND nr NOT IN (SELECT aufgabe_nr FROM package_task)", (pid,))}
+        return want, have, k.get("projekt", pid)["notiz_pfad"]
+    want, have, rel = workplace.kern_read(vault, read)
+    rows, out = [], {}
+    for x, d in want.items():
+        out[x] = []
+        for text, due in [(d["text"], d["due"])] + [(t, "") for t in d["subtasks"]]:
+            nr = have.pop(text.casefold(), None)
+            if nr is None:
+                rows.append((x, len(out[x]), text, due))
+            out[x].append(nr)
+    if rows:
+        for (x, i, _, _), tid in zip(rows, workplace.tasks_add(vault, cfg, rel, [(t, due) for _, _, t, due in rows])):
+            out[x][i] = int(tid[2:])
+        aufr_sync(vault)
+    return out
+
+
+def plan_voice(cfg, vault, name, text):
+    """Gesprochene Beschreibung → Auftrag an die KI. Das Ergebnis sind Vorschläge, siehe plan_job_done."""
+    text = str(text or "").strip()
+    if len(text) < 5:
+        raise c.Conflict("In der Aufnahme war kein Text zu verstehen. Bitte noch einmal versuchen.")
+    if not c.find_claude():
+        raise c.Conflict("Das KI-Programm ist nicht installiert. Einrichten unter Einstellungen › KI & Aufnahme.")
+    if _claude["status"] in ("abgemeldet", "fehlt"):
+        raise c.Conflict("Die KI ist nicht angemeldet. Anmelden unter Einstellungen › KI & Aufnahme.")
+    v = workplace.kern_read(vault, lambda k: project_plan.view(k, name))
+    pid = v["project"]["id"]
+    if (_plan_jobs.get(pid) or {}).get("state") == "waiting":
+        raise c.Conflict("Die KI arbeitet noch an der letzten Aufnahme zu diesem Projekt.")
+    _plan_jobs[pid] = {"state": "waiting", "text": text}
+    enqueue("plan", {"project": pid, "text": text, "prompt": plan_ai.prompt(v, text)}, front=True)
+
+
+def plan_job_done(j, p):
+    pid, res = p["project"], {"state": "error", "error": "Die KI hat keinen lesbaren Plan geliefert. Bitte noch einmal versuchen.", "text": p["text"]}
+    try:
+        if j["status"] == "failed":
+            res["error"] = (j.get("message") or "Die KI hat nicht geantwortet.")[:200]
+        else:
+            found = plan_ai.parse(Path(j["log"]).read_text(encoding="utf-8", errors="ignore"))
+            if found is not None:
+                with workplace.kern_of(Path(load_cfg()["vault_path"])) as k:
+                    n = len(project_plan.suggest(k, pid, found, "", "Aufnahme vom " + dt.datetime.now().strftime("%d.%m.%Y, %H:%M Uhr")))
+                res = {"state": "done", "n": n}
+                if not n:
+                    res.update(state="error", error="In der Aufnahme stand nichts Neues für den Plan.", text=p["text"])
+    except Exception:
+        traceback.print_exc()
+    _plan_jobs[pid] = res
+
+
+def plan_act(cfg, req):
+    """Alle Wege des Fensters „Projektmanagement“. Jede Antwort enthält den ganzen neuen Stand, damit das Fenster nichts selbst rechnet."""
+    vault = Path(cfg["vault_path"])
+    if not workplace.kern_on(vault):
+        raise c.Conflict("Das Projektmanagement braucht die Datenbank. Einrichten unter Einstellungen › Datenbank.")
+    op, name = str(req.get("op") or "view"), str(req.get("project") or "")
+    s = lambda key: str(req.get(key) or "")
+    data = req.get("data") if isinstance(req.get("data"), dict) else {}
+    ids = [str(x) for x in req.get("ids") or []] if isinstance(req.get("ids"), list) else []
+    new, notes = None, False
+    if op == "view":
+        if _aufr["sig"] is None:
+            aufr_summary(vault)
+        return plan_view(cfg, vault, name)
+    if op == "voice":
+        plan_voice(cfg, vault, name, req.get("text"))
+        return plan_view(cfg, vault, name)
+    if op == "job_seen":
+        _plan_jobs.pop(workplace.kern_read(vault, lambda k: project_plan.project_id(k, name)), None)
+        return plan_view(cfg, vault, name)
+    if op == "task_toggle":
+        plan_task_toggle(vault, s("tid"), bool(req.get("done")))
+        notes = True
+    elif op == "task_new":
+        rel = workplace.kern_read(vault, lambda k: k.get("projekt", project_plan.project_id(k, name))["notiz_pfad"])
+        new = workplace.task_add(vault, cfg, rel, s("text"), s("due"))["tid"]
+        aufr_sync(vault)
+        workplace.kern_read(vault, lambda k: project_plan.link_task(k, name, new, s("package"), s("parent")))
+        notes = True
+    elif op in ("save", "remove", "order", "link", "meeting", "accept", "reject", "undo"):
+        tid = task_numbered(vault, name, s("tid")) if op == "link" else ""
+        notes = tid != s("tid") and op == "link"
+        tasks = plan_tasks_create(vault, cfg, name, ids) if op == "accept" else {}
+        notes = notes or bool(tasks)
+
+        def write(k):
+            if op == "save":
+                if req.get("before") and s("id"):       # anderes Fenster, die KI oder ein zweiter Klick waren schneller
+                    row = next((x for part in ("packages", "milestones", "goals") for x in project_plan.view(k, name)[part] if x["id"] == s("id")), {})
+                    for f, old in req["before"].items():
+                        if f in row and f in data and str(row[f] if row[f] is not None else "") not in (str(old if old is not None else ""), str(data[f] if data[f] is not None else "")):
+                            raise c.Conflict("„%s“ wurde inzwischen an anderer Stelle geändert. Der neue Stand ist jetzt geladen." % project_plan.FIELD_LABELS.get(f, f))
+                personen_anlegen(k, req.get("new_people"))
+                return project_plan.save(k, name, s("table"), data, s("id") or None)
+            if op == "remove":
+                return project_plan.remove(k, name, s("table"), s("id"))
+            if op == "order":
+                return project_plan.order(k, name, s("table"), ids)
+            if op == "link":
+                return project_plan.link_task(k, name, tid, s("package"), s("parent"))
+            if op == "meeting":
+                return project_plan.link_meeting(k, name, s("id"), s("package"))
+            if op == "undo":
+                return k.undo(int(req.get("nr") or 0))
+            return project_plan.accept(k, name, ids, tasks) if op == "accept" else project_plan.reject(k, name, ids)
+        new = workplace.kern_read(vault, write)
+    else:
+        raise c.Conflict("Unbekannte Aktion")
+    plan_export_soon(cfg)
+    if notes:
+        ui_refresh_soon()
+    return dict(plan_view(cfg, vault, name), new=new)
+
+
 def ablage_zurueck(vault, r):
     """Nach dem Zurücknehmen (hier oder im Papierkorb) steht der Vorschlag wieder auf der Inbox-Seite."""
     a = r.get("ablage")
@@ -2012,6 +2274,9 @@ def ablage_zurueck(vault, r):
             for x in st.get("inbox_log") or []:
                 x["abgelegt"] = [o for o in x.get("abgelegt") or [] if o.get("id") != a["id"]]
         state_update(upd)
+        if workplace.kern_on(vault):
+            with workplace.kern_of(vault) as k:
+                project_plan.drop_source(k, a["nach"])
         log_protocol("Inbox Upload: Ablage von „%s“ zurückgenommen" % a["name"])
 
 
@@ -4284,7 +4549,13 @@ def werk_prompt(cfg, req):
             f.relative_to(vault.resolve())
         except ValueError:
             raise c.Conflict("Quelle liegt nicht im Vault: " + s)
-    return vorlagen.build_prompt(vault, cfg, dict(req, sources=srcs), kontext)
+    facts = ""
+    if req.get("project") and workplace.kern_on(vault):
+        try:
+            facts = workplace.kern_read(vault, lambda k: project_plan.report(k, str(req["project"])))
+        except Exception:                   # das Dokument entsteht auch ohne die Angaben aus dem Plan
+            traceback.print_exc()
+    return vorlagen.build_prompt(vault, cfg, dict(req, sources=srcs, plan_facts=facts), kontext)
 
 
 # ---------------------------------------------------------------- Dokumente mit KI ändern (ab 2.0.62), Chat und Fragen (ab 2.0.63)
@@ -5385,6 +5656,10 @@ def wp_act(cfg, req):
                     k.aufgabe_setzen(m_.group(1), status="gelöscht")
     elif op == "pin":
         r = workplace.pin_save(vault, cfg, workplace.project(s("project"))["path"], s("ziel"), s("kern"), s("notiz"))
+        if workplace.kern_on(vault):         # Ziel der Pinnwand = Ziel des Projektplans, sobald es einen gibt
+            with workplace.kern_of(vault) as k:
+                if workplace.plans_stale(vault, k):
+                    workplace.kern_sync(vault, cfg, k)
     elif op == "note_new":
         r = workplace.note_new(vault, cfg, s("project"), s("title"), s("kind") or "gespraech", s("text"),
                                [x for x in req.get("persons") or [] if isinstance(x, str)])
@@ -7632,6 +7907,13 @@ class Handler(c.Handler):
                 return self.send(404, json.dumps({"error": "nicht gefunden"}))
             if path == "/float":
                 return self.send(200, lang_page("float.html"), "text/html; charset=utf-8")
+            if path == "/project":           # Fenster „Projektmanagement“
+                A_ = load_cfg()["app"]
+                page = lang_page("project-window.html").decode("utf-8").replace("<html ", '<html data-theme="%s"%s ' % (
+                    re.sub(r"[^a-z]", "", str(A_.get("theme") or "klassisch")), " data-dark" if A_.get("theme_dark") else ""), 1)
+                return self.send(200, page.encode("utf-8"), "text/html; charset=utf-8")
+            if path in ("/project-window.js", "/project-window.css"):
+                return self.send(200, (c.WEB_DIR / path[1:]).read_bytes(), ("text/css" if path.endswith("css") else "application/javascript") + "; charset=utf-8")
             if path == "/api/ui":
                 # Nach einer Aktion läuft der Neuaufbau schon (want > have): nicht noch einen zweiten erzwingen, nur auf den laufenden warten.
                 # Das halbiert die Wartezeit nach Anlegen, Archivieren usw.
@@ -8213,6 +8495,8 @@ class Handler(c.Handler):
                 return ok(wp_view(load_cfg(), str(req.get("name") or "")))
             if path == "/api/v2/wp/act":
                 return ok(wp_act(load_cfg(), req))
+            if path == "/api/v3/plan":       # Fenster „Projektmanagement“
+                return ok(plan_act(load_cfg(), req))
             if path == "/api/v2/kunde/people":
                 cfg = load_cfg()
                 return ok(workplace.kunde_people(Path(cfg["vault_path"]), str(req.get("kunde") or ""), cfg.get("self_names") or []))
@@ -8485,6 +8769,8 @@ class Handler(c.Handler):
                     if act == "doc_window":
                         office._file(vault, rel)          # nur Dateien im Vault
                     return ok({"opened": bool(HOOKS[act](rel))})
+                if act == "project_window":
+                    return ok({"opened": bool(HOOKS[act](workplace.project(str(req.get("arg") or ""))["name"], str(req.get("place") or "")))})
                 if act == "doc_full":
                     return ok({"opened": bool(HOOKS[act](str(req.get("arg") or "")))})
                 if act not in ("show_main", "toggle_float", "show_float", "float_opacity", "float_flags", "float_size", "float_hover", "float_drag", "quit", "reload"):

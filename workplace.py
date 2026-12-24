@@ -25,6 +25,7 @@ import cockpit as c
 import daten
 import kern as K
 import neu
+import project_plan
 import quellen
 
 INST_FILE = lambda: c.PATHS["cockpit"] + "/Institutionen.md"
@@ -620,6 +621,14 @@ def pin_save(vault, cfg, rel, ziel, kern, notiz):
 
 # ======================================================================= Aufgaben
 MARKS = re.compile(r"\s*(⏳|📅|✅|🛫)\s*\d{4}-\d{2}-\d{2}|\s+#archiv\b|\s*🆔\s*[A-Za-z0-9_-]+")
+
+
+def tasks_add(vault, cfg, rel, rows):
+    """Mehrere Aufgaben in einem Schritt anlegen, rows: [(Text, Frist)]. Gibt ihre Nummern in derselben Reihenfolge."""
+    out = []
+    for text, due in rows:
+        out.append(task_add(vault, cfg, rel, text, due)["tid"])
+    return out
 
 
 def task_add(vault, cfg, rel, text, due="", geplant=""):
@@ -1580,6 +1589,30 @@ def _head_changed(k, r, fm):
     return [f for f in ("phase", "kunde", "beteiligte") if head[f] != db[f] and head[f] != snap.get(f)]
 
 
+def _sync_objectives(vault, cfg, k, notes):
+    """„Ziel“ der Pinnwand und Ziel des Projektplans sind derselbe Satz: Hier werden beide Stellen gleich gehalten."""
+    for r in k.rows("projekt"):
+        rel = r["notiz_pfad"]
+        if not rel or not project_plan.exists(k, r["id"]) or not (vault / rel).is_file():
+            continue
+        try:
+            pin = read_pin(K.read_text(vault / rel) or "")
+            goal = project_plan.objective_from_note(k, r["id"], pin["ziel"])
+            if goal is not None:
+                pin_save(vault, cfg, rel, goal, pin["kern"], pin["notiz"])
+        except Exception as ex:
+            notes.append({"art": "kern", "text": "Ziel von %s nicht abgeglichen: %s" % (r["name"], ex), "rel": rel})
+
+
+def plans_stale(vault, k):
+    """Muss ein Projektplan neu geschrieben werden, weil sich in einer Notiz etwas geändert hat (Aufgabe abgehakt, Ziel geändert)?"""
+    for r in k.rows("projekt"):
+        p = k.db.execute("SELECT objective, objective_note FROM project_plan WHERE projekt_id = ?", (r["id"],)).fetchone()
+        if p and r["notiz_pfad"] and (vault / r["notiz_pfad"]).is_file() and project_plan._line(read_pin(c.read(vault / r["notiz_pfad"]) or "")["ziel"]) != (p["objective_note"] or ""):
+            return True
+    return k.plans_stale()
+
+
 def kern_sync(vault, cfg, k=None, label="Abgleich mit der Datenbank", persist=True):
     """Spiegel-Dateien und Projektköpfe aus der Datenbank schreiben, Projektordner abgleichen (siehe _sync_projects).
     Fehler bei einzelnen Dateien werden Hinweise, damit eine schon gespeicherte Änderung nie als Fehler erscheint."""
@@ -1590,6 +1623,7 @@ def kern_sync(vault, cfg, k=None, label="Abgleich mit der Datenbank", persist=Tr
     notes = []
     b = _Bin(vault, cfg, label)
     try:
+        _sync_objectives(vault, cfg, k, notes)      # schreibt selbst in Notizen, deshalb vor der Schreibsperre
         with c._write_lock:
             try:
                 _sync_projects(vault, cfg, k, b, notes)
@@ -1871,7 +1905,7 @@ def pulse(vault, p, secs, notes, files, today):
     return v
 
 
-def signals(p, todos, secs, events, zus, pv, today):
+def signals(p, todos, secs, events, zus, pv, today, plan=None):
     """Was man leicht übersieht. Höchstens drei, das wichtigste zuerst."""
     out = []
     ti = today.isoformat()
@@ -1887,6 +1921,14 @@ def signals(p, todos, secs, events, zus, pv, today):
     if over:
         out.append({"k": "due", "t": "%d %s mit Frist vorbei" % (len(over), "Aufgabe" if len(over) == 1 else "Aufgaben"),
                     "s": over[0]["text"][:90], "act": "", "arg": "", "label": ""})
+    late = [x for x in (plan or {}).get("checks") or [] if x["kind"] in ("late", "finish")]
+    if late:
+        out.append({"k": "plan", "t": "Projektplan: %s" % ("Termin überschritten" if late[0]["kind"] == "late" else "Paket abhaken?"), "s": late[0]["text"],
+                    "act": "planOpen", "arg": late[0]["id"], "label": "Im Plan ansehen"})
+    if (plan or {}).get("suggestions"):
+        n = plan["suggestions"]
+        out.append({"k": "plansug", "t": "%d %s für den Projektplan" % (n, "Vorschlag" if n == 1 else "Vorschläge"), "s": "Übernehmen oder verwerfen, vorher ändert sich nichts.",
+                    "act": "planOpen", "arg": "suggestions", "label": "Ansehen"})
     mine = [z for z in zus if z.get("mine") and z.get("since") and z["since"] < (today - dt.timedelta(days=14)).isoformat()]
     if mine:
         out.append({"k": "zus", "t": "Zusage seit über zwei Wochen offen", "s": "%s (an %s)" % (mine[0]["text"][:80], mine[0]["person"]),
@@ -1908,6 +1950,21 @@ def erledigte(text):
     """Abgehakte Aufgaben mit Erledigt-Datum aus einer Notiz, neueste zuerst (für den Verlauf)."""
     L = [{"d": m.group(2), "t": c.clean_md(c.MARK_RE.sub("", m.group(1)))} for m in DONE_RE.finditer(text) if c.valid_iso(m.group(2))]
     return sorted((x for x in L if x["t"]), key=lambda x: x["d"], reverse=True)
+
+
+def project_plan_of(vault, name):
+    """Kurzfassung des Projektplans für den Schreibtisch und der Pfad seiner Datei. Ohne Datenbank (None, "")."""
+    try:
+        k = kern_of(vault)
+        if not k:
+            return None, ""
+        with k:
+            s = project_plan.short(k, name)
+            rel = next((r[0] for r in k.db.execute("SELECT s.pfad FROM spiegel s WHERE s.ref_id = ?", ("plan-" + s["project_id"],))), "") if s else ""
+            return dict(s, file=rel) if s else None, rel
+    except Exception as ex:      # der Schreibtisch zeigt sich auch ohne Plan
+        print("Projektplan:", ex)
+        return None, ""
 
 
 def view(vault: Path, cfg, name, ui, last_visit, me=()):
@@ -1946,19 +2003,22 @@ def view(vault: Path, cfg, name, ui, last_visit, me=()):
             L, _ = c.parse_todos(c.read(vault / rel) or "", rel, name, src, today)
             todos += [{"id": t.get("id"), "text": t["text"], "path": t["path"], "line": t["line"], "raw": t["raw"], "due": t.get("due"), "sched": t.get("sched"),
                        "source": t.get("source"), "col": t.get("col"), "tid": t.get("tid")} for t in L if "#zusage" not in t["raw"]]
+    plan, plan_file = project_plan_of(vault, name)
     pv = pulse(vault, p, secs, notes, files, today)
     lv = last_visit or ""
-    since = {"files": [f for f in files if not f["dir"] and lv and f["mtime"] > lv][:8],
+    since = {"files": [f for f in files if not f["dir"] and lv and f["mtime"] > lv and f["rel"] != plan_file][:8],
              "secs": [s for s in secs if lv and s["date"] > lv[:10]][:5],
              "at": lv}
     # Gespräche und Artefakte stehen als Notiz im Verlauf, die Hauptnotiz gar nicht. Alle anderen Dateien, auch Notizen in „Dokumente“, zählen als Datei.
-    in_notes = {n["rel"] for n in notes} | {main_rel}
+    in_notes = {n["rel"] for n in notes} | {main_rel, plan_file}        # der Projektplan ist ein Export der Datenbank, keine neue Unterlage
     timeline = [{"d": s["date"], "t": s["h"].lstrip("! ") or "Daily Note", "k": "daily", "rel": s["path"]} for s in secs] + \
                [{"d": n["date"], "t": n["title"], "k": n["kind"], "rel": n["rel"]} for n in notes[:40]] + \
                [{"d": e["start"][:10], "t": e["title"], "k": "termin", "key": e["key"]} for e in events[:6]] + \
                [{"d": f["mtime"][:10], "t": f["name"], "k": "datei", "rel": f["rel"]} for f in sorted((f for f in files if not f["dir"] and f["rel"] not in in_notes), key=lambda f: f["mtime"], reverse=True)[:40]]
     timeline += [{"d": x["d"], "t": x["t"], "k": "erledigt", "rel": main_rel} for x in erledigte(text)[:8]] + \
                 [{"d": t["due"], "t": t["text"], "k": "frist", "rel": t["path"]} for t in sorted((t for t in todos if t.get("due")), key=lambda t: t["due"])[:5]]
+    timeline += [{"d": m["reached_on"] or m["due_on"], "t": m["name"], "k": "meilenstein", "done": bool(m["reached_on"]), "id": m["id"]}
+                 for m in (plan or {}).get("milestones") or [] if m["reached_on"] or m["due_on"]]
     timeline.sort(key=lambda x: x["d"], reverse=True)
     # Eckdaten für den Kopf: seit wann, letzter Kontakt, nächste Frist
     marks = [s["date"] for s in secs] + [n["date"] for n in notes] + [f["mtime"][:10] for f in files if not f["dir"] and f.get("mtime")]
@@ -1967,7 +2027,7 @@ def view(vault: Path, cfg, name, ui, last_visit, me=()):
     dues = sorted([(t["due"], t["text"], "aufgabe") for t in todos if t.get("due")] + [(z["due"], z["text"], "zusage") for z in zus if z.get("due")])
     facts = {"seit": "" if seit == "9999" else seit, "kontakt": max(contact) if contact else "",
              "frist": {"d": dues[0][0], "t": dues[0][1][:80], "k": dues[0][2]} if dues else None}
-    recent_docs = sorted((f for f in files if not f["dir"]), key=lambda f: f["mtime"], reverse=True)[:6]
+    recent_docs = sorted((f for f in files if not f["dir"] and f["rel"] != plan_file), key=lambda f: f["mtime"], reverse=True)[:6]
     return {"name": name, "title": p.get("title") or name, "kunde": p.get("kunde") or "", "status": p.get("status"), "group": p.get("group"),
             "label": next((x for x in ("intern", "privat") if str((c.frontmatter(text)[0] or {}).get("kennzeichen") or "").strip().lower() == x), ""),
             "rolle": c.projekt_rolle(c.frontmatter(text)[0] or {}),
@@ -1975,7 +2035,7 @@ def view(vault: Path, cfg, name, ui, last_visit, me=()):
             "pin": read_pin(text), "files": files, "notes": notes, "secs": secs, "events": events, "todos": todos,
             "zus": zus, "vereinbart": verein, "people": ppl["people"], "codes": ppl.get("codes", []), "kunde_art": ppl.get("kunde_art", ""),
             "pulse": pv, "since": since, "timeline": timeline[:120], "recent": recent_docs,
-            "signals": signals(p, todos, secs, events, zus, pv, today), "mtime": p.get("mtime"),
+            "signals": signals(p, todos, secs, events, zus, pv, today, plan), "plan": plan, "mtime": p.get("mtime"),
             "links": links_of(text), "facts": facts}
 
 

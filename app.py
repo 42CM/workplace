@@ -702,6 +702,7 @@ def apply_update(src):
 def quit_app(*a):
     STATE["quitting"] = True
     EDITOR.vor_dem_beenden()
+    PROJECT.vor_dem_beenden()
     try:
         hotkeys(False)
     except Exception:
@@ -725,6 +726,7 @@ def settings_changed(cfg):
     apply_float_flags()
     apply_main_flags()
     EDITOR._zeigen()
+    PROJECT._zeigen()
     hotkeys(cfg["app"].get("hotkeys_on", True))
     update_menu()
 
@@ -873,17 +875,18 @@ def _editor_neu(url, titel):
 
 
 def _editor_vorn(w):
-    bring_to_front(w, dokfenster.TITEL)
+    bring_to_front(w, dokfenster.PROJECT_TITLE if w is PROJECT.fenster else dokfenster.TITEL)
 
 
 def _editor_schutz(w, zeigen=False):
     """Beim Bildschirmteilen unsichtbar wie das Hauptfenster (gleiche Einstellung), außer solange eine Präsentation läuft."""
-    h = hwnd_of(w, dokfenster.TITEL)
+    h = hwnd_of(w, dokfenster.PROJECT_TITLE if w is PROJECT.fenster else dokfenster.TITEL)
     if h:
         user32.SetWindowDisplayAffinity(h, 0x11 if not zeigen and S.load_cfg()["app"].get("main_hide_share", True) else 0)
 
 
 EDITOR = dokfenster.Editorfenster(_editor_neu, _editor_vorn, lambda: S.load_cfg()["port"], lambda: STATE["quitting"], _editor_schutz)
+PROJECT = dokfenster.ProjectWindow(_editor_neu, _editor_vorn, lambda: S.load_cfg()["port"], lambda: STATE["quitting"], _editor_schutz)
 
 
 def main():
@@ -901,6 +904,7 @@ def main():
     S.HOOKS["doc_window"] = EDITOR.oeffnen
     S.HOOKS["doc_window_close"] = EDITOR.schliessen
     S.HOOKS["doc_full"] = EDITOR.vollbild
+    S.HOOKS["project_window"] = PROJECT.open
     try:
         srv, url = S.start_server()
     except OSError:

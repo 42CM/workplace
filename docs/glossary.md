@@ -47,6 +47,16 @@ The rule covers names only. Interface texts are still needed in German and Engli
 | `LM.highlights`, `LM.LANES` | success (UI: „Erfolge“), made („Gestaltet“), shaped („Geprägt“), low („Tiefpunkte“), special („Besonderes“) | the five lanes of the milestones view (internally still `galaxie`): what stands out across all projects |
 | `LM.SPANS` | span (UI: „je Woche, Monat, Jahr“, „Alle Jahre“) | period for which the most important moments are chosen |
 | `LM.sky` | celestial bodies (UI: „Himmelskörper“) | sun, planet, comet, black hole, moon and Earth, plus the flying saucer of the user |
+| `project_plan.py`, `web/project-window.*` | project plan (UI: „Projektmanagement“, „Projektplan“) | planning and status of a project: tables, checks, suggestions, export as Markdown, and the window |
+| `plan_ai.py` | AI for the project plan | prompt and reading of the answer |
+| `work_package`, `milestone` | work package (UI: „Arbeitspaket“), milestone („Meilenstein“) | section of the work with its own result; a date by which packages are done |
+| `journey`, `plan_marks` | the project plan as the interactive views need it | goals, milestones and packages for project trail, telescope, time travel and game |
+| `package_task.parent_nr`, `package_meeting` | subtask (UI: „Unteraufgabe“), meeting („Termin“) | a task below another task of the same package; an appointment that belongs to a package |
+| `overview`, `report` in `project_plan.py` | overview, report | progress of all projects for status page and calendar; facts of one plan for documents |
+| `goal`, `indicator`, `measurement` | goal (UI: „Ziel“), indicator („Messgröße“), measurement („Messwert“) | what should be achieved, how it is measured, and the measured values |
+| `baseline`, `target`, `planned_days` | baseline (UI: „Ausgangswert“), target („Zielwert“), person-days („Personentage“) | fields of indicator and work package |
+| `objective` | goal of the project (UI: „Ziel des Projekts“) | the one sentence shared by the plan and the pin board |
+| `suggestion` | suggestion (UI: „Vorschlag“) | proposed entry of the plan, stored but without effect until accepted |
 | `web/game-objects.js` | game objects | pictures of the moments for each design set of the game |
 | `web/spiel.js` | game | the game inside the time travel view |
 | `topics.py`, `web/topics.js` | topics (UI: „Themen“) | fields of work, regions and the optional news search |

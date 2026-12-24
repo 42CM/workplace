@@ -30,6 +30,20 @@ Eng begrenzt und mit Sicherungskopie: Aufgaben abhaken, verschieben oder ins Arc
 
 work/place ist kostenlos und wird ohne Gewähr bereitgestellt. Es gibt keinen Support. Die Nutzung geschieht auf eigene Verantwortung. Soweit gesetzlich zulässig, haftet der Herausgeber nicht für Schäden oder Datenverluste. Bitte sichere deine Daten selbst. Mehr unter „Rechtliche Hinweise“. Lizenz: EUPL-1.2 (Datei LICENSE). Die ausführliche Fassung steht in der README und im Handbuch.
 
+## Neu in 2.1.16
+
+Jedes Projekt bekommt ein Projektmanagement in einem eigenen Fenster.
+
+- **Ein Plan, drei Wege hinein:** das Projekt einsprechen, eine Unterlage über die Inbox auswerten lassen oder Pakete selbst anlegen. Die KI schlägt Arbeitspakete, Meilensteine und Ziele vor, übernommen wird nach deinem Klick. Eingesprochene Änderungen zeigen den bisherigen Wert daneben.
+- **Planung und Stand:** Auftrag, Ziele mit Messwerten, Arbeitspakete, Zeitplan und Team auf der einen Seite, Fortschritt und Abhaken auf der anderen. work/place weist auf Termine hin, die nicht zusammenpassen.
+- **Aufgaben mit Unteraufgaben:** Aus Beschreibung und Angebot schlägt die KI auch Aufgaben samt Unteraufgaben vor. Jede Aufgabe steht weiter genau einmal in der Projektnotiz.
+- **Mit dem Schreibtisch verbunden:** Die Kachel „Stand“ zeigt Ziel, Kernbotschaft, Fortschritt und nächsten Meilenstein zusammen. Aufgaben, Personen, Termine und das Ziel des Projekts sind an beiden Stellen dieselben. Meilensteine stehen im Verlauf, im Kalender und mit den Paketfristen unter „Als Nächstes“, der Projektstatus zeigt den Fortschritt aller Projekte.
+- **Statusbericht mit Kennzahlen:** Statusbericht, andere Dokumente und die Terminvorbereitung lesen Fortschritt, Meilensteine und Messwerte aus dem Plan. Personentage und verfügbare Tage gehen dabei nicht mit.
+- **In der Datenbank und als Datei:** Alle Angaben stehen in der Datenbank. Nach jeder Änderung schreibt work/place sie als „Projektplan <Projekt>.md“ in den Projektordner, damit die KI sie lesen kann.
+- **Rückgängig:** Jeder Schritt lässt sich zurücknehmen. Vor der Umstellung legt work/place eine Kopie der Datenbank an.
+- **Projektweg:** Regenwolken bleiben auf halber Höhe des Berges. Auf dem Gipfel ist die Aussicht einige Sekunden frei, danach öffnet sich das Fernrohr.
+- **Projektplan in allen Ansichten:** Meilensteine, Arbeitspakete und erreichte Ziele stehen am Projektweg. Im Fernrohr sind Ziele Inseln, die nächsten Meilensteine Bojen und Arbeitspakete Boote. Zeitreise und Spiel zeigen, was davon geschafft ist.
+
 ## Neu in 2.1.15
 
 Zeitreise, Projektweg und Spiel zeigen nur noch Momente, die du auch verstehst.
