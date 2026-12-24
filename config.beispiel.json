@@ -30,6 +30,7 @@
     "logo_anim": true,
     "stamm_web": true,
     "quellen_auto": false,
+    "landmarks_auto": true,
     "lang": "auto",
     "mobil_on": false,
     "mobil_dir": "C:\\Users\\<Name>\\Nextcloud\\Workplace",

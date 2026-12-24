@@ -25,6 +25,7 @@ import einrichtung  # noqa: E402
 import einsortieren as es  # noqa: E402
 import hinweis  # noqa: E402
 import kern as K  # noqa: E402
+import landmarks  # noqa: E402
 import neu  # noqa: E402
 import quellen  # noqa: E402
 import quellenvorschlag as qv  # noqa: E402
@@ -1375,17 +1376,21 @@ class Arbeitsbilanz(unittest.TestCase):
 
     def test_eintraege_im_workplace(self):
         c.WORKPLACE = True
-        s = lambda d, p, h="x": {"projekt": p, "datum": d, "daily": "Tage/%s.md" % d, "h": h, "personen": ["a"]}
+        (self.v / self.rel).write_text("---\ntyp: projekt\n---\n## Logbuch\n\n- Entschieden 20.12.: Pilot mit einem Fachbereich\n- Entschieden 31.12.2025: Start im Januar\n", encoding="utf-8")
+        s = lambda d, p, h="x": {"projekt": p, "datum": d, "daily": "Tage/%s.md" % d, "h": h, "org": None, "personen": ["a"]}
+        day = lambda d, body: ("Tage/%s.md" % d, {"typ": "daily", "datum": d, "body": body})
         c.LAST["ix"] = type("Ix", (), {
-            "items": {"a": {"name": "Anna Weber"}}, "sections": [s("2026-01-12", self.rel), s("2026-01-12", self.rel), s("2026-01-13", None), s("2026-01-20", self.rel)],
-            "decisions": [{"projekt": self.rel, "datum": "20.12.", "text": "Pilot", "path": self.rel}, {"projekt": self.rel, "datum": "31.12.2025", "text": "Start", "path": self.rel}],
+            "items": {"a": {"typ": "person", "name": "Anna Weber"}, **dict([day("2026-01-12", "## x\n\nA\n\n## x\n\nB"), day("2026-01-13", "## x\n\nOhne Bezug"), day("2026-01-20", "## x\n\nMorgen")])},
+            "sections": [s("2026-01-12", self.rel), s("2026-01-12", self.rel), s("2026-01-13", None), s("2026-01-20", self.rel)],
             "tasks": [{"done": True, "raw": "- [x] A ✅ 2026-01-10", "text": "A", "projekt": self.rel, "path": self.rel}, {"done": True, "raw": "- [x] B", "text": "B", "projekt": self.rel, "path": self.rel}]})()
-        notes = [{"id": self.rel.rsplit("/", 1)[0] + "/Gespräche/2026-01-09 – Runde.md", "k": "gespraech", "t": "2026-01-09 – Runde", "fd": "2026-01-09", "kont": ["Alex Beispiel", "Anna Weber"]},
+        notes = [{"id": self.rel, "k": "projekt", "t": "Datenplattform", "kont": []},
+                 {"id": self.rel.rsplit("/", 1)[0] + "/Gespräche/2026-01-09 – Runde.md", "k": "gespraech", "t": "2026-01-09 – Runde", "fd": "2026-01-09", "kont": ["Alex Beispiel", "Anna Weber"]},
                  {"id": self.rel.rsplit("/", 1)[0] + "/Artefakte/Ohne Datum.md", "k": "notiz", "t": "Ohne Datum", "kont": []},
                  {"id": "Personen/Anna Weber.md", "k": "notiz", "t": "Anna Weber", "fd": "2026-01-09", "db": 1, "kont": []}]
         b = bilanz.build(self.v, notes, {"self_names": ["Alex Beispiel"]}, self.HEUTE)
         L = [(x[0], x[1], x[2]) for x in b["items"]]
-        self.assertIn(("2025-12-31", 0, "b"), L)
+        self.assertEqual([x for x in L if x[2] == "b"], [("2025-12-20", 0, "b"), ("2025-12-31", 0, "b")])
+        self.assertEqual([(m[0], m[1], m[2]) for m in b["marks"]], [("2025-12-31", 0, "fork"), ("2025-12-20", 0, "fork")][::1 if b["marks"][0][0] > b["marks"][-1][0] else -1])
         self.assertIn(("2026-01-10", 0, "e"), L)
         self.assertEqual([x for x in L if x[2] in "tg"], [("2026-01-09", 0, "g"), ("2026-01-12", 0, "t"), ("2026-01-13", -1, "t")])   # Daily Note je Projekt einmal, Zukunft nie
         self.assertEqual(b["leute"], ["Anna Weber"])
@@ -1583,6 +1588,80 @@ class AccessKeyExpiry(unittest.TestCase):
         self.assertIn(server.auth_info()["days"], (4, 5, 6))
         server.ki_token_remove()
         self.assertEqual((server.key_ends(), server.auth_info()), ("", None))
+
+
+class Landmarks(Basis):
+    """Moments of the time travel: clear wording counts, plans and questions do not."""
+
+    def src(self, text, rel="Tage/2026/2026-12/2026-12-10.md", day="2026-12-10", projects=()):
+        return landmarks.Source(rel, "", text, day, list(projects), [])
+
+    def collect(self, text, known=None, **k):
+        return landmarks.collect([self.src(text, **k)], known or {}, "2026-01-01", "2026-12-20")
+
+    def test_every_kind_has_wording_and_a_picture_text(self):
+        js = (Path(landmarks.__file__).parent / "web" / "landmarks.js").read_text(encoding="utf-8")
+        for k in landmarks.KINDS:
+            self.assertRegex(js, r"(?m)^ %s: \[" % k)
+        self.assertEqual((len(landmarks.KINDS), set(landmarks._CLEAR_EN)), (24, set(landmarks.KINDS)))
+
+    def test_clear_wording(self):
+        for kind, text in (("fork", "Wir haben uns für den Pilot entschieden."), ("bottle", "Angebot an die Stadt Musterstadt abgeschickt."), ("foundation", "Auftrag vom Landkreis Beispiel erhalten."),
+                           ("rockfall", "Kein Zuschlag für das zweite Los."), ("wheel", "Go-live im ersten Fachbereich."), ("lantern", "Erkenntnis: Weniger Folien, mehr Gespräch."),
+                           ("campfire", "Workshop held with 9 people."), ("foundation", "Order received from Alex Beispiel.")):
+            self.assertIn(kind, landmarks.judge(text)[0], text)
+
+    def test_plans_negations_and_questions_are_only_candidates(self):
+        for text in ("Angebot soll morgen abgeschickt werden.", "Wurde das Konzept fertiggestellt?", "Der Auftrag wurde nicht erteilt.", "The offer should be sent tomorrow."):
+            self.assertEqual(landmarks.judge(text)[0], [], text)
+
+    def test_tasks_and_records_stay_out(self):
+        marks, todo = self.collect("- [x] Angebot abgeschickt\n\n## Transkript\n\nAngebot wurde abgeschickt, sagt Alex Beispiel.\n")[:2]
+        self.assertEqual((marks, todo), ([], []))
+
+    def test_verdict_of_the_ai_and_of_the_user(self):
+        text = "Der Vorstand entscheidet sich nächste Woche."
+        marks, todo = self.collect(text)[:2]
+        self.assertEqual((marks, [r["line"] for r in todo]), ([], [text]))
+        key = todo[0]["key"]
+        row = {"kind": "fork", "title": "A statt B", "weight": 3, "checked": "2026-12-11T08:00", "mark": ""}
+        marks, todo = self.collect(text, {key: row})[:2]
+        self.assertEqual(([(m[2], m[3], m[6], m[7]) for m in marks], todo), ([("fork", "A statt B", 3, 0)], []))
+        self.assertEqual(self.collect(text, {key: dict(row, mark="shaped")})[0][0][7], 1)
+        self.assertEqual(self.collect(text, {key: dict(row, mark="hidden")})[0], [])
+
+    def test_the_ai_cannot_remove_what_the_user_said(self):
+        no = {"kind": "", "title": "", "weight": 0, "checked": "2026-12-11T08:00", "mark": ""}
+        text = "- Entschieden 09.12.2026: Pilot mit einem Fachbereich"
+        key = landmarks.key_of("Pilot mit einem Fachbereich")
+        self.assertEqual([(m[0], m[2], m[6]) for m in self.collect(text, {key: no})[0]], [("2026-12-09", "fork", 1)])
+        text = "Go-live im ersten Fachbereich."
+        key = landmarks.key_of(text)
+        self.assertEqual(self.collect(text, {key: no})[0], [])
+        self.assertEqual([m[2] for m in self.collect(text, {key: dict(no, mark="shaped")})[0]], ["wheel"])
+
+    def test_answer_of_the_ai(self):
+        rows = [{"key": "a" * 14}, {"key": "b" * 14}]
+        self.assertIsNone(landmarks.parse("Das kann ich nicht.", rows))
+        r = landmarks.parse('```json\n[{"nr": 2, "muster": "gate", "titel": " Ja ", "gewicht": 9}, {"nr": 7, "muster": "gate"}, {"nr": 1, "muster": "unbekannt"}]\n```', rows)
+        self.assertEqual([(x["kind"], x["title"], x["weight"]) for x in r], [("", "", 0), ("gate", "Ja", 3)])
+        self.assertEqual(len(landmarks.parse("[]", rows)), 2)
+
+    def test_marks_survive_a_new_verdict(self):
+        with K.Kern(self.v, create=True):
+            pass
+        key = "0123456789abcd"
+        landmarks.mark(self.v, key, "shaped")
+        landmarks.store(self.v, [{"key": key, "kind": "fork", "title": "T", "weight": 2}])
+        landmarks.path_store(self.v, key, "Text")
+        self.assertEqual((landmarks.stored(self.v)[key]["mark"], landmarks.stored(self.v)[key]["kind"], landmarks.path_get(self.v, key)), ("shaped", "fork", "Text"))
+        for wrong in (("x", "shaped"), (key, "beliebig")):
+            self.assertRaises(c.Conflict, landmarks.mark, self.v, *wrong)
+
+    def test_holidays(self):
+        day = lambda n, t: self.src(t, "Tage/2026/2026-07/2026-07-%02d.md" % n, "2026-07-%02d" % n)
+        S = [day(16, "## Urlaub"), day(17, "Urlaub"), day(20, "- Urlaub"), day(24, "Urlaubsplanung mit Alex Beispiel"), day(28, "Urlaub Erika")]
+        self.assertEqual(landmarks.away(self.v, S, ["Alex Beispiel"], ["Erika Musterfrau"], "2026-01-01", "2026-12-20"), [["2026-07-16", "2026-07-20"]])
 
 
 if __name__ == "__main__":

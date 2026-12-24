@@ -241,6 +241,44 @@ JAHR = {  # Projekt: Menschen, Zeiten mit Häufigkeit (Tage vor heute), Entschei
 SATZ = ["Nächste Schritte abgestimmt", "Rückfragen geklärt", "Entwurf besprochen", "Zeitplan angepasst", "Ergebnisse zusammengefasst"]
 TUN = ["Protokoll verschicken", "Entwurf prüfen", "Zahlen ergänzen", "Einladung schreiben", "Rückmeldung einholen", "Folien überarbeiten"]
 
+URLAUB = [(-352, -346), (-142, -128)]     # Tage vor heute, in denen niemand arbeitet
+MOMENTE = [  # (Tage vor heute, Projekt, Satz): erfundene Wendepunkte, damit Zeitreise, Projektweg und Spiel ihre Bilder zeigen
+    (-340, "Rahmenvertrag", "Angebot für den Rahmenvertrag abgeschickt."), (-322, "Strategie 2030", "Offene Frage zum Zielbild: Wer spricht für die Werke im Süden?"),
+    (-311, "Rahmenvertrag", "Kein Zuschlag für das Los Schulungen."), (-305, "Strategie 2030", "Strategietag mit 24 Personen, drei Themen sind geblieben."),
+    (-292, "Rahmenvertrag", "Kooperation vereinbart zwischen Einkauf und Technik."), (-268, "Strategie 2030", "Konzept für die Beteiligung fertig."),
+    (-255, "Meeting Digitalisierung", "Impulsvortrag vor rund 60 Gästen gehalten."), (-246, "Onlineshop-Relaunch", "Auftrag für den Relaunch erhalten."),
+    (-228, "Onlineshop-Relaunch", "Prototyp für den Bestellweg gebaut."), (-214, "Strategie 2030", "Die zweite Werkstattreihe ist vorerst gestoppt."),
+    (-198, "Datenplattform", "Auftrag für die Datenplattform erhalten."), (-192, "Datenplattform", "Budget für das erste Jahr bewilligt."),
+    (-182, "Vortrag Datenkultur", "Erkenntnis: Menschen pflegen Daten, deren Nutzen sie selbst sehen."), (-176, "Datenplattform", "Grünes Licht vom Vorstand für den Pilot."),
+    (-168, "Datenplattform", "Prototyp des Datenkatalogs fertig, Suche und Pflege funktionieren."), (-150, "Datenplattform", "Zielbild und Datenstrategie verabschiedet."),
+    (-122, "Onlineshop-Relaunch", "Kurswechsel: Zuerst der Bestellweg, danach die Startseite."), (-112, "Meeting Digitalisierung", "Mehmet Arslan verlässt das Team Digitalisierung zum Monatsende."),
+    (-104, "Rahmenvertrag", "Wir warten auf die Freigabe des Einkaufs."), (-88, "Datenplattform", "Jan Hofmann übernimmt ab Oktober die Projektleitung."),
+    (-71, "Datenplattform", "Schulung mit 14 Personen durchgeführt."), (-63, "Onlineshop-Relaunch", "Der neue Bestellweg ist live geschaltet."),
+    (-52, "Datenplattform", "Workshop mit 12 Personen moderiert, 42 Datenquellen gesammelt."), (-46, "Onlineshop-Relaunch", "Projekt Onlineshop-Relaunch abgeschlossen."),
+    (-38, "Datenplattform", "Der Datenkatalog dient als Blaupause für die Lagerplanung."), (-30, "Datenplattform", "Go-live im Lager Nord."),
+    (-22, "Vortrag Datenkultur", "Fachartikel zur Datenkultur eingereicht."), (-12, "Datenplattform", "Die Pflege des Katalogs ist in den Regelbetrieb überführt."),
+]
+
+
+def momente(root):
+    """Trägt Urlaub und Wendepunkte in die Daily Notes ein. Fällt ein Tag auf ein Wochenende, gilt der Freitag davor."""
+    heute = dt.date.today()
+
+    def zu(d, text):
+        f = root / "Tage" / str(d.year) / d.strftime("%Y-%m") / ("%s.md" % d)
+        f.parent.mkdir(parents=True, exist_ok=True)
+        alt = f.read_text(encoding="utf-8").rstrip("\n") if f.exists() else "---\ntyp: daily\ndatum: %s\n---\n# %s" % (d, d)
+        f.write_text(alt + "\n\n" + text + "\n", encoding="utf-8")
+
+    for a, b in URLAUB:
+        for n in range(a, b + 1):
+            d = heute + dt.timedelta(days=n)
+            if d.weekday() < 5:
+                zu(d, "## Urlaub")
+    for n, projekt, satz in MOMENTE:
+        d = heute + dt.timedelta(days=n)
+        zu(d - dt.timedelta(days=max(0, d.weekday() - 4)), "## [[%s]]\n\n%s" % (projekt, satz))
+
 
 def jahr(root):
     """Ein Jahr erfundene Arbeit (Daily Notes, Gespräche, Entscheidungen, Dokumente) für Verlaufsleiste, Zeitreise, Projektweg und Arbeitsbilanz."""
@@ -248,7 +286,7 @@ def jahr(root):
     hub = {p.stem: p for p in (root / "Projekte").rglob("*.md") if p.stem == p.parent.name}
     for n in range(-364, 0):
         d = today + dt.timedelta(days=n)
-        if d.weekday() > 4:
+        if d.weekday() > 4 or any(a <= n <= b for a, b in URLAUB):
             continue
         teile = []
         for name, (leute, zeiten, _, _) in JAHR.items():
@@ -352,6 +390,7 @@ def main():
                 p.rename(p.with_name(swap(p.name)))
         firmen(root)
         jahr(root)
+        momente(root)
         stilles_projekt(root)
         sys.path.insert(0, str(REPO))
         import cockpit
@@ -393,7 +432,7 @@ kontakte: [Anna Weber, Jan Hofmann]
         cf = dd / "config.json"
         cfg = json.loads(cf.read_text(encoding="utf-8")) if cf.exists() else {
             "vault_path": str(root), "vault_name": "Beispiel", "port": 8799, "self_names": ["Alex Beispiel"],
-            "app": {"user_name": "Alex Beispiel", "theme": "klassisch", "setup_done": True, "logo_anim": True, "stamm_web": False}}
+            "app": {"user_name": "Alex Beispiel", "theme": "klassisch", "setup_done": True, "logo_anim": True, "stamm_web": False, "landmarks_auto": False}}
         cfg["app"]["user_role"] = "Beratung für den Mittelstand" if lang == "de" else "Consulting for mid-sized companies"
         cfg["app"]["lang"] = lang
         cfg["app"]["avatar"] = "a7"     # gezeichneter Avatar (Pferdeschwanz) statt Initialen

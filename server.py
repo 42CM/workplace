@@ -39,6 +39,8 @@ import quellenvorschlag
 import vorlagen
 import daten
 import kern as K
+import bilanz
+import landmarks
 import workplace
 import mobil
 import unterwegs
@@ -84,6 +86,7 @@ APP_DEFAULTS = {
     "logo_anim": True,                             # Bewegtes Logo (Einstellungen › Darstellung)
     "stamm_web": True,
     "quellen_auto": False,                         # einmal im Monat selbst nach neuen News- und Event-Quellen suchen
+    "landmarks_auto": True,                        # Zeitreise: unklare Zeilen im Hintergrund von der KI einordnen lassen (landmarks.py)
     "lang": "auto",                                # Sprache der Oberfläche: auto (Windows-Sprache), de oder en
     "avatar_icon": True,
     "leser": [],                                   # Leserrollen für „Wie Zielgruppe lesen“ (leer = LESER_START)
@@ -1664,12 +1667,20 @@ def _pump():
                                    vorschlag.region_prompt(q["payload"]["orgs"]), ("--allowedTools", "WebSearch,WebFetch"))
         elif q["kind"] == "quellen":
             j = c.start_claude_job(vault, "quellen:" + dt.datetime.now().strftime("%H%M%S"), q["payload"]["label"], q["payload"]["prompt"], quellenvorschlag.TOOLS)
+        elif q["kind"] == "otherpath":
+            j = c.start_claude_job(vault, "otherpath:" + q["payload"]["key"], "Der andere Weg: Gedankenspiel", landmarks.path_prompt(**q["payload"]["ask"]), landmarks.TOOLS)
+        elif q["kind"] == "landmarks":
+            j = c.start_claude_job(vault, "landmarks:" + dt.datetime.now().strftime("%H%M%S"), LANDMARK_LABEL, landmarks.prompt(q["payload"]), landmarks.TOOLS)
         else:
             return
         threading.Thread(target=_watch, args=(j, q), daemon=True).start()
     except Exception as ex:
         if q["kind"] == "quellen":
             quellen_ki_ende(fehler="Die Suche ließ sich nicht starten.")
+        if q["kind"] == "landmarks":
+            _lm["running"] = False
+        if q["kind"] == "otherpath":
+            _paths[q["payload"]["key"]] = {"error": "Das Gedankenspiel ließ sich nicht starten."}
         log_protocol("FEHLER beim Start (%s): %s" % (q["kind"], ex))
         if q["kind"] == "dateien":
             inbox_merken({"art": "dateien", "ok": False, "fehler": "Der Auftrag ließ sich nicht starten: %s" % str(ex)[:200], "abgelegt": [], "offen": []})
@@ -1695,6 +1706,10 @@ def _watch(j, q):
             traceback.print_exc()
     if q["kind"] == "quellen":
         threading.Thread(target=quellen_ki_fertig, args=(j,), daemon=True).start()
+    if q["kind"] == "landmarks":
+        landmarks_done(j, q["payload"])
+    if q["kind"] == "otherpath":
+        landmark_path_done(j, q["payload"])
     if q["kind"] == "dateien":
         try:
             dateien_fertig(j, q)
@@ -1770,7 +1785,7 @@ def _watch(j, q):
         lab = j.get("label") or q["kind"]
         if j["status"] == "failed":
             akt_log("%s: nicht geklappt (%s)" % (lab, (j.get("message") or "")[:90]), "fehler")
-        elif q["kind"] not in ("regionen", "stamm", "quellen", "dateien"):          # melden ihr Ergebnis selbst
+        elif q["kind"] not in ("regionen", "stamm", "quellen", "dateien", "landmarks", "otherpath"):          # melden ihr Ergebnis selbst
             akt_log("%s: fertig" % lab, "ok", "note:" + q["payload"]["out"] if q["kind"] == "doc" and q["payload"].get("out") else "werk" if q["kind"] == "doc" else "page:eingang" if q["kind"] == "routine" and q["payload"] in AUFR_NAMEN else "")
     except Exception:
         traceback.print_exc()
@@ -4019,6 +4034,143 @@ def quelle_uebernehmen(vault, cfg, d):
     raise c.Conflict("Unbekannter Vorschlag")
 
 
+# ---------------------------------------------------------------- Zeitreise: Momente aus den Notizen, von der KI geprüft (landmarks.py)
+LANDMARK_LABEL = "Wichtige Momente für die Zeitreise einordnen"
+_lm = {"running": False, "error": ""}
+_lm_lock = threading.Lock()
+
+
+def landmarks_state(cfg):
+    """For the legend of the time travel: how many lines still wait for the AI, and whether it is at work."""
+    vault = str(Path(cfg["vault_path"]))
+    return {"open": len(bilanz.CANDIDATES.get(vault) or []), "running": _lm["running"], "error": _lm["error"], "auto": bool(cfg["app"].get("landmarks_auto")),
+            "store": K.exists(vault), "claude": _claude["status"]}
+
+
+def landmarks_start(cfg, wanted=False):
+    """Sends the next lines to the AI, newest first. wanted: by button, then without the daily limit of the automation."""
+    vault = str(_landmark_ready(cfg))
+    today, st = dt.date.today().isoformat(), state_get().get("landmarks") or {}
+    runs = st.get("runs", 0) if st.get("day") == today else 0
+    with _lm_lock:
+        known = landmarks.stored(vault)
+        rows = [r for r in bilanz.CANDIDATES.get(vault) or [] if not (known.get(r["key"]) or {}).get("checked")][:landmarks.BATCH]
+        if _lm["running"] or not rows or (runs >= landmarks.RUNS_PER_DAY and not wanted):
+            return landmarks_state(cfg)
+        _lm.update(running=True, error="", vault=vault)
+    state_update(lambda s: s.__setitem__("landmarks", {"day": today, "runs": runs + 1}))
+    enqueue("landmarks", rows)
+    return landmarks_state(cfg)
+
+
+def landmarks_done(j, rows):
+    """Saves the verdicts and goes on with the next lines until none is left or the daily limit is reached."""
+    left = 0
+    try:
+        res = None if j["status"] == "failed" else landmarks.parse(Path(j["log"]).read_text(encoding="utf-8", errors="ignore"), rows)
+        cfg = load_cfg()
+        vault = str(Path(cfg["vault_path"]))
+        if res is None or vault != _lm.get("vault"):        # no answer, unreadable answer, or another folder was opened meanwhile
+            _lm["error"] = "" if res else (j.get("message") or "Die KI hat keine lesbare Antwort geliefert.")[:200]
+            return
+        landmarks.store(vault, res)
+        done = {r["key"] for r in rows}
+        bilanz.CANDIDATES[vault] = [r for r in bilanz.CANDIDATES.get(vault) or [] if r["key"] not in done]
+        left = len(bilanz.CANDIDATES[vault])
+        _an["at"] = 0                # next request calculates the time travel anew
+        if not left:
+            akt_log("Zeitreise: Alle Momente sind eingeordnet", "ok")
+    except Exception as ex:
+        traceback.print_exc()
+        _lm["error"] = "Die Antwort der KI ließ sich nicht speichern: %s" % str(ex)[:120]
+    finally:
+        _lm["running"] = False
+    if left:
+        landmarks_auto(cfg)
+
+
+_paths = {}                # "The road not taken": {key: {"running": True} or {"error": text}}, the answer itself is in the database
+
+
+def _landmark_ready(cfg):
+    vault = Path(cfg["vault_path"])
+    if not K.exists(vault):
+        raise c.Conflict("Dieser Ordner hat noch keine Datenbank (Einstellungen › Datenbank › Aufbauen)")
+    if not c.find_claude():
+        raise c.Conflict("Das KI-Programm ist nicht installiert. Einrichten unter Einstellungen › KI & Aufnahme.")
+    if _claude["status"] in ("abgemeldet", "fehlt"):
+        raise c.Conflict("Die KI ist nicht angemeldet. Anmelden unter Einstellungen › KI & Aufnahme.")
+    return vault
+
+
+def landmark_path(cfg, req):
+    """Only on request by button: the AI imagines the option that was dropped. Asked again, the saved text comes back."""
+    key, title = str(req.get("key") or ""), str(req.get("title") or "").strip()
+    if not re.fullmatch(r"[0-9a-f]{14}", key) or not title:
+        raise c.Conflict("Unbekannte Angabe")
+    text = landmarks.path_get(cfg["vault_path"], key)
+    if text:
+        return {"text": text}
+    with _lm_lock:
+        state = _paths.get(key)
+        if state:
+            if state.get("error"):
+                _paths.pop(key)
+            return state
+        vault = _landmark_ready(cfg)
+        _paths[key] = {"running": True}
+    enqueue("otherpath", {"key": key, "vault": str(vault), "ask": {"title": title, "project": str(req.get("project") or ""), "day": str(req.get("date") or "")}})
+    return {"running": True}
+
+
+def landmark_path_done(j, p):
+    try:
+        text = "" if j["status"] == "failed" else Path(j["log"]).read_text(encoding="utf-8", errors="ignore").strip()
+        if text:
+            landmarks.path_store(p["vault"], p["key"], text[:1200])
+            _paths.pop(p["key"], None)
+        else:
+            _paths[p["key"]] = {"error": (j.get("message") or "Die KI hat keine Antwort geliefert.")[:200]}
+    except Exception:
+        traceback.print_exc()
+        _paths[p["key"]] = {"error": "Das Gedankenspiel ließ sich nicht speichern."}
+
+
+def landmark_thought(req):
+    """A thought from the time travel goes into today's daily note, with a link to the note it is about."""
+    text = str(req.get("text") or "").strip()[:4000]
+    if not text:
+        raise c.Conflict("Bitte erst etwas sagen oder schreiben.")
+    flat = lambda k, n: re.sub(r"[\s\[\]|]+", " ", str(req.get(k) or "")).strip()[:n]
+    note, about = re.sub(r"[\r\n\[\]|]", "", str(req.get("note") or "")), flat("title", 160)
+    lines = [flat("question", 200)]
+    if about:
+        lines.append("Anlass: " + (("[[%s|%s]]" % (note[:-3], about)) if note.endswith(".md") else about))
+    lines.append(text)
+    return {"path": append_daily("\n\n".join(x for x in lines if x), "## Gedanke aus der Zeitreise %s" % dt.datetime.now().strftime("%H:%M"))}
+
+
+def landmarks_auto(cfg):
+    if not cfg["app"].get("landmarks_auto") or cfg.get("beispiel"):
+        return 0
+    if str(Path(cfg["vault_path"])) not in bilanz.CANDIDATES:      # nobody has opened a page that needs the analysis yet
+        analyse_get(cfg)
+        for _ in range(120):
+            if not _an["running"]:
+                break
+            time.sleep(1)
+    try:
+        landmarks_start(cfg)
+    except c.Conflict as ex:
+        print("Zeitreise:", ex)
+        return 0
+    return 1
+
+
+def vs_landmarks(cfg):
+    threading.Thread(target=landmarks_auto, args=(cfg,), daemon=True).start()
+
+
 def vs_quellen_auto(cfg):
     """Nur wenn eingeschaltet: höchstens alle 28 Tage und nicht, solange noch Vorschläge auf dich warten."""
     s = quellen_ki_stand(cfg)
@@ -6218,6 +6370,7 @@ def vs_kapazitaet(cfg):
 
 VS_DAILY.append(vs_kapazitaet)
 VS_DAILY.append(vs_quellen_auto)
+VS_DAILY.append(vs_landmarks)
 
 
 def tick_vorschlaege(cfg, now):
@@ -7406,7 +7559,7 @@ class Handler(c.Handler):
                 if re.fullmatch(r"[a-z0-9_-]+\.js", name) and f.exists():
                     return self.send(200, f.read_bytes(), "application/javascript; charset=utf-8")
                 return self.send(404, json.dumps({"error": "nicht gefunden"}))
-            if path in ("/zeitreise.js", "/spiel.js"):   # Zeitreise mit Projektweg und das Spiel darin, erst beim ersten Öffnen geladen
+            if path in ("/zeitreise.js", "/spiel.js", "/landmarks.js", "/game-objects.js"):   # Zeitreise mit Projektweg und das Spiel darin, erst beim ersten Öffnen geladen
                 return self.send(200, (c.WEB_DIR / path[1:]).read_bytes(), "application/javascript; charset=utf-8")
             if path.startswith("/vendor/"):      # Fremde Bausteine: Umrisse der Bundesländer (CC BY 4.0) und Three.js (MIT), Lizenztexte liegen daneben
                 name = path.rsplit("/", 1)[-1]
@@ -7936,6 +8089,18 @@ class Handler(c.Handler):
                 return ok(res)
             if path == "/api/v2/analyse":
                 return ok(analyse_get(cfg, bool(req.get("force"))))
+            if path == "/api/v2/landmarks":
+                return ok(landmarks_state(cfg))
+            if path == "/api/v2/landmarks/start":
+                return ok(landmarks_start(cfg, wanted=True))
+            if path == "/api/v2/landmarks/mark":
+                landmarks.mark(vault, str(req.get("key") or ""), str(req.get("mark") or ""))
+                _an["at"] = 0
+                return ok(landmarks_state(cfg))
+            if path == "/api/v2/landmarks/path":
+                return ok(landmark_path(cfg, req))
+            if path == "/api/v2/landmarks/thought":
+                return ok(landmark_thought(req))
             if path == "/api/v2/radar/rolle":
                 return ok(radar_rolle(cfg, req))
             if path == "/api/v2/radar/region":

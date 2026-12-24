@@ -80,6 +80,11 @@ if "EINSORTIERT:" in auftrag:      # Dateien aus der Inbox: Zuordnung allein nac
             o["frage"] = "Soll die Frist als Aufgabe ins Projekt?"
         out.append(o)
     print("Ich habe alles gelesen."); print("EINSORTIERT:"); print(json.dumps(out, ensure_ascii=False)); sys.exit(0)
+if "ordnest einzelne Zeilen aus Arbeitsnotizen" in auftrag:      # Zeitreise: Nur Zeilen mit dem Wort „Testmoment“ sind ein Moment
+    Z = [json.loads(l) for l in auftrag.split("Zeilen:")[-1].splitlines() if l.startswith('{"nr"')]
+    print(json.dumps([{"nr": z["nr"], "muster": "fork", "titel": "Testmoment statt Zufall", "gewicht": 3} for z in Z if "Testmoment" in z["text"]])); sys.exit(0)
+if "Gedankenspiel zu einer früheren Entscheidung" in auftrag:
+    print("Du hättest auch den anderen Weg nehmen können. Was davon wäre heute noch nützlich?"); sys.exit(0)
 if "mit QUELLEN: beginnt" in auftrag:     # Quellensuche: feste Antwort mit guten, toten, doppelten und verbotenen Adressen
     e = lambda n, pfad, **k: dict({"name": n, "url": "https://www.example.org/" + pfad, "bezug": "Datenkultur", "grund": "Passt zum Thema."}, **k)
     print("QUELLEN: " + json.dumps({
