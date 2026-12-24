@@ -45,9 +45,10 @@ Good starting points are `find_claude`, `claude_env` and `start_claude_job` in `
 5. Run the rule tests, which need no interface: `python werkzeuge/tests/regeltest.py`. The other tests are described in [`werkzeuge/tests/README.md`](werkzeuge/tests/README.md).
 6. Keep Windows and macOS working, since both use the same code. Say which system you tested on.
 7. Add interface texts in German and English. If you know only one of the two languages, say so in the pull request.
-8. Do not change `version.txt`. The maintainer assigns version numbers.
-9. Name every new dependency and any code you took from elsewhere, with its licence.
-10. Commit with your GitHub noreply address if you do not want your e-mail address to be public.
+8. Give new files, functions, variables and settings English names. Existing German names, the data folder and its file names stay as they are, so please do not rename them. [`docs/glossary.md`](docs/glossary.md) translates the most important German terms.
+9. Do not change `version.txt`. The maintainer assigns version numbers.
+10. Name every new dependency and any code you took from elsewhere, with its licence.
+11. Commit with your GitHub noreply address if you do not want your e-mail address to be public.
 
 AI tools may be used. You are responsible for the result, so please read and test it yourself and mention the tool in the pull request.
 
