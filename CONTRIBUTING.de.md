@@ -45,9 +45,10 @@ Gute Einstiegsstellen sind `find_claude`, `claude_env` und `start_claude_job` in
 5. Führe die Regeltests aus, sie brauchen keine Oberfläche: `python werkzeuge/tests/regeltest.py`. Die übrigen Tests beschreibt [`werkzeuge/tests/README.md`](werkzeuge/tests/README.md).
 6. Windows und macOS müssen beide weiter funktionieren, sie nutzen denselben Code. Schreib dazu, auf welchem System du getestet hast.
 7. Texte der Oberfläche brauchen eine deutsche und eine englische Fassung. Wenn du nur eine der beiden Sprachen kannst, schreib das in den Vorschlag.
-8. Lass `version.txt` unverändert. Die Versionsnummer vergibt der Betreuer.
-9. Nenne jede neue Abhängigkeit und jeden übernommenen fremden Code mit Lizenz.
-10. Nutze für Commits deine noreply-Adresse von GitHub, wenn deine E-Mail-Adresse nicht öffentlich werden soll.
+8. Gib neuen Dateien, Funktionen, Variablen und Einstellungen englische Namen. Bestehende deutsche Namen, der Datenordner und die Dateinamen darin bleiben, benenne sie also bitte nicht um. Die Wörterliste [`docs/glossary.md`](docs/glossary.md) übersetzt die wichtigsten deutschen Begriffe.
+9. Lass `version.txt` unverändert. Die Versionsnummer vergibt der Betreuer.
+10. Nenne jede neue Abhängigkeit und jeden übernommenen fremden Code mit Lizenz.
+11. Nutze für Commits deine noreply-Adresse von GitHub, wenn deine E-Mail-Adresse nicht öffentlich werden soll.
 
 KI-Werkzeuge sind erlaubt. Für das Ergebnis bist du verantwortlich, lies und teste es deshalb selbst und nenne das Werkzeug im Vorschlag.
 
