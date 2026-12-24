@@ -30,6 +30,18 @@ Eng begrenzt und mit Sicherungskopie: Aufgaben abhaken, verschieben oder ins Arc
 
 work/place ist kostenlos und wird ohne Gewähr bereitgestellt. Es gibt keinen Support. Die Nutzung geschieht auf eigene Verantwortung. Soweit gesetzlich zulässig, haftet der Herausgeber nicht für Schäden oder Datenverluste. Bitte sichere deine Daten selbst. Mehr unter „Rechtliche Hinweise“. Lizenz: EUPL-1.2 (Datei LICENSE). Die ausführliche Fassung steht in der README und im Handbuch.
 
+## Neu in 2.1.12
+
+News, Veranstaltungen und Region passen jetzt zu jedem Beruf.
+
+- **Ein Satz genügt:** „Ich leite eine Kita in Hannover“ einsprechen oder tippen, und work/place schlägt Arbeitsfelder, Region und Fachquellen vor. Das geschieht auf deinem Rechner, ohne KI.
+- **42 Arbeitsfelder** von Kita, Pflege und Werkstatt über Büro und Steuern bis Verwaltung, mehrere sind möglich. Jedes bringt drei oder vier Themen mit Suchbegriffen mit, dazu passende Fachmedien und Verbände.
+- **Region per Postleitzahl:** Umkreis von 10 bis 500 Kilometern, mehrere Orte, ganze Bundesländer oder deutschlandweit. Eine Karte zeigt, was dazugehört. Meldungen aus Fachmedien siehst du immer aus ganz Deutschland.
+- **Suche in Google News** auf Wunsch: je Arbeitsfeld in deiner Region oder überall, ab Werk aus. Eingeschaltet gehen Suchbegriffe und die größten Orte deiner Region an Google, aber nichts aus deinen Notizen.
+- **Ausblenden:** fünf fertige Gruppen, etwa Blaulicht oder Prominente. Gehört eine Gruppe zu deinem Arbeitsfeld, bleiben ihre Meldungen sichtbar.
+- **Einstellungen › Quellen: News & Events** hat fünf Reiter: Themen, Region, Quellen und Events, Eigene Suchbegriffe, Ausblenden. Der Einrichtungsassistent zeigt davon eine erste, grobe Auswahl.
+- **Neutrale Vorgaben:** Beispiele und Leserrollen sind nicht mehr auf Verwaltung zugeschnitten. Was du schon eingetragen hast, bleibt: Quellen, Suchbegriffe, Regionen und Leserrollen ändert das Update nicht.
+
 ## Neu in 2.1.10
 
 Zeitreise, Projektweg und Spiel zeigen jetzt, was dich in deiner Arbeit bewegt hat.

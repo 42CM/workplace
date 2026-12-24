@@ -9,45 +9,45 @@ Diese Notiz steuert, welche Nachrichten work/place liest und wie es sie einordne
 
 - **Art:** `rss` (Feed, wird automatisch gelesen) · `web` (Webseite: work/place sucht dort selbst nach einem Feed; findet es keinen, prüft die KI die Seite im Lage-Briefing per Websuche) · `podcast` (Feed mit Folgen) · `paywall` (nur Überschriften)
 - **Status:** pflegst du selbst, z. B. `geprüft` oder `zu prüfen`
-- **Bezug:** Thema oder Kürzel aus [[Institutionen]]
+- **Bezug:** Thema oder Kürzel einer Organisation
 
 ## Deine Medien
 
 | Quelle | Art | Adresse | Bezug | Rhythmus | Status |
 |---|---|---|---|---|---|
-| Beispiel-Fachportal | rss | https://www.example.org/feed/ | Dein Thema | täglich | zu prüfen |
 
 ## Kunden
 
-Google News liefert je Suchbegriff einen Feed mit Meldungen aus Lokal- und Fachpresse. Bezug ist das Kürzel aus den Institutionen.
+Quellen zu einzelnen Organisationen, zum Beispiel eine Google-News-Suche nach ihrem Namen. Bezug ist das Kürzel der Organisation.
 
 | Quelle | Art | Adresse | Bezug | Rhythmus | Status |
 |---|---|---|---|---|---|
-| Google News: Beispielkunde | rss | https://news.google.com/rss/search?q=%22Beispielkunde%22&hl=de&gl=DE&ceid=DE:de | BSP | täglich | zu prüfen |
 
 ## Suchbegriffe
 
 Danach entscheidet work/place, welche Meldung du siehst:
-- **Kunde + Thema oder Politik:** erscheint. Kunde allein reicht nicht, sonst kommen Wochenmärkte und Polizeiberichte durch.
-- **Person** aus [[Institutionen]]: erscheint immer.
 - **Thema** allein: erscheint.
-- **Region** zählt nur zusammen mit einem Thema oder mit Politik.
-- **Ausblenden:** Steht einer dieser Begriffe in der Überschrift, fliegt die Meldung raus.
+- **Organisation (Kunde) + Thema oder Politik:** erscheint. Hast du Themen eingetragen, reicht der Name allein nicht, sonst kommt zu viel Beiläufiges durch.
+- **Person** aus deinen Kontakten: erscheint immer.
+- **Region** kennzeichnet Meldungen für den Filter und zählt zusammen mit Politik.
+- **Ausblenden:** Steht einer dieser Begriffe in der Überschrift und kein Thema, fliegt die Meldung raus.
+- **Suche:** Für diese Arbeitsfelder fragt work/place Google News. Ohne Eintrag geht nichts an Google.
 
-Format: `- **Kürzel** Name: Begriff, Begriff` bei Kunden, `- **Name:** Begriff, Begriff` in den anderen Abschnitten. Kurze Begriffe in Großbuchstaben zählen nur in genau dieser Schreibweise.
+Format: `- **Kürzel** Name: Begriff, Begriff` bei Kunden, `- **Name:** Begriff, Begriff` in den anderen Abschnitten. Kurze Begriffe in Großbuchstaben zählen nur in genau dieser Schreibweise. `Schule + Inklusion` heißt: Beide Wörter müssen vorkommen.
+
+Region: `PLZ 30159 + 50 km` (Umkreis 10 bis 500 km), `Bundesland Hessen`, `deutschlandweit` oder einzelne Orte und Begriffe. Mehrere Zeilen sind möglich.
+Suche: `- **Arbeitsfeld:** Region` sucht mit den größten Orten deiner Region, `überall` in ganz Deutschland.
 
 ### Kunden
-- **BSP** Beispielkunde: Beispielkunde, Beispiel GmbH
 
 ### Themen
-- **Dein erstes Thema:** Begriff, Begriff, Begriff
-- **Dein zweites Thema:** Begriff, Begriff
 
 ### Region
-- **Deine Region:** Bundesland, größere Städte
 
 ### Politik
-- **Politik:** Landtag, Landesregierung, Haushalt, Koalition, Kommunalwahl, Oberbürgermeister, Oberbürgermeisterin, Landrat, Landrätin, Stadtrat, Kreistag, Ministerin, Minister
 
 ### Ausblenden
-- **Ausblenden:** Wochenmarkt, Kreisliga, Polizei, Unfall, Blitzer, Konzert, Weihnachtsmarkt
+- **Amateursport:** Kreisliga, Kreisklasse, Kreispokal
+- **Glücksspiel und Horoskope:** Lotto, Horoskop, Gewinnzahlen
+
+### Suche

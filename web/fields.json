@@ -1,0 +1,2997 @@
+{
+ "groups": [
+  "Bildung, Gesundheit, Soziales",
+  "Handwerk, Bau, Technik",
+  "Handel, Gastgewerbe, Verkehr",
+  "Büro, Recht, Finanzen",
+  "Digitales, Medien, Kultur",
+  "Staat und Gesellschaft",
+  "Für alle Berufe"
+ ],
+ "fields": [
+  {
+   "group": 0,
+   "name": "Kita und frühe Bildung",
+   "jobs": "kita|kinderg[aä]rt|erzieher|krippe|tagesmutter|kindertages|nursery|kindergarten|childcare",
+   "topics": [
+    {
+     "name": "Personal und Betreuung",
+     "terms": [
+      "Kita",
+      "Kitas",
+      "Betreuungsschlüssel",
+      "Erzieherinnen",
+      "Kitaplätze"
+     ]
+    },
+    {
+     "name": "Pädagogik",
+     "terms": [
+      "Sprachförderung",
+      "frühkindliche Bildung",
+      "Kita + Inklusion",
+      "Bildungsplan"
+     ]
+    },
+    {
+     "name": "Recht und Finanzierung",
+     "terms": [
+      "Kita-Gesetz",
+      "Kitagebühren",
+      "Kita + Finanzierung",
+      "Aufsichtspflicht"
+     ]
+    },
+    {
+     "name": "Eltern und Alltag",
+     "terms": [
+      "Elternarbeit",
+      "Elternbeirat",
+      "Eingewöhnung",
+      "Kinderschutz"
+     ]
+    }
+   ],
+   "sources": [
+    {
+     "name": "kindergarten heute",
+     "kind": "Fachmedium",
+     "type": "web",
+     "url": "https://www.herder.de/kiga-heute/"
+    },
+    {
+     "name": "News4teachers",
+     "kind": "Fachmedium",
+     "type": "web",
+     "url": "https://www.news4teachers.de/"
+    },
+    {
+     "name": "nifbe",
+     "kind": "Institut",
+     "type": "rss",
+     "url": "https://www.nifbe.de/feed/"
+    }
+   ]
+  },
+  {
+   "group": 0,
+   "name": "Schule",
+   "jobs": "lehrer|lehrkr|schulleit|\\bschule|grundschul|gymnasi|referendar|schulsekret|teacher|\\bschool",
+   "topics": [
+    {
+     "name": "Unterricht und Lehrplan",
+     "terms": [
+      "Lehrplan",
+      "Unterricht",
+      "Abitur",
+      "Basiskompetenzen"
+     ]
+    },
+    {
+     "name": "Schulpolitik",
+     "terms": [
+      "Kultusministerium",
+      "Lehrermangel",
+      "Ganztag",
+      "Schulreform",
+      "Schulen"
+     ]
+    },
+    {
+     "name": "Digitale Schule",
+     "terms": [
+      "Digitalpakt",
+      "KI + Unterricht",
+      "Tablets + Schule",
+      "Medienbildung"
+     ]
+    },
+    {
+     "name": "Schulleben",
+     "terms": [
+      "Schulsozialarbeit",
+      "Inklusion + Schule",
+      "Mobbing",
+      "Elternabend"
+     ]
+    }
+   ],
+   "sources": [
+    {
+     "name": "News4teachers",
+     "kind": "Fachmedium",
+     "type": "web",
+     "url": "https://www.news4teachers.de/"
+    },
+    {
+     "name": "Deutsches Schulportal",
+     "kind": "Fachmedium",
+     "type": "rss",
+     "url": "https://deutsches-schulportal.de/feed/"
+    },
+    {
+     "name": "bildungsklick",
+     "kind": "Fachmedium",
+     "type": "rss",
+     "url": "https://bildungsklick.de/feed.rss"
+    }
+   ]
+  },
+  {
+   "group": 0,
+   "name": "Hochschule und Wissenschaft",
+   "jobs": "professor|wissenschaft|forsch|universit|hochschul|doktorand|dozent|labor|university|research",
+   "topics": [
+    {
+     "name": "Forschungsförderung",
+     "terms": [
+      "DFG",
+      "Horizon Europe",
+      "Forschungsförderung",
+      "Drittmittel"
+     ]
+    },
+    {
+     "name": "Hochschulpolitik",
+     "terms": [
+      "Hochschulpakt",
+      "Wissenschaftszeitvertragsgesetz",
+      "Exzellenzstrategie",
+      "Hochschulgesetz"
+     ]
+    },
+    {
+     "name": "Lehre und Studium",
+     "terms": [
+      "Studierende",
+      "Studiengang",
+      "KI + Hochschule",
+      "Prüfungsrecht"
+     ]
+    },
+    {
+     "name": "Transfer",
+     "terms": [
+      "Wissenschaftskommunikation",
+      "Ausgründung",
+      "Forschungstransfer"
+     ]
+    }
+   ],
+   "sources": [
+    {
+     "name": "Forschung & Lehre",
+     "kind": "Fachmedium",
+     "type": "web",
+     "url": "https://www.forschung-und-lehre.de/"
+    },
+    {
+     "name": "idw – Informationsdienst Wissenschaft",
+     "kind": "Pressedienst",
+     "type": "web",
+     "url": "https://idw-online.de/de/"
+    },
+    {
+     "name": "DFG Aktuelles",
+     "kind": "Institution",
+     "type": "web",
+     "url": "https://www.dfg.de/"
+    }
+   ]
+  },
+  {
+   "group": 0,
+   "name": "Pflege",
+   "jobs": "pflege|altenheim|seniorenheim|sozialstation|\\bnurses?\\b|nursing home|elder care",
+   "topics": [
+    {
+     "name": "Personal",
+     "terms": [
+      "Pflegekräfte",
+      "Pflegeheim",
+      "Personalbemessung",
+      "Pflegeausbildung",
+      "Pflegekammer"
+     ]
+    },
+    {
+     "name": "Pflegepolitik",
+     "terms": [
+      "Pflegereform",
+      "Pflegeversicherung",
+      "Pflegegrad",
+      "Eigenanteil"
+     ]
+    },
+    {
+     "name": "Praxis",
+     "terms": [
+      "Expertenstandard",
+      "Demenz",
+      "Wundversorgung",
+      "Palliativpflege"
+     ]
+    },
+    {
+     "name": "Technik",
+     "terms": [
+      "Telematikinfrastruktur + Pflege",
+      "Pflegedokumentation",
+      "Pflegerobotik"
+     ]
+    }
+   ],
+   "sources": [
+    {
+     "name": "Altenpflege",
+     "kind": "Fachmedium",
+     "type": "rss",
+     "url": "https://www.altenpflege-online.net/feed/"
+    },
+    {
+     "name": "pflegen-online",
+     "kind": "Fachmedium",
+     "type": "web",
+     "url": "https://www.pflegen-online.de/"
+    },
+    {
+     "name": "Deutscher Pflegerat",
+     "kind": "Verband",
+     "type": "web",
+     "url": "https://deutscher-pflegerat.de/"
+    }
+   ]
+  },
+  {
+   "group": 0,
+   "name": "Medizin und Praxis",
+   "jobs": "arzt|ärzt|praxis|mfa\\b|krankenhaus|klinik|zahnarzt|physio|therapeut|hebamme|doctor|medical practice|physician",
+   "topics": [
+    {
+     "name": "Praxisalltag",
+     "terms": [
+      "Arztpraxis",
+      "Terminvergabe",
+      "Medizinische Fachangestellte",
+      "Praxissoftware"
+     ]
+    },
+    {
+     "name": "Abrechnung und Recht",
+     "terms": [
+      "EBM",
+      "GOÄ",
+      "Kassenärztliche Vereinigung",
+      "Honorarverhandlung"
+     ]
+    },
+    {
+     "name": "Digitale Medizin",
+     "terms": [
+      "elektronische Patientenakte",
+      "E-Rezept",
+      "Telemedizin",
+      "DiGA"
+     ]
+    },
+    {
+     "name": "Krankenhaus",
+     "terms": [
+      "Krankenhausreform",
+      "Klinikschließung",
+      "Krankenhaus",
+      "Klinik",
+      "Notaufnahme"
+     ]
+    }
+   ],
+   "sources": [
+    {
+     "name": "Deutsches Ärzteblatt",
+     "kind": "Fachmedium",
+     "type": "rss",
+     "url": "https://www.aerzteblatt.de/rss/news"
+    },
+    {
+     "name": "Ärzte Zeitung",
+     "kind": "Fachmedium",
+     "type": "web",
+     "url": "https://www.aerztezeitung.de/"
+    },
+    {
+     "name": "Kassenärztliche Bundesvereinigung",
+     "kind": "Verband",
+     "type": "web",
+     "url": "https://www.kbv.de/"
+    }
+   ]
+  },
+  {
+   "group": 0,
+   "name": "Apotheke",
+   "jobs": "apothek|pharma|\\bpta\\b|pharmac",
+   "topics": [
+    {
+     "name": "Apothekenalltag",
+     "terms": [
+      "Apotheke",
+      "Lieferengpass",
+      "Botendienst",
+      "Apothekensterben",
+      "Apotheken"
+     ]
+    },
+    {
+     "name": "Recht und Honorar",
+     "terms": [
+      "Apothekenreform",
+      "Fixhonorar",
+      "Rabattvertrag",
+      "Apothekenbetriebsordnung"
+     ]
+    },
+    {
+     "name": "Arzneimittel",
+     "terms": [
+      "Arzneimittelrückruf",
+      "Rote-Hand-Brief",
+      "Arzneimittel + Zulassung"
+     ]
+    },
+    {
+     "name": "Leistungen",
+     "terms": [
+      "Impfung + Apotheke",
+      "pharmazeutische Dienstleistungen",
+      "E-Rezept"
+     ]
+    }
+   ],
+   "sources": [
+    {
+     "name": "Pharmazeutische Zeitung",
+     "kind": "Fachmedium",
+     "type": "web",
+     "url": "https://www.pharmazeutische-zeitung.de/"
+    },
+    {
+     "name": "Deutsche Apotheker Zeitung",
+     "kind": "Fachmedium",
+     "type": "web",
+     "url": "https://www.deutsche-apotheker-zeitung.de/"
+    },
+    {
+     "name": "ABDA",
+     "kind": "Verband",
+     "type": "rss",
+     "url": "https://www.abda.de/feed.xml"
+    }
+   ]
+  },
+  {
+   "group": 0,
+   "name": "Soziale Arbeit",
+   "jobs": "sozial(arbeit|päd|ber|dienst)|jugendamt|jugendhilfe|streetwork|integrationshilfe|betreuer|social work",
+   "topics": [
+    {
+     "name": "Kinder- und Jugendhilfe",
+     "terms": [
+      "Jugendhilfe",
+      "Jugendamt",
+      "Kinderschutz",
+      "Schulsozialarbeit"
+     ]
+    },
+    {
+     "name": "Teilhabe",
+     "terms": [
+      "Eingliederungshilfe",
+      "Bundesteilhabegesetz",
+      "Inklusion",
+      "Behindertenwerkstatt"
+     ]
+    },
+    {
+     "name": "Migration",
+     "terms": [
+      "Integrationskurs",
+      "Asylbewerber",
+      "Migrationsberatung"
+     ]
+    },
+    {
+     "name": "Finanzierung",
+     "terms": [
+      "Wohlfahrtsverbände",
+      "Sozialetat",
+      "Bürgergeld",
+      "Grundsicherung"
+     ]
+    }
+   ],
+   "sources": [
+    {
+     "name": "Der Paritätische",
+     "kind": "Verband",
+     "type": "rss",
+     "url": "https://www.der-paritaetische.de/xml/rss2/"
+    },
+    {
+     "name": "Sozial.de",
+     "kind": "Fachmedium",
+     "type": "rss",
+     "url": "https://www.sozial.de/feed.rss"
+    },
+    {
+     "name": "Caritas",
+     "kind": "Verband",
+     "type": "web",
+     "url": "https://www.caritas.de/"
+    }
+   ]
+  },
+  {
+   "group": 0,
+   "name": "Verein, Ehrenamt, Kirche",
+   "jobs": "verein|ehrenamt|stiftung|kirche|pfarr|pastor|diakon|spenden|charity|non-profit|church",
+   "topics": [
+    {
+     "name": "Vereinsrecht",
+     "terms": [
+      "Gemeinnützigkeit",
+      "Vereinsrecht",
+      "Ehrenamtspauschale",
+      "Mitgliederversammlung"
+     ]
+    },
+    {
+     "name": "Förderung und Spenden",
+     "terms": [
+      "Fundraising",
+      "Spenden",
+      "Stiftungsförderung",
+      "Ehrenamtsstiftung"
+     ]
+    },
+    {
+     "name": "Engagement",
+     "terms": [
+      "Ehrenamt",
+      "Freiwilligendienst",
+      "Engagementstrategie"
+     ]
+    },
+    {
+     "name": "Kirche",
+     "terms": [
+      "Kirchengemeinde",
+      "Kirchenkreis",
+      "Synode",
+      "Bistum"
+     ]
+    }
+   ],
+   "sources": [
+    {
+     "name": "Deutsche Stiftung für Engagement und Ehrenamt",
+     "kind": "Institution",
+     "type": "rss",
+     "url": "https://www.deutsche-stiftung-engagement-und-ehrenamt.de/feed/"
+    },
+    {
+     "name": "evangelisch.de",
+     "kind": "Medium",
+     "type": "web",
+     "url": "https://www.evangelisch.de/"
+    },
+    {
+     "name": "katholisch.de",
+     "kind": "Medium",
+     "type": "web",
+     "url": "https://www.katholisch.de/"
+    }
+   ]
+  },
+  {
+   "group": 1,
+   "name": "Kfz und Werkstatt",
+   "jobs": "kfz|auto(haus|werk|mech|mobil|verk)|werkstatt|mechatronik|karosserie|reifen|car repair|garage|mechanic",
+   "topics": [
+    {
+     "name": "Werkstatt",
+     "terms": [
+      "Kfz-Werkstatt",
+      "Kfz-Gewerbe",
+      "Hauptuntersuchung",
+      "Rückruf"
+     ]
+    },
+    {
+     "name": "Elektromobilität",
+     "terms": [
+      "Elektroauto",
+      "Hochvolt",
+      "Batteriediagnose",
+      "Ladeinfrastruktur"
+     ]
+    },
+    {
+     "name": "Autohandel",
+     "terms": [
+      "Autohaus",
+      "Gebrauchtwagen",
+      "Händlervertrag",
+      "Zulassungszahlen"
+     ]
+    },
+    {
+     "name": "Technik und Recht",
+     "terms": [
+      "Assistenzsysteme",
+      "Abgasnorm",
+      "Ersatzteile",
+      "Typgenehmigung"
+     ]
+    }
+   ],
+   "sources": [
+    {
+     "name": "kfz-betrieb",
+     "kind": "Fachmedium",
+     "type": "rss",
+     "url": "https://www.kfz-betrieb.vogel.de/rss/news.xml"
+    },
+    {
+     "name": "AUTOHAUS",
+     "kind": "Fachmedium",
+     "type": "web",
+     "url": "https://www.autohaus.de/"
+    },
+    {
+     "name": "Zentralverband Deutsches Kraftfahrzeuggewerbe",
+     "kind": "Verband",
+     "type": "web",
+     "url": "https://www.kfzgewerbe.de/"
+    }
+   ]
+  },
+  {
+   "group": 1,
+   "name": "Bau und Ausbau",
+   "jobs": "\\bbau(leit|stell|untern|gewerb|arbeit|ing)|maurer|dachdeck|maler|zimmer(er|ei)|tischler|schreiner|fliesen|handwerk|construction|carpenter|painter",
+   "topics": [
+    {
+     "name": "Baukonjunktur",
+     "terms": [
+      "Baugewerbe",
+      "Baugenehmigungen",
+      "Baupreise",
+      "Wohnungsbau"
+     ]
+    },
+    {
+     "name": "Vorschriften",
+     "terms": [
+      "Bauordnung",
+      "VOB",
+      "Gebäudeenergiegesetz",
+      "Arbeitsschutz + Bau"
+     ]
+    },
+    {
+     "name": "Betrieb und Nachwuchs",
+     "terms": [
+      "Handwerkskammer",
+      "Meisterprüfung",
+      "Auszubildende + Handwerk",
+      "Handwerksbetrieb"
+     ]
+    },
+    {
+     "name": "Baustoffe und Technik",
+     "terms": [
+      "Holzbau",
+      "Dämmstoffe",
+      "BIM",
+      "serielles Bauen"
+     ]
+    }
+   ],
+   "sources": [
+    {
+     "name": "Deutsche Handwerks Zeitung",
+     "kind": "Fachmedium",
+     "type": "rss",
+     "url": "https://www.deutsche-handwerks-zeitung.de/feed/"
+    },
+    {
+     "name": "handwerk magazin",
+     "kind": "Fachmedium",
+     "type": "rss",
+     "url": "https://www.handwerk-magazin.de/feed/"
+    },
+    {
+     "name": "Zentralverband Deutsches Baugewerbe",
+     "kind": "Verband",
+     "type": "web",
+     "url": "https://www.zdb.de/"
+    }
+   ]
+  },
+  {
+   "group": 1,
+   "name": "Elektro, Heizung, Sanitär",
+   "jobs": "elektr(ik|o)|heizung|sanit[aä]r|\\bshk\\b|klempner|solarteur|k[aä]ltetech|electrician|plumber|heating",
+   "topics": [
+    {
+     "name": "Heizung und Wärme",
+     "terms": [
+      "Wärmepumpe",
+      "Heizungsförderung",
+      "Gebäudeenergiegesetz",
+      "Fernwärme"
+     ]
+    },
+    {
+     "name": "Elektro und Solar",
+     "terms": [
+      "Photovoltaik",
+      "Balkonkraftwerk",
+      "Wallbox",
+      "Smart Home"
+     ]
+    },
+    {
+     "name": "Vorschriften",
+     "terms": [
+      "VDE-Norm",
+      "Trinkwasserverordnung",
+      "Elektroprüfung"
+     ]
+    },
+    {
+     "name": "Betrieb",
+     "terms": [
+      "SHK-Handwerk",
+      "Elektrohandwerk",
+      "Fachkräfte + Handwerk"
+     ]
+    }
+   ],
+   "sources": [
+    {
+     "name": "SBZ",
+     "kind": "Fachmedium",
+     "type": "web",
+     "url": "https://www.sbz-online.de/"
+    },
+    {
+     "name": "elektro.net",
+     "kind": "Fachmedium",
+     "type": "rss",
+     "url": "https://www.elektro.net/feed/"
+    },
+    {
+     "name": "ZVSHK",
+     "kind": "Verband",
+     "type": "web",
+     "url": "https://www.zvshk.de/"
+    }
+   ]
+  },
+  {
+   "group": 1,
+   "name": "Architektur und Planung",
+   "jobs": "architekt|bauzeich|stadtplan|innenarch|landschaftsplan|statik|architect",
+   "topics": [
+    {
+     "name": "Planen und Bauen",
+     "terms": [
+      "Architektur",
+      "Bauen im Bestand",
+      "Holzbau",
+      "nachhaltiges Bauen"
+     ]
+    },
+    {
+     "name": "Recht und Honorar",
+     "terms": [
+      "HOAI",
+      "Bauordnung",
+      "Vergaberecht",
+      "Architektenkammer"
+     ]
+    },
+    {
+     "name": "Wettbewerbe",
+     "terms": [
+      "Architekturwettbewerb",
+      "Realisierungswettbewerb",
+      "Städtebauförderung"
+     ]
+    },
+    {
+     "name": "Digitales Planen",
+     "terms": [
+      "BIM",
+      "digitaler Bauantrag",
+      "KI + Architektur"
+     ]
+    }
+   ],
+   "sources": [
+    {
+     "name": "Deutsches Architektenblatt",
+     "kind": "Fachmedium",
+     "type": "web",
+     "url": "https://www.dabonline.de/"
+    },
+    {
+     "name": "BauNetz",
+     "kind": "Fachmedium",
+     "type": "web",
+     "url": "https://www.baunetz.de/"
+    },
+    {
+     "name": "competitionline",
+     "kind": "Fachmedium",
+     "type": "web",
+     "url": "https://www.competitionline.com/de"
+    }
+   ]
+  },
+  {
+   "group": 1,
+   "name": "Immobilien",
+   "jobs": "immobil|makler|hausmeister|geb[aä]ude|hausverwalt|wohnungswirt|vermiet|facility|real estate|property manage",
+   "topics": [
+    {
+     "name": "Markt",
+     "terms": [
+      "Immobilienpreise",
+      "Mietspiegel",
+      "Bauzinsen",
+      "Wohnungsmarkt"
+     ]
+    },
+    {
+     "name": "Recht",
+     "terms": [
+      "Mietrecht",
+      "Mietpreisbremse",
+      "WEG-Recht",
+      "Grundsteuer"
+     ]
+    },
+    {
+     "name": "Verwaltung",
+     "terms": [
+      "Hausverwaltung",
+      "Nebenkostenabrechnung",
+      "Heizkostenverordnung"
+     ]
+    },
+    {
+     "name": "Projekte",
+     "terms": [
+      "Neubaugebiet",
+      "Projektentwicklung",
+      "Quartier"
+     ]
+    }
+   ],
+   "sources": [
+    {
+     "name": "Immobilien Zeitung",
+     "kind": "Fachmedium",
+     "type": "web",
+     "url": "https://www.iz.de/"
+    },
+    {
+     "name": "Haufe Immobilien",
+     "kind": "Fachmedium",
+     "type": "web",
+     "url": "https://www.haufe.de/immobilien"
+    },
+    {
+     "name": "IVD",
+     "kind": "Verband",
+     "type": "rss",
+     "url": "https://ivd.net/feed/"
+    }
+   ]
+  },
+  {
+   "group": 1,
+   "name": "Industrie und Produktion",
+   "jobs": "maschinenbau|produktion|fertigung|industrie|ingenieur|qualit[aä]ts|schlosser|zerspan|manufactur|engineer",
+   "topics": [
+    {
+     "name": "Produktion",
+     "terms": [
+      "Automatisierung",
+      "Industrie 4.0",
+      "Robotik",
+      "Produktionsstandort"
+     ]
+    },
+    {
+     "name": "Branche",
+     "terms": [
+      "Maschinenbau",
+      "Auftragseingang",
+      "Zulieferer",
+      "Kurzarbeit"
+     ]
+    },
+    {
+     "name": "Normen und Sicherheit",
+     "terms": [
+      "Maschinenverordnung",
+      "CE-Kennzeichnung",
+      "ISO 9001",
+      "Arbeitsschutz"
+     ]
+    },
+    {
+     "name": "Lieferkette",
+     "terms": [
+      "Lieferkettengesetz",
+      "Rohstoffpreise",
+      "Zölle",
+      "Exportkontrolle"
+     ]
+    }
+   ],
+   "sources": [
+    {
+     "name": "VDI nachrichten",
+     "kind": "Fachmedium",
+     "type": "rss",
+     "url": "https://www.vdi-nachrichten.com/feed/"
+    },
+    {
+     "name": "Produktion",
+     "kind": "Fachmedium",
+     "type": "web",
+     "url": "https://www.produktion.de/"
+    },
+    {
+     "name": "VDMA",
+     "kind": "Verband",
+     "type": "web",
+     "url": "https://www.vdma.eu/"
+    }
+   ]
+  },
+  {
+   "group": 1,
+   "name": "Landwirtschaft und Garten",
+   "jobs": "landwirt|bauernh|agrar|g[aä]rtner|gartenbau|forst|winzer|tierarzt|farmer|agricultur|gardener",
+   "topics": [
+    {
+     "name": "Betrieb und Markt",
+     "terms": [
+      "Agrarpreise",
+      "Milchpreis",
+      "Getreideernte",
+      "Schweinehaltung"
+     ]
+    },
+    {
+     "name": "Agrarpolitik",
+     "terms": [
+      "GAP",
+      "Agrarförderung",
+      "Düngeverordnung",
+      "Tierwohl"
+     ]
+    },
+    {
+     "name": "Technik",
+     "terms": [
+      "Landtechnik",
+      "Precision Farming",
+      "Agri-Photovoltaik"
+     ]
+    },
+    {
+     "name": "Umwelt",
+     "terms": [
+      "Dürre",
+      "Pflanzenschutz",
+      "Tierseuche",
+      "Ökolandbau"
+     ]
+    }
+   ],
+   "sources": [
+    {
+     "name": "top agrar",
+     "kind": "Fachmedium",
+     "type": "web",
+     "url": "https://www.topagrar.com/"
+    },
+    {
+     "name": "agrarheute",
+     "kind": "Fachmedium",
+     "type": "rss",
+     "url": "https://www.agrarheute.com/rss"
+    },
+    {
+     "name": "Deutscher Bauernverband",
+     "kind": "Verband",
+     "type": "web",
+     "url": "https://www.bauernverband.de/"
+    }
+   ]
+  },
+  {
+   "group": 2,
+   "name": "Einzelhandel",
+   "jobs": "einzelhandel|verk[aä]ufer|laden|filial|gesch[aä]ft f[uü]r|boutique|buchhandl|retail|\\bshop\\b",
+   "topics": [
+    {
+     "name": "Handel vor Ort",
+     "terms": [
+      "Einzelhandel",
+      "Innenstadt",
+      "Ladenschluss",
+      "Leerstand"
+     ]
+    },
+    {
+     "name": "Kundschaft und Umsatz",
+     "terms": [
+      "Konsumklima",
+      "Einzelhandelsumsatz",
+      "Weihnachtsgeschäft"
+     ]
+    },
+    {
+     "name": "Technik und Kasse",
+     "terms": [
+      "Kassensystem",
+      "Bargeldlos",
+      "Self-Checkout",
+      "Kassensicherungsverordnung"
+     ]
+    },
+    {
+     "name": "Recht",
+     "terms": [
+      "Verpackungsgesetz",
+      "Produktsicherheit",
+      "Sonntagsöffnung"
+     ]
+    }
+   ],
+   "sources": [
+    {
+     "name": "Handelsverband Deutschland",
+     "kind": "Verband",
+     "type": "rss",
+     "url": "https://einzelhandel.de/?format=feed&type=rss"
+    },
+    {
+     "name": "Der Handel",
+     "kind": "Fachmedium",
+     "type": "rss",
+     "url": "https://www.derhandel.de/feed.xml"
+    },
+    {
+     "name": "Lebensmittel Zeitung",
+     "kind": "Fachmedium",
+     "type": "web",
+     "url": "https://www.lebensmittelzeitung.net/"
+    }
+   ]
+  },
+  {
+   "group": 2,
+   "name": "Onlinehandel",
+   "jobs": "online(shop|handel)|e-?commerce|amazon|versandhandel|shopify|e-?commerce|online shop",
+   "topics": [
+    {
+     "name": "Marktplätze",
+     "terms": [
+      "Amazon Marketplace",
+      "eBay",
+      "Temu",
+      "Onlinehandel"
+     ]
+    },
+    {
+     "name": "Shop und Bezahlen",
+     "terms": [
+      "Onlineshop",
+      "Onlinehandel",
+      "PayPal",
+      "Shopsystem"
+     ]
+    },
+    {
+     "name": "Recht",
+     "terms": [
+      "Widerrufsrecht",
+      "Abmahnung",
+      "Produktsicherheitsverordnung",
+      "Barrierefreiheitsstärkungsgesetz"
+     ]
+    },
+    {
+     "name": "Versand",
+     "terms": [
+      "Paketversand",
+      "Retouren",
+      "Fulfillment"
+     ]
+    }
+   ],
+   "sources": [
+    {
+     "name": "OnlinehändlerNews",
+     "kind": "Fachmedium",
+     "type": "rss",
+     "url": "https://www.onlinehaendler-news.de/news/rss.xml"
+    },
+    {
+     "name": "bevh",
+     "kind": "Verband",
+     "type": "web",
+     "url": "https://bevh.org/"
+    }
+   ]
+  },
+  {
+   "group": 2,
+   "name": "Gastronomie und Hotel",
+   "jobs": "gastro|hotel|restaurant|k[oö]ch|caf[eé]|catering|b[aä]cker|konditor|restaurant|hotel|catering",
+   "topics": [
+    {
+     "name": "Betrieb",
+     "terms": [
+      "Gastronomie",
+      "Gaststättensterben",
+      "Hotellerie",
+      "Übernachtungszahlen"
+     ]
+    },
+    {
+     "name": "Recht und Steuern",
+     "terms": [
+      "Mehrwertsteuer + Gastronomie",
+      "Lebensmittelhygiene",
+      "Allergenkennzeichnung",
+      "Mindestlohn"
+     ]
+    },
+    {
+     "name": "Personal",
+     "terms": [
+      "Köche",
+      "Fachkräfte + Gastgewerbe",
+      "Trinkgeld"
+     ]
+    },
+    {
+     "name": "Trends",
+     "terms": [
+      "Lieferdienst",
+      "Food Trends",
+      "Mehrweg"
+     ]
+    }
+   ],
+   "sources": [
+    {
+     "name": "AHGZ",
+     "kind": "Fachmedium",
+     "type": "web",
+     "url": "https://www.ahgz.de/"
+    },
+    {
+     "name": "Tageskarte",
+     "kind": "Fachmedium",
+     "type": "rss",
+     "url": "https://www.tageskarte.io/rss"
+    },
+    {
+     "name": "DEHOGA",
+     "kind": "Verband",
+     "type": "web",
+     "url": "https://www.dehoga-bundesverband.de/"
+    }
+   ]
+  },
+  {
+   "group": 2,
+   "name": "Reisen und Tourismus",
+   "jobs": "reise|touris|fremdenverkehr|ferienwohn|reiseleit|travel|tourism",
+   "topics": [
+    {
+     "name": "Reisemarkt",
+     "terms": [
+      "Reiseveranstalter",
+      "Buchungszahlen",
+      "Kreuzfahrt",
+      "Urlaubstrends"
+     ]
+    },
+    {
+     "name": "Verkehr und Reiseziele",
+     "terms": [
+      "Flugstreik",
+      "Flughafen",
+      "Reisewarnung",
+      "Deutschlandtourismus"
+     ]
+    },
+    {
+     "name": "Recht",
+     "terms": [
+      "Pauschalreiserecht",
+      "Fluggastrechte",
+      "Kurtaxe"
+     ]
+    },
+    {
+     "name": "Regionaler Tourismus",
+     "terms": [
+      "Tourismusverband",
+      "Übernachtungen",
+      "Radtourismus"
+     ]
+    }
+   ],
+   "sources": [
+    {
+     "name": "fvw",
+     "kind": "Fachmedium",
+     "type": "web",
+     "url": "https://www.fvw.de/"
+    },
+    {
+     "name": "touristik aktuell",
+     "kind": "Fachmedium",
+     "type": "rss",
+     "url": "https://www.touristik-aktuell.de/feed/"
+    },
+    {
+     "name": "Deutscher Tourismusverband",
+     "kind": "Verband",
+     "type": "web",
+     "url": "https://www.deutschertourismusverband.de/"
+    }
+   ]
+  },
+  {
+   "group": 2,
+   "name": "Logistik und Verkehr",
+   "jobs": "logisti|spedit|lkw|fahrer|lager|disponent|fuhrpark|taxi|busunter|logistics|freight|truck",
+   "topics": [
+    {
+     "name": "Transport",
+     "terms": [
+      "Spedition",
+      "Lkw-Maut",
+      "Fahrermangel",
+      "Güterverkehr"
+     ]
+    },
+    {
+     "name": "Lager und Technik",
+     "terms": [
+      "Lagerlogistik",
+      "Intralogistik",
+      "Telematik"
+     ]
+    },
+    {
+     "name": "Recht",
+     "terms": [
+      "Lenkzeiten",
+      "Mobilitätspaket",
+      "Ladungssicherung",
+      "Zoll"
+     ]
+    },
+    {
+     "name": "Infrastruktur",
+     "terms": [
+      "Autobahnbrücke",
+      "Autobahn + Baustelle",
+      "Schienengüterverkehr",
+      "Hafenumschlag"
+     ]
+    }
+   ],
+   "sources": [
+    {
+     "name": "DVZ",
+     "kind": "Fachmedium",
+     "type": "rss",
+     "url": "https://www.dvz.de/news/rss.xml"
+    },
+    {
+     "name": "VerkehrsRundschau",
+     "kind": "Fachmedium",
+     "type": "rss",
+     "url": "https://www.verkehrsrundschau.de/rss/nachrichten.xml"
+    },
+    {
+     "name": "BGL",
+     "kind": "Verband",
+     "type": "rss",
+     "url": "https://www.bgl-ev.de/feed/"
+    }
+   ]
+  },
+  {
+   "group": 2,
+   "name": "Friseur, Kosmetik, Wellness",
+   "jobs": "fris[eö]u?r|kosmeti|nagel|wellness|massage|barber|tattoo|hairdress|beautician",
+   "topics": [
+    {
+     "name": "Salon und Studio",
+     "terms": [
+      "Friseursalon",
+      "Kosmetikstudio",
+      "Friseurhandwerk"
+     ]
+    },
+    {
+     "name": "Recht",
+     "terms": [
+      "Hygieneverordnung",
+      "Ausbildung + Friseur",
+      "Mindestlohn",
+      "NiSV"
+     ]
+    },
+    {
+     "name": "Produkte",
+     "terms": [
+      "Kosmetikverordnung",
+      "Naturkosmetik",
+      "Haarfarbe"
+     ]
+    },
+    {
+     "name": "Trends",
+     "terms": [
+      "Frisurentrends",
+      "Barbershop",
+      "Wellness"
+     ]
+    }
+   ],
+   "sources": [
+    {
+     "name": "TOP HAIR",
+     "kind": "Fachmedium",
+     "type": "rss",
+     "url": "https://www.tophair.de/feed/"
+    },
+    {
+     "name": "Zentralverband Friseurhandwerk",
+     "kind": "Verband",
+     "type": "rss",
+     "url": "https://friseurhandwerk.de/feed/"
+    }
+   ]
+  },
+  {
+   "group": 3,
+   "name": "Steuern und Buchhaltung",
+   "jobs": "steuer(ber|fach|kanz)|buchhalt|controll|lohnabrech|rechnungswesen|finanzbuch|accountant|\\btax\\b|bookkeep",
+   "topics": [
+    {
+     "name": "Steuerrecht",
+     "terms": [
+      "Jahressteuergesetz",
+      "BFH-Urteil",
+      "Umsatzsteuer",
+      "Einkommensteuer"
+     ]
+    },
+    {
+     "name": "Rechnungswesen",
+     "terms": [
+      "E-Rechnung",
+      "GoBD",
+      "Jahresabschluss",
+      "HGB"
+     ]
+    },
+    {
+     "name": "Lohn",
+     "terms": [
+      "Mindestlohn",
+      "Sozialversicherung",
+      "Lohnsteuer",
+      "Minijob"
+     ]
+    },
+    {
+     "name": "Kanzlei",
+     "terms": [
+      "Steuerberater",
+      "DATEV",
+      "Fristverlängerung"
+     ]
+    }
+   ],
+   "sources": [
+    {
+     "name": "Haufe Steuern",
+     "kind": "Fachmedium",
+     "type": "web",
+     "url": "https://www.haufe.de/steuern"
+    },
+    {
+     "name": "Bundesfinanzministerium",
+     "kind": "Institution",
+     "type": "web",
+     "url": "https://www.bundesfinanzministerium.de/"
+    },
+    {
+     "name": "DATEV magazin",
+     "kind": "Fachmedium",
+     "type": "web",
+     "url": "https://www.datev-magazin.de/"
+    }
+   ]
+  },
+  {
+   "group": 3,
+   "name": "Recht und Kanzlei",
+   "jobs": "anwalt|anwält|jurist|notar|rechtsabt|gericht|kanzlei|compliance|lawyer|law firm|legal",
+   "topics": [
+    {
+     "name": "Rechtsprechung",
+     "terms": [
+      "BGH",
+      "Bundesverfassungsgericht",
+      "EuGH",
+      "Grundsatzurteil"
+     ]
+    },
+    {
+     "name": "Gesetzgebung",
+     "terms": [
+      "Gesetzentwurf",
+      "Bundesrat",
+      "Referentenentwurf"
+     ]
+    },
+    {
+     "name": "Kanzlei",
+     "terms": [
+      "beA",
+      "Anwaltskammer",
+      "Legal Tech",
+      "RVG"
+     ]
+    },
+    {
+     "name": "Compliance",
+     "terms": [
+      "Hinweisgeberschutz",
+      "Geldwäsche",
+      "DSGVO",
+      "Kartellrecht"
+     ]
+    }
+   ],
+   "sources": [
+    {
+     "name": "Legal Tribune Online",
+     "kind": "Fachmedium",
+     "type": "rss",
+     "url": "https://www.lto.de/feed.xml"
+    },
+    {
+     "name": "beck-aktuell",
+     "kind": "Fachmedium",
+     "type": "rss",
+     "url": "https://rsw.beck.de/aktuell/rss.xml"
+    },
+    {
+     "name": "Bundesgerichtshof",
+     "kind": "Institution",
+     "type": "web",
+     "url": "https://www.bundesgerichtshof.de/"
+    }
+   ]
+  },
+  {
+   "group": 3,
+   "name": "Banken und Versicherungen",
+   "jobs": "bank|sparkasse|versicher|finanzber|kredit|fonds|\\bbank|insurance",
+   "topics": [
+    {
+     "name": "Zinsen und Markt",
+     "terms": [
+      "EZB",
+      "Leitzins",
+      "Bauzinsen",
+      "Inflation"
+     ]
+    },
+    {
+     "name": "Aufsicht",
+     "terms": [
+      "BaFin",
+      "Basel",
+      "DORA",
+      "Verbraucherschutz + Bank"
+     ]
+    },
+    {
+     "name": "Versicherung",
+     "terms": [
+      "Versicherer",
+      "Altersvorsorge",
+      "Kfz-Versicherung",
+      "Elementarschaden"
+     ]
+    },
+    {
+     "name": "Vertrieb und Technik",
+     "terms": [
+      "Fintech",
+      "Onlinebanking",
+      "Provisionsverbot",
+      "digitaler Euro"
+     ]
+    }
+   ],
+   "sources": [
+    {
+     "name": "Versicherungsbote",
+     "kind": "Fachmedium",
+     "type": "rss",
+     "url": "https://www.versicherungsbote.de/feed/"
+    },
+    {
+     "name": "Handelsblatt",
+     "kind": "Medium",
+     "type": "rss",
+     "url": "https://www.handelsblatt.com/contentexport/feed/schlagzeilen"
+    },
+    {
+     "name": "BaFin",
+     "kind": "Institution",
+     "type": "web",
+     "url": "https://www.bafin.de/"
+    }
+   ]
+  },
+  {
+   "group": 3,
+   "name": "Personal",
+   "jobs": "personal(abt|leit|ref|entw|wes)|\\bhr\\b|recruit|ausbild(er|ung)|betriebsrat|human resources|recruit",
+   "topics": [
+    {
+     "name": "Gewinnung",
+     "terms": [
+      "Recruiting",
+      "Fachkräftemangel",
+      "Arbeitgebermarke",
+      "Ausbildung"
+     ]
+    },
+    {
+     "name": "Arbeitsrecht",
+     "terms": [
+      "BAG-Urteil",
+      "Kündigungsschutz",
+      "Arbeitszeiterfassung",
+      "Tarifvertrag"
+     ]
+    },
+    {
+     "name": "Entwicklung",
+     "terms": [
+      "Weiterbildung",
+      "Führungskräfteentwicklung",
+      "Onboarding"
+     ]
+    },
+    {
+     "name": "Arbeitswelt",
+     "terms": [
+      "Homeoffice",
+      "Vier-Tage-Woche",
+      "Gesundheitsmanagement",
+      "Entgelttransparenz"
+     ]
+    }
+   ],
+   "sources": [
+    {
+     "name": "Personalwirtschaft",
+     "kind": "Fachmedium",
+     "type": "rss",
+     "url": "https://www.personalwirtschaft.de/feed/"
+    },
+    {
+     "name": "Haufe Personal",
+     "kind": "Fachmedium",
+     "type": "web",
+     "url": "https://www.haufe.de/personal"
+    },
+    {
+     "name": "Bundesarbeitsgericht",
+     "kind": "Institution",
+     "type": "web",
+     "url": "https://www.bundesarbeitsgericht.de/"
+    }
+   ]
+  },
+  {
+   "group": 3,
+   "name": "Vertrieb und Außendienst",
+   "jobs": "vertrieb|vertriebl|au[sß]+endienst|sales|key account|verkaufsleit|\\bsales",
+   "topics": [
+    {
+     "name": "Vertriebspraxis",
+     "terms": [
+      "Vertrieb",
+      "Kaltakquise",
+      "Außendienst",
+      "Preisverhandlung"
+     ]
+    },
+    {
+     "name": "Kunden und Märkte",
+     "terms": [
+      "Insolvenz",
+      "Firmenansiedlung",
+      "Neuansiedlung",
+      "Werkserweiterung"
+     ]
+    },
+    {
+     "name": "Werkzeuge",
+     "terms": [
+      "CRM",
+      "KI + Vertrieb",
+      "Social Selling"
+     ]
+    },
+    {
+     "name": "Ausschreibungen",
+     "terms": [
+      "Ausschreibung",
+      "Auftragsvergabe",
+      "Rahmenvertrag"
+     ]
+    }
+   ],
+   "sources": [
+    {
+     "name": "Sales Excellence",
+     "kind": "Fachmedium",
+     "type": "web",
+     "url": "https://www.springerprofessional.de/vertrieb"
+    },
+    {
+     "name": "Vertriebszeitung",
+     "kind": "Fachmedium",
+     "type": "rss",
+     "url": "https://vertriebszeitung.de/feed/"
+    }
+   ]
+  },
+  {
+   "group": 3,
+   "name": "Assistenz und Büro",
+   "jobs": "assisten|sekret[aä]r|b[uü]ro(kauf|leit|man)|sachbearb|office|assistant|office manage",
+   "topics": [
+    {
+     "name": "Büroorganisation",
+     "terms": [
+      "Büroorganisation",
+      "Terminplanung",
+      "digitale Ablage"
+     ]
+    },
+    {
+     "name": "Software",
+     "terms": [
+      "Microsoft 365",
+      "Microsoft Teams",
+      "Microsoft Outlook",
+      "Copilot"
+     ]
+    },
+    {
+     "name": "Arbeiten im Büro",
+     "terms": [
+      "Homeoffice",
+      "Desk Sharing",
+      "Zeitmanagement"
+     ]
+    },
+    {
+     "name": "Reise und Veranstaltung",
+     "terms": [
+      "Geschäftsreise",
+      "Reisekosten",
+      "Bahnstreik"
+     ]
+    }
+   ],
+   "sources": [
+    {
+     "name": "working@office",
+     "kind": "Fachmedium",
+     "type": "web",
+     "url": "https://www.workingoffice.de/"
+    },
+    {
+     "name": "t3n",
+     "kind": "Fachmedium",
+     "type": "rss",
+     "url": "https://t3n.de/rss.xml"
+    }
+   ]
+  },
+  {
+   "group": 3,
+   "name": "Marketing und Werbung",
+   "jobs": "marketing|werb(ung|eag)|social media|\\bpr\\b|kommunikationsabt|\\bseo\\b|content|marketing|advertis",
+   "topics": [
+    {
+     "name": "Kampagnen und Marken",
+     "terms": [
+      "Werbekampagne",
+      "Markenführung",
+      "Mediaplanung"
+     ]
+    },
+    {
+     "name": "Online und Suche",
+     "terms": [
+      "SEO",
+      "Google Ads",
+      "KI-Suche",
+      "Newsletter"
+     ]
+    },
+    {
+     "name": "Social Media",
+     "terms": [
+      "Instagram",
+      "LinkedIn",
+      "TikTok",
+      "Influencer"
+     ]
+    },
+    {
+     "name": "Recht",
+     "terms": [
+      "UWG",
+      "Cookie-Banner",
+      "Werbung + Kennzeichnung"
+     ]
+    }
+   ],
+   "sources": [
+    {
+     "name": "HORIZONT",
+     "kind": "Fachmedium",
+     "type": "web",
+     "url": "https://www.horizont.net/"
+    },
+    {
+     "name": "W&V",
+     "kind": "Fachmedium",
+     "type": "rss",
+     "url": "https://www.wuv.de/feed/rss"
+    },
+    {
+     "name": "OnlineMarketing.de",
+     "kind": "Fachmedium",
+     "type": "rss",
+     "url": "https://onlinemarketing.de/feed"
+    }
+   ]
+  },
+  {
+   "group": 3,
+   "name": "Unternehmensberatung",
+   "jobs": "berat(er|ung)|consult|coach|trainer|moderator|consultant|consulting",
+   "topics": [
+    {
+     "name": "Beratungsmarkt",
+     "terms": [
+      "Unternehmensberatung",
+      "Beratungsmarkt",
+      "Consulting"
+     ]
+    },
+    {
+     "name": "Organisation",
+     "terms": [
+      "Change Management",
+      "Unternehmenstransformation",
+      "Organisationsentwicklung"
+     ]
+    },
+    {
+     "name": "Führung",
+     "terms": [
+      "Leadership",
+      "Coaching",
+      "Führungskräfte"
+     ]
+    },
+    {
+     "name": "Digitalisierung",
+     "terms": [
+      "Digitalisierung + Mittelstand",
+      "Prozessautomatisierung",
+      "KI-Einführung"
+     ]
+    }
+   ],
+   "sources": [
+    {
+     "name": "CONSULTING.de",
+     "kind": "Fachmedium",
+     "type": "web",
+     "url": "https://www.consulting.de/"
+    },
+    {
+     "name": "managerSeminare",
+     "kind": "Fachmedium",
+     "type": "web",
+     "url": "https://www.managerseminare.de/"
+    },
+    {
+     "name": "BDU",
+     "kind": "Verband",
+     "type": "web",
+     "url": "https://www.bdu.de/"
+    }
+   ]
+  },
+  {
+   "group": 4,
+   "name": "IT und Software",
+   "jobs": "\\bit\\b|software|entwickler|programmier|admin|informatik|devops|data|software|developer|\\bit\\b",
+   "topics": [
+    {
+     "name": "Entwicklung",
+     "terms": [
+      "Softwareentwicklung",
+      "Open Source",
+      "Programmiersprache",
+      "Softwareupdate"
+     ]
+    },
+    {
+     "name": "Betrieb und Cloud",
+     "terms": [
+      "Cloud",
+      "Kubernetes",
+      "Rechenzentrum",
+      "Microsoft Azure"
+     ]
+    },
+    {
+     "name": "Sicherheit",
+     "terms": [
+      "Sicherheitslücke",
+      "Ransomware",
+      "BSI",
+      "NIS2"
+     ]
+    },
+    {
+     "name": "KI",
+     "terms": [
+      "Sprachmodell",
+      "generative KI",
+      "KI-Agenten"
+     ]
+    }
+   ],
+   "sources": [
+    {
+     "name": "heise online",
+     "kind": "Fachmedium",
+     "type": "rss",
+     "url": "https://www.heise.de/rss/heise-atom.xml"
+    },
+    {
+     "name": "Golem.de",
+     "kind": "Fachmedium",
+     "type": "rss",
+     "url": "https://rss.golem.de/rss.php?feed=RSS2.0"
+    },
+    {
+     "name": "BSI",
+     "kind": "Institution",
+     "type": "web",
+     "url": "https://www.bsi.bund.de/"
+    },
+    {
+     "name": "Bitkom",
+     "kind": "Verband",
+     "type": "web",
+     "url": "https://www.bitkom.org/",
+     "extra": true
+    }
+   ]
+  },
+  {
+   "group": 4,
+   "name": "Medien und Journalismus",
+   "jobs": "journalis|redakt|verlag|rundfunk|podcast|autor|lektor|journalis|editor",
+   "topics": [
+    {
+     "name": "Medienmarkt",
+     "terms": [
+      "Zeitungsverlag",
+      "Zeitungsauflage",
+      "Paywall",
+      "Medienkonzern"
+     ]
+    },
+    {
+     "name": "Rundfunk",
+     "terms": [
+      "ARD",
+      "ZDF",
+      "Rundfunkbeitrag",
+      "Streaming"
+     ]
+    },
+    {
+     "name": "Handwerk",
+     "terms": [
+      "Investigativjournalismus",
+      "Faktencheck",
+      "Lokaljournalismus",
+      "KI + Journalismus"
+     ]
+    },
+    {
+     "name": "Recht",
+     "terms": [
+      "Pressefreiheit",
+      "Urheberrecht",
+      "Leistungsschutzrecht"
+     ]
+    }
+   ],
+   "sources": [
+    {
+     "name": "DWDL",
+     "kind": "Fachmedium",
+     "type": "rss",
+     "url": "https://www.dwdl.de/rss/nachrichten.xml"
+    },
+    {
+     "name": "turi2",
+     "kind": "Fachmedium",
+     "type": "rss",
+     "url": "https://www.turi2.de/feed/"
+    },
+    {
+     "name": "Übermedien",
+     "kind": "Fachmedium",
+     "type": "rss",
+     "url": "https://uebermedien.de/feed/"
+    }
+   ]
+  },
+  {
+   "group": 4,
+   "name": "Design, Foto, Film",
+   "jobs": "design|grafik|fotograf|film|illustrat|kamera|mediengestalt|design|photograph|film",
+   "topics": [
+    {
+     "name": "Gestaltung",
+     "terms": [
+      "Grafikdesign",
+      "Corporate Design",
+      "Typografie",
+      "UX Design"
+     ]
+    },
+    {
+     "name": "Foto und Film",
+     "terms": [
+      "Fotografie",
+      "Systemkamera",
+      "Filmförderung",
+      "Drohne"
+     ]
+    },
+    {
+     "name": "Werkzeuge",
+     "terms": [
+      "Adobe",
+      "Figma",
+      "Canva",
+      "KI-Bilder"
+     ]
+    },
+    {
+     "name": "Rechte und Honorare",
+     "terms": [
+      "Urheberrecht",
+      "Bildrechte",
+      "Künstlersozialkasse"
+     ]
+    }
+   ],
+   "sources": [
+    {
+     "name": "PAGE",
+     "kind": "Fachmedium",
+     "type": "rss",
+     "url": "https://page-online.de/feed/"
+    },
+    {
+     "name": "Design Tagebuch",
+     "kind": "Fachmedium",
+     "type": "rss",
+     "url": "https://www.designtagebuch.de/feed/"
+    },
+    {
+     "name": "ProfiFoto",
+     "kind": "Fachmedium",
+     "type": "rss",
+     "url": "https://www.profifoto.de/feed/"
+    }
+   ]
+  },
+  {
+   "group": 4,
+   "name": "Kultur und Veranstaltungen",
+   "jobs": "kultur|theater|museum|musik|event|veranstalt|konzert|bibliothek|theatre|museum|event manage",
+   "topics": [
+    {
+     "name": "Kulturpolitik",
+     "terms": [
+      "Kulturförderung",
+      "Kulturetat",
+      "Kulturfonds",
+      "Theaterschließung"
+     ]
+    },
+    {
+     "name": "Häuser und Programme",
+     "terms": [
+      "Museum",
+      "Theater",
+      "Ausstellung",
+      "Kulturfestival"
+     ]
+    },
+    {
+     "name": "Veranstaltungsbranche",
+     "terms": [
+      "Veranstaltungswirtschaft",
+      "Versammlungsstättenverordnung",
+      "Ticketing",
+      "Messewirtschaft"
+     ]
+    },
+    {
+     "name": "Rechte",
+     "terms": [
+      "GEMA",
+      "Künstlersozialkasse",
+      "Urheberrecht"
+     ]
+    }
+   ],
+   "sources": [
+    {
+     "name": "Kulturmanagement Network",
+     "kind": "Fachmedium",
+     "type": "web",
+     "url": "https://www.kulturmanagement.net/"
+    },
+    {
+     "name": "nachtkritik.de",
+     "kind": "Medium",
+     "type": "web",
+     "url": "https://nachtkritik.de/"
+    },
+    {
+     "name": "Event Partner",
+     "kind": "Fachmedium",
+     "type": "rss",
+     "url": "https://www.event-partner.de/feed/"
+    }
+   ]
+  },
+  {
+   "group": 4,
+   "name": "Sport und Fitness",
+   "jobs": "sport|fitness|trainer im|yoga|schwimm|platzwart|fitness|sports",
+   "topics": [
+    {
+     "name": "Verein und Verband",
+     "terms": [
+      "Sportverein",
+      "DOSB",
+      "Landessportbund",
+      "Übungsleiter",
+      "Sportvereine"
+     ]
+    },
+    {
+     "name": "Sportstätten",
+     "terms": [
+      "Sporthalle",
+      "Schwimmbad",
+      "Sportstättenförderung",
+      "Kunstrasen"
+     ]
+    },
+    {
+     "name": "Fitnessbranche",
+     "terms": [
+      "Fitnessstudio",
+      "Mitgliederzahlen",
+      "Gesundheitssport",
+      "Trainerlizenz"
+     ]
+    },
+    {
+     "name": "Wettkampf",
+     "terms": [
+      "Kreisliga",
+      "Bundesliga",
+      "Meisterschaft"
+     ]
+    }
+   ],
+   "sources": [
+    {
+     "name": "DOSB",
+     "kind": "Verband",
+     "type": "web",
+     "url": "https://www.dosb.de/"
+    },
+    {
+     "name": "fitness MANAGEMENT",
+     "kind": "Fachmedium",
+     "type": "web",
+     "url": "https://www.fitnessmanagement.de/"
+    }
+   ]
+  },
+  {
+   "group": 5,
+   "name": "Öffentliche Verwaltung",
+   "jobs": "verwaltung(?!sr)|rathaus|landkreis|beh[oö]rd|beamt|[oö]ffentliche[nr]? (dienst|sektor)|kommun|gemeinde|public administration|local government|council",
+   "topics": [
+    {
+     "name": "Digitale Verwaltung",
+     "terms": [
+      "digitale Verwaltung",
+      "E-Government",
+      "OZG",
+      "Registermodernisierung"
+     ]
+    },
+    {
+     "name": "Kommunen und Haushalt",
+     "terms": [
+      "Kommunalfinanzen",
+      "Haushaltssicherung",
+      "Kreisumlage",
+      "Städtetag"
+     ]
+    },
+    {
+     "name": "Smart City",
+     "terms": [
+      "Smart City",
+      "Smart Region",
+      "urbane Datenplattform",
+      "digitaler Zwilling"
+     ]
+    },
+    {
+     "name": "Personal",
+     "terms": [
+      "TVöD",
+      "Beamtenbesoldung",
+      "öffentlicher Dienst + Fachkräfte"
+     ]
+    }
+   ],
+   "sources": [
+    {
+     "name": "Kommune21",
+     "kind": "Fachmedium",
+     "type": "web",
+     "url": "https://www.kommune21.de/"
+    },
+    {
+     "name": "eGovernment",
+     "kind": "Fachmedium",
+     "type": "rss",
+     "url": "https://www.egovernment.de/rss/news.xml"
+    },
+    {
+     "name": "Behörden Spiegel",
+     "kind": "Fachmedium",
+     "type": "rss",
+     "url": "https://www.behoerden-spiegel.de/feed/"
+    },
+    {
+     "name": "KOMMUNAL",
+     "kind": "Fachmedium",
+     "type": "web",
+     "url": "https://kommunal.de/",
+     "extra": true
+    },
+    {
+     "name": "KGSt",
+     "kind": "Verband",
+     "type": "web",
+     "url": "https://www.kgst.de/aktuelles",
+     "extra": true
+    },
+    {
+     "name": "Deutscher Städtetag",
+     "kind": "Verband",
+     "type": "web",
+     "url": "https://www.staedtetag.de/",
+     "extra": true
+    },
+    {
+     "name": "Deutscher Landkreistag",
+     "kind": "Verband",
+     "type": "web",
+     "url": "https://www.landkreistag.de/",
+     "extra": true
+    },
+    {
+     "name": "Deutscher Städte- und Gemeindebund",
+     "kind": "Verband",
+     "type": "web",
+     "url": "https://www.dstgb.de/",
+     "extra": true
+    },
+    {
+     "name": "Bundesministerium für Digitales und Staatsmodernisierung",
+     "kind": "Institution",
+     "type": "web",
+     "url": "https://bmds.bund.de/",
+     "extra": true
+    },
+    {
+     "name": "FITKO",
+     "kind": "Institution",
+     "type": "web",
+     "url": "https://www.fitko.de/",
+     "extra": true
+    },
+    {
+     "name": "Vitako",
+     "kind": "Verband",
+     "type": "web",
+     "url": "https://www.vitako.de/",
+     "extra": true
+    },
+    {
+     "name": "Smart City Dialog",
+     "kind": "Institution",
+     "type": "web",
+     "url": "https://www.smart-city-dialog.de/",
+     "extra": true
+    },
+    {
+     "name": "eGovernment Podcast",
+     "kind": "Podcast",
+     "type": "podcast",
+     "url": "https://egovernment-podcast.com/feed/",
+     "extra": true
+    }
+   ],
+   "feeds": [
+    {
+     "name": "eGovernment Podcast: Veranstaltungen",
+     "url": "https://egovernment-podcast.com/events/liste/?ical=1"
+    }
+   ]
+  },
+  {
+   "group": 5,
+   "name": "Politik",
+   "jobs": "politik|abgeordnet|partei|referent im|lobby|landtag|bundestag|gewerkschaft|politic",
+   "topics": [
+    {
+     "name": "Bund",
+     "terms": [
+      "Bundestag",
+      "Bundesregierung",
+      "Bundesrat",
+      "Koalition"
+     ]
+    },
+    {
+     "name": "Land",
+     "terms": [
+      "Landtag",
+      "Landesregierung",
+      "Ministerpräsident",
+      "Landeshaushalt"
+     ]
+    },
+    {
+     "name": "Kommune",
+     "terms": [
+      "Kommunalwahl",
+      "Oberbürgermeister",
+      "Landrat",
+      "Kreistag"
+     ]
+    },
+    {
+     "name": "Europa",
+     "terms": [
+      "EU-Kommission",
+      "Europaparlament",
+      "EU-Verordnung"
+     ]
+    }
+   ],
+   "sources": [
+    {
+     "name": "Deutscher Bundestag",
+     "kind": "Institution",
+     "type": "rss",
+     "url": "https://www.bundestag.de/static/appdata/includes/rss/aktuellethemen.rss"
+    },
+    {
+     "name": "Tagesschau Inland",
+     "kind": "Medium",
+     "type": "rss",
+     "url": "https://www.tagesschau.de/inland/index~rss2.xml"
+    },
+    {
+     "name": "Table.Briefings",
+     "kind": "Medium",
+     "type": "web",
+     "url": "https://table.media/"
+    }
+   ]
+  },
+  {
+   "group": 5,
+   "name": "Polizei, Feuerwehr, Rettung",
+   "jobs": "polizei|feuerwehr|rettung|sanit[aä]ter|katastroph|sicherheitsdienst|wachschutz|justizvollz|police|fire (service|brigade)|rescue",
+   "topics": [
+    {
+     "name": "Einsatz und Lage",
+     "terms": [
+      "Polizei",
+      "Feuerwehreinsatz",
+      "Großbrand",
+      "Einsatzkräfte"
+     ]
+    },
+    {
+     "name": "Bevölkerungsschutz",
+     "terms": [
+      "Katastrophenschutz",
+      "Sirenen",
+      "KRITIS",
+      "Zivilschutz"
+     ]
+    },
+    {
+     "name": "Ausrüstung",
+     "terms": [
+      "Digitalfunk",
+      "Einsatzfahrzeug",
+      "Schutzausrüstung"
+     ]
+    },
+    {
+     "name": "Personal und Recht",
+     "terms": [
+      "Rettungsdienstgesetz",
+      "Feuerwehrgesetz",
+      "Gewalt gegen Einsatzkräfte"
+     ]
+    }
+   ],
+   "sources": [
+    {
+     "name": "Feuerwehr-Magazin",
+     "kind": "Fachmedium",
+     "type": "rss",
+     "url": "https://www.feuerwehrmagazin.de/feed"
+    },
+    {
+     "name": "rettungsdienst.de",
+     "kind": "Fachmedium",
+     "type": "web",
+     "url": "https://www.rettungsdienst.de/"
+    },
+    {
+     "name": "BBK",
+     "kind": "Institution",
+     "type": "web",
+     "url": "https://www.bbk.bund.de/"
+    }
+   ]
+  },
+  {
+   "group": 5,
+   "name": "Energie und Umwelt",
+   "jobs": "energie|stadtwerk|umwelt|klima|abfall|wasserwerk|naturschutz|nachhaltigkeitsm|energy|environment",
+   "topics": [
+    {
+     "name": "Energiewende",
+     "terms": [
+      "Windkraft",
+      "Photovoltaik",
+      "Stromnetz",
+      "Wasserstoff"
+     ]
+    },
+    {
+     "name": "Versorger und Preise",
+     "terms": [
+      "Stadtwerke",
+      "Strompreis",
+      "Netzentgelte",
+      "Gasnetz"
+     ]
+    },
+    {
+     "name": "Klima",
+     "terms": [
+      "Klimaschutz",
+      "Klimaanpassung",
+      "Wärmeplanung",
+      "CO2-Preis"
+     ]
+    },
+    {
+     "name": "Abfall, Wasser, Natur",
+     "terms": [
+      "Kreislaufwirtschaft",
+      "Trinkwasser",
+      "Naturschutzgebiet",
+      "Hochwasserschutz"
+     ]
+    }
+   ],
+   "sources": [
+    {
+     "name": "ZfK",
+     "kind": "Fachmedium",
+     "type": "web",
+     "url": "https://www.zfk.de/"
+    },
+    {
+     "name": "pv magazine",
+     "kind": "Fachmedium",
+     "type": "rss",
+     "url": "https://www.pv-magazine.de/feed/"
+    },
+    {
+     "name": "Umweltbundesamt",
+     "kind": "Institution",
+     "type": "web",
+     "url": "https://www.umweltbundesamt.de/"
+    }
+   ]
+  },
+  {
+   "group": 6,
+   "name": "Künstliche Intelligenz",
+   "jobs": "k[uü]nstliche intelligenz|\\bki\\b|chatbot|artificial intelligence",
+   "topics": [
+    {
+     "name": "Werkzeuge und Anwendung",
+     "terms": [
+      "künstliche Intelligenz",
+      "KI-Assistent",
+      "generative KI"
+     ]
+    },
+    {
+     "name": "Recht",
+     "terms": [
+      "KI-Verordnung",
+      "AI Act",
+      "KI-Kompetenz"
+     ]
+    },
+    {
+     "name": "Arbeitswelt",
+     "terms": [
+      "KI + Arbeitsplatz",
+      "Automatisierung"
+     ]
+    }
+   ],
+   "sources": [
+    {
+     "name": "heise online: KI",
+     "kind": "Fachmedium",
+     "type": "rss",
+     "url": "https://www.heise.de/thema/Kuenstliche-Intelligenz.xml"
+    },
+    {
+     "name": "t3n",
+     "kind": "Fachmedium",
+     "type": "rss",
+     "url": "https://t3n.de/rss.xml"
+    }
+   ]
+  },
+  {
+   "group": 6,
+   "name": "Selbstständigkeit und Gründung",
+   "jobs": "selbstst[aä]nd|selbständ|freiberuf|freelance|gr[uü]nder|start-?up|inhaber|freelance|founder|start-?up",
+   "topics": [
+    {
+     "name": "Selbstständig arbeiten",
+     "terms": [
+      "Selbstständige",
+      "Freelancer",
+      "Scheinselbstständigkeit",
+      "Kleinunternehmer"
+     ]
+    },
+    {
+     "name": "Gründen und Finanzieren",
+     "terms": [
+      "Gründung",
+      "Start-up",
+      "KfW",
+      "Gründungszuschuss"
+     ]
+    },
+    {
+     "name": "Nachfolge",
+     "terms": [
+      "Unternehmensnachfolge",
+      "Betriebsübergabe"
+     ]
+    }
+   ],
+   "sources": [
+    {
+     "name": "Gründerszene",
+     "kind": "Fachmedium",
+     "type": "rss",
+     "url": "https://www.businessinsider.de/gruenderszene/feed/"
+    },
+    {
+     "name": "impulse",
+     "kind": "Fachmedium",
+     "type": "rss",
+     "url": "https://www.impulse.de/feed"
+    },
+    {
+     "name": "VGSD",
+     "kind": "Verband",
+     "type": "web",
+     "url": "https://www.vgsd.de/"
+    }
+   ]
+  },
+  {
+   "group": 6,
+   "name": "Fördermittel",
+   "jobs": "f[oö]rder(mittel|prog|antr)|zusch[uü]ss|antragstell|grants|funding",
+   "topics": [
+    {
+     "name": "Programme",
+     "terms": [
+      "Förderprogramm",
+      "Förderaufruf",
+      "Förderrichtlinie",
+      "Fördermittel"
+     ]
+    },
+    {
+     "name": "Banken und Bund",
+     "terms": [
+      "KfW",
+      "BAFA",
+      "Investitionszuschuss"
+     ]
+    },
+    {
+     "name": "Europa",
+     "terms": [
+      "EFRE",
+      "ESF Plus",
+      "LEADER"
+     ]
+    }
+   ],
+   "sources": [
+    {
+     "name": "Förderdatenbank des Bundes",
+     "kind": "Institution",
+     "type": "web",
+     "url": "https://www.foerderdatenbank.de/"
+    },
+    {
+     "name": "KfW",
+     "kind": "Institution",
+     "type": "web",
+     "url": "https://www.kfw.de/"
+    }
+   ]
+  },
+  {
+   "group": 6,
+   "name": "Datenschutz und Cybersicherheit",
+   "jobs": "datenschutz|informationssicherheit|cyber|privacy|security",
+   "topics": [
+    {
+     "name": "Datenschutz",
+     "terms": [
+      "DSGVO",
+      "Datenschutzbeauftragter",
+      "Datenpanne",
+      "DSGVO + Bußgeld"
+     ]
+    },
+    {
+     "name": "Angriffe",
+     "terms": [
+      "Cyberangriff",
+      "Phishing",
+      "Ransomware"
+     ]
+    },
+    {
+     "name": "Pflichten",
+     "terms": [
+      "NIS2",
+      "BSI",
+      "IT-Grundschutz"
+     ]
+    }
+   ],
+   "sources": [
+    {
+     "name": "BSI",
+     "kind": "Institution",
+     "type": "web",
+     "url": "https://www.bsi.bund.de/"
+    },
+    {
+     "name": "heise Security",
+     "kind": "Fachmedium",
+     "type": "rss",
+     "url": "https://www.heise.de/security/feed.xml"
+    },
+    {
+     "name": "Dr. Datenschutz",
+     "kind": "Fachmedium",
+     "type": "rss",
+     "url": "https://www.dr-datenschutz.de/feed/"
+    }
+   ]
+  }
+ ],
+ "hide": [
+  {
+   "name": "Blaulicht",
+   "terms": [
+    "Polizei",
+    "Unfall",
+    "Blitzer",
+    "Vermisste",
+    "Randale"
+   ],
+   "fields": [
+    "Polizei, Feuerwehr, Rettung",
+    "Kfz und Werkstatt",
+    "Logistik und Verkehr"
+   ]
+  },
+  {
+   "name": "Amateursport",
+   "terms": [
+    "Kreisliga",
+    "Kreisklasse",
+    "Kreispokal"
+   ],
+   "fields": [
+    "Sport und Fitness"
+   ]
+  },
+  {
+   "name": "Feste und Konzerte",
+   "terms": [
+    "Konzert",
+    "Kirmes",
+    "Weihnachtsmarkt",
+    "Wochenmarkt"
+   ],
+   "fields": [
+    "Kultur und Veranstaltungen",
+    "Gastronomie und Hotel",
+    "Einzelhandel",
+    "Reisen und Tourismus"
+   ]
+  },
+  {
+   "name": "Prominente",
+   "terms": [
+    "Promi",
+    "Royals",
+    "Dschungelcamp"
+   ],
+   "fields": [
+    "Medien und Journalismus"
+   ]
+  },
+  {
+   "name": "Glücksspiel und Horoskope",
+   "terms": [
+    "Lotto",
+    "Horoskop",
+    "Gewinnzahlen"
+   ],
+   "fields": []
+  }
+ ],
+ "ambiguous": [
+  "Aalen",
+  "Acht",
+  "Ahlen",
+  "Ahorn",
+  "Albrechts",
+  "Alf",
+  "Alpen",
+  "Altenheim",
+  "Au",
+  "Aue",
+  "Auen",
+  "Ausleben",
+  "Bach",
+  "Balge",
+  "Bann",
+  "Bark",
+  "Bengel",
+  "Benz",
+  "Berg",
+  "Berge",
+  "Bergen",
+  "Bescheid",
+  "Besitz",
+  "Biere",
+  "Binnen",
+  "Boden",
+  "Bodensee",
+  "Bogen",
+  "Brand",
+  "Brecht",
+  "Breit",
+  "Brest",
+  "Bruch",
+  "Brunnen",
+  "Brücken",
+  "Brügge",
+  "Brühl",
+  "Buch",
+  "Buchen",
+  "Bunde",
+  "Burg",
+  "Burgen",
+  "Böhme",
+  "Bücken",
+  "Bühne",
+  "Büttel",
+  "Chiemsee",
+  "Damm",
+  "Dill",
+  "Dingen",
+  "Drogen",
+  "Dümmer",
+  "Egeln",
+  "Eich",
+  "Eiche",
+  "Eichen",
+  "Einig",
+  "Elbe",
+  "Elend",
+  "Elster",
+  "Empfingen",
+  "Engeln",
+  "Engen",
+  "Enger",
+  "Erden",
+  "Ernst",
+  "Esche",
+  "Essen",
+  "Fahren",
+  "Felde",
+  "Fell",
+  "Fellen",
+  "Feucht",
+  "Filz",
+  "Fisch",
+  "Floß",
+  "Forst",
+  "Frankenstein",
+  "Friedland",
+  "Gartenstadt",
+  "Gering",
+  "Giften",
+  "Glashütten",
+  "Glatten",
+  "Graben",
+  "Grub",
+  "Grube",
+  "Gräben",
+  "Gutenberg",
+  "Göttin",
+  "Haag",
+  "Haan",
+  "Haar",
+  "Hagen",
+  "Hahn",
+  "Hain",
+  "Halbe",
+  "Halle",
+  "Hamm",
+  "Haste",
+  "Hatten",
+  "Hausen",
+  "Hausten",
+  "Hecken",
+  "Heere",
+  "Heeren",
+  "Hehlen",
+  "Heide",
+  "Heiden",
+  "Heinrichs",
+  "Hemme",
+  "Heringen",
+  "Herold",
+  "Hirten",
+  "Hof",
+  "Hohn",
+  "Holm",
+  "Holt",
+  "Holzen",
+  "Horn",
+  "Horst",
+  "Häusern",
+  "Hütten",
+  "Igel",
+  "Insel",
+  "Jucken",
+  "Kalt",
+  "Kamen",
+  "Kapellen",
+  "Karl",
+  "Kerben",
+  "Kirchen",
+  "Klötze",
+  "Kommen",
+  "Korb",
+  "Kordel",
+  "Kork",
+  "Kotzen",
+  "Krempe",
+  "Krempel",
+  "Kuchen",
+  "Kuhlen",
+  "Kummer",
+  "Körner",
+  "Küsten",
+  "Lachen",
+  "Lage",
+  "Lahn",
+  "Langen",
+  "Lanze",
+  "Lauben",
+  "Lauf",
+  "Laufen",
+  "Lauter",
+  "Leck",
+  "Leer",
+  "Lehre",
+  "Lenzen",
+  "Lichte",
+  "Lichtenberg",
+  "Lieblos",
+  "Lind",
+  "Linden",
+  "Lindenberg",
+  "Lindern",
+  "Lippe",
+  "List",
+  "Lohne",
+  "Lotte",
+  "Lug",
+  "Löhne",
+  "Macken",
+  "Mandel",
+  "Mantel",
+  "Marl",
+  "Marne",
+  "Mauer",
+  "Mauern",
+  "Mehren",
+  "Meine",
+  "Melle",
+  "Mengen",
+  "Milz",
+  "Moos",
+  "Motten",
+  "Müden",
+  "Müssen",
+  "Nagel",
+  "Nahe",
+  "Nassau",
+  "Nebel",
+  "Nette",
+  "Netze",
+  "Nieste",
+  "Norden",
+  "Nützen",
+  "Ohne",
+  "Osten",
+  "Otter",
+  "Pech",
+  "Perl",
+  "Petting",
+  "Platten",
+  "Polle",
+  "Pommern",
+  "Pracht",
+  "Preist",
+  "Puls",
+  "Rahm",
+  "Rain",
+  "Rauen",
+  "Recke",
+  "Regen",
+  "Rehe",
+  "Reich",
+  "Riegel",
+  "Ringe",
+  "Roden",
+  "Rohr",
+  "Rom",
+  "Rosa",
+  "Rot",
+  "Roth",
+  "Rust",
+  "Röcken",
+  "Saal",
+  "Sachsen",
+  "Salm",
+  "Salz",
+  "Salzburg",
+  "Sand",
+  "Sande",
+  "Schaffhausen",
+  "Scheuern",
+  "Schieren",
+  "Schilda",
+  "Schlangen",
+  "Schlegel",
+  "Schleife",
+  "Schlitz",
+  "Schmelz",
+  "Schmitt",
+  "Schotten",
+  "Schuld",
+  "Schutz",
+  "Schwall",
+  "Schwarzen",
+  "Schwollen",
+  "Schönbrunn",
+  "Seelen",
+  "Seifen",
+  "Senden",
+  "Singen",
+  "Sinn",
+  "Sonnen",
+  "Spalt",
+  "Speicher",
+  "Spessart",
+  "Springe",
+  "Stapel",
+  "Stegen",
+  "Stein",
+  "Steinen",
+  "Stelle",
+  "Stemmen",
+  "Stiege",
+  "Stoltenberg",
+  "Strahlungen",
+  "Strande",
+  "Stößen",
+  "Süßen",
+  "Tanne",
+  "Tauche",
+  "Tessin",
+  "Treuen",
+  "Triebes",
+  "Trogen",
+  "Ulla",
+  "Ulmen",
+  "Userin",
+  "Vagen",
+  "Verl",
+  "Viereck",
+  "Vogt",
+  "Wahns",
+  "Wald",
+  "Wallen",
+  "Wangen",
+  "Waren",
+  "Wedel",
+  "Wehr",
+  "Weibern",
+  "Weiden",
+  "Weil",
+  "Weiler",
+  "Weisen",
+  "Weiten",
+  "Welle",
+  "Wellen",
+  "Welt",
+  "Wenden",
+  "Werben",
+  "Werder",
+  "Werl",
+  "Weste",
+  "Wetter",
+  "Widdern",
+  "Wies",
+  "Wiesen",
+  "Winden",
+  "Winzer",
+  "Wirft",
+  "Wisch",
+  "Wissen",
+  "Wolken",
+  "Wust",
+  "Zell",
+  "Zimmern",
+  "Übersee"
+ ]
+}

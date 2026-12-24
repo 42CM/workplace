@@ -30,6 +30,7 @@ import neu  # noqa: E402
 import quellen  # noqa: E402
 import quellenvorschlag as qv  # noqa: E402
 import server  # noqa: E402
+import topics  # noqa: E402
 import unterwegs  # noqa: E402
 import vorschlag  # noqa: E402
 import workplace  # noqa: E402
@@ -1709,6 +1710,89 @@ class FirstSetup(unittest.TestCase):
     def test_suggested_folder_is_not_created(self):
         self.assertTrue(einrichtung.suggest_folder().endswith("Meine Notizen"))
         self.assertTrue(einrichtung.suggest_folder("en").endswith("My Notes"))
+
+
+
+class TopicsAndRegions(unittest.TestCase):
+    """2.1.12: Arbeitsfelder, Umkreis und Bundesländer für alle Berufe."""
+    def region(self, *terms):
+        return topics.Region([{"name": t, "terms": [t]} for t in terms], c.term_rx)
+
+    def test_radius_and_states(self):
+        r = self.region("PLZ 30159 + 50 km")
+        for text, want in (("Neue Kita in Hannover", True), ("Unfall bei Lehrte", True), ("Kita in Celle eröffnet", True), ("München baut", False), ("Der Rat tagt", False)):
+            self.assertEqual(bool(r.search(text)), want, text)
+        self.assertEqual(r.largest(1), ["Hannover"])
+        self.assertTrue(self.region("Bundesland Hessen").search("Neues Freibad in Kassel"))
+        self.assertFalse(self.region("Bundesland Hessen").search("Neues Freibad in Hannover"))
+        self.assertTrue(self.region("Harz").search("Schnee im Harz"))
+
+    def test_ambiguous_place_names_need_context(self):
+        r = self.region("PLZ 45127 + 10 km")
+        self.assertFalse(r.search("Kinder und gesundes Essen"))
+        self.assertTrue(r.search("Neue Schule in Essen"))
+
+    def test_both_words_must_appear(self):
+        rx = c.term_rx("Schule + Inklusion")
+        self.assertTrue(rx.search("Inklusion an der Schule"))
+        self.assertFalse(rx.search("Die Schule beginnt"))
+
+    def test_news_search_only_on_request(self):
+        field = topics.catalog()["fields"][0]
+        T = {"themen": [{"name": topics.topic_key(field["name"], t["name"]), "terms": t["terms"]} for t in field["topics"]], "suche": []}
+        r = self.region("PLZ 30159 + 50 km")
+        self.assertEqual(list(topics.search_sources(T, r)), [])
+        T["suche"] = [{"name": field["name"], "terms": ["Region"]}]
+        found = topics.search_sources(T, r)
+        self.assertTrue(found and all("news.google.com" in s["url"] and "Hannover" in s["url"] for s in found))
+
+    def test_catalogue_is_complete(self):
+        cat = topics.catalog()
+        names = [f["name"] for f in cat["fields"]]
+        self.assertEqual(len(names), len(set(names)))
+        for f in cat["fields"]:
+            re.compile(f["jobs"])
+            self.assertTrue(0 <= f["group"] < len(cat["groups"]) and len(f["topics"]) >= 3 and f["sources"], f["name"])
+            for s in f["sources"]:
+                self.assertRegex(s["url"], r"^https://")
+        self.assertEqual([n for h in cat["hide"] for n in h["fields"] if n not in names], [])
+        self.assertEqual([n for n in ("Hannover", "Kassel", "Passau") if not any(t[0] == n for t in topics.places()["towns"])], [])
+        en = Review216.en if hasattr(Review216, "en") else None
+        if en is None:
+            Review216.setUpClass()
+            en = Review216.en
+        labels = cat["groups"] + names + [t["name"] for f in cat["fields"] for t in f["topics"]] + [h["name"] for h in cat["hide"]] + [s["kind"] for f in cat["fields"] for s in f["sources"]]
+        self.assertEqual(sorted({x for x in labels if x not in en["full"]}), [])
+
+    def test_existing_users_keep_their_reader_roles(self):
+        old = c.CONFIG_PATH
+        with tempfile.TemporaryDirectory() as d:
+            try:
+                for text, want in (('{"vault_path": "/tmp/x"}', "Politik und Rat"), ('{"vault_path": ""}', None), ('{"vault_path": "/tmp/x", "app": {"leser": [{"name": "Eigene", "blick": "x"}]}}', "Eigene")):
+                    c.CONFIG_PATH = Path(d) / "config.json"
+                    c.CONFIG_PATH.write_text(text, encoding="utf-8")
+                    server.keep_reader_roles()
+                    server.keep_reader_roles()
+                    roles = json.loads(c.CONFIG_PATH.read_text(encoding="utf-8-sig"))["app"]["leser"]
+                    self.assertEqual(roles[0]["name"] if roles else None, want)
+            finally:
+                c.CONFIG_PATH = old
+
+    def test_saving_a_selection_keeps_everything_else(self):
+        root = Path(c.__file__).resolve().parent
+        with tempfile.TemporaryDirectory() as d:
+            v = Path(d)
+            f = v / quellen._rel_news()
+            f.parent.mkdir(parents=True, exist_ok=True)
+            text = (root / "vorlagen" / "Vault" / "00 Cockpit" / "Quellen.md").read_text(encoding="utf-8")
+            text = text.replace("### Region\n", "### Region\n- **Bergland:** Bergland, Obertal\n", 1).rstrip() + "\n\n## Eigene Notizen\n\nBleibt stehen.\n"
+            f.write_text(text, encoding="utf-8")
+            r = quellen.selection_save(v, {}, {"themen": [{"name": "Werkstatt", "terms": ["Rückruf"]}]}, [{"name": "Beispiel", "art": "rss", "url": "https://example.org/feed", "bezug": "Werkstatt"}] * 2)
+            new = f.read_text(encoding="utf-8")
+            self.assertEqual(r["added"], 1)
+            self.assertEqual(new.count("https://example.org/feed"), 1)
+            for x in ("- **Bergland:** Bergland, Obertal", "- **Werkstatt:** Rückruf", "Bleibt stehen."):
+                self.assertIn(x, new)
 
 
 if __name__ == "__main__":

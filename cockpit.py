@@ -22,6 +22,7 @@ from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from pathlib import Path
 
 import daten
+import topics
 
 APP_DIR = Path(__file__).resolve().parent                       # Programmcode
 DATA_DIR = Path(os.environ.get("BRIEFING_DATA") or APP_DIR)     # Einstellungen, Daten, Sicherungen, Protokolle
@@ -1863,18 +1864,8 @@ EV_STOP = set("der die das und für fur von mit ohne im in am an auf aus zum zur
 EV_STATES = {"bayern", "berlin", "hamburg", "bremen", "hessen", "sachsen", "thüringen", "brandenburg", "saarland",
              "niedersachsen", "schleswig-holstein", "rheinland-pfalz", "nordrhein-westfalen", "baden-württemberg",
              "mecklenburg-vorpommern", "sachsen-anhalt", "deutschland"}
-EV_NDS = re.compile(r"niedersachs|hannover|göttingen|hildesheim|braunschweig|osnabrück|oldenburg|wolfsburg|"
-                    r"lüneburg|celle|nienburg|einbeck|goslar|salzgitter|\bnst\b|it\.n", re.I)
-EV_THEMES = [("Smart City", r"smart.?cit|smart.?country|smart.?region|urban|stadtentwicklung"),
-             ("Resilienz", r"resilien|krisen|zivilschutz|katastroph"),
-             ("Souveränität", r"souverän|open.?source|wahlfreiheit|unabhängig"),
-             ("KI", r"\bki\b|künstliche intelligenz|\bai\b"),
-             ("Daten", r"open.?data|daten"),
-             ("Kommunen", r"kommun|landkreis|städte|gemeinde|bürgermeister|rathaus"),
-             ("Förderung", r"förder"),
-             ("Cybersicherheit", r"cyber|it-sicherheit|security|it-sa"),
-             ("Verwaltung", r"verwaltung|e-?government|staat|ozg|govtech|public.?sector|öffentlich"),
-             ("Netzwerk", r"barcamp|netzwerk|friends|community|politischer abend")]
+# Rückfallwert ohne eigene Themen: nur Netzwerktreffen, alles andere richtet sich nach den Themen des Nutzers
+EV_THEMES = [("Netzwerk", r"barcamp|netzwerk|friends|community|stammtisch")]
 
 
 # Art einer Veranstaltung: zuerst aus den Kategorien des Feeds, sonst aus dem Titel. „Aktionstag“ zählt als Konferenz.
@@ -2046,15 +2037,9 @@ def region_and_themes(vault: Path):
         t = load_news_terms(vault, {})
     except Exception:
         t = {"region": [], "themen": []}
-    reg = [r for r in t["region"] if r["terms"]]
-    name = reg[0]["name"] if reg else ""
-    words = [w for r in reg for w in [r["name"]] + r["terms"] if w and not re.fullmatch(r"deine region|bundesland|größere städte", w, re.I)]
-    rx = re.compile("|".join(re.escape(w) for w in words), re.I) if words else None
-    th = [(x["name"], "|".join(re.escape(w) for w in x["terms"])) for x in t["themen"] if x["terms"]]
-    themes = th + [EV_THEMES[-1]] if th else EV_THEMES
-    if name.lower().startswith("deine region"):
-        name, rx = "", None
-    return name, rx, themes
+    reg = topics.Region(t["region"], lambda w: re.compile(re.escape(w), re.I), loose=True)
+    th = [(x["name"], "|".join(term_pattern(w) for w in x["terms"])) for x in t["themen"] if x["terms"]]
+    return reg.name, reg or None, th + EV_THEMES
 
 
 def load_events(vault: Path, cal_events, today, cal_until):
@@ -2224,10 +2209,10 @@ def load_news_sources(vault: Path):
 
 
 def load_news_terms(vault: Path, insts):
-    """Suchbegriffe aus Quellen.md: Kunden (mit Kuerzel), Themen, Region, Politik, Ausblenden."""
+    """Suchbegriffe aus Quellen.md: Kunden (mit Kuerzel), Themen, Region, Politik, Ausblenden, Suche."""
     text = read(vault / NEWS_FILE)
     m = re.search(r"^##\s+Suchbegriffe\s*$(.*?)(?=^##\s|\Z)", text, re.M | re.S)
-    out = {"kunden": [], "themen": [], "region": [], "politik": [], "ausblenden": []}
+    out = {"kunden": [], "themen": [], "region": [], "politik": [], "ausblenden": [], "suche": []}
     sub = ""
     split = lambda x: [t.strip() for t in x.split(",") if t.strip()]
     for line in (m.group(1) if m else "").split("\n"):
@@ -2245,17 +2230,32 @@ def load_news_terms(vault: Path, insts):
             out["kunden"].append({"k": head, "name": name, "terms": split(terms)})
         else:
             key = "region" if sub.startswith("region") else "politik" if sub.startswith("politik") else \
-                "ausblenden" if sub.startswith("ausblend") else "themen"
+                "ausblenden" if sub.startswith("ausblend") else "suche" if sub.startswith("suche") else "themen"
             out[key].append({"name": head, "terms": split(rest.lstrip(":"))})
     return out
 
 
-def term_rx(term):
-    t = term.strip()
+def term_exact(t):
     # Abkuerzungen in Grossbuchstaben (OZG, KRITIS, NIS2) nur in genau dieser Schreibweise und als ganzes Wort
-    exact = len(t) <= 8 and t.upper() == t and re.search(r"[A-ZÄÖÜ]", t)
-    pat = r"(?<![\wÄÖÜäöüß])" + re.escape(t) + (r"(?![\wÄÖÜäöüß])" if len(t) <= 5 or exact else "")
-    return re.compile(pat, 0 if exact else re.I)
+    return bool(len(t) <= 8 and t.upper() == t and re.search(r"[A-ZÄÖÜ]", t))
+
+
+def term_rx(term):
+    parts = [t.strip() for t in re.split(r"\s\+\s", term.strip()) if t.strip()]
+    if len(parts) > 1:         # „Kita + Inklusion“: beide Wörter kommen vor, egal wo
+        return re.compile(r"\A" + "".join(r"(?=[\s\S]*(?%si:%s))" % ("-" if term_exact(t) else "", _word_pattern(t)) for t in parts), re.I)
+    t = parts[0] if parts else ""
+    return re.compile(_word_pattern(t), 0 if term_exact(t) else re.I)
+
+
+def _word_pattern(t):
+    return r"(?<![\wÄÖÜäöüß])" + re.escape(t) + (r"(?![\wÄÖÜäöüß])" if len(t) <= 5 or term_exact(t) else "")
+
+
+def term_pattern(term):
+    """Suchbegriff als Muster für Veranstaltungen (ohne Wortgrenzen)."""
+    parts = [t.strip() for t in re.split(r"\s\+\s", term) if t.strip()]
+    return re.escape(term) if len(parts) < 2 else r"\A" + "".join(r"(?=[\s\S]*%s)" % re.escape(t) for t in parts)
 
 
 def strip_html(s):
@@ -2421,18 +2421,16 @@ def news_trigger(sources, force=False):
         threading.Thread(target=news_worker, args=(sources,), daemon=True).start()
 
 
-BG_TERMS = ["Digitalisierung", "Digitalstrategie", '"Smart City"', "Resilienz", "Katastrophenschutz", "Fördermittel",
-            "KI", '"Open Data"', "Verwaltungsmodernisierung", "Datenplattform"]
+BG_TERMS = []           # Rückfallwert ohne eigene Themen: nur nach dem Namen suchen
 BG_TTL = 24 * 3600
 
 
 def bg_sources(kunden, themen=None):
     """Je Kunde eine Google-News-Suche 'Kunde + deine Themen' fuer den Rueckblick auf sechs Monate."""
-    from urllib.parse import quote_plus
     words = []
     for t in themen or []:
         for w in t["terms"][:2]:
-            w = ('"%s"' % w) if " " in w else w
+            w = topics.quoted(w)
             if w not in words:
                 words.append(w)
     words = words[:12] or BG_TERMS
@@ -2440,21 +2438,22 @@ def bg_sources(kunden, themen=None):
     for k in kunden:
         if not k["terms"]:
             continue
-        q = '"%s" (%s)' % (k["terms"][0], " OR ".join(words))
+        q = '"%s"' % k["terms"][0] + (" (%s)" % " OR ".join(words) if words else "")
         out.append({"name": "Hintergrund: " + k["name"], "art": "rss", "bezug": k["k"], "section": "Hintergrund",
                     "status": "", "bg": True, "ttl": BG_TTL,
-                    "url": "https://news.google.com/rss/search?q=%s&hl=de&gl=DE&ceid=DE:de" % quote_plus(q)})
+                    "url": topics.google_url(q)})
     return out
 
 
 def build_news(vault: Path, insts, people, proj_inst, today):
     terms = load_news_terms(vault, insts)
     kunden, themen = terms["kunden"], terms["themen"]
-    sources = load_news_sources(vault)
-    news_trigger(sources + bg_sources(kunden, themen))
+    region = topics.Region(terms["region"], term_rx)
+    sources = load_news_sources(vault) + topics.search_sources(terms, region)
+    background = bg_sources(kunden, themen)
+    news_trigger(sources + background)
     krx = [(k, [term_rx(t) for t in k["terms"]]) for k in kunden if k["terms"]]
     trx = [(t, [term_rx(x) for x in t["terms"]]) for t in themen if t["terms"]]
-    rrx = [term_rx(x) for g in terms["region"] for x in g["terms"]]
     polrx = [term_rx(x) for g in terms["politik"] for x in g["terms"]]
     exrx = [term_rx(x) for g in terms["ausblenden"] for x in g["terms"]]
     prx = []
@@ -2467,7 +2466,10 @@ def build_news(vault: Path, insts, people, proj_inst, today):
         for k in ks:
             inst_projects.setdefault(k, []).append(pr)
     cutoff = (today - dt.timedelta(days=183)).isoformat()
-    nds_sections = {s["name"] for s in sources if re.search(r"niedersachs", s["section"] + " " + s["name"], re.I)}
+    # Quellen, die schon dem Namen oder Abschnitt nach zur Region gehören („Niedersachsen“ auch in „Niedersächsisch“ ohne Endung)
+    stems = [re.sub(r"en$", "", w.lower()) for w in [r["name"] for r in terms["region"]] + [a[1] for a in region.areas if a[0] == "state"] if len(w) > 4]
+    regional = {s["name"] for s in sources if s.get("regional") or any(w in (s["section"] + " " + s["name"]).lower() for w in stems)}
+    any_topic = bool(trx or polrx)
     with _news_lock:
         raw = [dict(v) for v in _news["items"].values() if (v.get("date") or "")[:10] >= cutoff]
     seen_titles, items = set(), []
@@ -2486,17 +2488,17 @@ def build_news(vault: Path, insts, people, proj_inst, today):
         th = [t["name"] for t, rx in trx if any(r.search(txt) for r in rx)]
         th_title = [t["name"] for t, rx in trx if any(r.search(title) for r in rx)]
         pol = any(r.search(txt) for r in polrx)
-        reg = any(r.search(txt) for r in rrx) or it.get("source") in nds_sections
+        reg = region.search(txt) or it.get("source") in regional
         # Kunde nur aus der Quelle (Lokalpresse, Google-News-Suche zum Kunden): zaehlt nur mit Thema
         ks_src = [k for k in (x.strip() for x in re.split(r"[,;]", it.get("bezug", ""))) if k in insts and k not in ks]
         excluded = any(r.search(title) for r in exrx) and not th_title
         if excluded:
             level = ""
-        elif ps or (ks and (th or pol)) or (ks_src and th_title):   # nur Lokalpresse: Thema muss in der Ueberschrift stehen
+        elif ps or (ks and (th or pol or not any_topic)) or (ks_src and th_title):   # nur Lokalpresse: Thema muss in der Ueberschrift stehen
             level = "kunde"
         elif th and not (ks_src and not th_title):   # Lokalpresse ohne Thema in der Ueberschrift: raus
             level = "thema"
-        elif reg and pol:
+        elif (reg or region.everywhere) and pol:
             level = "thema"
         else:
             level = ""
@@ -2510,14 +2512,14 @@ def build_news(vault: Path, insts, people, proj_inst, today):
             items.append(it)
     items.sort(key=lambda x: x.get("date") or "", reverse=True)
     src_info = []
-    for s in sources + bg_sources(kunden, themen):
+    for s in sources + background:
         st = _news["src"].get(s["url"], {})
         src_info.append({"name": s["name"], "url": s["url"], "art": s["art"], "section": s["section"], "bezug": s["bezug"],
                          "mode": st.get("mode") or ("" if not st else "fehler"), "err": st.get("err"), "count": st.get("count", 0),
-                         "bg": bool(s.get("bg")), "newest": st.get("newest"), "stand": dt.datetime.fromtimestamp(st["t"]).isoformat(timespec="minutes") if st.get("t") else None})
+                         "bg": bool(s.get("bg")), "search": s["section"] == "Nachrichtensuche", "newest": st.get("newest"), "stand": dt.datetime.fromtimestamp(st["t"]).isoformat(timespec="minutes") if st.get("t") else None})
     return {"items": items, "sources": src_info, "kunden": [{"k": k["k"], "name": k["name"]} for k in kunden],
-            "themen": [t["name"] for t in themen] + (["Politik"] if terms["politik"] else []), "busy": _news["busy"], "path": NEWS_FILE,
-            "region": next((r["name"] for r in terms["region"] if r["terms"] and not r["name"].lower().startswith("deine region")), "")}
+            "themen": [t["name"] for t in themen] + (["Politik"] if polrx else []), "busy": _news["busy"], "path": NEWS_FILE,
+            "region": region.name}
 
 
 def export_news(vault: Path, news, today):
