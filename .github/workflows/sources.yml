@@ -1,0 +1,34 @@
+name: Quellen-Prüfung
+# Ruft jede Quelle des Themenkatalogs (web/fields.json) einmal ab: antwortet sie, ist ihr Feed aktuell?
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 5 3 * *"
+  pull_request:
+    paths: ["web/fields.json", "werkzeuge/check_sources.py", ".github/workflows/sources.yml"]
+  push:
+    branches: ["claude/**"]
+    paths: ["web/fields.json", "werkzeuge/build_places.py", ".github/workflows/sources.yml"]
+permissions:
+  contents: read
+jobs:
+  sources:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Quellen abrufen
+        run: python werkzeuge/check_sources.py --write
+      - name: Orte bauen
+        if: always()
+        run: python werkzeuge/build_places.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: catalog
+          path: |
+            web/fields.json
+            web/places.json
