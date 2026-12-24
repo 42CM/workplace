@@ -1308,7 +1308,7 @@ CHG_NEUTRAL = [
     ("mit Schritten für Outlook, Google, Apple und Nextcloud, im", "mit Schritten für die verbreiteten Kalenderprogramme, im"),
     ("Wer in Outlook den HTML-Link statt des ICS-Links kopiert oder in Nextcloud den Link zur Ansicht, bekommt ihn", "Wer den Link zur Ansicht statt des Kalender-Links kopiert, bekommt ihn bei einigen Anbietern"),
     ("Word, Excel, PowerPoint, PDF, Markdown und Text", "Dokumente, Tabellen, Präsentationen, PDF und Text"),
-    ("Suche in Google News", "Nachrichtensuche"), ("gehen an Google, aber", "gehen an den Suchdienst, aber"),
+    ("**Suche in Google News** auf Wunsch:", "**Nachrichtensuche** auf Wunsch:"), ("deiner Region an Google, aber", "deiner Region an den Suchdienst, aber"),
     ("LinkedIn, Mastodon und Bluesky lassen sich", "Drei soziale Netzwerke lassen sich"), ("mit zu LinkedIn, Mastodon und Bluesky", "mit in die verbundenen Netzwerke"), (" X wird nicht unterstützt.", ""),
     ("Hinweis zu LinkedIn:** Die Verbindung geht nicht direkt mit dem privaten LinkedIn-Konto, sondern nur über eine selbst angelegte App bei LinkedIn Developers.", "Hinweis zum beruflichen Netzwerk:** Die Verbindung braucht eine selbst angelegte App im Entwicklerbereich des Netzwerks, das private Konto allein genügt nicht."),
     ("in Obsidian", "im Vault"), ("LinkedIn-Impressionen je Woche aus der Excel-Statistik", "Impressionen je Woche aus der Statistik-Tabelle"),
