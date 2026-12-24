@@ -833,7 +833,7 @@ def build_ui():
     data = {
         "version": VERSION, "today": today.isoformat(), "generated": now.isoformat(timespec="seconds"),
         "vault_name": cfg["vault_name"], "vault_path": cfg["vault_path"], "calendar": d["calendar"],
-        "days": [x.isoformat() for x in wd], "weekev": weekev, "allday": allday, "calev": calev, "calad": calad, "cap": cap,
+        "days": [x.isoformat() for x in wd], "planev": plan_days(Path(cfg["vault_path"])), "weekev": weekev, "allday": allday, "calev": calev, "calad": calad, "cap": cap,
         "todays": todays, "belegt": belegt, "upcoming": upcoming, "upcoming_p": upcoming_p,
         "kunden": kunden, "newsK": [nf(n) for n in items if n["level"] == "kunde"][:40],
         "newsT": [nf(n) for n in items if n["level"] == "thema"][:40],
@@ -2039,6 +2039,19 @@ def plan_export_soon(cfg, wait=0.6):
         t.start()
 
 
+def plan_days(vault):
+    """Meilensteine aller Projekte für den Kalender, {Tag: [{id, name, project, reached}]}."""
+    out = {}
+    try:
+        if workplace.kern_on(vault):
+            for name, x in workplace.kern_read(vault, project_plan.overview).items():
+                for m in x["milestones"]:
+                    out.setdefault(m["due_on"], []).append({"id": m["id"], "name": m["name"], "project": name, "reached": m["reached"]})
+    except Exception:                       # der Kalender zeigt sich auch ohne Plan
+        traceback.print_exc()
+    return out
+
+
 def plan_from_file(vault, filed, v):
     """Angaben aus einer abgelegten Datei als Vorschläge im Projektplan. Ein Fehler hier hält die Ablage nicht auf."""
     if not v.get("plan") or not filed.get("projekt") or not workplace.kern_on(vault):
@@ -2051,9 +2064,14 @@ def plan_from_file(vault, filed, v):
 
 
 def plan_view(cfg, vault, name):
+    ui = ui_get(wait=False) or {}
+
     def read(k):
         v = project_plan.view(k, name)
         pid = v["project"]["id"]
+        # Dieselben Termine wie auf dem Schreibtisch: auch solche, die nur an Stichwort oder Kunde erkannt sind
+        keys = {e["key"] for x in ("todays", "upcoming", "upcoming_p") for e in ui.get(x) or [] if e.get("project") == v["project"]["name"]}
+        v["meetings"] = sorted(v["meetings"] + project_plan.meetings_of_keys(k, keys), key=lambda m: m["start"])
         v["loose"] = [{"tid": "A-%d" % r["nr"], "text": r["text"], "due": r["frist"], "path": r["pfad"]} for r in k.db.execute(
             "SELECT * FROM aufgabe WHERE projekt_id = ? AND status = 'offen' AND nr NOT IN (SELECT aufgabe_nr FROM package_task) ORDER BY frist IS NULL, frist, nr LIMIT 200", (pid,))]
         v["loose"] += [{"tid": task_key(t), "text": t["text"], "due": t["due"], "path": t["path"]} for t in free_tasks(k, vault, pid)]
@@ -2121,6 +2139,30 @@ def plan_task_toggle(vault, tid, done):
         k.aufgabe_setzen(tid, status="erledigt" if done else "offen")
 
 
+def plan_tasks_create(vault, cfg, name, ids):
+    """Übernommene Aufgaben zuerst in die Projektnotiz schreiben, dort hat jede Aufgabe ihren Platz. Gibt {Vorschlag: [Nummern]}.
+    Steht eine Aufgabe mit demselben Wortlaut schon offen im Projekt, wird diese genommen."""
+    def read(k):
+        want = project_plan.suggested_tasks(k, name, ids)
+        pid = project_plan.project_id(k, name)
+        have = {r["text"].casefold(): r["nr"] for r in k.db.execute("SELECT nr, text FROM aufgabe WHERE projekt_id = ? AND status = 'offen' AND nr NOT IN (SELECT aufgabe_nr FROM package_task)", (pid,))}
+        return want, have, k.get("projekt", pid)["notiz_pfad"]
+    want, have, rel = workplace.kern_read(vault, read)
+    rows, out = [], {}
+    for x, d in want.items():
+        out[x] = []
+        for text, due in [(d["text"], d["due"])] + [(t, "") for t in d["subtasks"]]:
+            nr = have.pop(text.casefold(), None)
+            if nr is None:
+                rows.append((x, len(out[x]), text, due))
+            out[x].append(nr)
+    if rows:
+        for (x, i, _, _), tid in zip(rows, workplace.tasks_add(vault, cfg, rel, [(t, due) for _, _, t, due in rows])):
+            out[x][i] = int(tid[2:])
+        aufr_sync(vault)
+    return out
+
+
 def plan_voice(cfg, vault, name, text):
     """Gesprochene Beschreibung → Auftrag an die KI. Das Ergebnis sind Vorschläge, siehe plan_job_done."""
     text = str(text or "").strip()
@@ -2183,11 +2225,13 @@ def plan_act(cfg, req):
         rel = workplace.kern_read(vault, lambda k: k.get("projekt", project_plan.project_id(k, name))["notiz_pfad"])
         new = workplace.task_add(vault, cfg, rel, s("text"), s("due"))["tid"]
         aufr_sync(vault)
-        workplace.kern_read(vault, lambda k: project_plan.link_task(k, name, new, s("package")))
+        workplace.kern_read(vault, lambda k: project_plan.link_task(k, name, new, s("package"), s("parent")))
         notes = True
-    elif op in ("save", "remove", "order", "link", "accept", "reject", "undo"):
+    elif op in ("save", "remove", "order", "link", "meeting", "accept", "reject", "undo"):
         tid = task_numbered(vault, name, s("tid")) if op == "link" else ""
         notes = tid != s("tid") and op == "link"
+        tasks = plan_tasks_create(vault, cfg, name, ids) if op == "accept" else {}
+        notes = notes or bool(tasks)
 
         def write(k):
             if op == "save":
@@ -2203,10 +2247,12 @@ def plan_act(cfg, req):
             if op == "order":
                 return project_plan.order(k, name, s("table"), ids)
             if op == "link":
-                return project_plan.link_task(k, name, tid, s("package"))
+                return project_plan.link_task(k, name, tid, s("package"), s("parent"))
+            if op == "meeting":
+                return project_plan.link_meeting(k, name, s("id"), s("package"))
             if op == "undo":
                 return k.undo(int(req.get("nr") or 0))
-            return (project_plan.accept if op == "accept" else project_plan.reject)(k, name, ids)
+            return project_plan.accept(k, name, ids, tasks) if op == "accept" else project_plan.reject(k, name, ids)
         new = workplace.kern_read(vault, write)
     else:
         raise c.Conflict("Unbekannte Aktion")
@@ -4503,7 +4549,13 @@ def werk_prompt(cfg, req):
             f.relative_to(vault.resolve())
         except ValueError:
             raise c.Conflict("Quelle liegt nicht im Vault: " + s)
-    return vorlagen.build_prompt(vault, cfg, dict(req, sources=srcs), kontext)
+    facts = ""
+    if req.get("project") and workplace.kern_on(vault):
+        try:
+            facts = workplace.kern_read(vault, lambda k: project_plan.report(k, str(req["project"])))
+        except Exception:                   # das Dokument entsteht auch ohne die Angaben aus dem Plan
+            traceback.print_exc()
+    return vorlagen.build_prompt(vault, cfg, dict(req, sources=srcs, plan_facts=facts), kontext)
 
 
 # ---------------------------------------------------------------- Dokumente mit KI ändern (ab 2.0.62), Chat und Fragen (ab 2.0.63)

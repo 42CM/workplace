@@ -13,6 +13,7 @@ from pathlib import Path
 import bilanz
 import cockpit as c
 import kern as K
+import project_plan
 
 SKIP_DIRS = {".obsidian", ".trash", ".git", ".agents", "node_modules"}
 LINK_RE = re.compile(r"\[\[([^\]|#^]+)(?:[#^][^\]|]*)?(?:\|[^\]]*)?\]\]")
@@ -89,6 +90,7 @@ def _kern(vault):
             org = {r["id"]: r for r in k.rows("organisation")}
             per = {r["id"]: r for r in k.rows("person")}
             prj = k.rows("projekt")
+            plans = project_plan.overview(k)
             rol = defaultdict(dict)
             for r in k.db.execute("SELECT projekt_id, person_id, rolle FROM beteiligt WHERE rolle != ''"):
                 if r["person_id"] in per:
@@ -100,7 +102,7 @@ def _kern(vault):
                                 "status": p["status"], "nr": K.nr_label("person", p), "alias": k.aliases(p["id"])} for p in per.values()],
                     "projects": [{"name": r["name"], "kunde": (org.get(r["kunde_id"]) or {}).get("name", ""), "phase": r["phase"],
                                   "path": r["notiz_pfad"] or "", "nr": K.nr_label("projekt", r), "alias": k.aliases(r["id"]),
-                                  "team": [per[x]["name"] for x in k.beteiligte(r["id"]) if x in per], "roles": rol.get(r["id"], {}),
+                                  "plan": plans.get(r["name"]), "team": [per[x]["name"] for x in k.beteiligte(r["id"]) if x in per], "roles": rol.get(r["id"], {}),
                                   "docs": _docs(vault, r["notiz_pfad"] or "")} for r in prj if not r["geloescht"]]}
     except Exception as ex:      # Analyse darf an der Datenbank nie scheitern
         print("Analyse: Datenbank nicht lesbar:", ex)

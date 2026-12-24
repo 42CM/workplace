@@ -623,6 +623,14 @@ def pin_save(vault, cfg, rel, ziel, kern, notiz):
 MARKS = re.compile(r"\s*(⏳|📅|✅|🛫)\s*\d{4}-\d{2}-\d{2}|\s+#archiv\b|\s*🆔\s*[A-Za-z0-9_-]+")
 
 
+def tasks_add(vault, cfg, rel, rows):
+    """Mehrere Aufgaben in einem Schritt anlegen, rows: [(Text, Frist)]. Gibt ihre Nummern in derselben Reihenfolge."""
+    out = []
+    for text, due in rows:
+        out.append(task_add(vault, cfg, rel, text, due)["tid"])
+    return out
+
+
 def task_add(vault, cfg, rel, text, due="", geplant=""):
     text = re.sub(r"\s+", " ", str(text or "")).strip()
     text = re.sub(r"\s*🆔\s*[\w-]*", "", re.sub(r"^[-*+]\s+(\[.\]\s*)?", "", text)).strip()      # aus einer Notiz kopierte Zeile: Kästchen und fremde Nummer weglassen

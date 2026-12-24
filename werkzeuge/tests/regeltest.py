@@ -1373,6 +1373,83 @@ class ProjectPlan(Basis):
         self.assertFalse(pp.reached({"baseline": 10, "target": 3, "values": [{"value": 5}]}))        # should fall
         self.assertTrue(pp.reached({"baseline": 10, "target": 3, "values": [{"value": 2}]}))
 
+    def test_subtasks_and_meetings_belong_to_a_package(self):
+        server.aufr_summary(self.v)
+        a, b = self.save("work_package", {"name": "Interviews"}), self.save("work_package", {"name": "Bericht"})
+        tasks = lambda i=0: [(t["tid"], t["parent"]) for t in self.view()["packages"][i]["tasks"]]
+        link = lambda *x: self.do(lambda k: pp.link_task(k, "Strategie", *x))
+        link("A-1", a)
+        self.assertRaises(c.Conflict, link, "A-2", b, "A-1")                    # the task above stands in another package
+        link("A-2", a, "A-1")
+        self.assertEqual(tasks(), [("A-1", ""), ("A-2", "A-1")])
+        self.assertIn("  - Unteraufgabe A-2", self.text())
+        self.assertRaises(c.Conflict, link, "A-1", a, "A-2")                    # one level only
+        link("A-1", b)
+        self.assertEqual((tasks(0), tasks(1)), ([], [("A-1", ""), ("A-2", "A-1")]))
+        link("A-1", "")
+        self.assertEqual(tasks(1), [("A-2", "")])
+        self.undo()
+        self.assertEqual(tasks(1), [("A-1", ""), ("A-2", "A-1")])
+        day = (dt.date.today() + dt.timedelta(days=9)).isoformat()
+        t = self.do(lambda k: k.save("termin", {"titel": "Runde der Fachbereiche", "beginn": day + "T10:00", "projekt": "Strategie"}))
+        other = self.do(lambda k: k.save("termin", {"titel": "Zahnarzt", "beginn": day}))
+        self.assertEqual([x["id"] for x in self.view()["meetings"]], [t])
+        meet = lambda *x: self.do(lambda k: pp.link_meeting(k, "Strategie", *x))
+        self.assertEqual([x["id"] for x in self.do(lambda k: pp.meetings_of_keys(k, {day + "T00:00|Zahnarzt"}))], [other])       # recognised by the app
+        far = self.do(lambda k: k.save("projekt", {"name": "Anderes Projekt", "kunde": "Stadt Musterstadt", "phase": "Beauftragt"}))
+        self.do(lambda k: k.save("termin", {"titel": "Zahnarzt", "beginn": day, "projekt": "Anderes Projekt"}, other))
+        self.assertTrue(far)
+        self.assertRaises(c.Conflict, meet, other, a)
+        meet(t, a)
+        v = self.view()
+        self.assertEqual(([x["id"] for x in v["packages"][0]["meetings"]], v["meetings"]), ([t], []))
+        self.assertIn("10:00 Uhr: Runde der Fachbereiche", self.text())
+        self.assertEqual(list(workplace.kern_read(self.v, lambda k: pp.short(k, "Strategie"))["meetings"].values()), ["Interviews"])
+        self.do(lambda k: pp.remove(k, "Strategie", "work_package", a))
+        self.assertEqual([x["id"] for x in self.view()["meetings"]], [t])
+        self.undo()
+        self.assertEqual([x["id"] for x in self.view()["packages"][0]["meetings"]], [t])
+
+    def test_tasks_of_an_offer_come_with_the_package(self):
+        note = self.v / A / "! Strategie.md"
+        server.aufr_summary(self.v)
+        act = lambda **x: server.plan_act(server.load_cfg(), dict(x, project="Strategie"))
+        found = {"packages": [{"name": "Interviews", "tasks": [{"text": "Personen einladen", "due": "2027-02-20", "subtasks": ["Liste abstimmen", "Text schreiben"]}, "Leitfaden entwerfen", {"text": 7}]}]}
+        self.do(lambda k: pp.suggest(k, "Strategie", plan_ai.parse("PROJEKTPLAN: " + json.dumps(found)), "", "Aufnahme"))
+        S = self.view()["suggestions"]
+        self.assertEqual([x["target_table"] for x in S], ["work_package", "package_task"])      # the project already has the second task
+        self.assertIn("Unteraufgaben: Liste abstimmen, Text schreiben", S[1]["text"])
+        self.assertNotIn("Personen einladen", c.read(note))
+        self.assertRaises(c.Conflict, act, op="accept", ids=[S[1]["id"]])                      # without its package there is no place for it
+        self.assertNotIn("Personen einladen", c.read(note))
+        v = act(op="accept", ids=[x["id"] for x in S])
+        T = v["packages"][0]["tasks"]
+        self.assertEqual([(t["text"], bool(t["parent"])) for t in T], [("Personen einladen", False), ("Liste abstimmen", True), ("Text schreiben", True)])
+        self.assertEqual((T[0]["due"], T[1]["parent"]), ("2027-02-20", T[0]["tid"]))
+        for t in T:
+            self.assertEqual(c.read(note).count(t["text"]), 1)
+        self.undo()                                                                            # the tasks stay in the note, taking over again finds them
+        act(op="accept", ids=[x["id"] for x in S])
+        self.assertEqual((c.read(note).count("Personen einladen"), len(self.view()["packages"][0]["tasks"])), (1, 3))
+        self.assertEqual(self.do(lambda k: pp.suggest(k, "Strategie", plan_ai.parse("PROJEKTPLAN: " + json.dumps(found)), "", "Aufnahme")), [])
+
+    def test_facts_for_documents_and_overview(self):
+        self.assertEqual(self.do(lambda k: pp.report(k, "Strategie")), "")
+        yesterday = (dt.date.today() - dt.timedelta(days=1)).isoformat()
+        m = self.save("milestone", {"name": "Zwischenbericht", "due_on": yesterday})
+        self.save("work_package", {"name": "Interviews", "planned_days": 7.5, "result": "Zwölf Gespräche", "status": "done"})
+        self.save("work_package", {"name": "Bericht", "planned_days": 2.5, "milestone_id": m, "responsible_id": "Erika Musterfrau"})
+        self.save("project_plan", {"assumptions": "Nur intern"})
+        self.do(lambda k: pp.save(k, "Strategie", "team_member", {"person_id": "Erika Musterfrau", "available_days": 13}))
+        t = self.do(lambda k: pp.report(k, "Strategie"))
+        for x in ("1 von 2 Arbeitspaketen fertig, 75 %", "„Zwischenbericht“", "überfällig", "Zwölf Gespräche"):
+            self.assertIn(x, t)
+        for x in ("Nur intern", "13", "7,5", "2,5"):                                           # never in a document for the client
+            self.assertNotIn(x, t)
+        o = self.do(pp.overview)["Strategie"]
+        self.assertEqual((o["done"], o["packages"], o["share"], o["next"]["name"], o["late"]), (1, 2, 75, "Zwischenbericht", 1))
+        self.assertEqual([(d, x["project"], x["reached"]) for d, L in server.plan_days(self.v).items() for x in L], [(yesterday, "Strategie", False)])
+
     def test_task_without_number_gets_one_when_linked(self):
         n = self.v / A / "! Strategie.md"
         n.write_text(c.read(n) + "\n- [ ] Raum für die Vorstellung buchen 📅 2027-01-15\n", encoding="utf-8")

@@ -92,7 +92,8 @@ if "überträgst eine gesprochene Beschreibung in einen Projektplan" in auftrag:
     m = re.search(r"Fertig: (.+)", text)
     P = {"packages": [{"name": m.group(1).strip(), "status": "done"}]} if m else {"plan": {"background": "Bisher gibt es keinen gemeinsamen Leitfaden."},
          "milestones": [{"name": "Bericht liegt vor", "due_on": "2027-05-31"}], "packages": [
-            {"name": "Interviews führen", "result": "Zwölf Gesprächsnotizen", "planned_days": 6, "starts_on": "2027-03-01", "ends_on": "2027-03-26", "milestone": "Bericht liegt vor"},
+            {"name": "Interviews führen", "result": "Zwölf Gesprächsnotizen", "planned_days": 6, "starts_on": "2027-03-01", "ends_on": "2027-03-26", "milestone": "Bericht liegt vor",
+             "tasks": [{"text": "Gesprächspartner einladen", "due": "2027-02-20", "subtasks": ["Liste der Fachbereiche abstimmen", "Einladungstext schreiben"]}]},
             {"name": "Bericht schreiben", "planned_days": 4, "starts_on": "2027-03-15", "ends_on": "2027-04-30", "milestone": "Bericht liegt vor", "after": ["Interviews führen"]}],
          "goals": [{"text": "Alle Fachbereiche nutzen den Leitfaden", "indicator": {"name": "Fachbereiche mit Leitfaden", "target": 8}}]}
     print("PROJEKTPLAN:"); print(json.dumps(P, ensure_ascii=False)); sys.exit(0)

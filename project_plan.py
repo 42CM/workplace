@@ -45,7 +45,10 @@ CREATE TABLE IF NOT EXISTS package_dependency (
 CREATE TABLE IF NOT EXISTS package_member (
   package_id TEXT NOT NULL REFERENCES work_package(id), person_id TEXT NOT NULL REFERENCES person(id), PRIMARY KEY (package_id, person_id));
 CREATE TABLE IF NOT EXISTS package_task (
-  aufgabe_nr INTEGER PRIMARY KEY REFERENCES aufgabe(nr), package_id TEXT NOT NULL REFERENCES work_package(id), position INTEGER NOT NULL DEFAULT 0);
+  aufgabe_nr INTEGER PRIMARY KEY REFERENCES aufgabe(nr), package_id TEXT NOT NULL REFERENCES work_package(id), position INTEGER NOT NULL DEFAULT 0,
+  parent_nr INTEGER REFERENCES aufgabe(nr), CHECK (parent_nr IS NULL OR parent_nr <> aufgabe_nr));
+CREATE TABLE IF NOT EXISTS package_meeting (
+  termin_id TEXT PRIMARY KEY REFERENCES termin(id), package_id TEXT NOT NULL REFERENCES work_package(id));
 CREATE TABLE IF NOT EXISTS time_entry (
   id TEXT PRIMARY KEY, package_id TEXT NOT NULL REFERENCES work_package(id), person_id TEXT REFERENCES person(id),
   termin_id TEXT REFERENCES termin(id), worked_on TEXT NOT NULL, days REAL NOT NULL CHECK (days > 0), activity TEXT NOT NULL DEFAULT '',
@@ -99,6 +102,7 @@ CREATE TABLE IF NOT EXISTS suggestion (
   status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open','accepted','rejected')), created TEXT, changed TEXT, deleted TEXT);
 CREATE INDEX IF NOT EXISTS i_package_project ON work_package(projekt_id);
 CREATE INDEX IF NOT EXISTS i_package_task ON package_task(package_id);
+CREATE INDEX IF NOT EXISTS i_package_meeting ON package_meeting(package_id);
 CREATE INDEX IF NOT EXISTS i_time_package ON time_entry(package_id);
 CREATE INDEX IF NOT EXISTS i_measure_indicator ON measurement(indicator_id, measured_on);
 """
@@ -127,7 +131,7 @@ TABLES = {
                    "lasting_answer": "text", "lessons_answer": "text"},
 }
 KEYS = {"project_plan": ("projekt_id",), "package_dependency": ("package_id", "predecessor_id"), "package_member": ("package_id", "person_id"),
-        "package_task": ("aufgabe_nr",), "team_member": ("projekt_id", "person_id"), "goal_package": ("goal_id", "package_id"), "beteiligt": ("projekt_id", "person_id")}
+        "package_task": ("aufgabe_nr",), "package_meeting": ("termin_id",), "team_member": ("projekt_id", "person_id"), "goal_package": ("goal_id", "package_id"), "beteiligt": ("projekt_id", "person_id")}
 PREFIX = {"milestone": "mil", "work_package": "pkg", "goal": "goa", "indicator": "ind", "measurement": "mea", "time_entry": "tim", "absence": "abs",
           "log_entry": "log", "document_version": "doc", "evaluation": "eva", "suggestion": "sug"}
 PERSON_COLUMNS = {"project_plan": ("contact_id",), "milestone": ("decided_by_id",), "work_package": ("responsible_id", "approved_by_id"), "time_entry": ("person_id",),
@@ -470,6 +474,8 @@ def remove(k, project, table, rid):
             if table == "work_package":
                 for (n,) in k.db.execute("SELECT aufgabe_nr FROM package_task WHERE package_id = ?", (rid,)).fetchall():
                     e.put("package_task", {"aufgabe_nr": n}, None)
+                for (n,) in k.db.execute("SELECT termin_id FROM package_meeting WHERE package_id = ?", (rid,)).fetchall():
+                    e.put("package_meeting", {"termin_id": n}, None)
                 for a, b in k.db.execute("SELECT package_id, predecessor_id FROM package_dependency WHERE package_id = ? OR predecessor_id = ?", (rid, rid)).fetchall():
                     e.put("package_dependency", {"package_id": a, "predecessor_id": b}, None)
                 if r["milestone_id"]:
@@ -493,20 +499,55 @@ def order(k, project, table, ids):
         e.log(pid, "geändert", "Reihenfolge geändert: " + k.name_of("projekt", pid))
 
 
-def link_task(k, project, task, package):
-    """Connect a task (A-12) with a package, package="" releases it. The task itself stays in its note."""
-    pid = project_id(k, project)
-    a = k.aufgabe(task)
-    if not a:
-        raise k.Error("Diese Aufgabe hat noch keine feste Nummer. Bitte neu laden und noch einmal versuchen.")
+def _package(k, pid, package):
     p = _row(k, "work_package", {"id": package}) if package else None
     if package and (not p or p["deleted"] or p["projekt_id"] != pid):
         raise k.Error("Arbeitspaket nicht gefunden. Bitte neu laden.")
+    return p
+
+
+def _put_task(k, e, nr, package, parent=None):
+    """One task into a package. A subtask always stands in the package of its task, and there is one level only."""
+    if parent:
+        up = _row(k, "package_task", {"aufgabe_nr": parent})
+        if not up or up["package_id"] != package or up["parent_nr"] or parent == nr:
+            raise k.Error("Die übergeordnete Aufgabe gehört nicht zu diesem Arbeitspaket. Bitte neu laden.")
+    n = (k.db.execute("SELECT max(position) FROM package_task WHERE package_id = ?", (package,)).fetchone()[0] or 0) + 1
+    e.put("package_task", {"aufgabe_nr": nr}, {"package_id": package, "position": n, "parent_nr": parent})
+    for (x,) in k.db.execute("SELECT aufgabe_nr FROM package_task WHERE parent_nr = ? ORDER BY position", (nr,)).fetchall():
+        n += 1
+        e.put("package_task", {"aufgabe_nr": x}, {"package_id": package, "position": n, "parent_nr": None if parent else nr})
+
+
+def link_task(k, project, task, package, parent=""):
+    """Connect a task (A-12) with a package, package="" releases it. The task itself stays in its note. parent: task above it."""
+    pid = project_id(k, project)
+    a, up = k.aufgabe(task), k.aufgabe(parent) if parent else None
+    if not a or (parent and not up):
+        raise k.Error("Diese Aufgabe hat noch keine feste Nummer. Bitte neu laden und noch einmal versuchen.")
+    p = _package(k, pid, package)
     with k.lock, k._tx():
         e = _Edit(k)
-        n = (k.db.execute("SELECT max(position) FROM package_task WHERE package_id = ?", (package,)).fetchone()[0] or 0) + 1
-        e.put("package_task", {"aufgabe_nr": a["nr"]}, {"package_id": package, "position": n} if package else None)
+        if p:
+            _put_task(k, e, a["nr"], package, up and up["nr"])
+        else:
+            for (x,) in k.db.execute("SELECT aufgabe_nr FROM package_task WHERE parent_nr = ?", (a["nr"],)).fetchall():
+                e.put("package_task", {"aufgabe_nr": x}, {"parent_nr": None})       # subtasks stay in the package
+            e.put("package_task", {"aufgabe_nr": a["nr"]}, None)
         e.log(pid, "geändert", ("Aufgabe A-%d gehört zu: %s" % (a["nr"], p["name"])) if p else "Aufgabe A-%d gelöst" % a["nr"])
+
+
+def link_meeting(k, project, meeting, package):
+    """Connect an appointment of the project with a package, package="" releases it."""
+    pid = project_id(k, project)
+    t = _row(k, "termin", {"id": meeting})
+    if not t or t["geloescht"] or (package and t["projekt_id"] not in (None, pid)):
+        raise k.Error("Termin nicht gefunden. Bitte neu laden.")
+    p = _package(k, pid, package)
+    with k.lock, k._tx():
+        e = _Edit(k)
+        e.put("package_meeting", {"termin_id": meeting}, {"package_id": package} if p else None)
+        e.log(pid, "geändert", "Termin gehört zu %s: %s" % (p["name"], t["titel"]) if p else "Termin gelöst: " + t["titel"])
 
 
 def _filled(k, pid):
@@ -595,6 +636,8 @@ def problems(k):
 def _suggestion_text(table, d):
     if table == "project_plan":
         return " · ".join("%s: %s" % (FIELD_LABELS.get(f, f), v) for f, v in d.items())
+    if table == "package_task":
+        return " · ".join([d["text"], "Paket: " + d["package"]] + (["bis " + _day(d["due"])] if d["due"] else []) + (["Unteraufgaben: " + ", ".join(d["subtasks"])] if d["subtasks"] else []))
     extra = [d.get("result") and "Ergebnis: " + d["result"], d.get("responsible_id") and "verantwortlich " + d["responsible_id"], d.get("planned_days") and "%s Personentage" % _num(d["planned_days"]),
              d.get("starts_on") and d.get("ends_on") and "%s bis %s" % (_day(d["starts_on"]), _day(d["ends_on"])), d.get("due_on") and "bis " + _day(d["due_on"])]
     i = d.get("indicator") or {}
@@ -624,6 +667,31 @@ def _differences(k, table, row, d):
     return out, " · ".join(text)
 
 
+def _proposed_tasks(L, have):
+    """Tasks from the answer of the AI: a text or {"text", "due", "subtasks"}. Tasks the project already has fall away."""
+    out = []
+    for x in (L if isinstance(L, list) else [])[:20]:
+        x = x if isinstance(x, dict) else {"text": x}
+        text = _line(x.get("text"), 300) if isinstance(x.get("text"), str) else ""
+        due = str(x.get("due") or "")
+        try:
+            dt.date.fromisoformat(due)
+        except ValueError:
+            due = ""
+        subs = [_line(y.get("text") if isinstance(y, dict) else y, 300) for y in (x.get("subtasks") if isinstance(x.get("subtasks"), list) else [])[:20] if isinstance(y, (str, dict))]
+        if len(text) > 1 and text.casefold() not in have:
+            have.add(text.casefold())
+            out.append({"text": text, "due": due, "subtasks": list(dict.fromkeys(y for y in subs if len(y) > 1 and y.casefold() != text.casefold()))})
+    return out
+
+
+def _store(k, pid, table, target, payload, text, source, place):
+    rid = "sug-" + uuid.uuid4().hex[:8]
+    k.db.execute("INSERT INTO suggestion (id, projekt_id, target_table, target_id, payload, text, source_path, source_place, created, changed) VALUES (?,?,?,?,?,?,?,?,?,?)",
+                 (rid, pid, table, target, json.dumps(payload, ensure_ascii=False), text, source, place, _now(), _now()))
+    return rid
+
+
 def suggest(k, project, proposal, source="", place=""):
     """Store the answer of the AI as suggestions. Nothing changes in the plan until somebody accepts them.
     An entry with the name of an existing one becomes a suggestion to change it, with the old value next to the new one.
@@ -636,9 +704,16 @@ def suggest(k, project, proposal, source="", place=""):
         if isinstance(proposal.get("plan"), dict) else []
     for t, name in (("milestone", "milestones"), ("work_package", "packages"), ("goal", "goals")):
         items += [(t, x) for x in (proposal.get(name) if isinstance(proposal.get(name), list) else [])[:40] if isinstance(x, dict)]
+    have = {_line(r["text"]).casefold() for r in _rows(k, "SELECT text FROM aufgabe WHERE projekt_id = ? AND status IN ('offen','erledigt')", pid)}
+    items += [("package_task", dict(x, package=_line(p.get("name"), 200))) for t, p in items if t == "work_package" and _line(p.get("name")) for x in _proposed_tasks(p.get("tasks"), have)]
     with k.lock, k._tx():
         now_ = _row(k, "project_plan", {"projekt_id": pid}) or {}
         for t, x in items:
+            if t == "package_task":
+                text = _suggestion_text(t, x)
+                if (t, text) not in waiting:
+                    out.append(_store(k, pid, t, None, x, text, source, place))
+                continue
             d = {}
             for f in TABLES[t]:
                 if x.get(f) in (None, "") or f in ("position", "original_due_on", "approved_on", "approved_by_id", "accepted_by_id", "accepted_on", "reached_on"):
@@ -683,25 +758,45 @@ def suggest(k, project, proposal, source="", place=""):
                 continue
             if t in known and not target:
                 known[t][title.casefold()] = None       # named twice in the same answer: once is enough
-            rid = "sug-" + uuid.uuid4().hex[:8]
-            k.db.execute("INSERT INTO suggestion (id, projekt_id, target_table, target_id, payload, text, source_path, source_place, created, changed) VALUES (?,?,?,?,?,?,?,?,?,?)",
-                         (rid, pid, t, target and target["id"], json.dumps(d, ensure_ascii=False), text, source, place, _now(), _now()))
-            out.append(rid)
+            out.append(_store(k, pid, t, target and target["id"], d, text, source, place))
     return out
 
 
-def accept(k, project, ids):
-    """Take over suggestions in one step (one entry in the log, one undo): milestones first, so that packages find them."""
+def suggested_tasks(k, project, ids):
+    """Suggested tasks among ids, as {id: payload}. They need a note before accept() can link them, and a package that exists by then."""
+    pid = project_id(k, project)
+    rows = [r for r in (_row(k, "suggestion", {"id": x}) for x in ids) if r and r["projekt_id"] == pid and r["status"] == "open" and not r["deleted"]]
+    names = {_line(x["name"]).casefold() for x in _rows(k, "SELECT name FROM work_package WHERE projekt_id = ? AND deleted IS NULL", pid)}
+    names |= {_line(json.loads(r["payload"]).get("name")).casefold() for r in rows if r["target_table"] == "work_package"}
+    out = {r["id"]: json.loads(r["payload"]) for r in rows if r["target_table"] == "package_task"}
+    for d in out.values():
+        if d["package"].casefold() not in names:
+            raise k.Error("Zuerst das Arbeitspaket „%s“ übernehmen, dann die Aufgaben dazu." % _line(d["package"], 80))
+    return out
+
+
+def accept(k, project, ids, tasks=None):
+    """Take over suggestions in one step (one entry in the log, one undo): milestones first, so that packages find them.
+    tasks: {id of the suggestion: [number of the task, numbers of its subtasks …]}, the lines already stand in the project note."""
     pid = project_id(k, project)
     rows = [r for r in (_row(k, "suggestion", {"id": x}) for x in ids) if r and r["projekt_id"] == pid and r["status"] == "open" and not r["deleted"]]
     if not rows:
         raise k.Error("Diese Vorschläge gibt es nicht mehr. Bitte neu laden.")
-    rank = {"project_plan": 0, "milestone": 1, "goal": 2, "work_package": 3}
+    rank = {"project_plan": 0, "milestone": 1, "goal": 2, "work_package": 3, "package_task": 4}
     created = {}
     with k.lock, k._tx():
         e, after = _Edit(k), []
         for r in sorted(rows, key=lambda r: rank.get(r["target_table"], 9)):
             t, d = r["target_table"], json.loads(r["payload"])
+            if t == "package_task":
+                home = next((x["id"] for x in _rows(k, "SELECT id, name FROM work_package WHERE projekt_id = ? AND deleted IS NULL", pid) if x["name"].casefold() == d["package"].casefold()), None)
+                nrs = (tasks or {}).get(r["id"])
+                if not home or not nrs:
+                    raise k.Error("Zuerst das Arbeitspaket „%s“ übernehmen, dann die Aufgaben dazu." % _line(d["package"], 80))
+                for i, nr in enumerate(nrs):
+                    _put_task(k, e, nr, home, nrs[0] if i else None)
+                e.put("suggestion", {"id": r["id"]}, {"status": "accepted", "target_id": "A-%d" % nrs[0]})
+                continue
             ind, prev = d.pop("indicator", None), d.pop("after", [])
             if d.get("milestone_id"):
                 m = next((x["id"] for x in _rows(k, "SELECT * FROM milestone WHERE projekt_id = ? AND deleted IS NULL", pid) if x["name"].casefold() == d["milestone_id"].casefold()), None)
@@ -770,6 +865,30 @@ def exists(k, pid):
     return bool(_row(k, "project_plan", {"projekt_id": pid}))
 
 
+def _tasks_of(k, package):
+    """Tasks of a package, every subtask right behind its task."""
+    L = [{"tid": "A-%d" % r["nr"], "text": r["text"], "done": r["status"] == "erledigt", "due": r["frist"], "path": r["pfad"], "parent": "A-%d" % r["parent_nr"] if r["parent_nr"] else ""}
+         for r in _rows(k, "SELECT a.*, t.parent_nr FROM package_task t JOIN aufgabe a ON a.nr = t.aufgabe_nr WHERE t.package_id = ? AND a.status IN ('offen','erledigt') ORDER BY t.position", package)]
+    top = {t["tid"] for t in L if not t["parent"]}
+    for t in L:                     # the task above was deleted from its note: the subtask moves up
+        t["parent"] = t["parent"] if t["parent"] in top else ""
+    return [x for t in L if not t["parent"] for x in [t] + [y for y in L if y["parent"] == t["tid"]]]
+
+
+def _meeting(r):
+    begin = r["beginn"] if len(r["beginn"]) > 10 else r["beginn"] + "T00:00"
+    return {"id": r["id"], "title": r["titel"], "start": r["beginn"], "end": r["ende"], "key": r["kal_key"] or "%s|%s" % (begin[:16], r["titel"])}
+
+
+def meetings_of_keys(k, keys):
+    """Calendar appointments the app has recognised as part of the project (keywords, organisation), but which carry no project in the database."""
+    if not keys:
+        return []
+    rows = _rows(k, "SELECT * FROM termin WHERE projekt_id IS NULL AND geloescht IS NULL AND entfallen IS NULL AND quelle <> 'block' "
+                    "AND id NOT IN (SELECT termin_id FROM package_meeting) ORDER BY beginn")
+    return [m for m in map(_meeting, rows) if m["key"] in keys][:60]
+
+
 def view(k, project):
     """The whole plan with names instead of ids, plus everything that is calculated and stored nowhere (progress, checks)."""
     pid = project_id(k, project)
@@ -787,8 +906,8 @@ def view(k, project):
         a.update(number=i, responsible=name(a["responsible_id"]), approved_by=name(a["approved_by_id"]), spent_days=spent.get(a["id"], 0),
                  after=[r[0] for r in k.db.execute("SELECT predecessor_id FROM package_dependency WHERE package_id = ?", (a["id"],)) if r[0] in ids],
                  members=[n for n in (name(r[0]) for r in k.db.execute("SELECT person_id FROM package_member WHERE package_id = ?", (a["id"],))) if n],
-                 tasks=[{"tid": "A-%d" % r["nr"], "text": r["text"], "done": r["status"] == "erledigt", "due": r["frist"], "path": r["pfad"]}
-                        for r in _rows(k, "SELECT a.* FROM package_task t JOIN aufgabe a ON a.nr = t.aufgabe_nr WHERE t.package_id = ? AND a.status IN ('offen','erledigt') ORDER BY t.position", a["id"])])
+                 tasks=_tasks_of(k, a["id"]), meetings=[_meeting(r) for r in _rows(k, "SELECT t.* FROM package_meeting m JOIN termin t ON t.id = m.termin_id WHERE m.package_id = ? "
+                                                                             "AND t.geloescht IS NULL AND t.entfallen IS NULL ORDER BY t.beginn", a["id"])])
     for g in goals:
         g["accepted_by"] = name(g["accepted_by_id"])
         g["packages"] = [r[0] for r in k.db.execute("SELECT package_id FROM goal_package WHERE goal_id = ?", (g["id"],)) if r[0] in ids]
@@ -806,7 +925,9 @@ def view(k, project):
                        "packages": [a["id"] for a in packs if a["responsible_id"] == x or r["name"] in a["members"]]})
     sugg = [dict(r, payload=json.loads(r["payload"])) for r in _rows(k, "SELECT * FROM suggestion WHERE projekt_id = ? AND status = 'open' AND deleted IS NULL ORDER BY created, rowid", pid)]
     out = {"project": {"id": pid, "nr": "P-%s" % p["nr"], "name": p["name"], "kunde": k.name_of("organisation", p["kunde_id"]), "phase": p["phase"], "path": p["notiz_pfad"] or ""},
-           "exists": bool(plan), "plan": dict(plan or {}, contact=name((plan or {}).get("contact_id"))), "milestones": miles, "packages": packs, "goals": goals, "people": people, "suggestions": sugg}
+           "exists": bool(plan), "plan": dict(plan or {}, contact=name((plan or {}).get("contact_id"))), "milestones": miles, "packages": packs, "goals": goals, "people": people, "suggestions": sugg,
+           "meetings": [_meeting(r) for r in _rows(k, "SELECT * FROM termin WHERE projekt_id = ? AND geloescht IS NULL AND entfallen IS NULL AND quelle <> 'block' AND beginn >= ? "
+                                                   "AND id NOT IN (SELECT termin_id FROM package_meeting) ORDER BY beginn LIMIT 60", pid, (dt.date.today() - dt.timedelta(days=30)).isoformat())]}
     out["summary"] = _summary(out)
     out["checks"] = checks(out)
     return out
@@ -875,7 +996,52 @@ def short(k, name):
     return dict(v["summary"], exists=True, project_id=r["id"], objective=v["plan"].get("objective") or "", goals=len(v["goals"]), suggestions=len(v["suggestions"]), checks=v["checks"][:3],
                 milestones=[{f: m[f] for f in ("id", "name", "due_on", "reached_on", "original_due_on")} for m in v["milestones"]],
                 current=[{f: a[f] for f in ("id", "number", "name", "status", "responsible", "ends_on")} for a in v["packages"] if a["status"] in ("open", "active")][:4],
-                tasks={t["tid"]: a["name"] for a in v["packages"] for t in a["tasks"]})
+                tasks={t["tid"]: a["name"] for a in v["packages"] for t in a["tasks"]},
+                parents={t["tid"]: p["text"] for a in v["packages"] for t in a["tasks"] for p in a["tasks"] if t["parent"] and p["tid"] == t["parent"]},
+                meetings={m["key"]: a["name"] for a in v["packages"] for m in a["meetings"]},
+                deadlines=[{f: a[f] for f in ("id", "number", "name", "ends_on", "responsible")} for a in v["packages"] if a["status"] in ("open", "active") and a["ends_on"]])
+
+
+def overview(k):
+    """Progress of every project with a plan for the pages about all projects, and the dates for the calendar."""
+    out = {}
+    for r in _rows(k, "SELECT p.id FROM project_plan x JOIN projekt p ON p.id = x.projekt_id WHERE p.geloescht IS NULL"):
+        v = view(k, r["id"])
+        if v["packages"] or v["milestones"]:
+            s = v["summary"]
+            out[v["project"]["name"]] = {"packages": s["packages"], "done": s["done"], "share": s["share"], "next": s["next"], "late": len(s["overdue"]) + sum(1 for m in v["milestones"] if m["due_on"] and m["due_on"] < _today() and not m["reached_on"]),
+                                         "milestones": [{"id": m["id"], "name": m["name"], "due_on": m["due_on"], "reached": bool(m["reached_on"])} for m in v["milestones"] if m["due_on"]]}
+    return out
+
+
+def report(k, name):
+    """The facts of the plan for documents the AI writes: progress, milestones, results, measured values. Without planned days
+    per person, availability, assumptions and open suggestions, because such documents often go to the client. "" without a plan."""
+    _, r = k.find(name, "projekt")
+    if not r or not exists(k, r["id"]):
+        return ""
+    v = view(k, r["id"])
+    s, L = v["summary"], []
+    if v["plan"].get("objective"):
+        L.append("Ziel des Projekts: " + _line(v["plan"]["objective"], 500))
+    if s["packages"]:
+        L.append("Fortschritt: %d von %d Arbeitspaketen fertig, %d %% des geplanten Aufwands" % (s["done"], s["packages"], s["share"]))
+    for m in v["milestones"]:
+        L.append("Meilenstein „%s“: %s" % (m["name"], "erreicht am " + _day(m["reached_on"]) if m["reached_on"] else ("geplant am %s" % _day(m["due_on"]) + (", überfällig" if m["due_on"] < _today() else "") if m["due_on"] else "ohne Termin")
+                                             ) + (" (ursprünglich %s)" % _day(m["original_due_on"]) if m["original_due_on"] else ""))
+    for a in v["packages"]:
+        facts = [STATUS[a["status"]] + (" seit " + _day(a["done_on"]) if a["done_on"] else ""), "optional" if a["optional"] else "", not a["done_on"] and a["ends_on"] and ("war fällig am " if a["id"] in s["overdue"] else "geplant bis ") + _day(a["ends_on"]),
+                 a["tasks"] and "%d von %d Aufgaben erledigt" % (sum(t["done"] for t in a["tasks"]), len(a["tasks"])), a["result"] and "Ergebnis: " + _line(a["result"], 300),
+                 a["client_input"] and not a["done_on"] and "Beitrag des Kunden: " + _line(a["client_input"], 300)]
+        L.append("Arbeitspaket %d „%s“: %s" % (a["number"], a["name"], ", ".join(x for x in facts if x)))
+    for g in v["goals"]:
+        L.append("Ziel (%s): %s" % (LEVELS[g["level"]], g["text"]))
+        for i in g["indicators"]:
+            u = " " + i["unit"] if i["unit"] else ""
+            facts = [i["baseline"] is not None and "Ausgangswert %s%s" % (_num(i["baseline"]), u), i["target"] is not None and "Zielwert %s%s" % (_num(i["target"]), u),
+                     "letzter Wert %s%s am %s" % (_num(i["values"][-1]["value"]), u, _day(i["values"][-1]["measured_on"])) if i["values"] else "noch kein Messwert"]
+            L.append("  Messgröße „%s“: %s" % (i["name"], ", ".join(x for x in facts if x)))
+    return "\n".join("- " + x if not x.startswith("  ") else "  - " + x.strip() for x in L)
 
 
 def goals_for_overview(k):
@@ -949,7 +1115,8 @@ def markdown(k, pid, project_link):
                      ("Beginnt nach", ", ".join("Paket %d" % nr[x] for x in a["after"])), ("Beschreibung", a["description"]), ("Ergebnis", a["result"]), ("Fertig, wenn", a["done_when"]),
                      ("Beitrag des Kunden", a["client_input"]), ("Gehört nicht dazu", a["out_of_scope"])]
             L += ["", "### %d. %s" % (a["number"], a["name"]), ""] + ["- %s: %s" % (t, re.sub(r"\s*\n\s*", " ", str(x))) for t, x in facts if x]
-            L += ["- Aufgabe %s (%s): %s" % (t["tid"], "erledigt" if t["done"] else "offen" + (", bis " + _day(t["due"]) if t["due"] else ""), _line(t["text"], 300)) for t in a["tasks"]]
+            L += ["- Termin %s: %s" % (_day(m["start"]) + (", " + m["start"][11:16] + " Uhr" if len(m["start"]) > 10 else ""), _line(m["title"], 300)) for m in a["meetings"]]
+            L += [("  - Unteraufgabe" if t["parent"] else "- Aufgabe") + " %s (%s): %s" % (t["tid"], "erledigt" if t["done"] else "offen" + (", bis " + _day(t["due"]) if t["due"] else ""), _line(t["text"], 300)) for t in a["tasks"]]
     if v["people"]:
         L += ["", "## Team", "", "| Person | Rolle | Organisation | Verplante Tage | Verfügbare Tage |", "|---|---|---|---|---|"]
         L += ["| %s |" % " | ".join(_cell(x) for x in (link(x["name"]), x["role"] or x["position"], x["organisation"], _num(x["planned_days"]) if x["planned_days"] else "", _num(x["available_days"]))) for x in v["people"]]

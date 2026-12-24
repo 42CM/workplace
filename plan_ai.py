@@ -12,10 +12,10 @@ MARK = "PROJEKTPLAN:"
 # Also part of the request for files in the inbox (einsortieren.py), so both ways lead to the same suggestions.
 SHAPE = """{"plan": {"objective": "Ziel des Projekts in einem Satz", "background": "Ausgangslage", "out_of_scope": "was nicht dazugehört", "client_input": "was der Kunde beiträgt", "assumptions": "Annahmen"},
  "milestones": [{"name": "…", "due_on": "JJJJ-MM-TT"}],
- "packages": [{"name": "…", "description": "was getan wird", "result": "was am Ende vorliegt", "done_when": "woran zu erkennen ist, dass es fertig ist", "responsible": "Vor- und Nachname", "planned_days": 3, "starts_on": "JJJJ-MM-TT", "ends_on": "JJJJ-MM-TT", "milestone": "Name des Meilensteins", "after": ["Name des Pakets, das vorher fertig sein muss"], "status": "open, active oder done"}],
+ "packages": [{"name": "…", "description": "was getan wird", "result": "was am Ende vorliegt", "done_when": "woran zu erkennen ist, dass es fertig ist", "responsible": "Vor- und Nachname", "planned_days": 3, "starts_on": "JJJJ-MM-TT", "ends_on": "JJJJ-MM-TT", "milestone": "Name des Meilensteins", "after": ["Name des Pakets, das vorher fertig sein muss"], "status": "open, active oder done", "tasks": [{"text": "einzelne Aufgabe", "due": "JJJJ-MM-TT", "subtasks": ["einzelner Schritt dieser Aufgabe"]}]}],
  "goals": [{"text": "…", "level": "output, outcome oder impact", "target_group": "für wen", "due_on": "JJJJ-MM-TT", "indicator": {"name": "Messgröße", "unit": "Einheit", "baseline": 0, "target": 0, "source": "woher der Wert kommt", "rhythm": "wie oft"}}]}"""
 RULES = """- Nur Angaben, die im Text stehen. Nichts erfinden, keine Tage, Termine oder Zielwerte schätzen. Felder ohne Angabe weglassen.
-- Ein Arbeitspaket ist ein Abschnitt der Arbeit mit einem eigenen Ergebnis, meist mehrere Tage. Einzelne kleine Handgriffe sind keine Arbeitspakete.
+- Ein Arbeitspaket ist ein Abschnitt der Arbeit mit einem eigenen Ergebnis, meist mehrere Tage. Einzelne Schritte dazu gehören als „tasks“ in das passende Paket, kleinere Teilschritte als „subtasks“ zur Aufgabe. Aufgaben nur nennen, wenn der Text sie nennt.
 - level: output = was geliefert wird, outcome = was sich dadurch bei der Zielgruppe ändert, impact = langfristige Wirkung.
 - Kurze sachliche Namen, höchstens acht Wörter. Texte auf Deutsch, sachlich und neutral."""
 
@@ -31,6 +31,7 @@ def _known(v):
     for a in v["packages"][:60]:
         facts = [a["status"], a["responsible"], a["planned_days"] and "%g Tage" % a["planned_days"], a["starts_on"] and "ab " + a["starts_on"], a["ends_on"] and "bis " + a["ends_on"], miles.get(a["milestone_id"])]
         lines.append("Arbeitspaket: %s (%s)" % (a["name"], ", ".join(str(x) for x in facts if x)))
+        lines += ["  Aufgabe: " + t["text"][:160] for t in a["tasks"][:20]]
     lines += ["Ziel: " + g["text"] for g in v["goals"]]
     return "\n".join("- " + x for x in lines) or "- (noch leer)"
 
@@ -78,7 +79,7 @@ def clean(p):
             if not isinstance(x, dict):
                 continue
             x = {{"responsible": "responsible_id", "milestone": "milestone_id"}.get(f, f): y for f, y in x.items()}
-            out[part].append({f: y for f, y in x.items() if y not in (None, "", [], {}) and (isinstance(y, (str, int, float)) or f in ("after", "indicator"))})
+            out[part].append({f: y for f, y in x.items() if y not in (None, "", [], {}) and (isinstance(y, (str, int, float)) or f in ("after", "indicator", "tasks"))})
     return out if out["plan"] or any(out[x] for x in ("milestones", "packages", "goals")) else None
 
 
