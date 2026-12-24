@@ -1383,7 +1383,7 @@ class ProjectPlan(Basis):
         self.assertEqual(t["due"], "2027-01-15")
         self.assertRaises(c.Conflict, server.task_numbered, self.v, "Strategie", "neu-abcdefab")
         tid = server.task_numbered(self.v, "Strategie", server.task_key(t))
-        self.assertRegex(c.read(n), r"Raum für die Vorstellung buchen 📅 2027-01-15 🆔 %s\n" % tid)
+        self.assertRegex(c.read(n), r"Raum für die Vorstellung buchen 📅 2027-01-15 🆔 %s\r?\n" % tid)
         self.assertFalse([x for x in free() if x["text"].startswith("Raum")])
 
     def test_own_document_with_the_same_name_stays(self):
