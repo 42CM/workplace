@@ -6362,7 +6362,7 @@ const ACT = {
  hintGo: () => { const h = HINT; if(!h || !h.act) return; const [what, arg] = h.act; if(what === "stTabGo"){ stTab = arg; store.set("sttab", arg); if(arg === "sicher") BK = null; go("einstellungen") } else if(what === "datum") datumGo(); else if(what === "page") go(arg) },
  micDiscard: () => { if(MIC.st !== 1) return; MIC.st = 0; MIC.id = null; micUI(); API("/api/rec/stop", {cancel: true}).catch(() => {}).then(() => API("/api/rec/reset", {})).catch(() => {}); toast("Aufnahme verworfen.") },
  micFertig: () => { ACT.nvAskKeep(); if(MIC.st === 1) return ACT.micInto(MIC.id) },
- micInto: async id => { if(MIC.st === 2) return MIC.weg && toast("Die letzte Aufnahme wird noch beendet. Bitte einen Moment warten.");
+ micInto: async id => { if(MIC.st === 2) return (MIC.weg || MIC.id !== id) && toast("Die letzte Aufnahme wird noch beendet. Bitte einen Moment warten.");
   if(!MIC.st){ try { await API("/api/rec/start", {target: "auto", meta: {}}); MIC.st = 1; MIC.id = id; micUI() } catch(e){ fail(e) } return }
   if(MIC.id !== id) return toast("Es läuft schon eine Aufnahme für ein anderes Feld.");
   MIC.st = 2; micUI(); try { await API("/api/rec/stop", {}) } catch(e){ MIC.st = 0; micUI(); return fail(e) }
