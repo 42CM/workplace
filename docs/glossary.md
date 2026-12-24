@@ -1,0 +1,173 @@
+# Glossary: German names in the code
+
+[Contributing](../CONTRIBUTING.md) · [Beitragsregeln](../CONTRIBUTING.de.md) · [Back to the README](../README.md)
+
+work/place started as a German app, so many files, functions and folders have German names. This page translates the most important ones. / Diese Seite übersetzt die wichtigsten deutschen Namen im Code ins Englische.
+
+## The naming rule
+
+- **New code gets English names.** This covers new files, functions, classes, variables, settings and tests. Use the English word from this page, so that the same thing is always called the same.
+- **Existing German names stay.** Please do not rename them in a pull request. Many are used in several places at once: in the interface, the server, the tests and in people's data.
+- **Folders and file names in the vault and in the data folder stay.** Existing installations and the update depend on them.
+
+The rule covers names only. Interface texts are still needed in German and English.
+
+## How to read the names
+
+- Umlauts are written out: `ae` = ä, `oe` = ö, `ue` = ü, and `ss` often stands for ß. `aendern` is “ändern” (to change).
+- Many names mix both languages, for example `load_zusagen` (load commitments).
+- In `web/cockpit.html`, functions that belong together share a short prefix, for example `kt` for `Kontakte` (contacts) or `db` for the database page.
+
+## Program files
+
+| File | Meaning | What it does |
+|---|---|---|
+| `analyse.py` | analysis | knowledge graph and radar, reads only |
+| `aufgaben.py` | tasks | gives every task one home note and one ID |
+| `bilanz.py` | work summary | what happened on which project and when, reads only |
+| `cockpit.py` | cockpit (former app name) | reads the vault, writes in a few narrow cases |
+| `daten.py` | data | data layer that reads one Markdown file per item |
+| `dokfenster.py` | document window | the editor window of the desktop app |
+| `einrichtung.py` | setup | setup assistant and export package |
+| `einsortieren.py` | file away | sorts uploaded inbox files into projects |
+| `hinweis.py` | hint | hint of the day |
+| `kern.py` | core | SQLite database for organisations, people, projects and meetings |
+| `lernen.py` | learning | rules learned from the user's corrections |
+| `mobil.py` | mobile | status file and inbox through a synchronised folder |
+| `neu.py` | new | bin, bulk actions and other later additions |
+| `quellen.py` | sources | news sources, event feeds and search terms |
+| `quellenvorschlag.py` | source suggestion | AI suggestions for news and event sources |
+| `uebernahme.py` | take over, migrate | moves an existing vault to the Workplace structure |
+| `unterwegs.py` | on the go | phone app through the user's own web space, end-to-end encrypted |
+| `vorlagen.py` | templates | Word and PowerPoint templates, document creation, PDF export |
+| `vorschlag.py` | suggestion | suggestions that the user confirms |
+| `web/spiel.js` | game | the game inside the time travel view |
+| `web/zeitreise.js` | time travel | timeline of all projects and of one project |
+
+## Folders in the repository
+
+| Folder or file | Meaning |
+|---|---|
+| `routinen/` | routines: the prompts for recurring AI runs |
+| `vorlagen/` | templates: files for a new vault |
+| `unterwegs/` | on the go: the phone app and its server script |
+| `web/bilder/`, `website/bilder/` | images |
+| `web/handbuch/` | images for the manual |
+| `werkzeuge/` | tools: privacy check, demo data, tests |
+| `werkzeuge/datenschutz_pruefung.py` | privacy check |
+| `werkzeuge/tests/regeltest.py` | rule tests |
+| `werkzeuge/tests/teststand.py` | test bench: starts the app on a throwaway copy |
+| `website/bauen.py` | build: generates the website |
+| `LIESMICH.md` | read me: German guide with the release notes |
+| `Installieren.cmd`, `Deinstallieren.cmd` | install, uninstall |
+
+## Folders in the vault
+
+These names belong to people's data and never change.
+
+| Folder | Meaning |
+|---|---|
+| `Artefakte` | artefacts: results and deliverables of a project |
+| `Dokumente` | documents |
+| `Gespräche` | conversations: meeting notes |
+| `Organisationen` | organisations |
+| `Papierkorb` | bin |
+| `Personen` | people |
+| `Projekte` | projects |
+| `Tage` | days: daily notes |
+| `Termine` | meetings, appointments |
+| `Vorlagen` | templates |
+
+## Words in function names, settings and the database
+
+### Things
+
+| German | English |
+|---|---|
+| `ampel` | traffic light, status colour |
+| `ansicht` | view |
+| `aufgabe`, `aufgaben` | task, tasks |
+| `beteiligte` | participants, people involved |
+| `bild`, `bilder` | image, images |
+| `datei`, `dateien` | file, files |
+| `datenbank` | database |
+| `diktat` | dictation |
+| `eingang` | incoming items, inbox |
+| `eintrag` | entry |
+| `fehler` | error |
+| `fenster` | window |
+| `frist` | due date |
+| `handbuch` | manual |
+| `kalender` | calendar |
+| `ki` | AI |
+| `kontakt`, `kontakte` | contact, contacts |
+| `kunde`, `kunden` | client, clients |
+| `leiste` | bar |
+| `notiz`, `notizen` | note, notes |
+| `ordner` | folder |
+| `pfad` | path |
+| `protokoll` | change log |
+| `quelle`, `quellen` | source, sources |
+| `rolle` | role |
+| `schluessel` | key |
+| `seite` | page |
+| `sicherung` | backup |
+| `spiegel` | mirror: Markdown files generated from the database |
+| `termin`, `termine` | meeting, meetings |
+| `titel` | title |
+| `typ` | type |
+| `umfeld` | environment around a client or topic |
+| `verweis` | link, reference |
+| `vorschau` | preview |
+| `woche` | week |
+| `zeile`, `zeilen` | line, lines |
+| `ziel` | target |
+| `zusage`, `zusagen` | commitment, commitments |
+
+### Actions
+
+| German | English |
+|---|---|
+| `abgleich` | sync, reconcile |
+| `ablegen`, `ablage` | file away, filing |
+| `aendern` | change |
+| `anlegen` | create |
+| `anmelden` | sign in |
+| `aufraeumen` | clean up |
+| `bauen` | build |
+| `einrichten` | set up |
+| `entschluesseln`, `verschluesseln` | decrypt, encrypt |
+| `koppeln` | pair (a phone) |
+| `laden` | load |
+| `lesen` | read |
+| `loeschen` | delete |
+| `merken` | remember |
+| `oeffnen`, `schliessen` | open, close |
+| `pruefen`, `pruefung` | check |
+| `schreiben` | write |
+| `senden` | send |
+| `sichern` | back up |
+| `speichern` | save |
+| `suche`, `suchen` | search |
+| `uebernehmen` | apply, accept |
+| `umbenennen` | rename |
+| `verschieben` | move |
+| `zurueck` | back, undo |
+| `zusammenfuehren` | merge |
+
+### States and small words
+
+| German | English |
+|---|---|
+| `alt`, `neu` | old, new |
+| `doppelt` | duplicate |
+| `erledigt`, `fertig` | done, finished |
+| `erstellt`, `geaendert`, `geloescht` | created, changed, deleted |
+| `gleich` | same |
+| `heute` | today |
+| `leer` | empty |
+| `mit`, `ohne` | with, without |
+| `offen` | open |
+| `weg` | gone, removed (also: path, way) |
+
+A word is missing? Please add it to this page in your pull request.
