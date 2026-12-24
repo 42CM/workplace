@@ -1228,9 +1228,9 @@ def claude_check(block=False):
             a = ki_auth_status(exe)
             _claude["auth_cmd"] = a is not None
             if a is not None:
-                _claude["method"] = a.get("authMethod") or ""
-                _claude["ends"] = _ki_ends(a.get("loginExpiresAt"))
-                if _claude["ends"]:
+                _claude["method"] = "oauth_token" if key_ends() else a.get("authMethod") or ""
+                _claude["ends"] = key_ends() or _ki_ends(a.get("loginExpiresAt"))
+                if _claude["ends"] and not key_ends():
                     d = _claude["ends"]
                     state_update(lambda st: st.__setitem__("auth_ends", d) if st.get("auth_ends") != d else None)
                 if not a.get("loggedIn"):
@@ -1325,6 +1325,7 @@ def ki_token_remove():
         except OSError:
             pass
         KI_TOKEN_FILE.replace(alt)
+    state_update(lambda st: st.pop("key_saved", None))
     ki_token_apply()
     akt_log("Dauerhafter KI-Schlüssel beiseitegelegt", "ok")
     claude_check()
@@ -1336,6 +1337,7 @@ def ki_token_remove():
 # („this sign-in ends between …“). Workplace liest diese Warnung, zeigt sie rechtzeitig unter „Braucht dich“
 # und führt durch „claude setup-token“: Der Schlüssel liegt danach nur im Datenordner (ki-zugang.txt).
 KI_TOKEN_FILE = DATA_DIR / "ki-zugang.txt"
+KEY_DAYS = 365        # so lange gilt ein Schlüssel aus „claude setup-token“ laut Anleitung des KI-Programms
 AUTH_RX = re.compile(r"sign-in ends between (\d{4}-\d{2}-\d{2})")
 
 
@@ -1359,15 +1361,29 @@ def auth_note(out):
     state_update(lambda st: st.__setitem__("auth_ends", d) if st.get("auth_ends") != d else None)
 
 
+def key_ends():
+    """Voraussichtliches Ende des dauerhaften Schlüssels, ohne Schlüssel leer. Das KI-Programm nennt für Schlüssel
+    kein Datum, deshalb zählt der Tag des Speicherns (vor 2.1.7 nicht vermerkt, dann der Stand der Datei)."""
+    if not c.CLAUDE_ENV.get("CLAUDE_CODE_OAUTH_TOKEN"):
+        return ""
+    try:
+        saved = dt.date.fromisoformat(state_get().get("key_saved") or "")
+    except ValueError:
+        try:
+            saved = dt.date.fromtimestamp(KI_TOKEN_FILE.stat().st_mtime)
+        except OSError:
+            return ""
+    return (saved + dt.timedelta(days=KEY_DAYS)).isoformat()
+
+
 def auth_info():
-    if c.CLAUDE_ENV.get("CLAUDE_CODE_OAUTH_TOKEN"):
-        return None
-    d = state_get().get("auth_ends") or ""
+    key = bool(c.CLAUDE_ENV.get("CLAUDE_CODE_OAUTH_TOKEN"))
+    d = key_ends() if key else state_get().get("auth_ends") or ""
     try:
         days = (dt.date.fromisoformat(d) - dt.date.today()).days
     except ValueError:
         return None
-    return {"ends": d, "days": days} if days <= 14 else None
+    return {"ends": d, "days": days, "key": key} if days <= 14 else None
 
 
 def sh_quote(s):
@@ -1405,7 +1421,7 @@ def claude_token_save(tok):
         raise c.Conflict("Das sieht nicht wie ein Schlüssel des KI-Programms aus. Er beginnt mit „sk-ant-“.")
     KI_TOKEN_FILE.write_text(tok, encoding="utf-8")
     ki_token_apply()
-    state_update(lambda st: st.pop("auth_ends", None))
+    state_update(lambda st: (st.pop("auth_ends", None), st.__setitem__("key_saved", dt.date.today().isoformat())))
     akt_log("KI dauerhaft angemeldet", "ok")
     claude_check()
     return {"ok": True}

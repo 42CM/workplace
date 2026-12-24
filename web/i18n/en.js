@@ -2582,7 +2582,7 @@ window.I18N.en = {
 "Schritt 2, anmelden: „Jetzt anmelden“ öffnet den Browser. Dort meldest du dich mit deinem Claude-Konto an. work/place erkennt die Anmeldung von selbst.": "Step 2, sign in: “Sign in now” opens the browser. Sign in there with your Claude account. work/place detects the sign-in by itself.",
 "Die Prüfung: work/place sucht Claude Code, prüft die Anmeldung und stellt der KI eine kurze Testfrage. Erst wenn sie antwortet, steht dort „Die KI ist bereit“. Das prüft work/place beim Start und danach regelmäßig von selbst, mit „Erneut prüfen“ jederzeit von Hand.": "The check: work/place looks for Claude Code, checks the sign-in and asks the AI a short test question. Only when it answers does it say “The AI is ready”. work/place checks this at startup and regularly afterwards, and any time by hand with “Check again”.",
 "Wenn es hakt: „Claude ist nicht angemeldet“ heißt neu anmelden. Ist das Nutzungslimit des Abos erreicht, heißt es warten, es setzt sich nach einigen Stunden zurück. „Keine Verbindung zum KI-Dienst“ heißt Internet prüfen; in Firmennetzen sperrt manchmal ein Proxy den Zugang. Die genaue Meldung der KI steht unter dem Status.": "If something is wrong: “Claude is not signed in” means sign in again. If the plan's usage limit is reached, wait; it resets after a few hours. “No connection to the AI service” means check the internet; in company networks a proxy sometimes blocks access. The exact message from the AI is shown below the status.",
-"Die normale Anmeldung läuft nach einigen Wochen ab. work/place warnt 14 Tage vorher unter „Braucht dich“. „Dauerhaft anmelden“ erzeugt einen Zugangsschlüssel, der deutlich länger hält.": "The normal sign-in expires after a few weeks. work/place warns 14 days ahead under “Needs you”. “Sign in permanently” creates an access key that lasts much longer.",
+"Die normale Anmeldung läuft nach einigen Wochen ab. work/place warnt 14 Tage vorher unter „Braucht dich“. „Dauerhaft anmelden“ erzeugt einen Zugangsschlüssel, der ein Jahr hält. Auch davor warnt work/place 14 Tage vorher.": "The normal sign-in expires after a few weeks. work/place warns 14 days ahead under “Needs you”. “Sign in permanently” creates an access key that lasts one year. work/place warns 14 days ahead of that, too.",
 "Ohne KI zeigt work/place weiter Termine, Aufgaben, Notizen und Kontakte. Es fehlen nur Vorbereitungen, Briefings, das Einordnen von Diktaten und Dokumente.": "Without AI, work/place still shows meetings, tasks, notes and contacts. Only preparations, briefings, sorting dictations and documents are missing.",
 "Die KI liest nur, was ein Auftrag braucht, und schreibt Ergebnisse als Notizen in deinen Ordner. Der dauerhafte Zugangsschlüssel liegt nur auf diesem Rechner im Datenordner von work/place.": "The AI reads only what a task needs and writes results as notes into your folder. The permanent access key stays only on this computer, in the work/place data folder.",
 "KI & Aufnahme": "AI & recording",
@@ -4570,7 +4570,7 @@ window.I18N.en = {
 "Umfeld: Meldungen zu deinen Kunden und Events der nächsten Wochen, die noch auf eine Entscheidung warten. Die Kunden stehen mit vollem Namen da. work/place sucht dazu das Kürzel aus deinen Quellen bei den Organisationen in deinen Kontakten (Feld „Kürzel“). Ein Klick öffnet genau diese Organisation. Steht noch ein Kürzel da, trag es bei der passenden Organisation ein.": "Surroundings: news about your clients and events in the coming weeks that still await a decision. Clients appear with their full name. work/place looks up the abbreviation from your sources among the organisations in your contacts (field “Short code”). A click opens exactly that organisation. If a short code still shows, add it to the matching organisation.",
 "Social Media: deine Themen der letzten 30 Tage und die Beitrags-Ideen dazu, darunter die Reaktionen auf deine letzten Beiträge auf den verbundenen Kanälen. Hinweise: ein Beitrag kam deutlich besser an als sonst, seit drei Wochen nichts gepostet, die LinkedIn-Statistik ist älter als einen Monat.": "Social media: your topics of the last 30 days and the post ideas for them, below that the reactions to your latest posts on the connected channels. Hints: a post went down much better than usual, nothing posted for three weeks, the LinkedIn statistics are older than a month.",
 "Frag das Radar: Frage einsprechen oder tippen, zum Beispiel „Welche Kunden haben ein Smart-City-Thema, aber kein Projekt mit mir?“. work/place zählt die Zahlen, die KI wählt daraus das passende Bild (Radar mit eigenen Merkmalen, Matrix, Balken, Karte, Zeitlinie, Netz, Raster oder Tabelle) und schreibt Hinweise in Ampelfarben. Die Knöpfe darunter stellen Anschlussfragen. „Merken als Übersicht“ legt die Auswertung unter „Gemerkt“ ab.": "Ask the radar: speak or type a question, for example “Which clients have a smart city topic but no project with me?”. work/place counts the numbers, the AI picks the fitting picture (radar with its own dimensions, matrix, bars, map, timeline, network, grid or table) and writes hints in traffic-light colours. The buttons below ask follow-up questions. “Keep as overview” stores the analysis under “Kept”.",
-"Endet die Anmeldung der KI oder bei LinkedIn bald, steht das unter „Braucht dich“. „Dauerhaft anmelden“ führt durch einen Zugangsschlüssel, der deutlich länger hält.": "If the AI sign-in or the LinkedIn sign-in ends soon, it shows under “Needs you”. “Sign in permanently” guides you through an access key that lasts much longer.",
+"Endet die Anmeldung der KI oder bei LinkedIn bald, steht das unter „Braucht dich“. „Dauerhaft anmelden“ führt durch einen Zugangsschlüssel, der ein Jahr hält. Auch vor dessen Ende kommt der Hinweis.": "If the AI sign-in or the LinkedIn sign-in ends soon, it shows under “Needs you”. “Sign in permanently” guides you through an access key that lasts one year. You are reminded before it ends, too.",
 "Social Media: Öffnest du Social Media › Netzwerk oder Radar › Social Media, liest work/place höchstens alle sechs Stunden deine eigenen Beiträge, Follower und Reaktionen von den verbundenen Kanälen. Gepostet wird nur nach deinem Klick.": "Social media: when you open Social media › Network or Radar › Social media, work/place reads your own posts, followers and reactions from the connected channels at most every six hours. Posting only happens after your click.",
 "Der Beitrag ist leer.": "The post is empty.",
 "Bitte mindestens einen Kanal anhaken.": "Please tick at least one channel.",
@@ -5225,7 +5225,7 @@ window.I18N.en = {
 "anderen Ordner im Vault …": "another folder in the vault …",
 "Es liegen mehr als 400 Dateien da, gezeigt werden die ersten 400.": "There are more than 400 files; the first 400 are shown.",
 "KI dauerhaft anmelden": "Sign in to the AI permanently",
-"Die normale Anmeldung des KI-Programms läuft nach einigen Wochen ab. Ein Zugangsschlüssel hält deutlich länger. Er bleibt nur auf diesem PC im Datenordner von work/place.": "The normal sign-in of the AI program expires after a few weeks. An access key lasts much longer. It stays only on this PC, in the work/place data folder.",
+"Die normale Anmeldung des KI-Programms läuft nach einigen Wochen ab. Ein Zugangsschlüssel hält ein Jahr, work/place erinnert dich vorher. Er bleibt nur auf diesem PC im Datenordner von work/place.": "The normal sign-in of the AI program expires after a few weeks. An access key lasts one year, and work/place reminds you beforehand. It stays only on this PC, in the work/place data folder.",
 "„Schlüssel erzeugen“ öffnet ein Fenster und den Browser. Bestätige dort die Anmeldung.": "“Create key” opens a window and your browser. Confirm the sign-in there.",
 "Kopiere den langen Schlüssel aus dem Fenster (er beginnt mit „sk-ant-“) und füge ihn hier ein.": "Copy the long key from the window (it starts with “sk-ant-”) and paste it here.",
 "Schlüssel": "Key",
@@ -5235,6 +5235,10 @@ window.I18N.en = {
 "Ein Fenster öffnet sich. Danach den Schlüssel hier einfügen.": "A window opens. Then paste the key here.",
 "Bitte zuerst den Schlüssel einfügen.": "Please paste the key first.",
 "Die KI ist jetzt dauerhaft angemeldet.": "The AI is now signed in permanently.",
+"Der Zugangsschlüssel der KI ist älter als ein Jahr und muss erneuert werden.": "The AI access key is more than a year old and must be renewed.",
+"Der Zugangsschlüssel der KI läuft voraussichtlich heute ab. Danach laufen Vorbereitungen und Routinen nicht mehr.": "The AI access key is expected to expire today. After that, preparations and routines stop.",
+"Der Zugangsschlüssel der KI läuft voraussichtlich morgen ab. Danach laufen Vorbereitungen und Routinen nicht mehr.": "The AI access key is expected to expire tomorrow. After that, preparations and routines stop.",
+"Schlüssel erneuern": "Renew key",
 "Die Anmeldung der KI ist abgelaufen. Vorbereitungen und Routinen laufen nicht.": "The AI sign-in has expired. Preparations and routines are not running.",
 "Die Anmeldung der KI endet heute. Danach laufen Vorbereitungen und Routinen nicht mehr.": "The AI sign-in ends today. After that, preparations and routines stop.",
 "Die Anmeldung der KI endet morgen. Danach laufen Vorbereitungen und Routinen nicht mehr.": "The AI sign-in ends tomorrow. After that, preparations and routines stop.",
@@ -5246,7 +5250,7 @@ window.I18N.en = {
 "schon erledigt": "already done",
 "Leere Ordner im Inbox Upload: Hat die KI beim Einsortieren alle Dateien aus einem Ordner verschoben, legt work/place den leeren Ordner danach in den Papierkorb. Ordner, die gerade erst entstanden sind, bleiben liegen.": "Empty folders in Inbox Upload: once the AI has moved all files out of a folder while sorting, work/place puts the empty folder in the bin. Folders that were only just created stay put.",
 "Diktierst du einen Auftrag, zum Beispiel „Mach aus dem Transkript ein Protokoll als Word und PDF“, startet work/place das Dokument selbst. Es liegt danach im Projektordner unter „Dokumente“.": "If you dictate a request, for example “Turn the transcript into minutes as a text document and PDF”, work/place starts the document itself. It then sits in the project folder under “Documents”.",
-"Endet die Anmeldung der KI bald, steht das unter „Braucht dich“. „Dauerhaft anmelden“ führt durch einen Zugangsschlüssel, der deutlich länger hält.": "If the AI sign-in ends soon, it shows under “Needs you”. “Sign in permanently” guides you through an access key that lasts much longer.",
+"Endet die Anmeldung der KI bald, steht das unter „Braucht dich“. „Dauerhaft anmelden“ führt durch einen Zugangsschlüssel, der ein Jahr hält. Auch vor dessen Ende kommt der Hinweis.": "If the AI sign-in ends soon, it shows under “Needs you”. “Sign in permanently” guides you through an access key that lasts one year. You are reminded before it ends, too.",
 "Beziehungen": "Relationships",
 "Markt und Themen": "Market and topics",
 "Projekte quer": "Across projects",
@@ -6721,6 +6725,7 @@ window.I18N.en = {
 ],
 ["zuletzt geprüft (\\d+:\\d+) Uhr", "last checked $1"],
 ["Anmeldung gültig bis (.+)", "sign-in valid until $1"],
+["gilt voraussichtlich bis (\\d.+)", "expected to be valid until $1"],
 ["Die KI meldet: (.+)", "The AI reports: $1"],
 ["„(.+)“ fehlt noch in deinen Kontakten\\. Trag das Kürzel bei der Organisation ein, dann führt der Klick direkt dorthin\\.", "“$1” is not in your contacts yet. Add the short code to the organisation, then the click leads straight there."],
 [
@@ -7818,6 +7823,10 @@ window.I18N.en = {
 [
 "^Die Anmeldung der KI endet in (\\d+) Tagen\\. Danach laufen Vorbereitungen und Routinen nicht mehr\\.$",
 "The AI sign-in ends in {{$1}} days. After that, preparations and routines stop."
+],
+[
+"^Der Zugangsschlüssel der KI läuft voraussichtlich in (\\d+) Tagen ab\\. Danach laufen Vorbereitungen und Routinen nicht mehr\\.$",
+"The AI access key is expected to expire in {{$1}} days. After that, preparations and routines stop."
 ],
 [
 "^(\\d+) Tage weder Notiz noch Gespräch$",
