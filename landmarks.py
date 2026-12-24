@@ -202,13 +202,12 @@ def store(vault, rows):
         k.db.commit()
 
 
-OWN = ("high", "low", "insight")         # what the moment was for the user: highlight, low point or insight (galaxy)
-KEPT = ("shaped",) + OWN                # marks that keep a moment visible, whatever the AI says
+OWN = ("success", "made", "shaped", "low")   # what the moment was for the user (lanes of the galaxy); keeps it visible, whatever the AI says
 
 
 def mark(vault, key, value):
     """The user's own word on a landmark: "shaped" (it shaped me), one of OWN, "hidden" (does not fit) or "" (take it back)."""
-    if value not in KEPT + ("hidden", "") or not re.fullmatch(r"[0-9a-f]{14}", str(key)):
+    if value not in OWN + ("hidden", "") or not re.fullmatch(r"[0-9a-f]{14}", str(key)):
         raise c.Conflict("Unbekannte Angabe")
     with K.Kern(vault) as k:
         k.db.execute("INSERT INTO landmark (key, mark) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET mark = excluded.mark", (key, value))
@@ -289,7 +288,7 @@ def collect(sources, known, start, today, project_of=lambda link: -1, extra=()):
                 continue
             if k.get("checked"):
                 kind, title, weight = k["kind"], k["title"] or line, k["weight"]
-                if clear and (sure or not kind and k.get("mark") in KEPT):      # the user's own word outweighs the AI
+                if clear and (sure or not kind and k.get("mark") in OWN):      # the user's own word outweighs the AI
                     kind, weight = clear[0], weight or 1
             else:
                 kind, title, weight = clear[0] if clear else "", line, 1
@@ -305,7 +304,7 @@ def collect(sources, known, start, today, project_of=lambda link: -1, extra=()):
             projects = list(dict.fromkeys(p for p in map(project_of, links) if p in src.projects)) or src.projects
             projects = projects if len(projects) == 1 else [-1]
             own = k.get("mark") or ""
-            shaped = 1 if own in KEPT else 0
+            shaped = 1 if own in OWN else 0
             for p in projects:
                 row = [day, p, kind, re.sub(r"^\W*(\[(fakten|facts)\]\s*)?", "", c.clean_md(title), flags=re.I)[:140], src.rel, key, weight, shaped, src.people, own if own in OWN else ""]
                 # The same moment is often written down several times: one object per project, kind and week is enough
@@ -319,7 +318,7 @@ def collect(sources, known, start, today, project_of=lambda link: -1, extra=()):
     for r in extra:
         k, wk = known.get(r[5]) or {}, dt.date.fromisoformat(r[0]).isocalendar()
         if k.get("mark") != "hidden":
-            best.setdefault((r[1], r[2], wk[0], wk[1]), r[:7] + [int(k.get("mark") in KEPT), r[8], k["mark"] if k.get("mark") in OWN else ""])
+            best.setdefault((r[1], r[2], wk[0], wk[1]), r[:7] + [int(k.get("mark") in OWN), r[8], k["mark"] if k.get("mark") in OWN else ""])
     out = []
     for r in sorted(best.values(), key=lambda r: (r[0], r[2])):
         near = (o for o in reversed(out[-60:]) if o[2] == r[2] and o[1] in (r[1], -1) and (dt.date.fromisoformat(r[0]) - dt.date.fromisoformat(o[0])).days <= 14)
