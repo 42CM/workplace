@@ -1177,6 +1177,8 @@ window.I18N.en = {
 "Vor einem Jahr": "One year ago",
 "Erster Eintrag in diesem Zeitraum": "First entry in this period",
 "Oben schweben die Höhepunkte, unter der Spirale die Tiefpunkte. Heute liegt am Rand, die Vergangenheit im Kern.": "Highlights float above the spiral, low points below it. Today is at the edge, the past at the core.",
+"Etwas wurde zurückgestellt.": "Something was put on hold.",
+"Eine Strategie oder ein Konzept.": "A strategy or a concept.",
 "Seitdem gemeinsam": "Together since then",
 "Deine Wochen": "Your weeks",
 "Wie ist jede Woche gelaufen? Mit Rhythmus, Menschen und Projekten.": "How did each week go? With rhythm, people and projects.",
