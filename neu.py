@@ -823,6 +823,39 @@ def inbox_teil(vault: Path, inbox, st):
             "ergebnis": aufr_stand(vault, st)}
 
 
+def focus_set(st, day, text, ref=""):
+    """Eigener Fokus für einen Tag. ref verweist auf einen Termin oder eine Aufgabe, leer heißt freier Text."""
+    st.setdefault("focus", {})[day] = text
+    refs = st.setdefault("focus_ref", {})
+    refs.pop(day, None)
+    if text and ref:
+        refs[day] = ref
+        if (st.get("focus_off") or {}).get(ref, {}).get("mark") == "skip":
+            del st["focus_off"][ref]
+
+
+def focus_mark(st, key, mark, today):
+    """Eintrag im Fokus abhaken (done, bleibt) oder für heute auslassen (skip). Alte Einträge fallen nach 60 Tagen weg."""
+    limit = (today - dt.timedelta(days=60)).isoformat()
+    marks = {k: v for k, v in (st.get("focus_off") or {}).items() if k != key and v.get("date", "") >= limit}
+    if mark:
+        marks[key] = {"mark": mark, "date": today.isoformat()}
+    st["focus_off"] = marks
+
+
+def focus_off(st, today):
+    return {k: v["mark"] for k, v in (st.get("focus_off") or {}).items() if v["mark"] == "done" or v["date"] == today.isoformat()}
+
+
+def focus_done_prep(plan, st):
+    """Von Hand abgehakte Vorbereitungen gelten überall als fertig und bekommen keine Zeitvorschläge mehr."""
+    marks = st.get("focus_off") or {}
+    for p in plan:
+        if marks.get("meet|" + p["key"], {}).get("mark") == "done":
+            p.update(status="ok", suggest=[])
+    return plan
+
+
 def extra(d, data, cfg, today, st, vault: Path):
     todos = d["todos"]
     tf = lambda t: {k: t.get(k) for k in ("id", "tid", "text", "path", "line", "raw", "project", "col", "sched", "due", "hint", "source")} | \
@@ -854,9 +887,11 @@ def extra(d, data, cfg, today, st, vault: Path):
     return {
         "boardT": [tf(t) for t in todos if not re.search(r"(?<!\S)#zusage\b", (t.get("raw") or "") + " " + (t.get("text") or ""))],   # Zusagen stehen im Schreibtisch, nicht als Karten
         "aeltere": d.get("aeltere") or 0, "daily_tage": d.get("daily_tage") or 21,
-        "prepplan": prepplan(d["events"], today, cfg, slots),
+        "prepplan": focus_done_prep(prepplan(d["events"], today, cfg, slots), st),
         "slots": [s for s in slots if s.get("status") != "verworfen" and s["date"] >= today.isoformat()],
         "focus": (st.get("focus") or {}).get(today.isoformat()),
+        "focus_ref": (st.get("focus_ref") or {}).get(today.isoformat(), ""),
+        "focus_off": focus_off(st, today),
         "last_run": st.get("last_run") or {},
         "pipeline": pipe,
         "evAll": [{k: i.get(k) for k in ("src", "line", "raw", "von", "bis", "title", "ort", "status", "open", "art", "format", "veranstalter",

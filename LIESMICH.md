@@ -40,6 +40,15 @@ Einrichtung ausgebaut: alle wichtigen Schritte im Assistenten, Hilfe beim Kalend
 - **Neutrales Aussehen:** Neue Installationen beginnen mit dem Design-Set „Klassisch“ statt „Comic“. Wer work/place schon nutzt, behält sein Aussehen.
 - **Installationsfenster (Windows):** `Installieren.cmd` öffnet ein Fenster mit Fortschritt statt des schwarzen Textfensters. Fehlt Python, fragt es dort nach. Lässt sich das Fenster nicht öffnen, läuft die Installation wie bisher im Textfenster. Wird die Datei direkt aus der ZIP-Datei gestartet, erklärt ein Hinweis das Entpacken.
 
+## Neu in 2.1.8
+
+Der Fokus oben auf „Heute“ lässt sich direkt bearbeiten.
+
+- **Kleines Menü:** Ein Klick auf einen Eintrag im Fokus öffnet ein Menü. Darin hakst du ab, sprichst eine Notiz ein, änderst die Aufgabe, ordnest den Termin anders zu, erstellst ein Dokument oder springst ins Projekt. Die Seite selbst bleibt so ruhig wie bisher.
+- **Falscher Fokus:** „Passt heute nicht“ zeigt den nächsten Vorschlag. „Anderen Fokus wählen“ öffnet ein Fenster, in dem du einen eigenen Fokus einsprichst oder etwas von heute auswählst. „Automatisch wählen“ überlässt es wieder work/place.
+- **Abgehakte Vorbereitung:** Sie gilt auch unter „Zu tun heute“ und im Kalender als fertig. „Rückgängig“ holt sie zurück.
+- **Fällige Aufgaben:** Stehen weder Termine noch Vorbereitungen oder Zusagen an, schlägt der Fokus jetzt fällige Aufgaben vor.
+
 ## Neu in 2.1.7
 
 Vorwarnung für den dauerhaften KI-Schlüssel.
