@@ -436,6 +436,7 @@ kontakte: [Anna Weber, Jan Hofmann]
         cfg["app"]["user_role"] = "Beratung für den Mittelstand" if lang == "de" else "Consulting for mid-sized companies"
         cfg["app"]["lang"] = lang
         cfg["app"]["avatar"] = "a7"     # gezeichneter Avatar (Pferdeschwanz) statt Initialen
+        cfg["app"]["leser"] = []       # mitgelieferte Leserrollen neuer Installationen
         cf.write_text(json.dumps(cfg, ensure_ascii=False, indent=1), encoding="utf-8")
     print("Beispiel-Workplace (Wirtschaft):", root)
 
