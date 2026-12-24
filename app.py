@@ -1,5 +1,5 @@
 """
-Workplace (früher Briefing Cockpit) – Desktop-App für Windows.
+Workplace – Desktop-App für Windows.
 
 Startet den lokalen Server (server.py), öffnet das Hauptfenster und das
 Schwebefenster, legt das Symbol unten rechts in die Taskleiste, registriert

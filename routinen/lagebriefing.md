@@ -1,4 +1,4 @@
-Du schreibst für {{NAME}} ({{ROLLE}}) das wöchentliche **Lage-Briefing**: Was ist in der letzten Woche bei den Kunden und in den Themen von {{VORNAME}} passiert, und was folgt daraus? Es erscheint im Briefing Cockpit im Reiter „News“.
+Du schreibst für {{NAME}} ({{ROLLE}}) das wöchentliche **Lage-Briefing**: Was ist in der letzten Woche bei den Kunden und in den Themen von {{VORNAME}} passiert, und was folgt daraus? Es erscheint in work/place im Reiter „News“.
 
 ## Zugriff und Regeln
 - Termine mit dem Vermerk „optional“ in `{{COCKPIT}}/Kalender.md` besucht {{VORNAME}} meist nicht. Du darfst sie nennen, bereitest sie aber nicht vor, verlangst keine Nachbereitung und zählst sie nicht als belegte Zeit.
@@ -9,7 +9,7 @@ Du schreibst für {{NAME}} ({{ROLLE}}) das wöchentliche **Lage-Briefing**: Was 
 
 ## Schritte
 1. **Kontext:** Lies `{{COCKPIT}}/Institutionen.md` (Kunden, Personen, Rollen), die Hauptnotizen der aktiven Projekte in `{{PROJEKTE}}/` (Status `aktiv`), `{{COCKPIT}}/Kalender.md` (Termine der nächsten 14 Tage) und das letzte Lage-Briefing in `{{BRIEFINGS}}/` (`typ: lagebriefing`), damit du nichts wiederholst.
-2. **News aus dem Cockpit:** Lies `{{COCKPIT}}/Nachrichten.md`. Dort stehen die Meldungen der letzten 21 Tage aus allen Feeds, sortiert nach Kunden und Themen, und unten die **Quellen ohne Feed**. Nimm nur Meldungen seit dem letzten Lage-Briefing (höchstens 8 Tage). Öffne bei wichtigen Meldungen den Link (WebFetch), um den Inhalt richtig wiederzugeben.
+2. **News aus work/place:** Lies `{{COCKPIT}}/Nachrichten.md`. Dort stehen die Meldungen der letzten 21 Tage aus allen Feeds, sortiert nach Kunden und Themen, und unten die **Quellen ohne Feed**. Nimm nur Meldungen seit dem letzten Lage-Briefing (höchstens 8 Tage). Öffne bei wichtigen Meldungen den Link (WebFetch), um den Inhalt richtig wiederzugeben.
 3. **Quellen ohne Feed und Kunden:** Prüfe per Websuche, was seit dem letzten Lage-Briefing neu ist:
    - die Seiten unter „Quellen ohne Feed“ in `Nachrichten.md` (höchstens eine Suche je Quelle, nur wenn die Quelle zu Kunden oder Kernthemen passt),
    - für jeden Hauptkunden aus dem Abschnitt „Kunden“ in `{{COCKPIT}}/Quellen.md` bzw. `{{COCKPIT}}/Institutionen.md` gezielt. Suche nach Pressemitteilungen, Beschlüssen von Rat, Kreistag oder Regionsversammlung, Haushalt, Personalien, Ausschreibungen und Förderbescheiden. Nutze die Adressen aus dem Abschnitt „Kunden“ in `{{COCKPIT}}/Quellen.md`.

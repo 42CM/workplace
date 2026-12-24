@@ -51,20 +51,29 @@
     return out === undefined ? raw : m[1] + out + m[3];
   }
   window.t = tr;
+  // Datum in der Schreibweise der Sprache: „24.12.“ → „24 Dec“. Nur in Texten der Oberfläche (übersetzt oder reine Zahlenangabe), nie in Sätzen aus Notizen.
+  const MONTHS = L === "en" ? ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"] : null;
+  const DATE_RX = /(?<![\d.])(\d{2})\.(\d{2})\.(\d{4})?(?!\d)/g, DATE_ONLY_RX = /^(\s*)(\d{1,2})\.(\d{1,2})\.(\s*)$/;
+  function localDate(o, changed){
+    if(!MONTHS || (!changed && /\p{L}{3}/u.test(o))) return o;
+    const f = (m, d, k, j) => +d && +d < 32 && MONTHS[k - 1] ? +d + " " + MONTHS[k - 1] + (j ? " " + j : "") : m;
+    return DATE_ONLY_RX.test(o) ? o.replace(DATE_ONLY_RX, (m, a, d, k, z) => a + f(m, d, k) + z) : o.replace(DATE_RX, f);
+  }
+  const translate = v => { const o = tr(v); return localDate(o, o !== v) };
   const SKIP = new Set(["SCRIPT", "STYLE", "TEXTAREA", "CODE", "PRE", "NOSCRIPT"]);
   const ATTR = ["placeholder", "title", "aria-label", "data-tip"];
   const skip = el => !el || SKIP.has(el.nodeName) || (el.closest && !!el.closest("script,style,textarea,code,pre,noscript,[data-noi18n],[contenteditable=true]"));
   function doText(n){
     const p = n.parentElement; if(skip(p)) return;
     const v = n.nodeValue; if(n.__tr === v) return;
-    const o = tr(v);
+    const o = translate(v);
     if(o !== v && p.nodeName === "OPTION" && !p.hasAttribute("value")) p.setAttribute("value", p.value);   // ohne value gilt der Text als Wert: der gespeicherte Wert bleibt deutsch
     if(o !== v){ n.nodeValue = o } n.__tr = n.nodeValue;
   }
   const HARD = new Set(["SCRIPT", "STYLE", "NOSCRIPT"]);
   function doEl(el){                       // Attribute auch bei Textfeldern (placeholder), Inhalt nie
     if(!el || HARD.has(el.nodeName) || (el.closest && (el.closest("[data-noi18n]") || el.closest("[contenteditable=true]")))) return;
-    for(const a of ATTR){ const v = el.getAttribute && el.getAttribute(a); if(v && el["__tr_" + a] !== v){ const o = tr(v); if(o !== v) el.setAttribute(a, o); el["__tr_" + a] = o } }
+    for(const a of ATTR){ const v = el.getAttribute && el.getAttribute(a); if(v && el["__tr_" + a] !== v){ const o = translate(v); if(o !== v) el.setAttribute(a, o); el["__tr_" + a] = o } }
     if(el.nodeName === "INPUT" && (el.type === "button" || el.type === "submit") && el.value){ const o = tr(el.value); if(o !== el.value) el.value = o }
   }
   function walk(root){

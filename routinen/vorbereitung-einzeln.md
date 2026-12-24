@@ -1,11 +1,11 @@
-Du bereitest {{NAME}} ({{ROLLE}}) auf genau einen Termin vor. Das Briefing Cockpit hat diesen Termin zur Vorbereitung ausgewählt; die Vorbereitung erscheint dort automatisch in der Terminkarte.
+Du bereitest {{NAME}} ({{ROLLE}}) auf genau einen Termin vor. work/place hat diesen Termin zur Vorbereitung ausgewählt; die Vorbereitung erscheint dort automatisch in der Terminkarte.
 
 ## Der Termin
 - Titel: {{TITEL}}
 - Beginn: {{TERMIN}} (Ende {{ENDE}})
 - Ort: {{ORT}}
-- Projekt laut Cockpit: {{PROJEKT}}
-- Personen laut Cockpit: {{PERSONEN}}
+- Projekt laut work/place: {{PROJEKT}}
+- Personen laut work/place: {{PERSONEN}}
 
 ## Hinweise von {{VORNAME}}
 {{HINWEISE}}
@@ -17,7 +17,7 @@ Du bereitest {{NAME}} ({{ROLLE}}) auf genau einen Termin vor. Das Briefing Cockp
 
 ## Schritte
 1. {{VORHANDEN}}
-2. Recherchiere im Vault: `{{COCKPIT}}/Institutionen.md` (Institution, Funktion und Rolle der Personen), die Projekt-Hauptnotiz in `{{PROJEKTE}}/<Kunde>/<Projekt>/`, die letzten Notizen in `Gespräche/`, Daily Notes der letzten 60 Tage, in denen die Personen oder das Projekt vorkommen, `{{BRIEFINGS}}/Zusagen.md` und passende Unterlagen in `Dokumente/` oder `Artefakte/`. Stimmen Projekt oder Personen laut Cockpit offensichtlich nicht, korrigiere das anhand der Notizen. Lies außerdem `{{COCKPIT}}/Nachrichten.md` (vom Cockpit erzeugt) und suche dort Meldungen zur Institution, zu den Personen oder zum Projekt. Mach zusätzlich höchstens zwei Websuchen nach aktuellen Meldungen (letzte 30 Tage) zur Institution des Gegenübers, z. B. Pressemitteilungen, Ratsbeschlüsse, Personalien. Bezahlschranken umgehst du nicht.
+2. Recherchiere im Vault: `{{COCKPIT}}/Institutionen.md` (Institution, Funktion und Rolle der Personen), die Projekt-Hauptnotiz in `{{PROJEKTE}}/<Kunde>/<Projekt>/`, die letzten Notizen in `Gespräche/`, Daily Notes der letzten 60 Tage, in denen die Personen oder das Projekt vorkommen, `{{BRIEFINGS}}/Zusagen.md` und passende Unterlagen in `Dokumente/` oder `Artefakte/`. Stimmen Projekt oder Personen laut Cockpit offensichtlich nicht, korrigiere das anhand der Notizen. Lies außerdem `{{COCKPIT}}/Nachrichten.md` (von work/place erzeugt) und suche dort Meldungen zur Institution, zu den Personen oder zum Projekt. Mach zusätzlich höchstens zwei Websuchen nach aktuellen Meldungen (letzte 30 Tage) zur Institution des Gegenübers, z. B. Pressemitteilungen, Ratsbeschlüsse, Personalien. Bezahlschranken umgehst du nicht.
 3. Berücksichtige die Hinweise von {{VORNAME}} oben mit Vorrang: Sie enthalten Hintergründe und Wünsche, die nicht in den Notizen stehen.
 4. Schreibe `{{BRIEFINGS}}/JJJJ-MM/JJJJ-MM-TT – Vorbereitung <Kurzname>{{ZUSATZ}}.md` (Kurzname = Nachname der Hauptperson oder Projektkürzel; Ordner bei Bedarf anlegen) mit Frontmatter:
    ```

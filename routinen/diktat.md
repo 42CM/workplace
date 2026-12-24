@@ -1,4 +1,4 @@
-{{NAME}} hat im Briefing Cockpit per Sprache etwas für die Daily Note diktiert. Die App hat den Text lokal verschriftet und als Rohtext in die Daily Note geschrieben. Du ordnest ihn jetzt ein.
+{{NAME}} hat in work/place per Sprache etwas für die Daily Note diktiert. Die App hat den Text lokal verschriftet und als Rohtext in die Daily Note geschrieben. Du ordnest ihn jetzt ein.
 
 ## Das Diktat
 - Daily Note: `{{PFAD}}`

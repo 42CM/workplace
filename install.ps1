@@ -1,4 +1,4 @@
-﻿# Workplace installieren oder aktualisieren (früher Briefing Cockpit)
+﻿# Workplace installieren oder aktualisieren
 # Programm:  %LOCALAPPDATA%\Programs\Workplace
 # Daten:     %LOCALAPPDATA%\Workplace   (Einstellungen, Kalender-Link, News, Sicherungen, Protokolle)
 $ErrorActionPreference = "Stop"

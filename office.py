@@ -7,6 +7,7 @@ Workplace den reinen Text je Seite bzw. Folie.
 Ändern mit KI: Vor jeder Änderung liegt eine Kopie der Datei im Cockpit-Papierkorb (Zurücknehmen dort oder
 direkt im Dokument-Fenster). Die KI bearbeitet genau diese Datei an ihrem Ort.
 """
+import contextlib
 import hashlib
 import os
 import re
@@ -59,6 +60,9 @@ def soffice():
     return None
 
 
+_office_lock = threading.Lock()
+
+
 def _office_pdf(f: Path, out: Path):
     """Windows: Word bzw. PowerPoint wandelt still im Hintergrund um, die Datei bleibt unverändert (schreibgeschützt geöffnet)."""
     if f.suffix.lower() in (".docx", ".doc", ".odt", ".rtf"):
@@ -67,8 +71,10 @@ def _office_pdf(f: Path, out: Path):
     else:
         ps = ("$p=New-Object -ComObject PowerPoint.Application; try { $d=$p.Presentations.Open($env:BC_IN,$true,$false,$false); "
               "$d.SaveAs($env:BC_OUT,32); $d.Close() } finally { if ($p.Presentations.Count -eq 0) { $p.Quit() } }")
-    subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", ps], capture_output=True, text=True,
-                   env=dict(os.environ, BC_IN=str(f), BC_OUT=str(out)), creationflags=0x08000000, timeout=240)
+    word = f.suffix.lower() in (".docx", ".doc", ".odt", ".rtf")
+    with (contextlib.nullcontext() if word else _office_lock):        # PowerPoint läuft nur einmal: sonst beendet eine Vorschau die andere
+        subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", ps], capture_output=True, text=True,
+                       env=dict(os.environ, BC_IN=str(f), BC_OUT=str(out)), creationflags=0x08000000, timeout=240)
     return out.exists() and out.stat().st_size > 0
 
 
@@ -81,8 +87,9 @@ def _soffice_pdf(f: Path, out: Path):
     try:
         # eigenes Profil: läuft auch, wenn LibreOffice gerade offen ist
         prof = (cache_dir() / "lo-profil").resolve().as_uri()
-        subprocess.run([s, "-env:UserInstallation=" + prof, "--headless", "--convert-to", "pdf", "--outdir", str(tmp), str(f)],
-                       capture_output=True, timeout=240, creationflags=0x08000000 if os.name == "nt" else 0)
+        with _office_lock:        # ein Profil verträgt nur ein laufendes LibreOffice: Vorschauen nacheinander
+            subprocess.run([s, "-env:UserInstallation=" + prof, "--headless", "--convert-to", "pdf", "--outdir", str(tmp), str(f)],
+                           capture_output=True, timeout=240, creationflags=0x08000000 if os.name == "nt" else 0)
         made = tmp / (f.stem + ".pdf")
         if made.exists() and made.stat().st_size > 0:
             os.replace(made, out)
