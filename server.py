@@ -4047,8 +4047,18 @@ def landmarks_state(cfg):
             "store": K.exists(vault), "claude": _claude["status"]}
 
 
+def landmarks_open(cfg):
+    """The time travel was opened: whatever the AI has not seen yet is sent now, instead of waiting for the daily run of the next morning."""
+    if cfg["app"].get("landmarks_auto") and not cfg.get("beispiel") and not _lm["running"]:
+        try:
+            return landmarks_start(cfg)
+        except c.Conflict as ex:
+            return dict(landmarks_state(cfg), error=str(ex))
+    return landmarks_state(cfg)
+
+
 def landmarks_start(cfg, wanted=False):
-    """Sends the next lines to the AI, newest first. wanted: by button, then without the daily limit of the automation."""
+    """Sends the next lines to the AI, those on display first, then the newest. wanted: by button, then without the daily limit of the automation."""
     vault = str(_landmark_ready(cfg))
     today, st = dt.date.today().isoformat(), state_get().get("landmarks") or {}
     runs = st.get("runs", 0) if st.get("day") == today else 0
@@ -7598,7 +7608,7 @@ class Handler(c.Handler):
                 if re.fullmatch(r"[a-z0-9_-]+\.js", name) and f.exists():
                     return self.send(200, f.read_bytes(), "application/javascript; charset=utf-8")
                 return self.send(404, json.dumps({"error": "nicht gefunden"}))
-            if path in ("/topics.js", "/zeitreise.js", "/spiel.js", "/landmarks.js", "/game-objects.js"):   # Zeitreise mit Projektweg und das Spiel darin, erst beim ersten Öffnen geladen
+            if path in ("/topics.js", "/zeitreise.js", "/spiel.js", "/landmarks.js", "/game-objects.js", "/goal-view.js"):   # Zeitreise mit Projektweg und das Spiel darin, erst beim ersten Öffnen geladen
                 return self.send(200, (c.WEB_DIR / path[1:]).read_bytes(), "application/javascript; charset=utf-8")
             if path in ("/fields.json", "/places.json"):   # Themenkatalog und Orte, erst bei Bedarf geladen
                 return self.send(200, (c.WEB_DIR / path[1:]).read_bytes(), "application/json; charset=utf-8")
@@ -8135,6 +8145,8 @@ class Handler(c.Handler):
                 return ok(analyse_get(cfg, bool(req.get("force"))))
             if path == "/api/v2/landmarks":
                 return ok(landmarks_state(cfg))
+            if path == "/api/v2/landmarks/open":
+                return ok(landmarks_open(cfg))
             if path == "/api/v2/landmarks/start":
                 return ok(landmarks_start(cfg, wanted=True))
             if path == "/api/v2/landmarks/mark":

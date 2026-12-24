@@ -1012,6 +1012,8 @@ def _():
     post("/api/v2/landmarks/thought", text="Das ließe sich übertragen.", question="Was wäre heute anders?", title="Pilot [mit] einer Abteilung", note="Projekte/Beispiel/Beispiel.md")
     t = f.read_text(encoding="utf-8")
     ist("Gedanke steht in der Daily Note", all(x in t for x in ("## Gedanke aus der Zeitreise", "Was wäre heute anders?", "[[Projekte/Beispiel/Beispiel|Pilot mit einer Abteilung]]", "Das ließe sich übertragen.")), True)
+    L = post("/api/v2/landmarks/open")
+    ist("Öffnen der Zeitreise meldet den Stand der KI-Prüfung", (L["error"], isinstance(L["open"], int)), ("", True))
     f.write_text(t.rstrip("\n") + "\n\n## Notizen\n\nTestmoment: Der Vorstand entscheidet sich nächste Woche.\n", encoding="utf-8", newline="\n")
     for _i in range(60):
         post("/api/v2/analyse", force=not _i)

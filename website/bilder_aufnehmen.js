@@ -60,7 +60,7 @@ fs.mkdirSync(ZIEL, {recursive: true});
   for(const [n, [s, f, a]] of Object.entries(B)) if(will(n)){ if(s) await p.evaluate(x => go(x), s); await ruhe(p); if(f){ await p.evaluate(f, a); await ruhe(p) } if(n === "heute" || n === "bilanz") await p.waitForFunction(() => hvB(), null, {timeout: 60000}).then(() => p.waitForTimeout(400));
     if(n === "start"){ await start(p); await p.waitForFunction(() => hvB(), null, {timeout: 60000}); await foto(p, n); await p.evaluate(async () => { ACT.rgEnde(); await API("/api/v2/setup/beispiel/ende", {}); await load(true) }); continue }
     if(n === "datenbank") await p.waitForFunction(() => document.querySelectorAll("#v-einstellungen tbody tr").length > 3, null, {timeout: 20000}).catch(() => console.log("Datenbank ohne Zeilen"));
-    const zr = {zeitreise: ["karten", 47], projektweg: [null, 24], playful: ["galaxie", 51, 1], spiel: ["karten", 34]}[n];
+    const zr = {zeitreise: ["karten", 47], projektweg: [null, 46], playful: ["galaxie", 51, 1], spiel: ["karten", 34]}[n];
     if(zr){ await p.waitForFunction(() => window.ZR && ZR.stand().da, null, {timeout: 60000}); await p.evaluate(([v, u, map]) => { if(v) document.querySelector(`#zr [data-si=${v}]`).click(); const a = document.querySelector("#zrp"); if(ZR.stand().spielt) a.click(); ZR.fest(u, undefined, map) }, zr); await p.waitForTimeout(500) }
     if(n.startsWith("st-")){ const f = BEREIT[n.slice(3)]; if(f){ await p.evaluate(f, L === "de"); await ruhe(p) } await p.evaluate(NEUTRAL, L === "de") } if(n === "spiel") await spiel(p); await foto(p, n); if(zr) await p.evaluate(() => ZR.zu()); if(n === "status"){ await p.evaluate(() => ACT.aktClose()) } }
   if(SETS.some(t => will("design-" + t))){ await p.evaluate(() => go("heute"));

@@ -99,6 +99,39 @@ def _parts(body):
     return [(h, "\n".join(L)) for h, L in out if any(x.strip() for x in L)]
 
 
+_GOAL_HEAD = re.compile(r"^#{2,4}\s+(projekt)?(ziele?|goals?|objectives?)\b", re.I)
+
+
+def goals_of(body):
+    """Goal of a project out of its note, for the islands behind the summit: {"text", "goals": [{"t", "s", "done"}]} or None.
+    Read are „Ziel“ on the pin board and a section „Ziel“ or „Ziele“. Nothing is guessed."""
+    import workplace       # imports this module's neighbours, so only when needed
+    pin, text, points, inside = workplace.read_pin(body)["ziel"], "", [], False
+    for line in body.split("\n"):
+        s = line.strip()
+        if s.startswith("#"):
+            if inside:
+                break
+            inside = bool(_GOAL_HEAD.match(s))
+        elif inside and s and s != "---":
+            m = re.match(r"^(?:[-*+]|\d+[.)])\s+(\[.\]\s+)?(.+)$", s)
+            t = c.clean_md(m.group(2) if m else s).replace("**", "").strip(" *_")
+            if m and len(t) > 5:
+                points.append({"t": t, "done": (m.group(1) or "").strip().lower() == "[x]"})
+            elif not text and len(t) > 5:
+                text = t
+    text = c.clean_md(pin) or text or (points[0]["t"] if points else "")
+    if not text:
+        return None
+    out = []
+    for p in points[:5] or [{"t": text, "done": False}]:
+        short = landmarks.headline(p["t"])
+        if len(short) > 48:
+            short = short[:48].rsplit(" ", 1)[0].rstrip(" ,;:–-") + " …"
+        out.append({"t": short, "s": "", "done": p["done"]})
+    return {"text": landmarks.headline(text), "goals": out}
+
+
 def build(vault, notes, cfg, today=None):
     today = today or dt.date.today()
     heute, ab = today.isoformat(), (today - dt.timedelta(days=today.weekday(), weeks=WEEKS)).isoformat()
@@ -159,6 +192,7 @@ def build(vault, notes, cfg, today=None):
 
     # Daily Notes: im Workplace-Ordner je Abschnitt, sonst über die erkannten Projekte der Notiz
     sources = []            # Textstücke für die Momente (landmarks.py)
+    goals = {}              # Projektnummer → Ziel aus der Projektnotiz
     if ix:
         tag, secs = {}, {}
         for s in ix.sections:
@@ -183,7 +217,12 @@ def build(vault, notes, cfg, today=None):
                 dazu(m.group(1), by_rel.get(t["projekt"], -1), "e", c.clean_md(t["text"]), t["path"])
     for n in notes:
         if n["k"] == "projekt" and not n["id"].startswith(c.PATHS["daily"] + "/"):      # Logbuch: nur Zeilen mit eigenem Datum
-            sources.append(landmarks.Source(n["id"], 0, c.frontmatter(c.read(Path(vault) / n["id"]))[1], "", [projekt(n["id"])], ()))
+            text = c.frontmatter(c.read(Path(vault) / n["id"]))[1]
+            sources.append(landmarks.Source(n["id"], 0, text, "", [projekt(n["id"])], ()))
+            if n["id"] in by_rel:
+                goal = goals_of(text)
+                if goal:
+                    goals[by_rel[n["id"]]] = goal
         if n.get("db") or n["k"] in ("projekt", "cockpit"):
             continue
         if not ix:
@@ -205,12 +244,15 @@ def build(vault, notes, cfg, today=None):
                 dazu(n["fd"], i, "g" if n["k"] == "gespraech" else "n", re.sub(r"^\d{4}-\d{2}-\d{2}\s*[–-]?\s*", "", n["t"]) or n["t"], n["id"], n["kont"])
     known = landmarks.stored(vault)
     docs = dokumente(Path(vault), P, ab, heute)
-    marks, CANDIDATES[str(vault)] = landmarks.collect(sources, known, ab, heute, verweis, landmarks.papers(docs, lambda i: P[i].get("book")))
+    marks, CANDIDATES[str(vault)] = landmarks.collect(sources, known, ab, heute, verweis, landmarks.papers(docs, lambda i: P[i]["name"] if P[i].get("book") else ""),
+                                                         lambda i: P[i]["name"] if i >= 0 else "")
     for m in marks:
         if m[2] == "fork" and m[1] >= 0:
             dazu(m[0], m[1], "b", m[3], m[4], m[8])
         m[8] = sorted({leute.setdefault(n, len(leute)) for n in m[8] if n and n.lower() not in me})
+    # Was sich ohne die Notiz nicht verstehen lässt, zählt als Entscheidung mit, wird aber nicht als Moment gezeigt
+    marks = [m[:10] + [m[10][:240] if m[10].strip(" .") != m[3] else "", m[11], m[12]] for m in marks if m[13]]
     others = [it["name"] for it in ix.items.values() if it.get("typ") == "person"] if ix else [x for n in notes for x in n["kont"]]
     items.sort(key=lambda x: x[0])
     return {"proj": proj, "leute": list(leute), "items": items, "docs": docs, "heute": heute,
-            "marks": marks, "store": (Path(vault) / "System" / "kern.db").is_file(), "away": landmarks.away(vault, sources, me, others, ab, heute)}
+            "marks": marks, "goals": goals, "store": (Path(vault) / "System" / "kern.db").is_file(), "away": landmarks.away(vault, sources, me, others, ab, heute)}
