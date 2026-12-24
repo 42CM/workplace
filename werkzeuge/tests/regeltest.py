@@ -17,6 +17,7 @@ os.environ.setdefault("BRIEFING_DATA", tempfile.mkdtemp(prefix="wp-regeltest-"))
 os.environ.setdefault("WORKPLACE_DATA", os.environ["BRIEFING_DATA"])
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 import aufgaben  # noqa: E402
+import beispiel  # noqa: E402
 import bilanz  # noqa: E402
 import cockpit as c  # noqa: E402
 import daten  # noqa: E402
@@ -1389,6 +1390,48 @@ class Arbeitsbilanz(unittest.TestCase):
         self.assertEqual([x for x in L if x[2] in "tg"], [("2026-01-09", 0, "g"), ("2026-01-12", 0, "t"), ("2026-01-13", -1, "t")])   # Daily Note je Projekt einmal, Zukunft nie
         self.assertEqual(b["leute"], ["Anna Weber"])
         self.assertFalse([x for x in L if x[0] > "2026-01-14"])
+
+
+class ErsterStart(unittest.TestCase):
+    """Neue Nutzer ohne Notizordner: Das Beispiel muss sich auf jedem System anlegen lassen und nie Eigenes berühren."""
+    def setUp(self):
+        self.pfade, self.ui = dict(c.PATHS), dict(server._ui)
+        self.w = Path(tempfile.mkdtemp(prefix="wp-erster-"))
+
+    def tearDown(self):
+        c.PATHS.clear()
+        c.PATHS.update(self.pfade)
+        server._ui.update(self.ui)
+
+    def test_beispiel_in_beiden_sprachen(self):
+        for lang, projekt in (("de", "Datenplattform"), ("en", "Data platform")):
+            v = self.w / lang / "Workplace Beispiel"
+            beispiel.anlegen(v, lang, dt.datetime(2026, 12, 18, 10, 25))
+            self.assertTrue(beispiel.lesen(v))
+            self.assertTrue((v / "System" / "calendar.ics").is_file())
+            self.assertTrue(list(v.glob("Projekte/*/%s" % projekt)), "Projekt %s fehlt" % projekt)
+
+    def test_voller_ordner_bleibt_unberuehrt(self):
+        v = self.w / "Eigene Notizen"
+        v.mkdir()
+        (v / "Notiz.md").write_text("Eigener Text", encoding="utf-8")
+        with self.assertRaises(c.Conflict):
+            beispiel.anlegen(v)
+        self.assertEqual([p.name for p in v.iterdir()], ["Notiz.md"])
+
+    def test_termin_liegt_immer_in_der_zukunft(self):
+        for h in range(24):
+            j = dt.datetime(2027, 1, 1, h, 25)      # ein Freitag: spät am Abend zählt erst der Montag
+            t = beispiel.termin_zeit(j)
+            self.assertGreater(t, j)
+            self.assertTrue(t.date() == j.date() or t.weekday() < 5)
+
+    def test_ohne_vault_kommt_der_fehler_sofort(self):
+        """Nach der Sprachwahl wartete die Seite 20 Sekunden auf Daten, die es ohne Notizordner nicht geben kann."""
+        server._ui.update(data=None, built=0, building=False, error="Noch kein Vault eingerichtet.", want=7, have=3, fehl=7)
+        t0 = dt.datetime.now()
+        self.assertIsNone(server.ui_fresh(5))
+        self.assertLess((dt.datetime.now() - t0).total_seconds(), 1)
 
 
 class Handbuch(unittest.TestCase):

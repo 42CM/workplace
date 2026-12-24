@@ -67,7 +67,8 @@ Die Oberfläche gibt es auf Deutsch und Englisch. Die Sprache wählst du im Einr
 3. Das Fenster sucht Python, richtet eine eigene Umgebung ein, legt Verknüpfungen an (Startmenü, Desktop, Autostart) und startet die App. Beim ersten Mal dauert das einige Minuten.
 4. Beim ersten Start öffnet sich der **Einrichtungsassistent**:
    - Zuerst wählst du die Sprache (Deutsch, Englisch oder wie Windows). Dieser erste Schritt steht in beiden Sprachen da, alles Weitere in der gewählten.
-   - Er findet die Vaults auf deinem Rechner, du wählst einen aus.
+   - Du entscheidest, ob du erst ein **Beispiel** ansiehst oder gleich mit eigenen Notizen beginnst. Das Beispiel ist ein erfundenes Beratungshaus in einem eigenen Ordner; ein Rundgang mit acht Stationen zeigt die wichtigsten Seiten. KI, Kalender und eigene Notizen sind dafür nicht nötig.
+   - Für die eigenen Notizen findet er die Vaults auf deinem Rechner, du wählst einen aus oder legst einen neuen Ordner an.
    - Er erkennt Daily Notes, Projekte, Inbox und Cockpit-Ordner oder legt fehlende Ordner und Vorlagen an. Bestehende Dateien überschreibt er nie.
    - Auf Wunsch legt er eine Grund-`CLAUDE.md` in deinen Vault (Regeln für die KI).
    - Schritt „KI verbinden“: Fehlt Claude Code, installiert ein Knopf es aus der offiziellen Quelle. „Jetzt anmelden“ öffnet den Browser für die Anmeldung mit deinem Claude-Konto. work/place erkennt beides von selbst und macht einen kurzen Testlauf. Dasselbe steht jederzeit unter **Einstellungen › KI & Aufnahme**.
