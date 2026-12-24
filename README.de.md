@@ -64,7 +64,7 @@ Die Oberfläche gibt es auf Deutsch und Englisch. Die Sprache wählst du im Einr
 
 1. Die [neueste Fassung herunterladen](https://github.com/42cm/workplace/releases/latest/download/workplace-main.zip) und die ZIP-Datei entpacken, zum Beispiel nach `Dokumente\Workplace`.
 2. Im entpackten Ordner **`Installieren.cmd`** doppelklicken. Windows fragt eventuell nach, ob die Datei ausgeführt werden darf.
-3. Das Fenster sucht Python, richtet eine eigene Umgebung ein, legt Verknüpfungen an (Startmenü, Desktop, Autostart) und startet die App. Beim ersten Mal dauert das einige Minuten.
+3. Ein Installationsfenster öffnet sich. Es sucht Python, richtet eine eigene Umgebung ein, legt Verknüpfungen an (Startmenü, Desktop, auf Wunsch Autostart) und startet die App. Beim ersten Mal dauert das einige Minuten.
 4. Beim ersten Start öffnet sich der **Einrichtungsassistent**:
    - Zuerst wählst du die Sprache (Deutsch, Englisch oder wie Windows). Dieser erste Schritt steht in beiden Sprachen da, alles Weitere in der gewählten.
    - Du entscheidest, ob du erst ein **Beispiel** ansiehst oder gleich mit eigenen Notizen beginnst. Das Beispiel ist ein erfundenes Beratungshaus in einem eigenen Ordner; ein Rundgang mit acht Stationen zeigt die wichtigsten Seiten. KI, Kalender und eigene Notizen sind dafür nicht nötig.
@@ -72,11 +72,12 @@ Die Oberfläche gibt es auf Deutsch und Englisch. Die Sprache wählst du im Einr
    - Er erkennt Daily Notes, Projekte, Inbox und Cockpit-Ordner oder legt fehlende Ordner und Vorlagen an. Bestehende Dateien überschreibt er nie.
    - Auf Wunsch legt er eine Grund-`CLAUDE.md` in deinen Vault (Regeln für die KI).
    - Schritt „KI verbinden“: Fehlt Claude Code, installiert ein Knopf es aus der offiziellen Quelle. „Jetzt anmelden“ öffnet den Browser für die Anmeldung mit deinem Claude-Konto. work/place erkennt beides von selbst und macht einen kurzen Testlauf. Dasselbe steht jederzeit unter **Einstellungen › KI & Aufnahme**.
-   - Er testet deinen Kalender-Link und fragt Name, Rolle und Arbeitszeit ab.
+   - Danach geht es durch Profil, Darstellung, Energie & Rhythmus, Kalender, News & Events und Sicherung. Für den Kalender-Link gibt es eine Anleitung zu Outlook, Google, Apple und Nextcloud.
+   - Zum Schluss folgt ein Überblick über Vorbereitung, Routinen, Erinnerungen und Spickzettel. Außer dem Notizordner kannst du jeden Schritt überspringen.
 
 Den Assistenten kannst du später unter **Einstellungen › Über & Update** neu starten.
 
-Du arbeitest mit einem KI-Assistenten auf der Kommandozeile? Dann kannst du ihn auch bitten, das Repository zu holen und `Installieren.cmd` auszuführen. Nur die Frage nach Python (J/N) und den Zugriff auf das Repository bestätigst du selbst.
+Du arbeitest mit einem KI-Assistenten auf der Kommandozeile? Dann kannst du ihn auch bitten, das Repository zu holen und `Installieren.cmd` auszuführen. Nur die Frage nach Python und den Zugriff auf das Repository bestätigst du selbst.
 
 ## Auf dem Mac (Vorschau)
 

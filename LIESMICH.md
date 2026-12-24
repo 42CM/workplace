@@ -5,7 +5,7 @@ Dieser Ordner ist die Quelle der Desktop-App work/place. Hier liegen neue Fassun
 ## Installieren
 
 1. `Installieren.cmd` doppelklicken.
-2. Das Fenster sucht Python (3.10 bis 3.13), richtet die Umgebung ein, legt Verknüpfungen an (Startmenü, Desktop, Autostart) und startet die App.
+2. Das Installationsfenster sucht Python (3.10 bis 3.13), richtet die Umgebung ein, legt Verknüpfungen an (Startmenü, Desktop, Autostart) und startet die App.
 3. Beim ersten Mal dauert das einige Minuten, weil die Spracherkennung mitinstalliert wird.
 
 Danach liegt das Programm in `%LOCALAPPDATA%\Programs\Workplace`, deine Daten (Einstellungen, Kalender-Link, News, Sicherungen, Protokolle) in `%LOCALAPPDATA%\Workplace`.
@@ -42,6 +42,16 @@ Zeitreise, Projektweg und Spiel zeigen jetzt, was dich in deiner Arbeit bewegt h
 - **Spiel:** Die Momente stehen am Wegrand, in jedem der neun Design-Sets mit eigenen Bildern. Am Ende jeder Etappe liegt ein Fundstück mit einer Frage.
 - **Repariert:** Entscheidungen, die bisher fehlten, erscheinen jetzt. Einträge der Daily Notes finden ihr Projekt auch über Verweise im Text. Bücher zählen als eigene Projekte.
 - **KI im Hintergrund:** Unklare Zeilen ordnet die KI ein, jede nur einmal. Bei vielen alten Notizen sind das beim ersten Mal mehrere Läufe. Abschalten kannst du es in der Zeitreise unter „Zeichen erklärt“.
+
+## Neu in 2.1.9
+
+Einrichtung ausgebaut: alle wichtigen Schritte im Assistenten, Hilfe beim Kalender-Link, Installationsfenster für Windows.
+
+- **Assistent:** Er führt jetzt durch Notizordner, Profil mit Bild, KI, Darstellung, Energie & Rhythmus, Kalender, News & Events und Sicherung. Nur der Notizordner ist nötig, alles andere lässt sich überspringen und über die Liste links wieder aufrufen. Schließt du work/place zwischendurch, geht es am selben Schritt weiter.
+- **Überblick:** „Was noch geht“ zeigt Vorbereitung, Routinen, Erinnerungen und Spickzettel mit Schaltern. Am Ende steht eine Liste, was eingerichtet ist und was noch offen ist.
+- **Kalender-Link finden:** Eine Anleitung mit Schritten für Outlook, Google, Apple und Nextcloud, im Assistenten und unter Einstellungen › Kalender. Wer in Outlook den HTML-Link statt des ICS-Links kopiert oder in Nextcloud den Link zur Ansicht, bekommt ihn im Assistenten von selbst umgewandelt.
+- **Neutrales Aussehen:** Neue Installationen beginnen mit dem Design-Set „Klassisch“ statt „Comic“. Wer work/place schon nutzt, behält sein Aussehen.
+- **Installationsfenster (Windows):** `Installieren.cmd` öffnet ein Fenster mit Fortschritt statt des schwarzen Textfensters. Fehlt Python, fragt es dort nach. Lässt sich das Fenster nicht öffnen, läuft die Installation wie bisher im Textfenster. Wird die Datei direkt aus der ZIP-Datei gestartet, erklärt ein Hinweis das Entpacken.
 
 ## Neu in 2.1.8
 

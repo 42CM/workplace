@@ -81,7 +81,7 @@ APP_DEFAULTS = {
     "main_hide_share": True,
     "avatar": "", "avatar_anim": "dezent", "avatar_every": 14, "avatar_eyes": True, "avatar_me": {}, "photo_anim": True, "photo_ring": True,
     "setup_done": False,
-    "theme": "siebdruck", "theme_dark": False,     # Design-Set (Einstellungen › Darstellung)
+    "theme": "klassisch", "theme_dark": False,     # Design-Set (Einstellungen › Darstellung)
     "theme_farben": {},     # je Set „hintergrund+hauptfarbe“, leer = wie im Set
     "logo_anim": True,                             # Bewegtes Logo (Einstellungen › Darstellung)
     "stamm_web": True,
@@ -7474,6 +7474,21 @@ def settings_save(req):
     return settings_view()
 
 
+def keep_theme():
+    """Seit 2.1.9 beginnen neue Installationen mit dem ruhigen Set „Klassisch“. Wer work/place schon eingerichtet hat und nie ein Set gewählt hat, behält das bisherige.
+    Der Wert steht danach in config.json, deshalb entscheidet nur der erste Start."""
+    raw = {}
+    if c.CONFIG_PATH.exists():
+        try:
+            raw = json.loads(c.CONFIG_PATH.read_text(encoding="utf-8-sig") or "{}")
+        except ValueError:
+            return          # beschädigte Datei nicht überschreiben
+    app = raw.get("app") or {}
+    if "theme" not in app:
+        used = str(raw.get("vault_path") or "").strip() or app.get("setup_done")
+        save_cfg_patch({"theme": "siebdruck" if used else APP_DEFAULTS["theme"]})
+
+
 def setup_needed():
     """Assistent nur zeigen, wenn noch nichts eingerichtet ist (bestehende Installationen bleiben unberührt)."""
     cfg = load_cfg()
@@ -8019,6 +8034,7 @@ class Handler(c.Handler):
                 return ok(res)
             if path == "/api/v2/setup/vaults":
                 return ok({"vaults": einrichtung.find_vaults(), "current": "" if cfg.get("beispiel") else cfg.get("vault_path", ""), "beispiel": bool(cfg.get("beispiel")),
+                           "suggested": einrichtung.suggest_folder(ui_lang(cfg["app"])),
                            "lang": {"lang": cfg["app"].get("lang") or "auto", "lang_eff": ui_lang(cfg["app"])}})
             if path == "/api/v2/setup/beispiel":
                 return ok(beispiel_start(cfg))
@@ -8475,6 +8491,7 @@ class Handler(c.Handler):
 
 
 def start_server():
+    keep_theme()
     cfg = load_cfg()
     port = int(cfg["port"])
     srv = ThreadingHTTPServer(("127.0.0.1", port), Handler)

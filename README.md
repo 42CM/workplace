@@ -59,8 +59,8 @@ What runs automatically, when, and from which source is listed in [docs/automati
 ## Install
 
 1. [Download the latest version](https://github.com/42cm/workplace/releases/latest/download/workplace-main.zip) and unpack it, for example to `Documents\Workplace`.
-2. Double-click **`Installieren.cmd`** (German for “install”). Windows may ask whether the file is allowed to run. The window shows every step in German and English.
-3. The installer looks for Python, sets up its own environment, creates shortcuts (Start menu, desktop, autostart) and starts the app. The first time takes a few minutes.
+2. Double-click **`Installieren.cmd`** (German for “install”). Windows may ask whether the file is allowed to run.
+3. An installation window opens. It looks for Python, sets up its own environment, creates shortcuts (Start menu, desktop, autostart if you like) and starts the app. The first time takes a few minutes.
 4. The **setup assistant** opens on first launch:
    - It asks for the language: German, English or the system language.
    - You decide whether to look at an **example** first or start with your own notes right away. The example is an invented consulting firm in its own folder; a tour with eight stations shows the most important pages. It needs neither AI, calendar nor notes of your own.
@@ -68,7 +68,8 @@ What runs automatically, when, and from which source is listed in [docs/automati
    - It recognises daily notes, projects and inbox, and adds missing folders and templates. It never overwrites existing files.
    - On request it adds a basic `CLAUDE.md` with rules for the AI to your vault.
    - It installs Claude Code if needed, opens the sign-in and runs a short test.
-   - It tests your calendar link and asks for name, role and working hours.
+   - It then covers profile, appearance, energy & rhythm, calendar, news & events and backup. A guide explains where to find the calendar link in Outlook, Google, Apple and Nextcloud.
+   - It ends with an overview of preparation, routines, reminders and the cheat sheet. You can skip every step except the notes folder.
 
 You can restart the assistant under **Settings › About & update**.
 
