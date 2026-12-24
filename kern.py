@@ -99,7 +99,8 @@ SPALTEN_NEU = {
                ("mitbringen", "TEXT NOT NULL DEFAULT ''"), ("erwarten", "TEXT NOT NULL DEFAULT ''"), ("hinweise", "TEXT NOT NULL DEFAULT ''"),
                ("fuer", "TEXT NOT NULL DEFAULT ''")],      # fuer: Schlüssel des Termins, für den diese Zeit eingeplant ist (quelle „block“)
     "aufgabe": [("frist", "TEXT NOT NULL DEFAULT ''"), ("geplant", "TEXT NOT NULL DEFAULT ''"), ("projekt_id", "TEXT"), ("person_id", "TEXT"),
-                ("spalte", "TEXT NOT NULL DEFAULT ''")]}
+                ("spalte", "TEXT NOT NULL DEFAULT ''")],
+    "landmark": [("reason", "TEXT NOT NULL DEFAULT ''")]}
 # Was bei einem Kalendertermin der Kalender vorgibt. In work/place änderbar sind Projekt, Teilnehmende und Notiz.
 KAL_FELDER = ("titel", "beginn", "ende", "ort", "kalender_id")
 KAL_NEBEN = KAL_FELDER + ("kal_key", "frueher", "entfallen", "quelle")

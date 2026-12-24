@@ -4047,8 +4047,18 @@ def landmarks_state(cfg):
             "store": K.exists(vault), "claude": _claude["status"]}
 
 
+def landmarks_open(cfg):
+    """The time travel was opened: whatever the AI has not seen yet is sent now, instead of waiting for the daily run of the next morning."""
+    if cfg["app"].get("landmarks_auto") and not cfg.get("beispiel") and not _lm["running"]:
+        try:
+            return landmarks_start(cfg)
+        except c.Conflict as ex:
+            return dict(landmarks_state(cfg), error=str(ex))
+    return landmarks_state(cfg)
+
+
 def landmarks_start(cfg, wanted=False):
-    """Sends the next lines to the AI, newest first. wanted: by button, then without the daily limit of the automation."""
+    """Sends the next lines to the AI, those on display first, then the newest. wanted: by button, then without the daily limit of the automation."""
     vault = str(_landmark_ready(cfg))
     today, st = dt.date.today().isoformat(), state_get().get("landmarks") or {}
     runs = st.get("runs", 0) if st.get("day") == today else 0
@@ -8135,6 +8145,8 @@ class Handler(c.Handler):
                 return ok(analyse_get(cfg, bool(req.get("force"))))
             if path == "/api/v2/landmarks":
                 return ok(landmarks_state(cfg))
+            if path == "/api/v2/landmarks/open":
+                return ok(landmarks_open(cfg))
             if path == "/api/v2/landmarks/start":
                 return ok(landmarks_start(cfg, wanted=True))
             if path == "/api/v2/landmarks/mark":
