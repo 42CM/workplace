@@ -30,6 +30,17 @@ Eng begrenzt und mit Sicherungskopie: Aufgaben abhaken, verschieben oder ins Arc
 
 work/place ist kostenlos und wird ohne Gewähr bereitgestellt. Es gibt keinen Support. Die Nutzung geschieht auf eigene Verantwortung. Soweit gesetzlich zulässig, haftet der Herausgeber nicht für Schäden oder Datenverluste. Bitte sichere deine Daten selbst. Mehr unter „Rechtliche Hinweise“. Lizenz: EUPL-1.2 (Datei LICENSE). Die ausführliche Fassung steht in der README und im Handbuch.
 
+## Neu in 2.1.13
+
+Die Zeitreise zeigt jetzt, was du geschafft hast.
+
+- **Zwei Ansichten, zwei Zwecke:** „Wochen“ (bisher „Karten“) zeigt, wie jede Woche gelaufen ist. „Meilensteine“ (bisher „Galaxie“) zeigt Erfolge, Gestaltetes, was dich geprägt hat, Tiefpunkte und Besonderes, über alle Projekte. Der Fokus steht links am Rand.
+- **Sternkarte als Start:** Dein Jahr liegt als Spirale vor dir, daneben steht die Liste „Das hast du geschafft“. Ein Klick auf einen Meilenstein fliegt hin, „Sternkarte“ führt zurück.
+- **Nur, was es im Weltall gibt:** Sonnen für Erfolge, Planeten für Gestaltetes, Kometen für Prägendes, Schwarze Löcher für Tiefpunkte, Mond und Erde für besondere Tage und Urlaub. Jedes Projekt ist ein Sternbild. Die einzige Ausnahme ist die fliegende Untertasse, in der du sitzt.
+- **Je Woche, Monat oder Jahr:** Du wählst, wie viel zu sehen ist, und blendest Gruppen aus. „Alle Jahre“ geht über das letzte Jahr hinaus, sobald ältere Notizen da sind.
+- **Dein Wort zählt:** An jedem Moment legst du fest, ob er ein Erfolg war, ob du etwas gestaltet hast, ob er dich geprägt hat oder ein Tiefpunkt war.
+- **Das Spiel** heißt in der Zeitreise jetzt „Dein Jahr als Spiel“.
+
 ## Neu in 2.1.12
 
 News, Veranstaltungen und Region passen jetzt zu jedem Beruf.

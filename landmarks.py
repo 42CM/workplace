@@ -202,9 +202,12 @@ def store(vault, rows):
         k.db.commit()
 
 
+OWN = ("success", "made", "shaped", "low")   # what the moment was for the user (lanes of the galaxy); keeps it visible, whatever the AI says
+
+
 def mark(vault, key, value):
-    """The user's own word on a landmark: "shaped" (it shaped me), "hidden" (does not fit) or "" (take it back)."""
-    if value not in ("shaped", "hidden", "") or not re.fullmatch(r"[0-9a-f]{14}", str(key)):
+    """The user's own word on a landmark: "shaped" (it shaped me), one of OWN, "hidden" (does not fit) or "" (take it back)."""
+    if value not in OWN + ("hidden", "") or not re.fullmatch(r"[0-9a-f]{14}", str(key)):
         raise c.Conflict("Unbekannte Angabe")
     with K.Kern(vault) as k:
         k.db.execute("INSERT INTO landmark (key, mark) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET mark = excluded.mark", (key, value))
@@ -272,7 +275,7 @@ def papers(docs, is_book):
 def collect(sources, known, start, today, project_of=lambda link: -1, extra=()):
     """Returns (landmarks, candidates for the AI) for a list of Source.
 
-    A landmark is [day, project number or -1, kind, title, note, key, weight 1 to 3, shaped 0/1, people]."""
+    A landmark is [day, project number or -1, kind, title, note, key, weight 1 to 3, marked by the user 0/1, people, OWN mark or ""]."""
     best, todo, seen = {}, [], set()
     for src in sources:
         for head, written, line, clear, loose, links, sure in scan(src):
@@ -285,7 +288,7 @@ def collect(sources, known, start, today, project_of=lambda link: -1, extra=()):
                 continue
             if k.get("checked"):
                 kind, title, weight = k["kind"], k["title"] or line, k["weight"]
-                if clear and (sure or not kind and k.get("mark") == "shaped"):      # the user's own word outweighs the AI
+                if clear and (sure or not kind and k.get("mark") in OWN):      # the user's own word outweighs the AI
                     kind, weight = clear[0], weight or 1
             else:
                 kind, title, weight = clear[0] if clear else "", line, 1
@@ -300,9 +303,10 @@ def collect(sources, known, start, today, project_of=lambda link: -1, extra=()):
             # A section about several projects says nothing about which one a line means, unless the line links to it
             projects = list(dict.fromkeys(p for p in map(project_of, links) if p in src.projects)) or src.projects
             projects = projects if len(projects) == 1 else [-1]
-            shaped = 1 if k.get("mark") == "shaped" else 0
+            own = k.get("mark") or ""
+            shaped = 1 if own in OWN else 0
             for p in projects:
-                row = [day, p, kind, re.sub(r"^\W*(\[(fakten|facts)\]\s*)?", "", c.clean_md(title), flags=re.I)[:140], src.rel, key, weight, shaped, src.people]
+                row = [day, p, kind, re.sub(r"^\W*(\[(fakten|facts)\]\s*)?", "", c.clean_md(title), flags=re.I)[:140], src.rel, key, weight, shaped, src.people, own if own in OWN else ""]
                 # The same moment is often written down several times: one object per project, kind and week is enough
                 wk = dt.date.fromisoformat(day).isocalendar()
                 slot = (p, kind, wk[0], wk[1]) if p >= 0 and kind != "fork" else (p, kind, day, key)
@@ -314,7 +318,7 @@ def collect(sources, known, start, today, project_of=lambda link: -1, extra=()):
     for r in extra:
         k, wk = known.get(r[5]) or {}, dt.date.fromisoformat(r[0]).isocalendar()
         if k.get("mark") != "hidden":
-            best.setdefault((r[1], r[2], wk[0], wk[1]), r[:7] + [int(k.get("mark") == "shaped"), r[8]])
+            best.setdefault((r[1], r[2], wk[0], wk[1]), r[:7] + [int(k.get("mark") in OWN), r[8], k["mark"] if k.get("mark") in OWN else ""])
     out = []
     for r in sorted(best.values(), key=lambda r: (r[0], r[2])):
         near = (o for o in reversed(out[-60:]) if o[2] == r[2] and o[1] in (r[1], -1) and (dt.date.fromisoformat(r[0]) - dt.date.fromisoformat(o[0])).days <= 14)

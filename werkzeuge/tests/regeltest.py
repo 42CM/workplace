@@ -1629,6 +1629,7 @@ class Landmarks(Basis):
         marks, todo = self.collect(text, {key: row})[:2]
         self.assertEqual(([(m[2], m[3], m[6], m[7]) for m in marks], todo), ([("fork", "A statt B", 3, 0)], []))
         self.assertEqual(self.collect(text, {key: dict(row, mark="shaped")})[0][0][7], 1)
+        self.assertEqual([m[7:10:2] for m in self.collect(text, {key: dict(row, mark="low")})[0]][0], [1, "low"])
         self.assertEqual(self.collect(text, {key: dict(row, mark="hidden")})[0], [])
 
     def test_the_ai_cannot_remove_what_the_user_said(self):
@@ -1656,6 +1657,9 @@ class Landmarks(Basis):
         landmarks.store(self.v, [{"key": key, "kind": "fork", "title": "T", "weight": 2}])
         landmarks.path_store(self.v, key, "Text")
         self.assertEqual((landmarks.stored(self.v)[key]["mark"], landmarks.stored(self.v)[key]["kind"], landmarks.path_get(self.v, key)), ("shaped", "fork", "Text"))
+        for own in landmarks.OWN:
+            landmarks.mark(self.v, key, own)
+            self.assertEqual(landmarks.stored(self.v)[key]["mark"], own)
         for wrong in (("x", "shaped"), (key, "beliebig")):
             self.assertRaises(c.Conflict, landmarks.mark, self.v, *wrong)
 
