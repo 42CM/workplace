@@ -41,6 +41,7 @@ Jedes Projekt bekommt ein Projektmanagement in einem eigenen Fenster.
 - **Statusbericht mit Kennzahlen:** Statusbericht, andere Dokumente und die Terminvorbereitung lesen Fortschritt, Meilensteine und Messwerte aus dem Plan. Personentage und verfügbare Tage gehen dabei nicht mit.
 - **In der Datenbank und als Datei:** Alle Angaben stehen in der Datenbank. Nach jeder Änderung schreibt work/place sie als „Projektplan <Projekt>.md“ in den Projektordner, damit die KI sie lesen kann.
 - **Rückgängig:** Jeder Schritt lässt sich zurücknehmen. Vor der Umstellung legt work/place eine Kopie der Datenbank an.
+- **Projektweg:** Regenwolken bleiben auf halber Höhe des Berges. Auf dem Gipfel ist die Aussicht einige Sekunden frei, danach öffnet sich das Fernrohr.
 
 ## Neu in 2.1.15
 
