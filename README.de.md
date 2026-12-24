@@ -31,7 +31,7 @@ Eine Desktop-App für Windows und macOS (Vorschau), die deinen Obsidian-Vault un
 - **Dokumente:** Texte und Präsentationen aus deinen Notizen und Vorlagen. Änderungen sagst du an, vorher legt work/place eine Kopie an.
 - **Kontakte:** letzter Kontakt, offene Zusagen und nächster Termin je Kunde, mit Hinweis, wenn es lange still war.
 - **Radar:** News, Veranstaltungen und Ausschreibungen aus deinen eigenen Quellen.
-- **Zeitreise und Arbeitsbilanz:** durch die vergangenen Wochen fliegen, ein Projekt als Weg ansehen, das eigene Jahr als Jump-and-Run spielen, sehen, wohin die Arbeit gegangen ist.
+- **Zeitreise und Arbeitsbilanz:** durch die vergangenen Wochen fliegen, ein Projekt als Weg ansehen, wichtige Momente als Bilder wiederfinden und weiterdenken, das eigene Jahr als Jump-and-Run spielen, sehen, wohin die Arbeit gegangen ist.
 - **Handy:** eine Web-App auf deinem eigenen Webspace, Ende-zu-Ende verschlüsselt.
 
 | Spickzettel | Editor |

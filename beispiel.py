@@ -152,10 +152,11 @@ This folder is an example with invented companies and people.
         (-1, plattform, T("Telefonat mit [[Anna Weber]]. [[Petra Lang]] entscheidet noch diesen Monat.", "Call with [[Anna Weber]]. [[Petra Lang]] will decide this month.")),
         (-4, vertrag, T("Abstimmung mit [[Tom Schulz]] zur Laufzeit.", "Talked to [[Tom Schulz]] about the contract term.")),
         (-6, strategie, T("Vorgespräch mit [[Lea Kraus]] über das Zielbild.", "Preliminary talk with [[Lea Kraus]] about the vision.")),
-        (-9, plattform, T("Workshop mit [[Anna Weber]] und [[Jan Hofmann]].", "Workshop with [[Anna Weber]] and [[Jan Hofmann]].")),
-        (-16, vertrag, T("Angebot an [[Tom Schulz]] geschickt.", "Sent the offer to [[Tom Schulz]].")),
-        (-23, plattform, T("Auftrag von [[Petra Lang]] bestätigt.", "Order confirmed by [[Petra Lang]].")),
+        (-9, plattform, T("Workshop mit [[Anna Weber]] und [[Jan Hofmann]].\n\nWorkshop mit 9 Personen moderiert, 42 Datenquellen gesammelt.", "Workshop with [[Anna Weber]] and [[Jan Hofmann]].\n\nWorkshop held with 9 people, 42 data sources collected.")),
+        (-16, vertrag, T("Angebot an [[Tom Schulz]] abgeschickt.", "Sent the offer to [[Tom Schulz]].")),
+        (-23, plattform, T("Auftrag von [[Petra Lang]] erhalten.", "Order received from [[Petra Lang]].")),
         (-38, plattform, T("Erstgespräch mit [[Anna Weber]].", "First meeting with [[Anna Weber]].")),
+        (-30, plattform, T("Erkenntnis: Menschen pflegen Daten, deren Nutzen sie selbst sehen.", "Insight: people maintain data when they see the benefit themselves.")),
         (-74, lager, T("Begehung mit [[Bernd Christ]].", "Site visit with [[Bernd Christ]].")),
     ]
     for n, projekt, text in tage:

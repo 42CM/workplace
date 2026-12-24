@@ -32,7 +32,7 @@ const B = {
   vorschlag: ["", async () => { KT.tab = "l"; GAP.f = "alle"; go("kontakte"); await new Promise(r => setTimeout(r, 2500)); const i = [...document.querySelectorAll('.gapr[data-typ="person"]')].slice(0, 2).map(z => z.dataset.id); await API("/api/v2/stamm", {nur: i});
     for(let n = 0; n < 40 && !document.querySelector(".gapr .vor"); n++){ await new Promise(r => setTimeout(r, 1000)); ACT.gapReload() } }],
   bilanz: ["bilanz"], zeitreise: ["heute", () => zeitreise({art: "reise"})], projektweg: ["", async () => { await WPACT.wpGo("Datenplattform"); zeitreise({art: "weg", name: "Datenplattform"}) }],
-  spiel: ["heute", () => zeitreise({art: "reise"})],
+  spiel: ["heute", () => zeitreise({art: "reise"})], playful: ["heute", () => zeitreise({art: "reise"})],
   handbuch: ["handbuch", () => ACT.hbSel("heute")], status: ["heute", () => ACT.status()],
   wp: ["", () => WPACT.wpGo("Datenplattform")], werk: ["werk", t => { const b = document.querySelector("#wk_brief"); b.value = t; b.dispatchEvent(new Event("input", {bubbles: true}));
     const k = document.querySelector("#wk_kunde"); k.value = "Muster Logistik GmbH"; k.dispatchEvent(new Event("change", {bubbles: true})) },
@@ -60,7 +60,7 @@ fs.mkdirSync(ZIEL, {recursive: true});
   for(const [n, [s, f, a]] of Object.entries(B)) if(will(n)){ if(s) await p.evaluate(x => go(x), s); await ruhe(p); if(f){ await p.evaluate(f, a); await ruhe(p) } if(n === "heute" || n === "bilanz") await p.waitForFunction(() => hvB(), null, {timeout: 60000}).then(() => p.waitForTimeout(400));
     if(n === "start"){ await start(p); await p.waitForFunction(() => hvB(), null, {timeout: 60000}); await foto(p, n); await p.evaluate(async () => { ACT.rgEnde(); await API("/api/v2/setup/beispiel/ende", {}); await load(true) }); continue }
     if(n === "datenbank") await p.waitForFunction(() => document.querySelectorAll("#v-einstellungen tbody tr").length > 3, null, {timeout: 20000}).catch(() => console.log("Datenbank ohne Zeilen"));
-    const zr = {zeitreise: ["karten", 34], projektweg: [null, 16.3], spiel: ["karten", 34]}[n];
+    const zr = {zeitreise: ["karten", 47], projektweg: [null, 24], playful: ["galaxie", 25.8], spiel: ["karten", 34]}[n];
     if(zr){ await p.waitForFunction(() => window.ZR && ZR.stand().da, null, {timeout: 60000}); await p.evaluate(([v, u]) => { if(v) document.querySelector(`#zr [data-si=${v}]`).click(); const a = document.querySelector("#zrp"); if(ZR.stand().spielt) a.click(); ZR.fest(u) }, zr); await p.waitForTimeout(500) }
     if(n.startsWith("st-")){ const f = BEREIT[n.slice(3)]; if(f){ await p.evaluate(f, L === "de"); await ruhe(p) } await p.evaluate(NEUTRAL, L === "de") } if(n === "spiel") await spiel(p); await foto(p, n); if(zr) await p.evaluate(() => ZR.zu()); if(n === "status"){ await p.evaluate(() => ACT.aktClose()) } }
   if(SETS.some(t => will("design-" + t))){ await p.evaluate(() => go("heute"));

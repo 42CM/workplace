@@ -30,6 +30,19 @@ Eng begrenzt und mit Sicherungskopie: Aufgaben abhaken, verschieben oder ins Arc
 
 work/place ist kostenlos und wird ohne Gewähr bereitgestellt. Es gibt keinen Support. Die Nutzung geschieht auf eigene Verantwortung. Soweit gesetzlich zulässig, haftet der Herausgeber nicht für Schäden oder Datenverluste. Bitte sichere deine Daten selbst. Mehr unter „Rechtliche Hinweise“. Lizenz: EUPL-1.2 (Datei LICENSE). Die ausführliche Fassung steht in der README und im Handbuch.
 
+## Neu in 2.1.10
+
+Zeitreise, Projektweg und Spiel zeigen jetzt, was dich in deiner Arbeit bewegt hat.
+
+- **24 Bilder für wichtige Momente:** work/place erkennt in deinen Notizen Entscheidungen, Aufträge, Kurswechsel, Workshops, Abschlüsse und mehr. Auf dem Projektweg stehen dafür Dinge am Wanderweg, in der Galaxie Dinge aus der Raumfahrt, auf den Karten schlichte Zeichen. Gezeigt wird nur, was in deinen Notizen vorkommt.
+- **Urlaub:** Freie Zeit ab drei Tagen steht als Strand, Skihütte oder Ferienplanet da.
+- **Denkanstöße:** Jedes Bild stellt eine Frage. Du hältst Gedanken fest, überträgst eine Lösung in ein anderes Projekt, weckst Zurückgestelltes wieder auf oder siehst dein Projekt durch das „Fernrohr“ mit fremden Augen. „Der andere Weg“ ist ein kurzes Gedankenspiel der KI zu einer Entscheidung.
+- **Kundenansicht:** Die Karten zeigen auf Wunsch nur ein Projekt, ohne andere Kunden und ohne heikle Themen.
+- **Drei Dinge:** Auf Wunsch siehst du nur die drei wichtigsten Momente.
+- **Spiel:** Die Momente stehen am Wegrand, in jedem der neun Design-Sets mit eigenen Bildern. Am Ende jeder Etappe liegt ein Fundstück mit einer Frage.
+- **Repariert:** Entscheidungen, die bisher fehlten, erscheinen jetzt. Einträge der Daily Notes finden ihr Projekt auch über Verweise im Text. Bücher zählen als eigene Projekte.
+- **KI im Hintergrund:** Unklare Zeilen ordnet die KI ein, jede nur einmal. Bei vielen alten Notizen sind das beim ersten Mal mehrere Läufe. Abschalten kannst du es in der Zeitreise unter „Zeichen erklärt“.
+
 ## Neu in 2.1.9
 
 Einrichtung ausgebaut: alle wichtigen Schritte im Assistenten, Hilfe beim Kalender-Link, Installationsfenster für Windows.

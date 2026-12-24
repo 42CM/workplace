@@ -1006,6 +1006,40 @@ def _():
         ist("Einstellungen dabei", any(x.endswith("state.json") for x in a.namelist()), True)
 
 
+@fall("Zeitreise: Momente einordnen, markieren, weiterdenken")
+def _():
+    f = V / "Tage" / HEUTE.strftime("%Y/%Y-%m") / (tag(0) + ".md")
+    post("/api/v2/landmarks/thought", text="Das ließe sich übertragen.", question="Was wäre heute anders?", title="Pilot [mit] einer Abteilung", note="Projekte/Beispiel/Beispiel.md")
+    t = f.read_text(encoding="utf-8")
+    ist("Gedanke steht in der Daily Note", all(x in t for x in ("## Gedanke aus der Zeitreise", "Was wäre heute anders?", "[[Projekte/Beispiel/Beispiel|Pilot mit einer Abteilung]]", "Das ließe sich übertragen.")), True)
+    f.write_text(t.rstrip("\n") + "\n\n## Notizen\n\nTestmoment: Der Vorstand entscheidet sich nächste Woche.\n", encoding="utf-8", newline="\n")
+    for _i in range(60):
+        post("/api/v2/analyse", force=not _i)
+        L = post("/api/v2/landmarks/start")
+        M = [m for m in (post("/api/v2/analyse").get("bilanz") or {}).get("marks") or [] if m[3] == "Testmoment statt Zufall"]
+        if M:
+            break
+        time.sleep(1)
+    ist("Moment eingeordnet", [(m[0], m[2], m[6], m[7]) for m in M], [(tag(0), "fork", 3, 0)])
+    if not M:
+        print(L)
+        return
+    key = M[0][5]
+    post("/api/v2/landmarks/mark", key=key, mark="shaped")
+    ist("Zeile bleibt eingeordnet", post("/api/v2/landmarks")["error"], "")
+    for _i in range(40):
+        r = post("/api/v2/landmarks/path", key=key, title="Testmoment statt Zufall", project="", date=tag(0))
+        if not r.get("running"):
+            break
+        time.sleep(0.5)
+    ist("Der andere Weg", r.get("text", "")[:31], "Du hättest auch den anderen Weg")
+    try:
+        post("/api/v2/landmarks/mark", key="../x", mark="shaped")
+        ist("falscher Schlüssel wird abgelehnt", False, True)
+    except Nein:
+        ist("falscher Schlüssel wird abgelehnt", True, True)
+
+
 # Alles, was die Oberfläche aufrufen kann, ist entweder oben geprüft oder steht hier mit dem Grund, warum es keinen Eintrag der
 # Datenbank ändert. Kommt ein neuer Aufruf dazu, schlägt der Test an, bis er geprüft oder begründet ist.
 OHNE_EINTRAG = {
@@ -1024,7 +1058,7 @@ OHNE_EINTRAG = {
 @fall("Vollständig: jeder Aufruf der Oberfläche ist geprüft oder begründet")
 def _():
     web = Path(__file__).resolve().parents[2] / "web"
-    q = "".join((web / f).read_text(encoding="utf-8") for f in ("cockpit.html", "float.html"))
+    q = "".join((web / f).read_text(encoding="utf-8") for f in ("cockpit.html", "float.html", "zeitreise.js", "spiel.js"))
     frei = [x for s in OHNE_EINTRAG.values() for x in s.split()]
     teil = tuple(benutzt)      # im Quelltext steht manchmal nur der Anfang eines Wegs, der Rest wird angehängt
     wege = {p.rstrip("/") for p in re.findall(r"[\"'`](/api/[A-Za-z0-9/_-]+)", q)}

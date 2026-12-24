@@ -41,6 +41,8 @@ The rule covers names only. Interface texts are still needed in German and Engli
 | `unterwegs.py` | on the go | phone app through the user's own web space, end-to-end encrypted |
 | `vorlagen.py` | templates | Word and PowerPoint templates, document creation, PDF export |
 | `vorschlag.py` | suggestion | suggestions that the user confirms |
+| `landmarks.py`, `web/landmarks.js` | moments (UI: „Momente“) | turning points found in the notes, and their pictures for the time travel |
+| `web/game-objects.js` | game objects | pictures of the moments for each design set of the game |
 | `web/spiel.js` | game | the game inside the time travel view |
 | `web/zeitreise.js` | time travel | timeline of all projects and of one project |
 
@@ -165,6 +167,7 @@ These names belong to people's data and never change.
 | `erstellt`, `geaendert`, `geloescht` | created, changed, deleted |
 | `gleich` | same |
 | `heute` | today |
+| `geprägt` | shaped (mark set by the user) |
 | `leer` | empty |
 | `mit`, `ohne` | with, without |
 | `offen` | open |

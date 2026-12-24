@@ -3,7 +3,7 @@ Arbeitsbilanz: Was wann an welchem Projekt passiert ist. Liest nur, schreibt nie
 Zeitbild und Bilanz für Monat, Quartal und Jahr.
 
 Gezählt wird nur, was ein festes Datum hat: Abschnitte der Daily Notes, Gesprächs- und andere Notizen mit Datum, erledigte
-Aufgaben mit Erledigt-Datum und Entscheidungen im Logbuch. Dokumente zählen nicht mit, weil eine Datei nur ihre letzte
+Aufgaben mit Erledigt-Datum und Entscheidungen (aus Logbuch, Daily Notes und Gesprächen, siehe landmarks.py). Dokumente zählen nicht mit, weil eine Datei nur ihre letzte
 Änderung kennt; sie stünden sonst immer in der jüngsten Zeit. Aus demselben Grund fehlen Kalendertermine: Der Kalender
 reicht nur wenige Wochen zurück.
 """
@@ -14,7 +14,8 @@ from collections import Counter
 from pathlib import Path
 
 import cockpit as c
-import neu
+import daten
+import landmarks
 
 DOCS = {"pptx", "ppt", "key", "odp", "docx", "doc", "odt", "pages", "rtf", "xlsx", "xls", "ods", "numbers", "pdf"}
 SKIP = {"_archiv", "archiv", "node_modules"}
@@ -74,15 +75,40 @@ def dokumente(vault, projekte, ab, heute):
     return sorted(out, key=lambda x: x["d"], reverse=True)[:400]
 
 
+BOOK_ROOT = re.compile(r"^[\d\s._-]*(bücher|buch|buchprojekte|publikationen|books?|publications)$", re.I)
+CANDIDATES = {}         # Vault → Zeilen, die die KI noch einordnen soll (server.py)
+
+
+def books(vault):
+    """Bücher zählen wie Projekte: je Ordner unter einem Hauptordner „Bücher“ (auch mit Nummer davor) eines."""
+    try:
+        return [{"name": f.name, "dir": f.relative_to(vault).as_posix(), "path": "", "is_dir": True, "book": 1}
+                for top in sorted(Path(vault).iterdir()) if top.is_dir() and BOOK_ROOT.match(top.name)
+                for f in sorted(top.iterdir()) if f.is_dir() and not f.name.startswith((".", "_"))]
+    except OSError:
+        return []
+
+
+def _parts(body):
+    """Text einer Daily Note in Abschnitte je Hauptüberschrift: [(Überschrift, Text samt Überschrift)]"""
+    out = [["", []]]
+    for line in body.split("\n"):
+        if line.startswith("## "):
+            out.append([line[3:].strip(), []])
+        out[-1][1].append(line)
+    return [(h, "\n".join(L)) for h, L in out if any(x.strip() for x in L)]
+
+
 def build(vault, notes, cfg, today=None):
     today = today or dt.date.today()
     heute, ab = today.isoformat(), (today - dt.timedelta(days=today.weekday(), weeks=WEEKS)).isoformat()
-    P = c.LAST.get("projects") or []
+    P = list(c.LAST.get("projects") or [])
+    P += [b for b in books(vault) if b["name"] not in {p["name"] for p in P}]
     ix = c.LAST.get("ix") if c.WORKPLACE else None
     me = {n.lower() for n in (cfg.get("self_names") or [])} | {str((cfg.get("app") or {}).get("user_name") or "").lower()}
     proj = [{"n": p["name"], "k": p.get("kunde") or "", "g": p.get("group") or "", "s": p.get("status") or "", "r": p.get("rolle") or "",
-             "z": 1 if p.get("label") == "privat" else 0} for p in P]
-    by_rel = {p["path"]: i for i, p in enumerate(P)}
+             "z": 1 if p.get("label") == "privat" else 0, **({"b": 1} if p.get("book") else {})} for p in P]
+    by_rel = {p["path"]: i for i, p in enumerate(P) if p["path"]}
     by_name = {p["name"]: i for i, p in enumerate(P)}
     dirs = sorted(((p["dir"] + "/", i) for i, p in enumerate(P) if p.get("is_dir")), key=lambda x: -len(x[0]))
     leute, items, da = {}, [], set()
@@ -100,26 +126,64 @@ def build(vault, notes, cfg, today=None):
         da.add(key)
         items.append([d, i, art, str(text or "")[:120], rel, sorted({leute.setdefault(n, len(leute)) for n in kont if n and n.lower() not in me})])
 
+    stem = {}
+    for n in notes:
+        i = projekt(n["id"])
+        if i >= 0:
+            stem.setdefault(Path(n["id"]).stem.lower(), i)
+            if n["k"] == "projekt":
+                stem[Path(n["id"]).stem.lstrip("! ").lower()] = i
+    names = [(p["name"].lower(), re.compile(r"(?<!\w)" + re.escape(p["name"].lower()) + r"(?!\w)"), i) for i, p in enumerate(P) if len(p["name"]) >= 6]
+    own = {}                # Organisation → ihr Projekt, wenn sie genau eines hat
+    for i, p in enumerate(P):
+        if p.get("kunde") and p.get("group") != "done":
+            own.setdefault(p["kunde"].lower(), []).append(i)
+
+    def verweis(ziel):
+        ziel = ziel.split("#")[0]
+        i = stem.get(daten.link_target(ziel).lower(), -1)
+        return i if i >= 0 or "/" not in ziel else projekt(ziel.strip())
+
+    def gemeint(head, text, sec):
+        """Projekte eines Abschnitts: das der Überschrift, sonst Verweise im Text, dann Namen, dann das einzige Projekt des Kunden.
+        Bei mehr als drei Projekten bleibt der Abschnitt ohne Zuordnung, er ist dann ein Überblick."""
+        if sec and sec["projekt"] in by_rel:
+            return [by_rel[sec["projekt"]]]
+        L = {verweis(m.group(1)) for m in daten.LINK_RE.finditer(text)} - {-1}
+        for t in (head.lower(), text.lower()):
+            L = L or {i for n, rx, i in names if n in t and rx.search(t)}
+        if not L and sec and sec["org"] in ix.items:
+            L = set(own.get(ix.items[sec["org"]]["name"].lower(), []))
+            return list(L) if len(L) == 1 else []
+        return sorted(L) if len(L) <= 3 else []
+
     # Daily Notes: im Workplace-Ordner je Abschnitt, sonst über die erkannten Projekte der Notiz
+    sources = []            # Textstücke für die Momente (landmarks.py)
     if ix:
-        tag = {}
+        tag, secs = {}, {}
         for s in ix.sections:
-            i = by_rel.get(s["projekt"], -1) if s["projekt"] else -1
-            e = tag.setdefault((s["datum"], i, s["daily"]), [s["h"], set()])
-            e[1].update(ix.items[x]["name"] for x in s["personen"] if x in ix.items)
+            secs.setdefault(s["daily"], []).append(s)
+        for rel, it in ix.items.items():
+            if it.get("typ") != "daily":
+                continue
+            rest = list(secs.get(rel, []))
+            for nr, (head, text) in enumerate(_parts(it["body"])):
+                s = rest.pop(0) if head and rest else None
+                L = gemeint(head, text, s)
+                kont = {ix.items[x]["name"] for x in s["personen"] if x in ix.items} if s else set()
+                sources.append(landmarks.Source(rel, nr, text, c.valid_iso(it.get("datum")) or "", L, kont))
+                for i in (L or [-1]) if s else ():
+                    e = tag.setdefault((s["datum"], i, rel), [s["h"], set()])
+                    e[1].update(kont)
         for (d, i, rel), (h, kont) in tag.items():
             dazu(d, i, "t", h, rel, kont)
-        for d_ in ix.decisions:
-            if d_["projekt"] in by_rel:
-                d = neu._de_iso(d_["datum"])
-                if d > heute:            # ohne Jahr geschrieben und noch nicht gewesen: vom letzten Jahr
-                    d = "%d%s" % (int(d[:4]) - 1, d[4:])
-                dazu(d, by_rel[d_["projekt"]], "b", d_["text"], d_["path"])
         for t in ix.tasks:
             m = DONE_RE.search(t["raw"]) if t["done"] else None
             if m:
                 dazu(m.group(1), by_rel.get(t["projekt"], -1), "e", c.clean_md(t["text"]), t["path"])
     for n in notes:
+        if n["k"] == "projekt" and not n["id"].startswith(c.PATHS["daily"] + "/"):      # Logbuch: nur Zeilen mit eigenem Datum
+            sources.append(landmarks.Source(n["id"], 0, c.frontmatter(c.read(Path(vault) / n["id"]))[1], "", [projekt(n["id"])], ()))
         if n.get("db") or n["k"] in ("projekt", "cockpit"):
             continue
         if not ix:
@@ -130,9 +194,23 @@ def build(vault, notes, cfg, today=None):
                 L = [by_name[x] for x in n.get("pj") or [] if x in by_name]
                 for i in L or [-1]:
                     dazu(n["d"], i, "t", n["t"], n["id"], n["kont"] if len(L) < 2 else ())
+                for nr, (head, text) in enumerate(_parts(c.frontmatter(c.read(Path(vault) / n["id"]))[1])):
+                    sources.append(landmarks.Source(n["id"], nr, text, n["d"], gemeint(head, text, None), n["kont"]))
         elif n.get("fd") and not n["id"].startswith((c.PATHS["daily"] + "/", "Inbox/", "System/", "Termine/")):
             i = projekt(n["id"])
             if i >= 0 or n["k"] == "gespraech":
+                # Gespräche halten fest, was war. Konzepte und Buchtexte bleiben draußen: Dort beschreiben dieselben Wörter meist Pläne.
+                if n["k"] == "gespraech" and not re.search(r"trans[ck]ript", n["id"], re.I):
+                    sources.append(landmarks.Source(n["id"], 0, c.frontmatter(c.read(Path(vault) / n["id"]))[1], n["fd"], [i] if i >= 0 else [], n["kont"]))
                 dazu(n["fd"], i, "g" if n["k"] == "gespraech" else "n", re.sub(r"^\d{4}-\d{2}-\d{2}\s*[–-]?\s*", "", n["t"]) or n["t"], n["id"], n["kont"])
+    known = landmarks.stored(vault)
+    docs = dokumente(Path(vault), P, ab, heute)
+    marks, CANDIDATES[str(vault)] = landmarks.collect(sources, known, ab, heute, verweis, landmarks.papers(docs, lambda i: P[i].get("book")))
+    for m in marks:
+        if m[2] == "fork" and m[1] >= 0:
+            dazu(m[0], m[1], "b", m[3], m[4], m[8])
+        m[8] = sorted({leute.setdefault(n, len(leute)) for n in m[8] if n and n.lower() not in me})
+    others = [it["name"] for it in ix.items.values() if it.get("typ") == "person"] if ix else [x for n in notes for x in n["kont"]]
     items.sort(key=lambda x: x[0])
-    return {"proj": proj, "leute": list(leute), "items": items, "docs": dokumente(Path(vault), P, ab, heute), "heute": heute}
+    return {"proj": proj, "leute": list(leute), "items": items, "docs": docs, "heute": heute,
+            "marks": marks, "store": (Path(vault) / "System" / "kern.db").is_file(), "away": landmarks.away(vault, sources, me, others, ab, heute)}
