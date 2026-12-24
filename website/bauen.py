@@ -36,6 +36,7 @@ GOOGLE_VERIFY = '<meta name="google-site-verification" content="LRNFDro3z9zocuuk
 UMAMI = '<script defer src="https://cloud.umami.is/script.js" data-website-id="9f22503e-0e3f-455f-b09e-c4e93bd7121e"></script>'
 OUT = HERE / ("live" if LIVE else "site")
 REPO_URL = "https://github.com/42cm/workplace"
+DOWNLOAD_URL = REPO_URL + "/releases/latest/download/workplace-main.zip"      # feste Fassung, gebaut von .github/workflows/release.yml
 VERSION = (REPO / "version.txt").read_text(encoding="utf-8").strip()
 E = html.escape
 
@@ -1200,7 +1201,7 @@ def page_download(lang):
 <section class="hero" style="padding-bottom:56px"><div class="wrap"><div class="text">
  <div class="kicker">Open Source <b>{E(T['d_ver'])}</b></div>
  <h1 style="font-size:clamp(34px,4.4vw,54px)">{E(T['d_h'])}</h1><p class="lead">{E(T['d_lead'])}</p>
- <div class="cta"><a class="btn p" href="{REPO_URL}/archive/refs/heads/main.zip">{dl_icon()}{E(T['d_btn'])}</a><a class="btn s" href="{REPO_URL}">{gh_icon()}GitHub</a></div>
+ <div class="cta"><a class="btn p" href="{DOWNLOAD_URL}">{dl_icon()}{E(T['d_btn'])}</a><a class="btn s" href="{REPO_URL}">{gh_icon()}GitHub</a></div>
 </div></div></section>
 <section style="padding-top:48px"><div class="wrap dl">
  <div class="rv"><h2 style="font-size:30px">{E(T['d_steps_h'])}</h2><ol class="steps">{steps}</ol><p><a class="btn s" href="{link(lang, path, 'install')}">{E(T['d_inst'])}</a></p><p class="note blue">{T['d_cc']}</p></div>
@@ -1406,7 +1407,7 @@ def page_install(lang):
     jump = " ".join(f'<a class="btn s" href="#{a}">{E(x)}</a>' for a, x in I["jump"])
     need = "".join(f"<tr><td><b>{E(h)}</b></td><td>{E(p)}</td></tr>" for h, p in I["need"])
     prob = "".join(f"<details><summary>{E(q)}</summary><p>{E(a)}</p></details>" for q, a in I["prob"])
-    dl = f'<p><a class="btn p" href="{REPO_URL}/archive/refs/heads/main.zip">{dl_icon()}{E(I["dl_btn"])}</a></p><p class="mute">{I["dl_note"]}</p>'
+    dl = f'<p><a class="btn p" href="{DOWNLOAD_URL}">{dl_icon()}{E(I["dl_btn"])}</a></p><p class="mute">{I["dl_note"]}</p>'
     legal = rel(path, PAGES["imprint"][0 if lang == "de" else 1]) + "#rechtliches"
     body = f"""<div class="wrap inst" style="padding:56px 24px 90px;max-width:900px"><div class="eyebrow">{E(I['eyebrow'])}</div>
 <h1 style="font-size:clamp(34px,4.4vw,54px)">{E(I['h'])}</h1><p class="lead">{E(I['lead'])}</p>

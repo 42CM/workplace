@@ -725,7 +725,9 @@ def build_ui():
         calev.setdefault(iso, []).append({"key": ev_key(x), "start": x["start"], "end": x["end"], "title": x["title"], "loc": (x.get("loc") or "")[:80],
                                           "kunde": kmap.get(x.get("project")) or next((cinst[n.lower()] for n in (x.get("persons") or []) if n.lower() in cinst), None),
                                           "project": x.get("project"), "persons": x.get("persons") or [], "kind": ev_kind(x), "talk": x.get("talk", False),
-                                          "cats": (x.get("cats") or [])[:4], "todos": [], "lite": True, "tnr": x.get("tnr")})
+                                          "cats": (x.get("cats") or [])[:4], "todos": [], "lite": True, "tnr": x.get("tnr"),
+                                          "project_path": x.get("project_path"), "note": x.get("note"), "hints": hints.get(ev_key(x), []),
+                                          "prep": {k: v for k, v in (prep_zu(x) or {}).items() if k != "sec"} or None})
     geplant = neu.slots_als_termine(slots_lesen(Path(cfg["vault_path"])))      # Eingeplantes belegt die Zeit ebenso
     cap = c.capacity(d["events"] + geplant, wd[0] if wd[0] > today else today, cfg)
     cap += c.capacity(d["events"] + geplant, wd[5], cfg)

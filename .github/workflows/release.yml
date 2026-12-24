@@ -1,0 +1,30 @@
+name: Fassung veröffentlichen
+# Kommt eine neue Nummer aus version.txt nach main, entsteht daraus eine feste Fassung (Release) mit dem Paket workplace-main.zip.
+# Die Website verlinkt immer das Paket der neuesten Fassung. Änderungen an main ohne neue Nummer erreichen den Download nicht.
+on:
+  push:
+    branches: [main]
+    paths: ["version.txt"]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Nach persönlichen Daten suchen
+        run: python3 werkzeuge/datenschutz_pruefung.py
+      - name: Paket bauen und veröffentlichen
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          V="$(tr -d '[:space:]\357\273\277' < version.txt)"
+          echo "$V" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'
+          if gh release view "v$V" >/dev/null 2>&1; then echo "Fassung $V gibt es schon"; exit 0; fi
+          # Abschnitt „Neu in …“ aus LIESMICH.md als Beschreibung
+          awk -v h="## Neu in $V" '{sub(/\r$/,"")} $0==h{an=1;next} /^## /{an=0} an' LIESMICH.md > /tmp/neu.md
+          # Gleicher Ordnername wie bisher im GitHub-ZIP: Wer ihn als Update-Quelle eingetragen hat, entpackt weiter an dieselbe Stelle
+          git archive --format=zip --prefix=workplace-main/ -o /tmp/workplace-main.zip HEAD
+          gh release create "v$V" /tmp/workplace-main.zip --target "$GITHUB_SHA" --title "work/place $V" --notes-file /tmp/neu.md

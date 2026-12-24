@@ -58,7 +58,7 @@ What runs automatically, when, and from which source is listed in [docs/automati
 
 ## Install
 
-1. On this page choose **Code › Download ZIP** and unpack it, for example to `Documents\Workplace`.
+1. [Download the latest version](https://github.com/42cm/workplace/releases/latest/download/workplace-main.zip) and unpack it, for example to `Documents\Workplace`.
 2. Double-click **`Installieren.cmd`** (German for “install”). Windows may ask whether the file is allowed to run. The window shows every step in German and English.
 3. The installer looks for Python, sets up its own environment, creates shortcuts (Start menu, desktop, autostart) and starts the app. The first time takes a few minutes.
 4. The **setup assistant** opens on first launch:
@@ -77,7 +77,7 @@ You can restart the assistant under **Settings › About & update**.
 The Mac version uses the same code as Windows. It is installed and started automatically on a GitHub Mac runner to check changes, but has had little everyday use.
 
 1. Install **Python 3.10 to 3.13** from [python.org](https://www.python.org/downloads/macos/) or with `brew install python@3.12`.
-2. Choose **Code › Download ZIP** and unpack it.
+2. [Download the latest version](https://github.com/42cm/workplace/releases/latest/download/workplace-main.zip) and unpack it.
 3. Right-click **`Installieren (Mac).command`** and choose Open, or run `sh install.sh` in the folder.
 4. The script builds **Workplace.app** in `~/Applications`, turns on autostart and starts the app.
 5. macOS asks for the **microphone** at the first dictation. For the **keyboard shortcuts** (⌃⌥ Space, ⌃⌥N, ⌃⌥C, ⌃⌥H), allow work/place under System Settings › Privacy & Security › Accessibility. It may be listed as “Python”.

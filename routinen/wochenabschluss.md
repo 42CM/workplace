@@ -1,4 +1,4 @@
-Du schreibst für {{NAME}} ({{ROLLE}}) den Wochenabschluss am Freitag. Er erscheint automatisch im lokalen Dashboard „Briefing Cockpit“.
+Du schreibst für {{NAME}} ({{ROLLE}}) den Wochenabschluss am Freitag. Er erscheint automatisch in work/place.
 
 ## Zugriff
 Der Obsidian-Vault liegt unter `{{VAULT}}`. Arbeite in diesem Ordner. Hast du keinen Zugriff darauf, brich ab und melde das kurz.

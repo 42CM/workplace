@@ -62,7 +62,7 @@ Die Oberfläche gibt es auf Deutsch und Englisch. Die Sprache wählst du im Einr
 
 ## Installieren
 
-1. Oben auf dieser Seite **Code › Download ZIP** wählen und die ZIP-Datei entpacken, zum Beispiel nach `Dokumente\Workplace`.
+1. Die [neueste Fassung herunterladen](https://github.com/42cm/workplace/releases/latest/download/workplace-main.zip) und die ZIP-Datei entpacken, zum Beispiel nach `Dokumente\Workplace`.
 2. Im entpackten Ordner **`Installieren.cmd`** doppelklicken. Windows fragt eventuell nach, ob die Datei ausgeführt werden darf.
 3. Das Fenster sucht Python, richtet eine eigene Umgebung ein, legt Verknüpfungen an (Startmenü, Desktop, Autostart) und startet die App. Beim ersten Mal dauert das einige Minuten.
 4. Beim ersten Start öffnet sich der **Einrichtungsassistent**:
@@ -83,7 +83,7 @@ Du arbeitest mit einem KI-Assistenten auf der Kommandozeile? Dann kannst du ihn 
 Die Mac-Fassung nutzt denselben Programmcode wie Windows. Die Hülle (`app_mac.py`) bringt Hauptfenster, Spickzettel, Symbol in der Menüleiste, Tastenkürzel und Mitteilungen auf den Mac. Sie wird bei jeder Änderung automatisch auf einem Mac von GitHub installiert und gestartet, im Alltag aber noch wenig erprobt.
 
 1. **Python 3.10 bis 3.13** installieren, falls nicht vorhanden: von [python.org](https://www.python.org/downloads/macos/) oder mit `brew install python@3.12`.
-2. **Code › Download ZIP** wählen und entpacken.
+2. Die [neueste Fassung herunterladen](https://github.com/42cm/workplace/releases/latest/download/workplace-main.zip) und entpacken.
 3. Im entpackten Ordner **`Installieren (Mac).command`** per Rechtsklick › Öffnen starten. Oder im Terminal im Ordner: `sh install.sh`.
 4. Das Skript richtet eine eigene Umgebung ein, baut **Workplace.app** in `~/Applications`, schaltet den Autostart ein und startet die App. work/place ins Dock ziehen, wenn du magst.
 5. Beim ersten Diktat fragt macOS nach dem **Mikrofon**. Für die **Tastenkürzel** (⌃⌥ Leertaste, ⌃⌥N, ⌃⌥C, ⌃⌥H) unter Systemeinstellungen › Datenschutz & Sicherheit › Bedienungshilfen work/place (je nach System als „Python“ angezeigt) erlauben.

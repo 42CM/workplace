@@ -676,7 +676,7 @@ def fetch_published_calendar(cfg, win_start, win_end):
         return urllib.request.Request(endpoint, data=b"", method="POST", headers={
             "action": "FindItem", "content-type": "application/json; charset=utf-8",
             "x-owa-urlpostdata": quote(json.dumps(req_body, separators=(",", ":"))),
-            "x-req-source": "PublishedCalendar", "User-Agent": "Mozilla/5.0 Briefing-Cockpit"})
+            "x-req-source": "PublishedCalendar", "User-Agent": "Mozilla/5.0 Workplace"})
     try:
         for attempt in (1, 2, 3):   # Outlook antwortet gelegentlich mit Zeitueberschreitung oder 5xx: neu versuchen
             try:
@@ -1963,7 +1963,7 @@ def parse_event_feed(text):
 
 def _fetch_feed(url):
     try:
-        req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 Briefing-Cockpit"})
+        req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 Workplace"})
         with urllib.request.urlopen(req, timeout=20) as r:
             items = parse_event_feed(r.read().decode("utf-8", errors="ignore"))
         with _feeds_lock:
@@ -2169,7 +2169,7 @@ NEWS_DB = DATA_DIR / "data" / "news.json"
 NEWS_TTL = 3 * 3600            # Feeds alle 3 Stunden
 NEWS_DISCOVER_TTL = 7 * 86400  # Webseiten ohne Feed einmal pro Woche neu pruefen
 NEWS_KEEP_DAYS = 200
-NEWS_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126 Safari/537.36 Briefing-Cockpit"
+NEWS_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126 Safari/537.36 Workplace"
 _news = {"loaded": False, "items": {}, "src": {}, "busy": False, "force": False}
 _news_lock = threading.Lock()
 

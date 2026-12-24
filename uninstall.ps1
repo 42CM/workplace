@@ -1,4 +1,4 @@
-﻿# Workplace (früher Briefing Cockpit) entfernen. Deine Daten (Einstellungen, News, Sicherungen) bleiben, wenn du nicht ausdrücklich zustimmst.
+﻿# Workplace entfernen. Deine Daten (Einstellungen, News, Sicherungen) bleiben, wenn du nicht ausdrücklich zustimmst.
 $Prog = Join-Path $env:LOCALAPPDATA "Programs\Workplace"
 $Data = Join-Path $env:LOCALAPPDATA "Workplace"
 if (-not (Test-Path $Data) -and (Test-Path (Join-Path $env:LOCALAPPDATA "Briefing Cockpit"))) { $Data = Join-Path $env:LOCALAPPDATA "Briefing Cockpit" }

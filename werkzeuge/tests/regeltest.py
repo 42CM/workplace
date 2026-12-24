@@ -1469,5 +1469,62 @@ class Handbuch(unittest.TestCase):
         self.assertEqual([x for x in T if json.dumps(x, ensure_ascii=False) + ":" not in en], [])
 
 
+class Review216(unittest.TestCase):
+    """Funde der Gesamtprüfung vor 2.1.6."""
+    @classmethod
+    def setUpClass(cls):
+        w = Path(c.__file__).resolve().parent
+        cls.app = (w / "web" / "cockpit.html").read_text(encoding="utf-8")
+        cls.wurzel = w
+        en = (w / "web" / "i18n" / "en.js").read_text(encoding="utf-8")
+        a = "window.I18N.en = "
+        cls.en = json.loads(en[en.index(a) + len(a):].rstrip().rstrip(";"))
+
+    def test_server_messages_have_english_text(self):
+        q = (self.wurzel / "server.py").read_text(encoding="utf-8")
+        T = set(re.findall(r'(?:Conflict|ValueError)\("([^"%]{12,}[.?!])"\)', q))
+        self.assertGreater(len(T), 40)
+        rx = [re.compile("^(?:%s)$" % re.sub(r"\(\?<([a-z]+)>", r"(?P<\1>", p)) for p, _ in self.en["rx"]]
+        num = lambda t: re.sub(r"\d+", "#", t)
+        fehlt = [t for t in sorted(T) if t not in self.en["full"] and num(t) not in self.en["num"] and not any(r.match(t) for r in rx)]
+        self.assertEqual(fehlt, [])
+
+    def test_libreoffice_converts_one_at_a_time(self):
+        import office
+        import threading
+        import time
+        import types
+        jetzt, hoechst = [0], [0]
+
+        def run(cmd, **kw):
+            jetzt[0] += 1
+            hoechst[0] = max(hoechst[0], jetzt[0])
+            time.sleep(.05)
+            aus = Path(cmd[cmd.index("--outdir") + 1]) / (Path(cmd[-1]).stem + ".pdf")
+            aus.write_bytes(b"%PDF-1.4")
+            jetzt[0] -= 1
+        alt = office.subprocess, office.soffice, office.cache_dir
+        with tempfile.TemporaryDirectory() as t:
+            office.subprocess, office.soffice, office.cache_dir = types.SimpleNamespace(run=run), lambda: "soffice", lambda: Path(t)
+            try:
+                T = [threading.Thread(target=office._soffice_pdf, args=(Path(t) / ("d%d.docx" % i), Path(t) / ("d%d.pdf" % i))) for i in range(4)]
+                [x.start() for x in T]
+                [x.join() for x in T]
+                self.assertEqual((hoechst[0], sum((Path(t) / ("d%d.pdf" % i)).exists() for i in range(4))), (1, 4))
+            finally:
+                office.subprocess, office.soffice, office.cache_dir = alt
+
+    def test_download_name_is_consistent(self):
+        yml = (self.wurzel / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
+        name = re.search(r'latest/download/([\w.-]+)"', (self.wurzel / "website" / "bauen.py").read_text(encoding="utf-8")).group(1)
+        self.assertIn("/tmp/" + name, yml)
+        self.assertIn("--prefix=%s/" % name[:-4], yml)
+        self.assertIn("<code>%s</code>" % name, (self.wurzel / "website" / "installation.py").read_text(encoding="utf-8"))
+
+    def test_smallest_font_is_12_pixels(self):
+        # 7px: die verkleinerte Seite im Muster der Schriftwahl, kein Text zum Lesen
+        self.assertEqual(sorted(set(re.findall(r"font-size:(?:[0-9]|1[01])(?:\.\d+)?px", self.app)) - {"font-size:7px"}), [])
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=1)

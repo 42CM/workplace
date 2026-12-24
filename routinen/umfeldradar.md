@@ -1,4 +1,4 @@
-Du erstellst für {{NAME}} ({{ROLLE}}) das monatliche **Umfeld-Radar**: Was kommt in den nächsten drei Monaten auf die Kunden und Themen von {{VORNAME}} zu? Es erscheint im Briefing Cockpit im Reiter „Themen“.
+Du erstellst für {{NAME}} ({{ROLLE}}) das monatliche **Umfeld-Radar**: Was kommt in den nächsten drei Monaten auf die Kunden und Themen von {{VORNAME}} zu? Es erscheint in work/place im Reiter „Themen“.
 
 ## Zugriff und Regeln
 - Arbeite im Obsidian-Vault `{{VAULT}}`. Gibt es im Vault eine `CLAUDE.md`, lies sie zuerst und halte dich an die Regeln dort. Du legst nur eine neue Datei an und hängst eine Zeile ans Protokoll an.

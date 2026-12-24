@@ -30,6 +30,19 @@ Eng begrenzt und mit Sicherungskopie: Aufgaben abhaken, verschieben oder ins Arc
 
 work/place ist kostenlos und wird ohne Gewähr bereitgestellt. Es gibt keinen Support. Die Nutzung geschieht auf eigene Verantwortung. Soweit gesetzlich zulässig, haftet der Herausgeber nicht für Schäden oder Datenverluste. Bitte sichere deine Daten selbst. Mehr unter „Rechtliche Hinweise“. Lizenz: EUPL-1.2 (Datei LICENSE). Die ausführliche Fassung steht in der README und im Handbuch.
 
+## Neu in 2.1.6
+
+Gründliche Durchsicht: Fehler behoben, Englisch vollständiger, schneller auf großen Beständen.
+
+- **Aufnahme:** Wechselst du die Seite, während eine Aufnahme aus einem Feld läuft, erscheint unten eine Leiste mit „Fertig“ und „Verwerfen“. Ist das Feld nicht mehr offen, landet der Text in der Inbox. Der rote Stopp-Knopf bleibt in allen Designs lesbar.
+- **Vorschau von Dokumenten:** Mehrere Dokumente gleichzeitig zu öffnen führt nicht mehr dazu, dass eine Vorschau fehlt.
+- **Kalender:** Auch weiter entfernte Termine zeigen Hinweise und Vorbereitung. Ohne Kalender steht oben „Kalender einrichten“ und führt direkt dorthin.
+- **Englisch:** Meldungen, Rückfragen und Datumsangaben sind übersetzt, Ordnernamen bleiben unverändert. Sprachbefehle versteht work/place bisher nur auf Deutsch.
+- **Radar:** Ohne Notizen erklärt die Ansicht Beziehungen, wie sie sich füllt. Der Abgleich mit dem LinkedIn-Export beschreibt jetzt jeden Schritt.
+- **Schneller:** Wissensnetz und Verlaufsleiste öffnen bei vielen Notizen flüssiger.
+- **Anzeige:** Bei einer Störung zeigt die Statusanzeige zusätzlich, wie viele Sachen auf dich warten. Kleine Schriften sind jetzt mindestens 12 Pixel groß, „1 Projekt“ und „1 Person“ stehen in der Einzahl.
+- **Herunterladen:** Der Download auf der Website ist jetzt immer die letzte fertige Fassung.
+
 ## Neu in 2.1.5
 
 Erster Start: Beispiel und Rundgang.
@@ -577,8 +590,8 @@ Diese Fassung behebt Fehler aus einer ausführlichen Testreihe mit echter Mausbe
 
 ## Neu in 2.0.37
 
-- Aus „Briefing Cockpit“ wird überall „work/place“: Programmordner `%LOCALAPPDATA%\Programs\Workplace`, Datenordner `%LOCALAPPDATA%\Workplace`, Verknüpfungen „Workplace“ in Startmenü, Desktop und Autostart.
-- Umzug ohne Datenverlust: `Installieren.cmd` benennt den alten Datenordner um, installiert neu und benennt den alten Programmordner in „Briefing Cockpit (alt)“ um. Gelöscht wird nichts. Kommt das Update über den Update-Knopf, zieht die App den Datenordner beim nächsten Start selbst um.
+- Das Programm heißt überall „work/place“: Programmordner `%LOCALAPPDATA%\Programs\Workplace`, Datenordner `%LOCALAPPDATA%\Workplace`, Verknüpfungen „Workplace“ in Startmenü, Desktop und Autostart.
+- Umzug ohne Datenverlust: `Installieren.cmd` benennt den alten Datenordner um, installiert neu und hebt den alten Programmordner mit dem Zusatz „(alt)“ auf. Gelöscht wird nichts. Kommt das Update über den Update-Knopf, zieht die App den Datenordner beim nächsten Start selbst um.
 - Windows kennt die App unter neuem Namen. Einstellungen für Benachrichtigungen und eine Anheftung an die Taskleiste einmal neu setzen.
 
 ## Neu in 2.0.36
