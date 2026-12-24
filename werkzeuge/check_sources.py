@@ -15,14 +15,33 @@ sys.path.insert(0, str(ROOT))
 import cockpit as c  # noqa: E402
 
 FILE = ROOT / "web" / "fields.json"
+# Viele Seiten nennen ihren Feed nicht im Kopf der Seite. Dann werden die üblichen Adressen probiert.
+PATHS = ("feed/", "feed", "rss", "rss.xml", "feed.xml", "feed.rss", "rss/news.xml", "rss/news", "rss/all.xml", "rss/feed.xml", "atom.xml", "index.xml",
+         "news/feed", "news/rss.xml", "aktuelles/feed", "rss/nachrichten.xml", "rss/allethemen.xml", "contentexport/feed/schlagzeilen", "?type=9818", "?type=100")
+KNOWN = {"https://www.golem.de/": "https://rss.golem.de/rss.php?feed=RSS2.0", "https://www.heise.de/": "https://www.heise.de/rss/heise-atom.xml",
+         "https://www.pharmazeutische-zeitung.de/": "https://www.pharmazeutische-zeitung.de/fileadmin/rss/pz_online_nachrichten.php",
+         "https://www.kfw.de/": "https://www.kfw.de/stories/feed.xml"}
 MAX_AGE = 120        # Tage: Ein Feed ohne neuere Meldung gilt als eingeschlafen
+
+
+def guess(url):
+    """Probiert übliche Feed-Adressen und gibt die erste zurück, die Meldungen liefert."""
+    root = "/".join(url.split("/")[:3]) + "/"
+    for f in ([KNOWN[url]] if url in KNOWN else []) + [b + x for b in dict.fromkeys((url.rstrip("/") + "/", root)) for x in PATHS]:
+        try:
+            text, ctype, _ = c.http_get(f)
+            if c.is_feed(text, ctype) and c.parse_news_feed(text):
+                return f
+        except Exception:
+            continue
+    return ""
 
 
 def check(url):
     """Gibt (Zustand, Feed-Adresse, Zahl der Meldungen, neueste Meldung, Hinweis) zurück."""
     try:
         text, ctype, final = c.http_get(url)
-        feed = url if c.is_feed(text, ctype) else c.discover_feed(final, text)
+        feed = url if c.is_feed(text, ctype) else c.discover_feed(final, text) or guess(url)
         if not feed:
             return "page", "", 0, "", final if final != url else ""
         if feed != url:
@@ -39,7 +58,7 @@ def main():
     sys.stdout.reconfigure(encoding="utf-8")
     data = json.loads(FILE.read_text(encoding="utf-8"))
     urls = sorted({s["url"] for f in data["fields"] for s in f["sources"]})
-    with ThreadPoolExecutor(8) as ex:
+    with ThreadPoolExecutor(16) as ex:
         res = dict(zip(urls, ex.map(check, urls)))
     for u in urls:
         print("\t".join([res[u][0], u] + [str(x) for x in res[u][1:]]))
