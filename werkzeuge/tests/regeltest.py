@@ -1585,5 +1585,52 @@ class AccessKeyExpiry(unittest.TestCase):
         self.assertEqual((server.key_ends(), server.auth_info()), ("", None))
 
 
+class FirstSetup(unittest.TestCase):
+    """Seit 2.1.9: ruhiges Aussehen für neue Installationen, Vorschlag für den Notizordner, verwechselte Kalender-Links."""
+
+    def theme_after_start(self, text):
+        old = c.CONFIG_PATH
+        with tempfile.TemporaryDirectory() as d:
+            c.CONFIG_PATH = Path(d) / "config.json"
+            try:
+                if text is not None:
+                    c.CONFIG_PATH.write_text(text, encoding="utf-8-sig")
+                server.keep_theme()
+                server.keep_theme()
+                raw = c.CONFIG_PATH.read_text(encoding="utf-8-sig")
+                try:
+                    return json.loads(raw)["app"]["theme"]
+                except ValueError:
+                    return raw
+            finally:
+                c.CONFIG_PATH = old
+
+    def test_only_new_installations_start_with_classic_look(self):
+        for text, want in ((None, "klassisch"), ('{ "vault_path": "" }', "klassisch"), ('{"vault_path": "/tmp/x"}', "siebdruck"),
+                           ('{"vault_path": "", "app": {"setup_done": true}}', "siebdruck"), ('{"vault_path": "/tmp/x", "app": {"theme": "natur"}}', "natur"), ("{kaputt", "{kaputt")):
+            self.assertEqual(self.theme_after_start(text), want, text)
+
+    def test_calendar_links(self):
+        n = einrichtung.calendar_link
+        o = "https://outlook.office365.com/owa/calendar/abc@example.org/def/calendar"
+        self.assertEqual(n(" <%s.html> " % o), o + ".ics")
+        self.assertEqual(n("https://cloud.example.org/index.php/apps/calendar/p/AbC123/dayGridMonth/now"), "https://cloud.example.org/remote.php/dav/public-calendars/AbC123?export")
+        for same in (o + ".ics", "https://example.org/calendar.html", "web" + "cal://example.org/a.ics", "https://calendar.google.com/calendar/ical/x/private-y/basic.ics"):
+            self.assertEqual(n(same), same)
+        with self.assertRaises(c.Conflict):
+            einrichtung.caltest("https://calendar.google.com/calendar/embed?src=x")
+
+    def test_install_scripts_have_no_curly_quotes(self):
+        """PowerShell liest „ “ ” wie gerade Anführungszeichen, der Text bricht dann mitten im Satz ab."""
+        root = Path(c.__file__).resolve().parent
+        for f in root.glob("*.ps1"):
+            bad = [i for i, l in enumerate(f.read_text(encoding="utf-8-sig").splitlines(), 1) if re.search("[„“”‚‘’]", l.split("#")[0] if l.lstrip().startswith("#") else l)]
+            self.assertEqual(bad, [], f.name)
+
+    def test_suggested_folder_is_not_created(self):
+        self.assertTrue(einrichtung.suggest_folder().endswith("Meine Notizen"))
+        self.assertTrue(einrichtung.suggest_folder("en").endswith("My Notes"))
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=1)

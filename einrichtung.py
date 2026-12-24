@@ -150,10 +150,30 @@ def apply(vault: str, paths: dict, app_dir: Path, with_claude_md=True):
     return {"made": made, "paths": paths}
 
 
+def suggest_folder(lang="de"):
+    """Vorschlag für einen neuen Notizordner. Angelegt wird er erst mit „Übernehmen“."""
+    home = Path.home()
+    docs = home / "Documents"
+    return str((docs if docs.is_dir() else home) / ("My Notes" if lang == "en" else "Meine Notizen"))
+
+
+def calendar_link(url: str):
+    """Macht aus einem Link, den man leicht verwechselt, den Kalender-Link. Unbekannte Links bleiben, wie sie sind."""
+    url = (url or "").strip().strip("<>\"'")
+    if re.match(r"https?://[^/]*\boutlook\.[^/]+/.*calendar\.html$", url, re.I):       # Outlook nennt beide Links untereinander, sie unterscheiden sich nur im Ende
+        return url[:-4] + "ics"
+    m = re.match(r"(https?://.+?)(?:/index\.php)?/apps/calendar/p/([A-Za-z0-9]+)(?:/.*)?$", url)      # Nextcloud: öffentliche Ansicht statt Abo-Link
+    if m:
+        return "%s/remote.php/dav/public-calendars/%s?export" % m.groups()
+    return url
+
+
 def caltest(url: str):
-    url = (url or "").strip()
+    url = calendar_link(url)
     if not url.startswith(("https://", "http://", "webcal://")):
         raise c.Conflict("Der Link muss mit https:// oder webcal:// beginnen.")
+    if re.match(r"https?://calendar\.google\.com/calendar/(?!ical/)", url):
+        raise c.Conflict("Das ist die Ansicht von Google Kalender. Nimm dort „Privatadresse im iCal-Format“, sie endet auf .ics.")
     if url.endswith(".html"):
         raise c.Conflict("Das ist der HTML-Link. Nimm aus Outlook den ICS-Link (endet auf .ics).")
     req = urllib.request.Request(url.replace("webcal://", "https://", 1), headers={"User-Agent": "Workplace"})
@@ -168,7 +188,7 @@ def caltest(url: str):
     evs = c.parse_ics(text, now - dt.timedelta(hours=1), now + dt.timedelta(days=30))
     evs = [e for e in evs if e["start"] >= now.isoformat(timespec="minutes")]
     evs.sort(key=lambda e: e["start"])
-    return {"count": len(evs), "next": [{"start": e["start"], "title": e["title"]} for e in evs[:3]]}
+    return {"url": url, "count": len(evs), "next": [{"start": e["start"], "title": e["title"]} for e in evs[:3]]}
 
 
 EXCLUDE_DIRS = {".venv", "__pycache__", "_Archiv", ".git", "data", "logs", "models", "backup"}

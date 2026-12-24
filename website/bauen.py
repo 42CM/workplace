@@ -333,7 +333,7 @@ TXT = {
           ("Was kostet work/place?", "Nichts. work/place ist Open Source. Für die KI-Funktionen brauchst du ein bezahltes §CLAUDE§-Abo (Pro oder höher); dessen Kosten richten sich nach dem Angebot von Anthropic."),
           ("Welche KI brauche ich?", "work/place arbeitet mit §CLAUDE§ von Anthropic. Nötig ist ein bezahltes §CLAUDE§-Abo (Pro oder höher). Andere Anbieter sind noch nicht eingebaut. Der Code ist offen, Erweiterungen über GitHub sind willkommen."),
           ("Geht es auch ohne Claude?", "Ja. Ohne Claude zeigt work/place weiter Termine, Aufgaben, Notizen, Kontakte und Analysen. Vorbereitungen, Briefings und Dokumente brauchen Claude."),
-          ("Wie lange dauert die Einrichtung?", "Meist einige Minuten. Installieren.cmd richtet alles ein, danach führt dich ein Assistent durch Sprache, Vault, Kalender und Claude."),
+          ("Wie lange dauert die Einrichtung?", "Meist einige Minuten. Installieren.cmd richtet alles ein, danach führt dich ein Assistent durch Notizordner, Profil, Claude, Darstellung, Kalender und Sicherung."),
           ("Kann ich work/place erst ausprobieren?", "Ja. Beim ersten Start legt work/place auf Wunsch ein Beispiel mit einem erfundenen Beratungshaus an. Ein Rundgang zeigt in acht Stationen Tag, Terminvorbereitung, Einsprechen, Inbox, Projekte, Aufgaben und Radar. KI, Kalender und eigene Notizen sind dafür nicht nötig."),
           ("Muss ich Obsidian schon kennen?", "Nein. Hast du noch keinen Vault, legst du in Obsidian einen leeren an. Der Einrichtungsassistent baut die nötigen Ordner und Vorlagen."),
           ("Läuft work/place auf dem Mac?", "Ja, als Vorschau ab macOS 12. Hauptfenster, Spickzettel, Symbol in der Menüleiste, Tastenkürzel, Kalender und Diktat laufen wie unter Windows. Mitteilungen haben auf dem Mac keine Knöpfe. Geprüft wird die Mac-Fassung bisher automatisch, die Bedienung auf einem echten Mac noch nicht von Hand. Für Linux gibt es keine Fassung."),
@@ -371,9 +371,9 @@ TXT = {
   "d_btn": "ZIP von GitHub laden", "d_ver": "Aktuelle Fassung " + VERSION,
   "d_steps_h": "Windows in vier Schritten",
   "d_steps": [("ZIP laden und entpacken", "Zum Beispiel nach <code>Dokumente\\Workplace</code>."),
-              ("Installieren.cmd doppelklicken", "Windows fragt eventuell nach, ob die Datei ausgeführt werden darf."),
+              ("Installieren.cmd doppelklicken", "Windows fragt eventuell nach, ob die Datei ausgeführt werden darf. Danach zeigt ein Installationsfenster den Fortschritt."),
               ("Kurz warten", "Das Fenster sucht Python, richtet eine eigene Umgebung ein, legt Verknüpfungen an und startet die App. Beim ersten Mal dauert das einige Minuten."),
-              ("Einrichtungsassistent folgen", "Sprache wählen, Vault auswählen, Ordner prüfen, Claude und Kalender testen. Bestehende Dateien werden nie überschrieben.")],
+              ("Einrichtungsassistent folgen", "Sprache und Notizordner wählen, danach Profil, Claude, Darstellung, Kalender, News und Sicherung. Fast alles lässt sich überspringen, bestehende Dateien werden nie überschrieben.")],
   "d_mac_h": "Mac (Vorschau) in vier Schritten",
   "d_mac": [("Python installieren", "Python 3.10 bis 3.13 von python.org oder mit Homebrew, macOS 12 oder neuer."),
             ("Dasselbe ZIP laden und entpacken", "Es gibt keinen eigenen Mac-Download."),
@@ -481,7 +481,7 @@ TXT = {
           ("Which AI do I need?", "work/place works with §CLAUDE§ by Anthropic. A paid §CLAUDE§ plan (Pro or higher) is required. Other providers are not built in yet. The code is open, extensions via GitHub are welcome."),
           ("Does it work without Claude?", "Yes. Without Claude, work/place still shows meetings, tasks, notes, contacts and analyses. Preparations, briefings and documents need Claude."),
           ("Can I try work/place first?", "Yes. At the first start, work/place creates an example with an invented consulting firm if you like. A tour with eight stations shows the day, meeting preparation, dictation, inbox, projects, tasks and radar. You need neither AI, calendar nor notes of your own for it."),
-          ("How long does setup take?", "Usually a few minutes. Installieren.cmd sets everything up, then an assistant walks you through language, vault, calendar and Claude."),
+          ("How long does setup take?", "Usually a few minutes. Installieren.cmd sets everything up, then an assistant walks you through notes folder, profile, Claude, appearance, calendar and backup."),
           ("Do I need to know Obsidian?", "No. If you don't have a vault yet, create an empty one in Obsidian. The setup assistant builds the folders and templates."),
           ("Does work/place run on a Mac?", "Yes, as a preview from macOS 12. Main window, cheat sheet, menu bar icon, keyboard shortcuts, calendar and dictation work as on Windows. Notifications have no buttons on the Mac. The Mac version is so far tested automatically, not yet by hand on a real Mac. There is no Linux version."),
           ("Are my notes uploaded?", "No. work/place sends your notes to no service of its own. Claude reads only the content a task needs, and only if you have signed in to Claude."),
@@ -516,9 +516,9 @@ TXT = {
   "d_btn": "Download ZIP from GitHub", "d_ver": "Current version " + VERSION,
   "d_steps_h": "Windows in four steps",
   "d_steps": [("Download and unpack the ZIP", "For example to <code>Documents\\Workplace</code>."),
-              ("Double-click Installieren.cmd", "Windows may ask whether the file may run. The window shows every step in German and English."),
+              ("Double-click Installieren.cmd", "Windows may ask whether the file may run. An installation window then shows the progress."),
               ("Wait a moment", "It looks for Python, sets up its own environment, creates shortcuts and starts the app. The first time takes a few minutes."),
-              ("Follow the setup assistant", "Choose the language, pick your vault, check the folders, test Claude and your calendar. Existing files are never overwritten.")],
+              ("Follow the setup assistant", "Choose language and notes folder, then profile, Claude, appearance, calendar, news and backup. Almost everything can be skipped, existing files are never overwritten.")],
   "d_mac_h": "Mac (preview) in four steps",
   "d_mac": [("Install Python", "Python 3.10 to 3.13 from python.org or with Homebrew, macOS 12 or later."),
             ("Download and unpack the same ZIP", "There is no separate Mac download."),
@@ -1305,6 +1305,8 @@ def page_legal(lang, key):
 # Ältere Einträge stehen vollständig in LIESMICH.md auf GitHub.
 CHG_FROM = (2, 0, 52)
 CHG_NEUTRAL = [
+    ("mit Schritten für Outlook, Google, Apple und Nextcloud, im", "mit Schritten für die verbreiteten Kalenderprogramme, im"),
+    ("Wer in Outlook den HTML-Link statt des ICS-Links kopiert oder in Nextcloud den Link zur Ansicht, bekommt ihn", "Wer den Link zur Ansicht statt des Kalender-Links kopiert, bekommt ihn bei einigen Anbietern"),
     ("Word, Excel, PowerPoint, PDF, Markdown und Text", "Dokumente, Tabellen, Präsentationen, PDF und Text"),
     ("LinkedIn, Mastodon und Bluesky lassen sich", "Drei soziale Netzwerke lassen sich"), ("mit zu LinkedIn, Mastodon und Bluesky", "mit in die verbundenen Netzwerke"), (" X wird nicht unterstützt.", ""),
     ("Hinweis zu LinkedIn:** Die Verbindung geht nicht direkt mit dem privaten LinkedIn-Konto, sondern nur über eine selbst angelegte App bei LinkedIn Developers.", "Hinweis zum beruflichen Netzwerk:** Die Verbindung braucht eine selbst angelegte App im Entwicklerbereich des Netzwerks, das private Konto allein genügt nicht."),
@@ -1409,6 +1411,10 @@ def page_install(lang):
     prob = "".join(f"<details><summary>{E(q)}</summary><p>{E(a)}</p></details>" for q, a in I["prob"])
     dl = f'<p><a class="btn p" href="{DOWNLOAD_URL}">{dl_icon()}{E(I["dl_btn"])}</a></p><p class="mute">{I["dl_note"]}</p>'
     legal = rel(path, PAGES["imprint"][0 if lang == "de" else 1]) + "#rechtliches"
+    # Bilder: setup_images.js (Assistent) und die Windows-Prüfung auf GitHub (Installationsfenster)
+    pic = lambda name, alt, w, h: '<a class="shot" href="%s"><img src="%s" alt="%s" loading="lazy" decoding="async" width="%d" height="%d"></a>' % ((rel(path, f"bilder/{lang}/{name}.jpg"),) * 2 + (E(alt), w, h))
+    window = "".join(f'<figure>{pic("install-" + k, t, 1488, 922)}<figcaption>{E(t)}</figcaption></figure>' for k, t in I["win_shots"])
+    setup = "".join(f'<li{"" if k else " class=nopic"}><div><b>{E(h)}</b><span>{p}</span></div>{pic("setup-" + k, h, 1960, 1400) if k else ""}</li>' for k, h, p in I["setup"])
     body = f"""<div class="wrap inst" style="padding:56px 24px 90px;max-width:900px"><div class="eyebrow">{E(I['eyebrow'])}</div>
 <h1 style="font-size:clamp(34px,4.4vw,54px)">{E(I['h'])}</h1><p class="lead">{E(I['lead'])}</p>
 <p class="cta" style="display:flex;flex-wrap:wrap;gap:10px">{jump}</p>
@@ -1416,7 +1422,9 @@ def page_install(lang):
 <h2 id="voraussetzungen">{E(I['need_h'])}</h2><table class="tbl"><tbody>{need}</tbody></table>
 {dl}
 <h2 id="windows">{E(I['win_h'])}</h2><ol class="steps">{li(I['win'])}</ol><p class="note blue">{I['win_done']}</p>
+<h3>{E(I['win_shots_h'])}</h3><div class="winshots">{window}</div>
 <h2 id="mac">{E(I['mac_h'])}</h2><ol class="steps">{li(I['mac'])}</ol><p class="note blue">{I['mac_done']}</p>
+<h2 id="assistent">{E(I['setup_h'])}</h2><p>{E(I['setup_p'])}</p><ol class="steps setup">{setup}</ol>
 <h2 id="probleme">{E(I['prob_h'])}</h2>{prob}
 <h2 id="aktualisieren">{E(I['upd_h'])}</h2><p>{I['upd_p']}</p>
 <p class="note">{E(I['sup'])} <a href="{legal}">{E(I['sup_more'])}</a></p>

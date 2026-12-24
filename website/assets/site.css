@@ -379,3 +379,7 @@ mark.todo{background:#ffe066;color:#3b3a2a;padding:0 4px;border-radius:4px}
 .hbx .hbtag{grid-template-columns:repeat(3,minmax(0,1fr));margin-bottom:34px}.hbx section.hbg{border-top:1px solid var(--line);padding:26px 0 10px}
 @media (max-width:900px){.hbs,.hbaw{grid-template-columns:minmax(0,1fr)}.hbtag,.hbx .hbtag{grid-template-columns:repeat(2,minmax(0,1fr))}.hbmd{grid-template-columns:minmax(0,1fr)}}
 @media (max-width:480px){.hbst{grid-template-columns:1fr}}
+/* Installation: Bilder des Installationsfensters und des Einrichtungsassistenten */
+.winshots{display:grid;grid-template-columns:1fr 1fr;gap:22px;margin:18px 0 6px}.winshots figure{margin:0}.winshots figcaption{font-size:14px;color:var(--mut);margin-top:8px}.winshots img,.setup img{display:block;width:100%;height:auto}
+.inst .setup{margin-top:26px}.inst .setup li{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:28px;align-items:start;padding-bottom:34px}.inst .setup li.nopic{grid-template-columns:1fr;padding-bottom:26px}.inst .setup li b{display:block;font-size:17px;margin-bottom:4px}.inst .setup li span{display:block;font-size:16px;line-height:1.6}
+@media(max-width:760px){.winshots,.inst .setup li{grid-template-columns:1fr;gap:14px}}
