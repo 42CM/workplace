@@ -4346,13 +4346,13 @@ def office_ki_start(vault, cfg, rel, auftrag, seiten, modus="aendern", quellen=(
 
 
 LESER_START = [
-    {"name": "Politik und Rat", "blick": "Mitglied eines Rats oder Ausschusses: Was kostet es, was bringt es vor Ort, welches Risiko trage ich mit meiner Zustimmung, wie erkläre ich es öffentlich?"},
-    {"name": "Finanzen und Kämmerei", "blick": "Fragt nach Kosten, Folgekosten, Finanzierung, Fördermitteln und Wirkung auf den Haushalt. Misstraut Zahlen ohne Beleg."},
-    {"name": "Verwaltungsspitze", "blick": "Hat wenig Zeit: Will Kernaussage, Entscheidungsbedarf und Risiken auf der ersten Seite und eine klare Empfehlung."},
+    {"name": "Geschäftsführung", "blick": "Hat wenig Zeit: Will Kernaussage, Entscheidungsbedarf, Kosten und Risiken auf der ersten Seite und eine klare Empfehlung."},
+    {"name": "Finanzen und Controlling", "blick": "Fragt nach Kosten, Folgekosten, Finanzierung und Wirkung. Misstraut Zahlen ohne Beleg."},
     {"name": "Fachabteilung", "blick": "Fragt nach Umsetzbarkeit, Aufwand, Zuständigkeit, Personal und was sich im Arbeitsalltag ändert."},
-    {"name": "Geschäftsführung", "blick": "Achtet auf Nutzen, Kosten, Zeitplan, Risiken und Wirkung auf Kunden und Mitarbeitende."},
-    {"name": "Bürgerinnen und Bürger", "blick": "Ohne Fachwissen: Ist alles verständlich, ohne Abkürzungen und Fachbegriffe, und was habe ich davon?"},
+    {"name": "Kundschaft", "blick": "Was habe ich davon, was kostet es mich, was muss ich tun? Will Klartext ohne Werbesprache."},
+    {"name": "Menschen ohne Fachwissen", "blick": "Ist alles verständlich, ohne Abkürzungen und Fachbegriffe, und was bedeutet es für mich?"},
     {"name": "Fachpublikum", "blick": "Kennt das Thema gut: Ist es fachlich richtig, aktuell, belegt und nicht zu oberflächlich?"},
+    {"name": "Politik und Gremien", "blick": "Mitglied eines Rats, Beirats oder Vorstands: Was kostet es, was bringt es, welches Risiko trage ich mit meiner Zustimmung, wie erkläre ich es nach außen?"},
 ]
 
 
@@ -7474,18 +7474,42 @@ def settings_save(req):
     return settings_view()
 
 
-def keep_theme():
-    """Seit 2.1.9 beginnen neue Installationen mit dem ruhigen Set „Klassisch“. Wer work/place schon eingerichtet hat und nie ein Set gewählt hat, behält das bisherige.
-    Der Wert steht danach in config.json, deshalb entscheidet nur der erste Start."""
+# Mitgelieferte Leserrollen bis 2.1.11 (Schwerpunkt Verwaltung). Wer work/place schon nutzt, behält sie.
+READER_ROLES_BEFORE_2112 = [
+    {"name": "Politik und Rat", "blick": "Mitglied eines Rats oder Ausschusses: Was kostet es, was bringt es vor Ort, welches Risiko trage ich mit meiner Zustimmung, wie erkläre ich es öffentlich?"},
+    {"name": "Finanzen und Kämmerei", "blick": "Fragt nach Kosten, Folgekosten, Finanzierung, Fördermitteln und Wirkung auf den Haushalt. Misstraut Zahlen ohne Beleg."},
+    {"name": "Verwaltungsspitze", "blick": "Hat wenig Zeit: Will Kernaussage, Entscheidungsbedarf und Risiken auf der ersten Seite und eine klare Empfehlung."},
+    {"name": "Fachabteilung", "blick": "Fragt nach Umsetzbarkeit, Aufwand, Zuständigkeit, Personal und was sich im Arbeitsalltag ändert."},
+    {"name": "Geschäftsführung", "blick": "Achtet auf Nutzen, Kosten, Zeitplan, Risiken und Wirkung auf Kunden und Mitarbeitende."},
+    {"name": "Bürgerinnen und Bürger", "blick": "Ohne Fachwissen: Ist alles verständlich, ohne Abkürzungen und Fachbegriffe, und was habe ich davon?"},
+    {"name": "Fachpublikum", "blick": "Kennt das Thema gut: Ist es fachlich richtig, aktuell, belegt und nicht zu oberflächlich?"},
+]
+
+
+def raw_app_config():
+    """Persönliche Einstellungen, wie sie in der Datei stehen. None heißt: Datei beschädigt, nichts überschreiben."""
     raw = {}
     if c.CONFIG_PATH.exists():
         try:
             raw = json.loads(c.CONFIG_PATH.read_text(encoding="utf-8-sig") or "{}")
         except ValueError:
-            return          # beschädigte Datei nicht überschreiben
+            return None, False
     app = raw.get("app") or {}
-    if "theme" not in app:
-        used = str(raw.get("vault_path") or "").strip() or app.get("setup_done")
+    return app, bool(str(raw.get("vault_path") or "").strip() or app.get("setup_done"))
+
+
+def keep_reader_roles():
+    """Seit 2.1.12 sind die mitgelieferten Leserrollen für alle Berufe gedacht. Der erste Start hält den bisherigen Stand fest."""
+    app, used = raw_app_config()
+    if app is not None and "leser" not in app:
+        save_cfg_patch({"leser": READER_ROLES_BEFORE_2112 if used else []})
+
+
+def keep_theme():
+    """Seit 2.1.9 beginnen neue Installationen mit dem ruhigen Set „Klassisch“. Wer work/place schon eingerichtet hat und nie ein Set gewählt hat, behält das bisherige.
+    Der Wert steht danach in config.json, deshalb entscheidet nur der erste Start."""
+    app, used = raw_app_config()
+    if app is not None and "theme" not in app:
         save_cfg_patch({"theme": "siebdruck" if used else APP_DEFAULTS["theme"]})
 
 
@@ -7574,8 +7598,10 @@ class Handler(c.Handler):
                 if re.fullmatch(r"[a-z0-9_-]+\.js", name) and f.exists():
                     return self.send(200, f.read_bytes(), "application/javascript; charset=utf-8")
                 return self.send(404, json.dumps({"error": "nicht gefunden"}))
-            if path in ("/zeitreise.js", "/spiel.js", "/landmarks.js", "/game-objects.js"):   # Zeitreise mit Projektweg und das Spiel darin, erst beim ersten Öffnen geladen
+            if path in ("/topics.js", "/zeitreise.js", "/spiel.js", "/landmarks.js", "/game-objects.js"):   # Zeitreise mit Projektweg und das Spiel darin, erst beim ersten Öffnen geladen
                 return self.send(200, (c.WEB_DIR / path[1:]).read_bytes(), "application/javascript; charset=utf-8")
+            if path in ("/fields.json", "/places.json"):   # Themenkatalog und Orte, erst bei Bedarf geladen
+                return self.send(200, (c.WEB_DIR / path[1:]).read_bytes(), "application/json; charset=utf-8")
             if path.startswith("/vendor/"):      # Fremde Bausteine: Umrisse der Bundesländer (CC BY 4.0) und Three.js (MIT), Lizenztexte liegen daneben
                 name = path.rsplit("/", 1)[-1]
                 f = c.WEB_DIR / "vendor" / name
@@ -7872,6 +7898,8 @@ class Handler(c.Handler):
                     res = quellen.ev_feed_test(R_("url"))
                 elif op == "terms":
                     res = quellen.terms_save(vault, cfg, req.get("terms") or {})
+                elif op == "selection":      # Auswahl aus dem Themenkatalog: Begriffe und Quellen zusammen
+                    res = quellen.selection_save(vault, cfg, req.get("terms") or {}, req.get("sources") or [])
                 elif op == "person":
                     res = quellen.person_set(vault, cfg, R_("name"), R_("funktion"), R_("k"))
                 else:
@@ -8492,6 +8520,7 @@ class Handler(c.Handler):
 
 def start_server():
     keep_theme()
+    keep_reader_roles()
     cfg = load_cfg()
     port = int(cfg["port"])
     srv = ThreadingHTTPServer(("127.0.0.1", port), Handler)

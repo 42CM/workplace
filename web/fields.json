@@ -12,7 +12,7 @@
   {
    "group": 0,
    "name": "Kita und frühe Bildung",
-   "jobs": "kita|kinderg[aä]rt|erzieher|krippe|tagesmutter|kindertages",
+   "jobs": "kita|kinderg[aä]rt|erzieher|krippe|tagesmutter|kindertages|nursery|kindergarten|childcare",
    "topics": [
     {
      "name": "Personal und Betreuung",
@@ -68,15 +68,15 @@
     {
      "name": "nifbe",
      "kind": "Institut",
-     "type": "web",
-     "url": "https://www.nifbe.de/"
+     "type": "rss",
+     "url": "https://www.nifbe.de/feed/"
     }
    ]
   },
   {
    "group": 0,
    "name": "Schule",
-   "jobs": "lehrer|lehrkr|schulleit|\\bschule|grundschul|gymnasi|referendar|schulsekret",
+   "jobs": "lehrer|lehrkr|schulleit|\\bschule|grundschul|gymnasi|referendar|schulsekret|teacher|\\bschool",
    "topics": [
     {
      "name": "Unterricht und Lehrplan",
@@ -126,21 +126,21 @@
     {
      "name": "Deutsches Schulportal",
      "kind": "Fachmedium",
-     "type": "web",
-     "url": "https://deutsches-schulportal.de/"
+     "type": "rss",
+     "url": "https://deutsches-schulportal.de/feed/"
     },
     {
      "name": "bildungsklick",
      "kind": "Fachmedium",
-     "type": "web",
-     "url": "https://bildungsklick.de/"
+     "type": "rss",
+     "url": "https://bildungsklick.de/feed.rss"
     }
    ]
   },
   {
    "group": 0,
    "name": "Hochschule und Wissenschaft",
-   "jobs": "professor|wissenschaft|forsch|universit|hochschul|doktorand|dozent|labor",
+   "jobs": "professor|wissenschaft|forsch|universit|hochschul|doktorand|dozent|labor|university|research",
    "topics": [
     {
      "name": "Forschungsförderung",
@@ -202,7 +202,7 @@
   {
    "group": 0,
    "name": "Pflege",
-   "jobs": "pflege|altenheim|seniorenheim|sozialstation",
+   "jobs": "pflege|altenheim|seniorenheim|sozialstation|nurse|nursing home|elder care",
    "topics": [
     {
      "name": "Personal",
@@ -245,8 +245,8 @@
     {
      "name": "Altenpflege",
      "kind": "Fachmedium",
-     "type": "web",
-     "url": "https://www.altenpflege-online.net/"
+     "type": "rss",
+     "url": "https://www.altenpflege-online.net/feed/"
     },
     {
      "name": "pflegen-online",
@@ -265,7 +265,7 @@
   {
    "group": 0,
    "name": "Medizin und Praxis",
-   "jobs": "arzt|ärzt|praxis|mfa\\b|krankenhaus|klinik|zahnarzt|physio|therapeut|hebamme",
+   "jobs": "arzt|ärzt|praxis|mfa\\b|krankenhaus|klinik|zahnarzt|physio|therapeut|hebamme|doctor|medical practice|physician",
    "topics": [
     {
      "name": "Praxisalltag",
@@ -309,8 +309,8 @@
     {
      "name": "Deutsches Ärzteblatt",
      "kind": "Fachmedium",
-     "type": "web",
-     "url": "https://www.aerzteblatt.de/"
+     "type": "rss",
+     "url": "https://www.aerzteblatt.de/rss/news"
     },
     {
      "name": "Ärzte Zeitung",
@@ -329,7 +329,7 @@
   {
    "group": 0,
    "name": "Apotheke",
-   "jobs": "apothek|pharma|\\bpta\\b",
+   "jobs": "apothek|pharma|\\bpta\\b|pharmac",
    "topics": [
     {
      "name": "Apothekenalltag",
@@ -383,15 +383,15 @@
     {
      "name": "ABDA",
      "kind": "Verband",
-     "type": "web",
-     "url": "https://www.abda.de/"
+     "type": "rss",
+     "url": "https://www.abda.de/feed.xml"
     }
    ]
   },
   {
    "group": 0,
    "name": "Soziale Arbeit",
-   "jobs": "sozial(arbeit|päd|ber|dienst)|jugendamt|jugendhilfe|streetwork|integrationshilfe|betreuer",
+   "jobs": "sozial(arbeit|päd|ber|dienst)|jugendamt|jugendhilfe|streetwork|integrationshilfe|betreuer|social work",
    "topics": [
     {
      "name": "Kinder- und Jugendhilfe",
@@ -433,14 +433,14 @@
     {
      "name": "Der Paritätische",
      "kind": "Verband",
-     "type": "web",
-     "url": "https://www.der-paritaetische.de/"
+     "type": "rss",
+     "url": "https://www.der-paritaetische.de/xml/rss2/"
     },
     {
      "name": "Sozial.de",
      "kind": "Fachmedium",
-     "type": "web",
-     "url": "https://www.sozial.de/"
+     "type": "rss",
+     "url": "https://www.sozial.de/feed.rss"
     },
     {
      "name": "Caritas",
@@ -453,7 +453,7 @@
   {
    "group": 0,
    "name": "Verein, Ehrenamt, Kirche",
-   "jobs": "verein|ehrenamt|stiftung|kirche|pfarr|pastor|diakon|spenden",
+   "jobs": "verein|ehrenamt|stiftung|kirche|pfarr|pastor|diakon|spenden|charity|non-profit|church",
    "topics": [
     {
      "name": "Vereinsrecht",
@@ -495,8 +495,8 @@
     {
      "name": "Deutsche Stiftung für Engagement und Ehrenamt",
      "kind": "Institution",
-     "type": "web",
-     "url": "https://www.deutsche-stiftung-engagement-und-ehrenamt.de/"
+     "type": "rss",
+     "url": "https://www.deutsche-stiftung-engagement-und-ehrenamt.de/feed/"
     },
     {
      "name": "evangelisch.de",
@@ -515,7 +515,7 @@
   {
    "group": 1,
    "name": "Kfz und Werkstatt",
-   "jobs": "kfz|auto(haus|werk|mech|mobil|verk)|werkstatt|mechatronik|karosserie|reifen",
+   "jobs": "kfz|auto(haus|werk|mech|mobil|verk)|werkstatt|mechatronik|karosserie|reifen|car repair|garage|mechanic",
    "topics": [
     {
      "name": "Werkstatt",
@@ -558,8 +558,8 @@
     {
      "name": "kfz-betrieb",
      "kind": "Fachmedium",
-     "type": "web",
-     "url": "https://www.kfz-betrieb.vogel.de/"
+     "type": "rss",
+     "url": "https://www.kfz-betrieb.vogel.de/rss/news.xml"
     },
     {
      "name": "AUTOHAUS",
@@ -578,7 +578,7 @@
   {
    "group": 1,
    "name": "Bau und Ausbau",
-   "jobs": "\\bbau(leit|stell|untern|gewerb|arbeit|ing)|maurer|dachdeck|maler|zimmer(er|ei)|tischler|schreiner|fliesen|handwerk",
+   "jobs": "\\bbau(leit|stell|untern|gewerb|arbeit|ing)|maurer|dachdeck|maler|zimmer(er|ei)|tischler|schreiner|fliesen|handwerk|construction|carpenter|painter",
    "topics": [
     {
      "name": "Baukonjunktur",
@@ -621,14 +621,14 @@
     {
      "name": "Deutsche Handwerks Zeitung",
      "kind": "Fachmedium",
-     "type": "web",
-     "url": "https://www.deutsche-handwerks-zeitung.de/"
+     "type": "rss",
+     "url": "https://www.deutsche-handwerks-zeitung.de/feed/"
     },
     {
      "name": "handwerk magazin",
      "kind": "Fachmedium",
-     "type": "web",
-     "url": "https://www.handwerk-magazin.de/"
+     "type": "rss",
+     "url": "https://www.handwerk-magazin.de/feed/"
     },
     {
      "name": "Zentralverband Deutsches Baugewerbe",
@@ -641,7 +641,7 @@
   {
    "group": 1,
    "name": "Elektro, Heizung, Sanitär",
-   "jobs": "elektr(ik|o)|heizung|sanit[aä]r|\\bshk\\b|klempner|solarteur|k[aä]ltetech",
+   "jobs": "elektr(ik|o)|heizung|sanit[aä]r|\\bshk\\b|klempner|solarteur|k[aä]ltetech|electrician|plumber|heating",
    "topics": [
     {
      "name": "Heizung und Wärme",
@@ -688,8 +688,8 @@
     {
      "name": "elektro.net",
      "kind": "Fachmedium",
-     "type": "web",
-     "url": "https://www.elektro.net/"
+     "type": "rss",
+     "url": "https://www.elektro.net/feed/"
     },
     {
      "name": "ZVSHK",
@@ -702,7 +702,7 @@
   {
    "group": 1,
    "name": "Architektur und Planung",
-   "jobs": "architekt|bauzeich|stadtplan|innenarch|landschaftsplan|statik",
+   "jobs": "architekt|bauzeich|stadtplan|innenarch|landschaftsplan|statik|architect",
    "topics": [
     {
      "name": "Planen und Bauen",
@@ -763,7 +763,7 @@
   {
    "group": 1,
    "name": "Immobilien",
-   "jobs": "immobil|makler|hausmeister|geb[aä]ude|hausverwalt|wohnungswirt|vermiet|facility",
+   "jobs": "immobil|makler|hausmeister|geb[aä]ude|hausverwalt|wohnungswirt|vermiet|facility|real estate|property manage",
    "topics": [
     {
      "name": "Markt",
@@ -816,15 +816,15 @@
     {
      "name": "IVD",
      "kind": "Verband",
-     "type": "web",
-     "url": "https://ivd.net/"
+     "type": "rss",
+     "url": "https://ivd.net/feed/"
     }
    ]
   },
   {
    "group": 1,
    "name": "Industrie und Produktion",
-   "jobs": "maschinenbau|produktion|fertigung|industrie|ingenieur|qualit[aä]ts|schlosser|zerspan",
+   "jobs": "maschinenbau|produktion|fertigung|industrie|ingenieur|qualit[aä]ts|schlosser|zerspan|manufactur|engineer",
    "topics": [
     {
      "name": "Produktion",
@@ -867,8 +867,8 @@
     {
      "name": "VDI nachrichten",
      "kind": "Fachmedium",
-     "type": "web",
-     "url": "https://www.vdi-nachrichten.com/"
+     "type": "rss",
+     "url": "https://www.vdi-nachrichten.com/feed/"
     },
     {
      "name": "Produktion",
@@ -887,7 +887,7 @@
   {
    "group": 1,
    "name": "Landwirtschaft und Garten",
-   "jobs": "landwirt|bauernh|agrar|g[aä]rtner|gartenbau|forst|winzer|tierarzt",
+   "jobs": "landwirt|bauernh|agrar|g[aä]rtner|gartenbau|forst|winzer|tierarzt|farmer|agricultur|gardener",
    "topics": [
     {
      "name": "Betrieb und Markt",
@@ -935,8 +935,8 @@
     {
      "name": "agrarheute",
      "kind": "Fachmedium",
-     "type": "web",
-     "url": "https://www.agrarheute.com/"
+     "type": "rss",
+     "url": "https://www.agrarheute.com/rss"
     },
     {
      "name": "Deutscher Bauernverband",
@@ -949,7 +949,7 @@
   {
    "group": 2,
    "name": "Einzelhandel",
-   "jobs": "einzelhandel|verk[aä]ufer|laden|filial|gesch[aä]ft f[uü]r|boutique|buchhandl",
+   "jobs": "einzelhandel|verk[aä]ufer|laden|filial|gesch[aä]ft f[uü]r|boutique|buchhandl|retail|\\bshop\\b",
    "topics": [
     {
      "name": "Handel vor Ort",
@@ -990,14 +990,14 @@
     {
      "name": "Handelsverband Deutschland",
      "kind": "Verband",
-     "type": "web",
-     "url": "https://einzelhandel.de/"
+     "type": "rss",
+     "url": "https://einzelhandel.de/?format=feed&type=rss"
     },
     {
      "name": "Der Handel",
      "kind": "Fachmedium",
-     "type": "web",
-     "url": "https://www.derhandel.de/"
+     "type": "rss",
+     "url": "https://www.derhandel.de/feed.xml"
     },
     {
      "name": "Lebensmittel Zeitung",
@@ -1010,7 +1010,7 @@
   {
    "group": 2,
    "name": "Onlinehandel",
-   "jobs": "online(shop|handel)|e-?commerce|amazon|versandhandel|shopify",
+   "jobs": "online(shop|handel)|e-?commerce|amazon|versandhandel|shopify|e-?commerce|online shop",
    "topics": [
     {
      "name": "Marktplätze",
@@ -1052,14 +1052,8 @@
     {
      "name": "OnlinehändlerNews",
      "kind": "Fachmedium",
-     "type": "web",
-     "url": "https://www.onlinehaendler-news.de/"
-    },
-    {
-     "name": "Internet World",
-     "kind": "Fachmedium",
-     "type": "web",
-     "url": "https://www.internetworld.de/"
+     "type": "rss",
+     "url": "https://www.onlinehaendler-news.de/news/rss.xml"
     },
     {
      "name": "bevh",
@@ -1072,7 +1066,7 @@
   {
    "group": 2,
    "name": "Gastronomie und Hotel",
-   "jobs": "gastro|hotel|restaurant|k[oö]ch|caf[eé]|catering|b[aä]cker|konditor",
+   "jobs": "gastro|hotel|restaurant|k[oö]ch|caf[eé]|catering|b[aä]cker|konditor|restaurant|hotel|catering",
    "topics": [
     {
      "name": "Betrieb",
@@ -1119,8 +1113,8 @@
     {
      "name": "Tageskarte",
      "kind": "Fachmedium",
-     "type": "web",
-     "url": "https://www.tageskarte.io/"
+     "type": "rss",
+     "url": "https://www.tageskarte.io/rss"
     },
     {
      "name": "DEHOGA",
@@ -1133,7 +1127,7 @@
   {
    "group": 2,
    "name": "Reisen und Tourismus",
-   "jobs": "reise|touris|fremdenverkehr|ferienwohn|reiseleit",
+   "jobs": "reise|touris|fremdenverkehr|ferienwohn|reiseleit|travel|tourism",
    "topics": [
     {
      "name": "Reisemarkt",
@@ -1180,8 +1174,8 @@
     {
      "name": "touristik aktuell",
      "kind": "Fachmedium",
-     "type": "web",
-     "url": "https://www.touristik-aktuell.de/"
+     "type": "rss",
+     "url": "https://www.touristik-aktuell.de/feed/"
     },
     {
      "name": "Deutscher Tourismusverband",
@@ -1194,7 +1188,7 @@
   {
    "group": 2,
    "name": "Logistik und Verkehr",
-   "jobs": "logisti|spedit|lkw|fahrer|lager|disponent|fuhrpark|taxi|busunter",
+   "jobs": "logisti|spedit|lkw|fahrer|lager|disponent|fuhrpark|taxi|busunter|logistics|freight|truck",
    "topics": [
     {
      "name": "Transport",
@@ -1236,27 +1230,27 @@
     {
      "name": "DVZ",
      "kind": "Fachmedium",
-     "type": "web",
-     "url": "https://www.dvz.de/"
+     "type": "rss",
+     "url": "https://www.dvz.de/news/rss.xml"
     },
     {
      "name": "VerkehrsRundschau",
      "kind": "Fachmedium",
-     "type": "web",
-     "url": "https://www.verkehrsrundschau.de/"
+     "type": "rss",
+     "url": "https://www.verkehrsrundschau.de/rss/nachrichten.xml"
     },
     {
      "name": "BGL",
      "kind": "Verband",
-     "type": "web",
-     "url": "https://www.bgl-ev.de/"
+     "type": "rss",
+     "url": "https://www.bgl-ev.de/feed/"
     }
    ]
   },
   {
    "group": 2,
    "name": "Friseur, Kosmetik, Wellness",
-   "jobs": "fris[eö]u?r|kosmeti|nagel|wellness|massage|barber|tattoo",
+   "jobs": "fris[eö]u?r|kosmeti|nagel|wellness|massage|barber|tattoo|hairdress|beautician",
    "topics": [
     {
      "name": "Salon und Studio",
@@ -1296,21 +1290,21 @@
     {
      "name": "TOP HAIR",
      "kind": "Fachmedium",
-     "type": "web",
-     "url": "https://www.tophair.de/"
+     "type": "rss",
+     "url": "https://www.tophair.de/feed/"
     },
     {
      "name": "Zentralverband Friseurhandwerk",
      "kind": "Verband",
-     "type": "web",
-     "url": "https://www.friseurhandwerk.de/"
+     "type": "rss",
+     "url": "https://friseurhandwerk.de/feed/"
     }
    ]
   },
   {
    "group": 3,
    "name": "Steuern und Buchhaltung",
-   "jobs": "steuer(ber|fach|kanz)|buchhalt|controll|lohnabrech|rechnungswesen|finanzbuch",
+   "jobs": "steuer(ber|fach|kanz)|buchhalt|controll|lohnabrech|rechnungswesen|finanzbuch|accountant|\\btax\\b|bookkeep",
    "topics": [
     {
      "name": "Steuerrecht",
@@ -1372,7 +1366,7 @@
   {
    "group": 3,
    "name": "Recht und Kanzlei",
-   "jobs": "anwalt|anwält|jurist|notar|rechtsabt|gericht|kanzlei|compliance",
+   "jobs": "anwalt|anwält|jurist|notar|rechtsabt|gericht|kanzlei|compliance|lawyer|law firm|legal",
    "topics": [
     {
      "name": "Rechtsprechung",
@@ -1414,14 +1408,14 @@
     {
      "name": "Legal Tribune Online",
      "kind": "Fachmedium",
-     "type": "web",
-     "url": "https://www.lto.de/"
+     "type": "rss",
+     "url": "https://www.lto.de/feed.xml"
     },
     {
      "name": "beck-aktuell",
      "kind": "Fachmedium",
-     "type": "web",
-     "url": "https://rsw.beck.de/aktuell"
+     "type": "rss",
+     "url": "https://rsw.beck.de/aktuell/rss.xml"
     },
     {
      "name": "Bundesgerichtshof",
@@ -1434,7 +1428,7 @@
   {
    "group": 3,
    "name": "Banken und Versicherungen",
-   "jobs": "bank|sparkasse|versicher|finanzber|kredit|fonds",
+   "jobs": "bank|sparkasse|versicher|finanzber|kredit|fonds|\\bbank|insurance",
    "topics": [
     {
      "name": "Zinsen und Markt",
@@ -1477,14 +1471,14 @@
     {
      "name": "Versicherungsbote",
      "kind": "Fachmedium",
-     "type": "web",
-     "url": "https://www.versicherungsbote.de/"
+     "type": "rss",
+     "url": "https://www.versicherungsbote.de/feed/"
     },
     {
      "name": "Handelsblatt",
      "kind": "Medium",
-     "type": "web",
-     "url": "https://www.handelsblatt.com/"
+     "type": "rss",
+     "url": "https://www.handelsblatt.com/contentexport/feed/schlagzeilen"
     },
     {
      "name": "BaFin",
@@ -1497,7 +1491,7 @@
   {
    "group": 3,
    "name": "Personal",
-   "jobs": "personal(abt|leit|ref|entw|wes)|\\bhr\\b|recruit|ausbild(er|ung)|betriebsrat",
+   "jobs": "personal(abt|leit|ref|entw|wes)|\\bhr\\b|recruit|ausbild(er|ung)|betriebsrat|human resources|recruit",
    "topics": [
     {
      "name": "Gewinnung",
@@ -1539,8 +1533,8 @@
     {
      "name": "Personalwirtschaft",
      "kind": "Fachmedium",
-     "type": "web",
-     "url": "https://www.personalwirtschaft.de/"
+     "type": "rss",
+     "url": "https://www.personalwirtschaft.de/feed/"
     },
     {
      "name": "Haufe Personal",
@@ -1559,7 +1553,7 @@
   {
    "group": 3,
    "name": "Vertrieb und Außendienst",
-   "jobs": "vertrieb|vertriebl|au[sß]+endienst|sales|key account|verkaufsleit",
+   "jobs": "vertrieb|vertriebl|au[sß]+endienst|sales|key account|verkaufsleit|\\bsales",
    "topics": [
     {
      "name": "Vertriebspraxis",
@@ -1606,15 +1600,15 @@
     {
      "name": "Vertriebszeitung",
      "kind": "Fachmedium",
-     "type": "web",
-     "url": "https://vertriebszeitung.de/"
+     "type": "rss",
+     "url": "https://vertriebszeitung.de/feed/"
     }
    ]
   },
   {
    "group": 3,
    "name": "Assistenz und Büro",
-   "jobs": "assisten|sekret[aä]r|b[uü]ro(kauf|leit|man)|sachbearb|office",
+   "jobs": "assisten|sekret[aä]r|b[uü]ro(kauf|leit|man)|sachbearb|office|assistant|office manage",
    "topics": [
     {
      "name": "Büroorganisation",
@@ -1660,15 +1654,15 @@
     {
      "name": "t3n",
      "kind": "Fachmedium",
-     "type": "web",
-     "url": "https://t3n.de/"
+     "type": "rss",
+     "url": "https://t3n.de/rss.xml"
     }
    ]
   },
   {
    "group": 3,
    "name": "Marketing und Werbung",
-   "jobs": "marketing|werb(ung|eag)|social media|\\bpr\\b|kommunikationsabt|\\bseo\\b|content",
+   "jobs": "marketing|werb(ung|eag)|social media|\\bpr\\b|kommunikationsabt|\\bseo\\b|content|marketing|advertis",
    "topics": [
     {
      "name": "Kampagnen und Marken",
@@ -1715,21 +1709,21 @@
     {
      "name": "W&V",
      "kind": "Fachmedium",
-     "type": "web",
-     "url": "https://www.wuv.de/"
+     "type": "rss",
+     "url": "https://www.wuv.de/feed/rss"
     },
     {
      "name": "OnlineMarketing.de",
      "kind": "Fachmedium",
-     "type": "web",
-     "url": "https://onlinemarketing.de/"
+     "type": "rss",
+     "url": "https://onlinemarketing.de/feed"
     }
    ]
   },
   {
    "group": 3,
    "name": "Unternehmensberatung",
-   "jobs": "berat(er|ung)|consult|coach|trainer|moderator",
+   "jobs": "berat(er|ung)|consult|coach|trainer|moderator|consultant|consulting",
    "topics": [
     {
      "name": "Beratungsmarkt",
@@ -1788,7 +1782,7 @@
   {
    "group": 4,
    "name": "IT und Software",
-   "jobs": "\\bit\\b|software|entwickler|programmier|admin|informatik|devops|data",
+   "jobs": "\\bit\\b|software|entwickler|programmier|admin|informatik|devops|data|software|developer|\\bit\\b",
    "topics": [
     {
      "name": "Entwicklung",
@@ -1830,27 +1824,34 @@
     {
      "name": "heise online",
      "kind": "Fachmedium",
-     "type": "web",
-     "url": "https://www.heise.de/"
+     "type": "rss",
+     "url": "https://www.heise.de/rss/heise-atom.xml"
     },
     {
      "name": "Golem.de",
      "kind": "Fachmedium",
-     "type": "web",
-     "url": "https://www.golem.de/"
+     "type": "rss",
+     "url": "https://rss.golem.de/rss.php?feed=RSS2.0"
     },
     {
      "name": "BSI",
      "kind": "Institution",
      "type": "web",
      "url": "https://www.bsi.bund.de/"
+    },
+    {
+     "name": "Bitkom",
+     "kind": "Verband",
+     "type": "web",
+     "url": "https://www.bitkom.org/",
+     "extra": true
     }
    ]
   },
   {
    "group": 4,
    "name": "Medien und Journalismus",
-   "jobs": "journalis|redakt|verlag|rundfunk|podcast|autor|lektor",
+   "jobs": "journalis|redakt|verlag|rundfunk|podcast|autor|lektor|journalis|editor",
    "topics": [
     {
      "name": "Medienmarkt",
@@ -1892,27 +1893,27 @@
     {
      "name": "DWDL",
      "kind": "Fachmedium",
-     "type": "web",
-     "url": "https://www.dwdl.de/"
+     "type": "rss",
+     "url": "https://www.dwdl.de/rss/nachrichten.xml"
     },
     {
      "name": "turi2",
      "kind": "Fachmedium",
-     "type": "web",
-     "url": "https://www.turi2.de/"
+     "type": "rss",
+     "url": "https://www.turi2.de/feed/"
     },
     {
      "name": "Übermedien",
      "kind": "Fachmedium",
-     "type": "web",
-     "url": "https://uebermedien.de/"
+     "type": "rss",
+     "url": "https://uebermedien.de/feed/"
     }
    ]
   },
   {
    "group": 4,
    "name": "Design, Foto, Film",
-   "jobs": "design|grafik|fotograf|film|illustrat|kamera|mediengestalt",
+   "jobs": "design|grafik|fotograf|film|illustrat|kamera|mediengestalt|design|photograph|film",
    "topics": [
     {
      "name": "Gestaltung",
@@ -1954,27 +1955,27 @@
     {
      "name": "PAGE",
      "kind": "Fachmedium",
-     "type": "web",
-     "url": "https://page-online.de/"
+     "type": "rss",
+     "url": "https://page-online.de/feed/"
     },
     {
      "name": "Design Tagebuch",
      "kind": "Fachmedium",
-     "type": "web",
-     "url": "https://www.designtagebuch.de/"
+     "type": "rss",
+     "url": "https://www.designtagebuch.de/feed/"
     },
     {
      "name": "ProfiFoto",
      "kind": "Fachmedium",
-     "type": "web",
-     "url": "https://www.profifoto.de/"
+     "type": "rss",
+     "url": "https://www.profifoto.de/feed/"
     }
    ]
   },
   {
    "group": 4,
    "name": "Kultur und Veranstaltungen",
-   "jobs": "kultur|theater|museum|musik|event|veranstalt|konzert|bibliothek",
+   "jobs": "kultur|theater|museum|musik|event|veranstalt|konzert|bibliothek|theatre|museum|event manage",
    "topics": [
     {
      "name": "Kulturpolitik",
@@ -2028,15 +2029,15 @@
     {
      "name": "Event Partner",
      "kind": "Fachmedium",
-     "type": "web",
-     "url": "https://www.event-partner.de/"
+     "type": "rss",
+     "url": "https://www.event-partner.de/feed/"
     }
    ]
   },
   {
    "group": 4,
    "name": "Sport und Fitness",
-   "jobs": "sport|fitness|trainer im|yoga|schwimm|platzwart",
+   "jobs": "sport|fitness|trainer im|yoga|schwimm|platzwart|fitness|sports",
    "topics": [
     {
      "name": "Verein und Verband",
@@ -2093,7 +2094,7 @@
   {
    "group": 5,
    "name": "Öffentliche Verwaltung",
-   "jobs": "verwaltung(?!sr)|rathaus|landkreis|beh[oö]rd|beamt|[oö]ffentliche[nr]? (dienst|sektor)|kommun|gemeinde",
+   "jobs": "verwaltung(?!sr)|rathaus|landkreis|beh[oö]rd|beamt|[oö]ffentliche[nr]? (dienst|sektor)|kommun|gemeinde|public administration|local government|council",
    "topics": [
     {
      "name": "Digitale Verwaltung",
@@ -2136,26 +2137,102 @@
      "name": "Kommune21",
      "kind": "Fachmedium",
      "type": "web",
-     "url": "https://www.kommune21.de/feed/"
+     "url": "https://www.kommune21.de/"
     },
     {
      "name": "eGovernment",
      "kind": "Fachmedium",
-     "type": "web",
+     "type": "rss",
      "url": "https://www.egovernment.de/rss/news.xml"
     },
     {
      "name": "Behörden Spiegel",
      "kind": "Fachmedium",
+     "type": "rss",
+     "url": "https://www.behoerden-spiegel.de/feed/"
+    },
+    {
+     "name": "KOMMUNAL",
+     "kind": "Fachmedium",
      "type": "web",
-     "url": "https://www.behoerden-spiegel.de/"
+     "url": "https://kommunal.de/",
+     "extra": true
+    },
+    {
+     "name": "KGSt",
+     "kind": "Verband",
+     "type": "web",
+     "url": "https://www.kgst.de/aktuelles",
+     "extra": true
+    },
+    {
+     "name": "Deutscher Städtetag",
+     "kind": "Verband",
+     "type": "web",
+     "url": "https://www.staedtetag.de/",
+     "extra": true
+    },
+    {
+     "name": "Deutscher Landkreistag",
+     "kind": "Verband",
+     "type": "web",
+     "url": "https://www.landkreistag.de/",
+     "extra": true
+    },
+    {
+     "name": "Deutscher Städte- und Gemeindebund",
+     "kind": "Verband",
+     "type": "web",
+     "url": "https://www.dstgb.de/",
+     "extra": true
+    },
+    {
+     "name": "Bundesministerium für Digitales und Staatsmodernisierung",
+     "kind": "Institution",
+     "type": "web",
+     "url": "https://bmds.bund.de/",
+     "extra": true
+    },
+    {
+     "name": "FITKO",
+     "kind": "Institution",
+     "type": "web",
+     "url": "https://www.fitko.de/",
+     "extra": true
+    },
+    {
+     "name": "Vitako",
+     "kind": "Verband",
+     "type": "web",
+     "url": "https://www.vitako.de/",
+     "extra": true
+    },
+    {
+     "name": "Smart City Dialog",
+     "kind": "Institution",
+     "type": "web",
+     "url": "https://www.smart-city-dialog.de/",
+     "extra": true
+    },
+    {
+     "name": "eGovernment Podcast",
+     "kind": "Podcast",
+     "type": "podcast",
+     "url": "https://egovernment-podcast.com/feed/",
+     "extra": true
+    }
+   ],
+   "feeds": [
+    {
+     "name": "eGovernment Podcast: Veranstaltungen",
+     "url": "https://egovernment-podcast.com/events/liste/?ical=1"
     }
    ]
   },
   {
    "group": 5,
    "name": "Politik",
-   "jobs": "politik|abgeordnet|partei|referent im|lobby|landtag|bundestag|gewerkschaft",
+   "jobs": "politik|abgeordnet|partei|referent im|lobby|landtag|bundestag|gewerkschaft|politic",
    "topics": [
     {
      "name": "Bund",
@@ -2197,13 +2274,13 @@
     {
      "name": "Deutscher Bundestag",
      "kind": "Institution",
-     "type": "web",
-     "url": "https://www.bundestag.de/"
+     "type": "rss",
+     "url": "https://www.bundestag.de/static/appdata/includes/rss/aktuellethemen.rss"
     },
     {
      "name": "Tagesschau Inland",
      "kind": "Medium",
-     "type": "web",
+     "type": "rss",
      "url": "https://www.tagesschau.de/inland/index~rss2.xml"
     },
     {
@@ -2217,7 +2294,7 @@
   {
    "group": 5,
    "name": "Polizei, Feuerwehr, Rettung",
-   "jobs": "polizei|feuerwehr|rettung|sanit[aä]ter|katastroph|sicherheitsdienst|wachschutz|justizvollz",
+   "jobs": "polizei|feuerwehr|rettung|sanit[aä]ter|katastroph|sicherheitsdienst|wachschutz|justizvollz|police|fire (service|brigade)|rescue",
    "topics": [
     {
      "name": "Einsatz und Lage",
@@ -2258,8 +2335,8 @@
     {
      "name": "Feuerwehr-Magazin",
      "kind": "Fachmedium",
-     "type": "web",
-     "url": "https://www.feuerwehrmagazin.de/"
+     "type": "rss",
+     "url": "https://www.feuerwehrmagazin.de/feed"
     },
     {
      "name": "rettungsdienst.de",
@@ -2278,7 +2355,7 @@
   {
    "group": 5,
    "name": "Energie und Umwelt",
-   "jobs": "energie|stadtwerk|umwelt|klima|abfall|wasserwerk|naturschutz|nachhaltigkeitsm",
+   "jobs": "energie|stadtwerk|umwelt|klima|abfall|wasserwerk|naturschutz|nachhaltigkeitsm|energy|environment",
    "topics": [
     {
      "name": "Energiewende",
@@ -2327,8 +2404,8 @@
     {
      "name": "pv magazine",
      "kind": "Fachmedium",
-     "type": "web",
-     "url": "https://www.pv-magazine.de/"
+     "type": "rss",
+     "url": "https://www.pv-magazine.de/feed/"
     },
     {
      "name": "Umweltbundesamt",
@@ -2341,7 +2418,7 @@
   {
    "group": 6,
    "name": "Künstliche Intelligenz",
-   "jobs": "k[uü]nstliche intelligenz|\\bki\\b|chatbot",
+   "jobs": "k[uü]nstliche intelligenz|\\bki\\b|chatbot|artificial intelligence",
    "topics": [
     {
      "name": "Werkzeuge und Anwendung",
@@ -2371,21 +2448,21 @@
     {
      "name": "heise online: KI",
      "kind": "Fachmedium",
-     "type": "web",
-     "url": "https://www.heise.de/thema/Kuenstliche-Intelligenz"
+     "type": "rss",
+     "url": "https://www.heise.de/thema/Kuenstliche-Intelligenz.xml"
     },
     {
      "name": "t3n",
      "kind": "Fachmedium",
-     "type": "web",
-     "url": "https://t3n.de/"
+     "type": "rss",
+     "url": "https://t3n.de/rss.xml"
     }
    ]
   },
   {
    "group": 6,
    "name": "Selbstständigkeit und Gründung",
-   "jobs": "selbstst[aä]nd|selbständ|freiberuf|freelance|gr[uü]nder|start-?up|inhaber",
+   "jobs": "selbstst[aä]nd|selbständ|freiberuf|freelance|gr[uü]nder|start-?up|inhaber|freelance|founder|start-?up",
    "topics": [
     {
      "name": "Selbstständig arbeiten",
@@ -2417,14 +2494,14 @@
     {
      "name": "Gründerszene",
      "kind": "Fachmedium",
-     "type": "web",
-     "url": "https://www.businessinsider.de/gruenderszene/"
+     "type": "rss",
+     "url": "https://www.businessinsider.de/gruenderszene/feed/"
     },
     {
      "name": "impulse",
      "kind": "Fachmedium",
-     "type": "web",
-     "url": "https://www.impulse.de/"
+     "type": "rss",
+     "url": "https://www.impulse.de/feed"
     },
     {
      "name": "VGSD",
@@ -2437,7 +2514,7 @@
   {
    "group": 6,
    "name": "Fördermittel",
-   "jobs": "f[oö]rder(mittel|prog|antr)|zusch[uü]ss|antragstell",
+   "jobs": "f[oö]rder(mittel|prog|antr)|zusch[uü]ss|antragstell|grants|funding",
    "topics": [
     {
      "name": "Programme",
@@ -2483,7 +2560,7 @@
   {
    "group": 6,
    "name": "Datenschutz und Cybersicherheit",
-   "jobs": "datenschutz|informationssicherheit|cyber",
+   "jobs": "datenschutz|informationssicherheit|cyber|privacy|security",
    "topics": [
     {
      "name": "Datenschutz",
@@ -2521,14 +2598,14 @@
     {
      "name": "heise Security",
      "kind": "Fachmedium",
-     "type": "web",
-     "url": "https://www.heise.de/security/"
+     "type": "rss",
+     "url": "https://www.heise.de/security/feed.xml"
     },
     {
      "name": "Dr. Datenschutz",
      "kind": "Fachmedium",
-     "type": "web",
-     "url": "https://www.dr-datenschutz.de/"
+     "type": "rss",
+     "url": "https://www.dr-datenschutz.de/feed/"
     }
    ]
   }
@@ -2595,5 +2672,326 @@
    ],
    "fields": []
   }
+ ],
+ "ambiguous": [
+  "Aalen",
+  "Acht",
+  "Ahlen",
+  "Ahorn",
+  "Albrechts",
+  "Alf",
+  "Alpen",
+  "Altenheim",
+  "Au",
+  "Aue",
+  "Auen",
+  "Ausleben",
+  "Bach",
+  "Balge",
+  "Bann",
+  "Bark",
+  "Bengel",
+  "Benz",
+  "Berg",
+  "Berge",
+  "Bergen",
+  "Bescheid",
+  "Besitz",
+  "Biere",
+  "Binnen",
+  "Boden",
+  "Bodensee",
+  "Bogen",
+  "Brand",
+  "Brecht",
+  "Breit",
+  "Brest",
+  "Bruch",
+  "Brunnen",
+  "Brücken",
+  "Brügge",
+  "Brühl",
+  "Buch",
+  "Buchen",
+  "Bunde",
+  "Burg",
+  "Burgen",
+  "Böhme",
+  "Bücken",
+  "Bühne",
+  "Büttel",
+  "Chiemsee",
+  "Damm",
+  "Dill",
+  "Dingen",
+  "Drogen",
+  "Dümmer",
+  "Egeln",
+  "Eich",
+  "Eiche",
+  "Eichen",
+  "Einig",
+  "Elbe",
+  "Elend",
+  "Elster",
+  "Empfingen",
+  "Engeln",
+  "Engen",
+  "Enger",
+  "Erden",
+  "Ernst",
+  "Esche",
+  "Essen",
+  "Fahren",
+  "Felde",
+  "Fell",
+  "Fellen",
+  "Feucht",
+  "Filz",
+  "Fisch",
+  "Floß",
+  "Forst",
+  "Frankenstein",
+  "Friedland",
+  "Gartenstadt",
+  "Gering",
+  "Giften",
+  "Glashütten",
+  "Glatten",
+  "Graben",
+  "Grub",
+  "Grube",
+  "Gräben",
+  "Gutenberg",
+  "Göttin",
+  "Haag",
+  "Haan",
+  "Haar",
+  "Hagen",
+  "Hahn",
+  "Hain",
+  "Halbe",
+  "Halle",
+  "Hamm",
+  "Haste",
+  "Hatten",
+  "Hausen",
+  "Hausten",
+  "Hecken",
+  "Heere",
+  "Heeren",
+  "Hehlen",
+  "Heide",
+  "Heiden",
+  "Heinrichs",
+  "Hemme",
+  "Heringen",
+  "Herold",
+  "Hirten",
+  "Hof",
+  "Hohn",
+  "Holm",
+  "Holt",
+  "Holzen",
+  "Horn",
+  "Horst",
+  "Häusern",
+  "Hütten",
+  "Igel",
+  "Insel",
+  "Jucken",
+  "Kalt",
+  "Kamen",
+  "Kapellen",
+  "Karl",
+  "Kerben",
+  "Kirchen",
+  "Klötze",
+  "Kommen",
+  "Korb",
+  "Kordel",
+  "Kork",
+  "Kotzen",
+  "Krempe",
+  "Krempel",
+  "Kuchen",
+  "Kuhlen",
+  "Kummer",
+  "Körner",
+  "Küsten",
+  "Lachen",
+  "Lage",
+  "Lahn",
+  "Langen",
+  "Lanze",
+  "Lauben",
+  "Lauf",
+  "Laufen",
+  "Lauter",
+  "Leck",
+  "Leer",
+  "Lehre",
+  "Lenzen",
+  "Lichte",
+  "Lichtenberg",
+  "Lieblos",
+  "Lind",
+  "Linden",
+  "Lindenberg",
+  "Lindern",
+  "Lippe",
+  "List",
+  "Lohne",
+  "Lotte",
+  "Lug",
+  "Löhne",
+  "Macken",
+  "Mandel",
+  "Mantel",
+  "Marl",
+  "Marne",
+  "Mauer",
+  "Mauern",
+  "Mehren",
+  "Meine",
+  "Melle",
+  "Mengen",
+  "Milz",
+  "Moos",
+  "Motten",
+  "Müden",
+  "Müssen",
+  "Nagel",
+  "Nahe",
+  "Nassau",
+  "Nebel",
+  "Nette",
+  "Netze",
+  "Nieste",
+  "Norden",
+  "Nützen",
+  "Ohne",
+  "Osten",
+  "Otter",
+  "Pech",
+  "Perl",
+  "Petting",
+  "Platten",
+  "Polle",
+  "Pommern",
+  "Pracht",
+  "Preist",
+  "Puls",
+  "Rahm",
+  "Rain",
+  "Rauen",
+  "Recke",
+  "Regen",
+  "Rehe",
+  "Reich",
+  "Riegel",
+  "Ringe",
+  "Roden",
+  "Rohr",
+  "Rom",
+  "Rosa",
+  "Rot",
+  "Roth",
+  "Rust",
+  "Röcken",
+  "Saal",
+  "Sachsen",
+  "Salm",
+  "Salz",
+  "Salzburg",
+  "Sand",
+  "Sande",
+  "Schaffhausen",
+  "Scheuern",
+  "Schieren",
+  "Schilda",
+  "Schlangen",
+  "Schlegel",
+  "Schleife",
+  "Schlitz",
+  "Schmelz",
+  "Schmitt",
+  "Schotten",
+  "Schuld",
+  "Schutz",
+  "Schwall",
+  "Schwarzen",
+  "Schwollen",
+  "Schönbrunn",
+  "Seelen",
+  "Seifen",
+  "Senden",
+  "Singen",
+  "Sinn",
+  "Sonnen",
+  "Spalt",
+  "Speicher",
+  "Spessart",
+  "Springe",
+  "Stapel",
+  "Stegen",
+  "Stein",
+  "Steinen",
+  "Stelle",
+  "Stemmen",
+  "Stiege",
+  "Stoltenberg",
+  "Strahlungen",
+  "Strande",
+  "Stößen",
+  "Süßen",
+  "Tanne",
+  "Tauche",
+  "Tessin",
+  "Treuen",
+  "Triebes",
+  "Trogen",
+  "Ulla",
+  "Ulmen",
+  "Userin",
+  "Vagen",
+  "Verl",
+  "Viereck",
+  "Vogt",
+  "Wahns",
+  "Wald",
+  "Wallen",
+  "Wangen",
+  "Waren",
+  "Wedel",
+  "Wehr",
+  "Weibern",
+  "Weiden",
+  "Weil",
+  "Weiler",
+  "Weisen",
+  "Weiten",
+  "Welle",
+  "Wellen",
+  "Welt",
+  "Wenden",
+  "Werben",
+  "Werder",
+  "Werl",
+  "Weste",
+  "Wetter",
+  "Widdern",
+  "Wies",
+  "Wiesen",
+  "Winden",
+  "Winzer",
+  "Wirft",
+  "Wisch",
+  "Wissen",
+  "Wolken",
+  "Wust",
+  "Zell",
+  "Zimmern",
+  "Übersee"
  ]
 }

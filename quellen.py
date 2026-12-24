@@ -11,7 +11,7 @@ from pathlib import Path
 import cockpit as c
 import neu
 
-TERM_GROUPS = ("Kunden", "Themen", "Region", "Politik", "Ausblenden")
+TERM_GROUPS = ("Kunden", "Themen", "Region", "Politik", "Ausblenden", "Suche")
 OFF = ("aus", "pausiert")
 
 
@@ -131,28 +131,62 @@ def source_remove(vault: Path, cfg, line, raw):
     return _edit(vault, cfg, _rel_news(), "Quelle entfernt", fn)
 
 
-def source_add(vault: Path, cfg, section, name, art, url, bezug):
-    name, url, bezug = name.strip(), url.strip(), bezug.strip()
+def _source_checked(name, art, url):
     if not name or not re.match(r"^https?://\S+$", url):
         raise c.Conflict("Bitte Name und eine Adresse mit https:// angeben")
     if art not in ("rss", "web", "podcast"):
         raise c.Conflict("Art bitte rss, web oder podcast")
 
+
+def _insert_source(lines, section, name, art, url, bezug):
+    tabs = _tables(lines)
+    t = next((t for t in tabs if t["section"] == section), None) or (tabs[0] if tabs else None)
+    vals = {"quelle": name, "art": art, "adresse": url, "bezug": bezug, "rhythmus": "täglich", "status": "zu prüfen"}
+    if t is None:   # noch keine Tabelle: Abschnitt neu anlegen
+        lines += ["", "## " + (section or "Deine Medien"), "", "| Quelle | Art | Adresse | Bezug | Rhythmus | Status |",
+                  "|---|---|---|---|---|---|", "| %s | %s | %s | %s | täglich | zu prüfen |" % tuple(_cell(x) for x in (name, art, url, bezug))]
+        return
+    row = "| " + " | ".join(_cell(next((v for k, v in vals.items() if h.startswith(k)), "")) for h in t["header"]) + " |"
+    lines.insert((t["rows"][-1][0] if t["rows"] else t["hline"] + 1) + 1, row)
+
+
+def source_add(vault: Path, cfg, section, name, art, url, bezug):
+    name, url, bezug = name.strip(), url.strip(), bezug.strip()
+    _source_checked(name, art, url)
+
     def fn(lines):
         if any(url in l for l in lines):
             raise c.Conflict("Diese Adresse steht schon in den Quellen")
-        tabs = _tables(lines)
-        t = next((t for t in tabs if t["section"] == section), None) or (tabs[0] if tabs else None)
-        vals = {"quelle": name, "art": art, "adresse": url, "bezug": bezug, "rhythmus": "täglich", "status": "zu prüfen"}
-        if t is None:   # noch keine Tabelle: Abschnitt neu anlegen
-            lines += ["", "## " + (section or "Deine Medien"), "", "| Quelle | Art | Adresse | Bezug | Rhythmus | Status |",
-                      "|---|---|---|---|---|---|", "| %s | %s | %s | %s | täglich | zu prüfen |" % tuple(_cell(x) for x in (name, art, url, bezug))]
-            return lines
-        row = "| " + " | ".join(_cell(next((v for k, v in vals.items() if h.startswith(k)), "")) for h in t["header"]) + " |"
-        pos = (t["rows"][-1][0] if t["rows"] else t["hline"] + 1) + 1
-        lines.insert(pos, row)
+        _insert_source(lines, section, name, art, url, bezug)
         return lines
     return _edit(vault, cfg, _rel_news(), "Quelle hinzugefügt", fn)
+
+
+def selection_save(vault: Path, cfg, terms_, sources_):
+    """Speichert die Auswahl aus dem Themenkatalog in einem Schritt: Begriffe und neue Quellen, eine Kopie im Papierkorb.
+    Vorhandene Quellen bleiben, wie sie sind."""
+    rows = []
+    for x in (sources_ or [])[:200]:
+        r = [re.sub(r"\s+", " ", str(x.get(k) or "")).strip() for k in ("name", "art", "url", "bezug")]
+        _source_checked(*r[:3])
+        rows.append(r)
+    added = []
+
+    def fn(lines):
+        lines = _terms_apply(lines, terms_ or {})
+        have = {m.rstrip("/") for l in lines for m in re.findall(r"https?://[^\s|)>\]]+", l)}
+        tabs = [t["section"] for t in _tables(lines)]
+        section = next((s for s in tabs if s.lower() != "kunden"), "Deine Medien")
+        for name, art, url, bezug in rows:
+            if url.rstrip("/") in have:
+                continue
+            have.add(url.rstrip("/"))
+            _insert_source(lines, section, name, art, url, bezug)
+            added.append(name)
+        return lines
+    res = _edit(vault, cfg, _rel_news(), "Themen und Region geändert", fn)
+    res["added"] = len(added)
+    return res
 
 
 def source_test(url, art="rss"):
@@ -235,7 +269,7 @@ def ev_feed_test(url):
 def terms(vault: Path):
     t = c.load_news_terms(vault, {})
     return {"kunden": [{"k": k["k"], "name": k["name"], "terms": k["terms"]} for k in t["kunden"]],
-            "themen": t["themen"], "region": t["region"], "politik": t["politik"], "ausblenden": t["ausblenden"]}
+            "themen": t["themen"], "region": t["region"], "politik": t["politik"], "ausblenden": t["ausblenden"], "suche": t["suche"]}
 
 
 def _bullets(group, items):
@@ -260,40 +294,44 @@ def _bullets(group, items):
     return out
 
 
-def terms_save(vault: Path, cfg, data):
+def _terms_apply(lines, data):
     """Ersetzt nur die Spiegelstriche unter ### Kunden/Themen/… im Abschnitt Suchbegriffe."""
-    def fn(lines):
-        s = next((i for i, l in enumerate(lines) if re.match(r"^##\s+Suchbegriffe\s*$", l.strip())), None)
-        if s is None:
-            lines += ["", "## Suchbegriffe", ""]
-            s = len(lines) - 2
-        for g in TERM_GROUPS:
-            key = g.lower()
-            if key not in data:
+    s = next((i for i, l in enumerate(lines) if re.match(r"^##\s+Suchbegriffe\s*$", l.strip())), None)
+    if s is None:
+        lines += ["", "## Suchbegriffe", ""]
+        s = len(lines) - 2
+    for g in TERM_GROUPS:
+        key = g.lower()
+        if key not in data:
+            continue
+        new = _bullets(g, data[key] or [])
+        e = next((i for i in range(s + 1, len(lines)) if lines[i].startswith("## ")), len(lines))
+        h = next((i for i in range(s + 1, e) if re.match(r"^###\s+%s" % g, lines[i].strip(), re.I)), None)
+        if h is None:
+            if not new:
                 continue
-            new = _bullets(g, data[key] or [])
-            e = next((i for i in range(s + 1, len(lines)) if lines[i].startswith("## ")), len(lines))
-            h = next((i for i in range(s + 1, e) if re.match(r"^###\s+%s" % g, lines[i].strip(), re.I)), None)
-            if h is None:
-                ins = e
-                while ins > s + 1 and not lines[ins - 1].strip():
-                    ins -= 1
-                lines[ins:ins] = ["", "### " + g] + new
-                continue
-            j = h + 1
-            while j < e and not lines[j].startswith("#") and (lines[j].strip().startswith(("- ", "* ")) or not lines[j].strip()):
-                j += 1
-            # Leerzeilen am Ende des Blocks behalten
-            k = j
-            while k > h + 1 and not lines[k - 1].strip():
-                k -= 1
-            old_b = [x for x in lines[h + 1:k] if re.match(r"^[-*]\s+\*\*", x.strip())]
-            keep = [x for x in lines[h + 1:k] if x.strip() and not re.match(r"^[-*]\s+\*\*", x.strip())]
-            if old_b == new:
-                continue
-            lines[h + 1:k] = keep + new
-        return lines
-    return _edit(vault, cfg, _rel_news(), "Suchbegriffe geändert", fn)
+            ins = e
+            while ins > s + 1 and not lines[ins - 1].strip():
+                ins -= 1
+            lines[ins:ins] = ["", "### " + g] + new
+            continue
+        j = h + 1
+        while j < e and not lines[j].startswith("#") and (lines[j].strip().startswith(("- ", "* ")) or not lines[j].strip()):
+            j += 1
+        # Leerzeilen am Ende des Blocks behalten
+        k = j
+        while k > h + 1 and not lines[k - 1].strip():
+            k -= 1
+        old_b = [x for x in lines[h + 1:k] if re.match(r"^[-*]\s+\*\*", x.strip())]
+        keep = [x for x in lines[h + 1:k] if x.strip() and not re.match(r"^[-*]\s+\*\*", x.strip())]
+        if old_b == new:
+            continue
+        lines[h + 1:k] = keep + new
+    return lines
+
+
+def terms_save(vault: Path, cfg, data):
+    return _edit(vault, cfg, _rel_news(), "Suchbegriffe geändert", lambda lines: _terms_apply(lines, data))
 
 
 # ----------------------------------------------------------------------- Institutionen › Personen
