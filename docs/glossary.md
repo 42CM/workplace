@@ -42,6 +42,9 @@ The rule covers names only. Interface texts are still needed in German and Engli
 | `vorlagen.py` | templates | Word and PowerPoint templates, document creation, PDF export |
 | `vorschlag.py` | suggestion | suggestions that the user confirms |
 | `landmarks.py`, `web/landmarks.js` | moments (UI: „Momente“) | turning points found in the notes, and their pictures for the time travel |
+| `LM.highlights`, `LM.LANES` | highlights (UI: „Höhepunkte“), low points („Tiefpunkte“), insights („Erkenntnisse“), special („Besonderes“) | the four lanes of the galaxy: what stands out across all projects |
+| `LM.SPANS` | span (UI: „je Woche, Monat, Jahr“) | period for which the most important moments are chosen |
+| `LM.sky` | celestial bodies (UI: „Himmelskörper“) | sun, eclipse, comet and planet, one per lane |
 | `web/game-objects.js` | game objects | pictures of the moments for each design set of the game |
 | `web/spiel.js` | game | the game inside the time travel view |
 | `web/zeitreise.js` | time travel | timeline of all projects and of one project |

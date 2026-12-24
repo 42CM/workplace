@@ -30,6 +30,16 @@ Eng begrenzt und mit Sicherungskopie: Aufgaben abhaken, verschieben oder ins Arc
 
 work/place ist kostenlos und wird ohne Gewähr bereitgestellt. Es gibt keinen Support. Die Nutzung geschieht auf eigene Verantwortung. Soweit gesetzlich zulässig, haftet der Herausgeber nicht für Schäden oder Datenverluste. Bitte sichere deine Daten selbst. Mehr unter „Rechtliche Hinweise“. Lizenz: EUPL-1.2 (Datei LICENSE). Die ausführliche Fassung steht in der README und im Handbuch.
 
+## Neu in 2.1.11
+
+Die Galaxie in der Zeitreise zeigt jetzt, was in deiner Arbeit herausragt.
+
+- **Zwei Ansichten, zwei Fokusse:** Karten zeigen, wie deine Wochen gelaufen sind. Die Galaxie zeigt deine Arbeit als Ganzes, über alle Projekte. Der Fokus steht links am Rand.
+- **Höhepunkte, Tiefpunkte, Erkenntnisse, Besonderes:** Du wählst, ob du das Wichtigste je Woche, Monat oder Jahr siehst, und blendest Gruppen aus. „Früher“ und „Später“ springen von Moment zu Moment.
+- **Dein Wort zählt:** An jedem Moment legst du fest, ob er für dich ein Höhepunkt, ein Tiefpunkt oder eine Erkenntnis war.
+- **Ruhigere Bilder:** Sonne, Finsternis, Komet und Planet ersetzen Raketen, Roboter und Satelliten. Ein kleines Zeichen am Titel nennt die Art.
+- **Aufgeräumt:** „Alle Projekte“ entfällt in der Galaxie. Bei den Karten bleibt die Auswahl, weil die Kundenansicht sie braucht.
+
 ## Neu in 2.1.10
 
 Zeitreise, Projektweg und Spiel zeigen jetzt, was dich in deiner Arbeit bewegt hat.
