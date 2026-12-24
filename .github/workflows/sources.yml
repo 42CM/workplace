@@ -8,7 +8,7 @@ on:
     paths: ["web/fields.json", "werkzeuge/check_sources.py", ".github/workflows/sources.yml"]
   push:
     branches: ["claude/**"]
-    paths: ["web/fields.json", "werkzeuge/build_places.py", ".github/workflows/sources.yml"]
+    paths: ["web/fields.json", "werkzeuge/check_sources.py", "werkzeuge/build_places.py", ".github/workflows/sources.yml"]
 permissions:
   contents: read
 jobs:
