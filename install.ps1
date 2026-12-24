@@ -1,6 +1,8 @@
 ﻿# Workplace installieren oder aktualisieren
 # Programm:  %LOCALAPPDATA%\Programs\Workplace
 # Daten:     %LOCALAPPDATA%\Workplace   (Einstellungen, Kalender-Link, News, Sicherungen, Protokolle)
+# Aufruf:    im Textfenster ohne Angaben. Das Installationsfenster (install_window.ps1) gibt eine Statusdatei mit und stellt die Frage nach Python selbst.
+param([string]$StatusFile = "", [switch]$InstallPython, [switch]$NoAutostart)
 $ErrorActionPreference = "Stop"
 $Src  = Split-Path -Parent $MyInvocation.MyCommand.Path
 $Prog = Join-Path $env:LOCALAPPDATA "Programs\Workplace"
@@ -8,7 +10,9 @@ $Data = Join-Path $env:LOCALAPPDATA "Workplace"
 # bis 2.0.36 hießen Programm- und Datenordner „Briefing Cockpit“: werden beim ersten Mal umgezogen (nichts wird gelöscht)
 $ProgBC = Join-Path $env:LOCALAPPDATA "Programs\Briefing Cockpit"
 $DataBC = Join-Path $env:LOCALAPPDATA "Briefing Cockpit"
-function Step($t) { Write-Host ""; Write-Host "== $t" -ForegroundColor Cyan }
+function Report($kind, $text) { if ($StatusFile) { [IO.File]::AppendAllText($StatusFile, "$kind|$("$text" -replace '\s+', ' ')`r`n", (New-Object Text.UTF8Encoding $false)) } }
+function Step($t) { Write-Host ""; Write-Host "== $t" -ForegroundColor Cyan; Report "step" $t }
+if ($StatusFile) { try { [Console]::OutputEncoding = New-Object Text.UTF8Encoding $false } catch {} }
 
 try {
 Step "Python suchen · Looking for Python"
@@ -27,11 +31,16 @@ if (-not $py) {
     }
 }
 if (-not $py) {
-    Write-Host "Python 3.12 fehlt. Soll ich es mit winget installieren? (J/N) · Python 3.12 is missing. Install it with winget? (Y/N)" -ForegroundColor Yellow
-    if ((Read-Host) -match '^[jJyY]') {
-        winget install -e --id Python.Python.3.12 --scope user --accept-package-agreements --accept-source-agreements
-        $py = (& "$env:LOCALAPPDATA\Programs\Python\Python312\python.exe" -c "import sys; print(sys.executable)").Trim()
-    } else { throw "Ohne Python 3.10 bis 3.13 geht es nicht. · Python 3.10 to 3.13 is required." }
+    if ($StatusFile -and -not $InstallPython) { Report "python" ""; exit 3 }
+    if (-not $InstallPython) {
+        Write-Host "Python 3.12 fehlt. Soll ich es mit winget installieren? (J/N) · Python 3.12 is missing. Install it with winget? (Y/N)" -ForegroundColor Yellow
+        if ((Read-Host) -notmatch '^[jJyY]') { throw "Ohne Python 3.10 bis 3.13 geht es nicht. · Python 3.10 to 3.13 is required." }
+    }
+    Step "Python 3.12 installieren · Installing Python 3.12"
+    if (Get-Command winget -ErrorAction SilentlyContinue) { winget install -e --id Python.Python.3.12 --scope user --accept-package-agreements --accept-source-agreements }
+    $new = "$env:LOCALAPPDATA\Programs\Python\Python312\python.exe"
+    if (-not (Test-Path $new)) { throw "Python ließ sich nicht automatisch installieren. Lade Python 3.12 von www.python.org herunter, installiere es und starte Installieren.cmd noch einmal. · Python could not be installed automatically. Download Python 3.12 from www.python.org, install it and run Installieren.cmd again." }
+    $py = "$(& $new -c "import sys; print(sys.executable)")".Trim()
 }
 Write-Host "Python: $py"
 
@@ -43,7 +52,7 @@ Get-Process -Name Workplace -ErrorAction SilentlyContinue | Where-Object { $_.Pa
 Start-Sleep -Seconds 1
 
 if ((Test-Path $DataBC) -and -not (Test-Path $Data)) {
-    Step "Datenordner umbenennen: Briefing Cockpit -> Workplace"
+    Step "Datenordner umbenennen: Briefing Cockpit -> Workplace · Renaming data folder: Briefing Cockpit -> Workplace"
     # Das Fenster der App (WebView2) kann noch kurz Dateien im Datenordner offen halten
     Get-CimInstance Win32_Process -Filter "Name = 'msedgewebview2.exe'" | Where-Object { $_.CommandLine -like "*$DataBC*" } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
     $moved = $false
@@ -80,7 +89,7 @@ if (-not (Test-Path "$Data\aliases.json") -and (Test-Path "$Prog\vorlagen\aliase
 }
 
 
-Step "Alte Verknüpfungen „Briefing Cockpit“ ersetzen"
+Step "Alte Verknüpfungen „Briefing Cockpit“ ersetzen · Replacing old “Briefing Cockpit” shortcuts"
 $startup = [Environment]::GetFolderPath("Startup")
 $hadAutostartBC = Test-Path "$startup\Briefing Cockpit.lnk"
 foreach ($l in (Join-Path ([Environment]::GetFolderPath("Programs")) "Briefing Cockpit.lnk"), (Join-Path ([Environment]::GetFolderPath("Desktop")) "Briefing Cockpit.lnk"), "$startup\Briefing Cockpit.lnk") {
@@ -139,7 +148,7 @@ function Lnk($path, $arguments) {
 Lnk (Join-Path ([Environment]::GetFolderPath("Programs")) "Workplace.lnk") $appArg
 Lnk (Join-Path ([Environment]::GetFolderPath("Desktop")) "Workplace.lnk") $appArg
 # Autostart nur bei der ersten Installation oder wenn er schon an ist: ein abgeschalteter Autostart bleibt aus
-if (($firstInstall -and -not (Test-Path "$ProgBC (alt)")) -or $hadAutostartBC -or (Test-Path "$startup\Workplace.lnk")) {
+if (($firstInstall -and -not $NoAutostart -and -not (Test-Path "$ProgBC (alt)")) -or $hadAutostartBC -or (Test-Path "$startup\Workplace.lnk")) {
     Lnk "$startup\Workplace.lnk" ("$appArg --hidden".Trim())
     Write-Host "Startmenü, Desktop und Autostart"
 } else { Write-Host "Startmenü und Desktop (Autostart bleibt aus, wie eingestellt)" }
@@ -147,7 +156,7 @@ if (($firstInstall -and -not (Test-Path "$ProgBC (alt)")) -or $hadAutostartBC -o
 Step "Starten · Starting"
 if ($target -eq $starter) { Start-Process $starter -WorkingDirectory $Prog } else { Start-Process $pyw -ArgumentList "`"$Prog\app.py`"" -WorkingDirectory $Prog }
 Write-Host ""
-Write-Host "Fertig. work/place startet jetzt und ab sofort mit Windows. · Done. work/place starts now and from now on with Windows." -ForegroundColor Green
+Write-Host "Fertig. work/place startet jetzt. · Done. work/place starts now." -ForegroundColor Green
 Write-Host "Symbol unten rechts: Klick zeigt das Schwebefenster, Rechtsklick das Menü."
 Write-Host "Protokoll bei Problemen: $Data\logs\app.log"
 Write-Host "War work/place schon an der Taskleiste angeheftet: einmal lösen und neu anheften. · If work/place was pinned to the taskbar: unpin it once and pin it again."
@@ -161,9 +170,12 @@ else {
     Write-Host "KI: work/place arbeitet mit Claude (bezahltes Abo, Pro oder höher). Claude Code fehlt noch." -ForegroundColor Yellow
     Write-Host "    Der Assistent installiert es mit einem Klick, danach einmal im Browser anmelden. · AI: work/place works with Claude (paid plan). The assistant installs Claude Code with one click, then you sign in once in the browser."
 }
+Report "done" ""
 }
 catch {
     Write-Host ""
     Write-Host ("FEHLER: " + $_.Exception.Message) -ForegroundColor Red
+    Report "error" $_.Exception.Message
     Write-Host "Bitte das Fenster abfotografieren oder den Text an Claude geben. · Please take a photo of this window or pass the text to Claude."
+    exit 1
 }
