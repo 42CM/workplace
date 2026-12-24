@@ -30,6 +30,15 @@ Eng begrenzt und mit Sicherungskopie: Aufgaben abhaken, verschieben oder ins Arc
 
 work/place ist kostenlos und wird ohne Gewähr bereitgestellt. Es gibt keinen Support. Die Nutzung geschieht auf eigene Verantwortung. Soweit gesetzlich zulässig, haftet der Herausgeber nicht für Schäden oder Datenverluste. Bitte sichere deine Daten selbst. Mehr unter „Rechtliche Hinweise“. Lizenz: EUPL-1.2 (Datei LICENSE). Die ausführliche Fassung steht in der README und im Handbuch.
 
+## Neu in 2.1.8
+
+Der Fokus oben auf „Heute“ lässt sich direkt bearbeiten.
+
+- **Kleines Menü:** Ein Klick auf einen Eintrag im Fokus öffnet ein Menü. Darin hakst du ab, sprichst eine Notiz ein, änderst die Aufgabe, ordnest den Termin anders zu, erstellst ein Dokument oder springst ins Projekt. Die Seite selbst bleibt so ruhig wie bisher.
+- **Falscher Fokus:** „Passt heute nicht“ zeigt den nächsten Vorschlag. „Anderen Fokus wählen“ öffnet ein Fenster, in dem du einen eigenen Fokus einsprichst oder etwas von heute auswählst. „Automatisch wählen“ überlässt es wieder work/place.
+- **Abgehakte Vorbereitung:** Sie gilt auch unter „Zu tun heute“ und im Kalender als fertig. „Rückgängig“ holt sie zurück.
+- **Fällige Aufgaben:** Stehen weder Termine noch Vorbereitungen oder Zusagen an, schlägt der Fokus jetzt fällige Aufgaben vor.
+
 ## Neu in 2.1.6
 
 Gründliche Durchsicht: Fehler behoben, Englisch vollständiger, schneller auf großen Beständen.
