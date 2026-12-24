@@ -1,15 +1,17 @@
 ﻿# Installationsfenster für Windows. Installieren.cmd öffnet es, die Arbeit macht install.ps1 im Hintergrund.
 # install.ps1 schreibt Zeilen der Form art|text in eine Statusdatei (step, python, error, done), dieses Fenster liest sie mit.
 # Lässt sich das Fenster nicht öffnen (z. B. durch Vorgaben der IT), läuft die Installation wie bisher im Textfenster.
+# -Language de oder en: Sprache festlegen, sonst gilt die von Windows.
 # -Auto: ohne Klicks durchlaufen und jede Seite als Bild in den Ordner -Shots legen (für die Prüfung auf GitHub).
-param([switch]$Auto, [string]$Shots = "")
+param([switch]$Auto, [string]$Shots = "", [string]$Language = "")
 $ErrorActionPreference = "Stop"
 $Src = Split-Path -Parent $MyInvocation.MyCommand.Path
 $script:Code = 0
 
 try {
 Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase
-$German = [Globalization.CultureInfo]::CurrentUICulture.TwoLetterISOLanguageName -eq "de"
+if (-not $Language) { $Language = [Globalization.CultureInfo]::CurrentUICulture.TwoLetterISOLanguageName }
+$German = $Language -eq "de"
 function T($de, $en) { if ($German) { $de } else { $en } }
 $Prog = Join-Path $env:LOCALAPPDATA "Programs\Workplace"
 $Data = Join-Path $env:LOCALAPPDATA "Workplace"
@@ -31,7 +33,7 @@ $Status = Join-Path $env:TEMP "workplace-installation-status.txt"
    </ControlTemplate></Setter.Value></Setter>
   </Style>
  </Window.Resources>
- <Grid>
+ <Grid Background="White">
   <Grid.ColumnDefinitions><ColumnDefinition Width="210"/><ColumnDefinition/></Grid.ColumnDefinitions>
   <Border>
    <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#DDF6FB" Offset="0"/><GradientStop Color="#F1EAFE" Offset="1"/></LinearGradientBrush></Border.Background>
@@ -113,7 +115,7 @@ function Show-Page($name, $detail = "") {
     if ($Shots -and $W.IsLoaded) { Save-Shot $name }
 }
 function Save-Shot($name) {
-    $W.UpdateLayout(); $r = $W.Content; $b = New-Object Windows.Media.Imaging.RenderTargetBitmap ([int]$r.ActualWidth), ([int]$r.ActualHeight), 96, 96, ([Windows.Media.PixelFormats]::Pbgra32)
+    $W.UpdateLayout(); $r = $W.Content; $b = New-Object Windows.Media.Imaging.RenderTargetBitmap ([int]($r.ActualWidth * 2)), ([int]($r.ActualHeight * 2)), 192, 192, ([Windows.Media.PixelFormats]::Pbgra32)
     $b.Render($r); $e = New-Object Windows.Media.Imaging.PngBitmapEncoder; $e.Frames.Add([Windows.Media.Imaging.BitmapFrame]::Create($b))
     $f = [IO.File]::Create((Join-Path $Shots "fenster-$name.png")); $e.Save($f); $f.Close()
 }
@@ -155,7 +157,7 @@ $timer.Add_Tick({
         $U.Bar.Value += ($script:Goal - $U.Bar.Value) * 0.012
         $last = @((Read-Shared $Log) -split "[`r`n]+" | Where-Object { $_.Trim() -and $_ -notmatch "^==" }) | Select-Object -Last 1
         if ($last) { $U.Line.Text = "$last".Trim() }
-        if ($Shots -and $script:Steps -ge 4 -and -not $script:ShotRun) { $script:ShotRun = $true; Save-Shot "laeuft" }
+        if ($Shots -and $script:Steps -ge 4 -and $U.Line.Text -match "Collecting|Downloading|Requirement" -and -not $script:ShotRun) { $script:ShotRun = $true; Save-Shot "laeuft" }
         if ($ended) {
             $timer.Stop()
             if ($script:Result -eq "done") { Show-Page "done"; if ($Auto) { $W.Close() } }

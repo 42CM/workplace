@@ -59,13 +59,16 @@ jobs:
           python werkzeuge/workplace_demo.py "$env:USERPROFILE\Beispiel-Vault"
           python -c "import json,os,sys; d=json.load(open('config.beispiel.json',encoding='utf-8')); d['vault_path']=os.path.expanduser('~/Beispiel-Vault'); json.dump(d,open(sys.argv[1],'w',encoding='utf-8'),ensure_ascii=False)" "$d\config.json"
           # erst das Installationsfenster (ohne Klicks, mit Bildern jeder Seite), danach als Aktualisierung im Textfenster
-          $f = "$env:RUNNER_TEMP\fenster"; New-Item -ItemType Directory -Force $f | Out-Null
-          powershell -NoProfile -STA -ExecutionPolicy Bypass -File install_window.ps1 -Auto -Shots $f
-          $code = $LASTEXITCODE
-          Get-Content "$env:TEMP\workplace-installation-status.txt" -Encoding utf8
-          Get-Content "$env:TEMP\workplace-installation.log", "$env:TEMP\workplace-installation.log.err" -Tail 40
-          if ($code -ne 0) { exit $code }
-          if (-not (Test-Path "$f\fenster-done.png")) { throw "Die letzte Seite des Installationsfensters fehlt." }
+          foreach ($l in "de", "en") {
+            $f = "$env:RUNNER_TEMP\fenster\$l"; New-Item -ItemType Directory -Force $f | Out-Null
+            Remove-Item "$env:LOCALAPPDATA\Programs\Workplace\app.py" -ErrorAction SilentlyContinue   # auch der zweite Lauf zeigt die Seiten der ersten Installation
+            powershell -NoProfile -STA -ExecutionPolicy Bypass -File install_window.ps1 -Auto -Shots $f -Language $l
+            $code = $LASTEXITCODE
+            Get-Content "$env:TEMP\workplace-installation-status.txt" -Encoding utf8
+            Get-Content "$env:TEMP\workplace-installation.log", "$env:TEMP\workplace-installation.log.err" -Tail 40
+            if ($code -ne 0) { exit $code }
+            if (-not (Test-Path "$f\fenster-done.png")) { throw "Die letzte Seite des Installationsfensters fehlt." }
+          }
           powershell -NoProfile -ExecutionPolicy Bypass -File install.ps1 | Tee-Object "$env:RUNNER_TEMP\installation.txt"
           if (Select-String -Path "$env:RUNNER_TEMP\installation.txt" -Pattern "^FEHLER" -Quiet) { exit 1 }
       - name: App läuft und antwortet
@@ -92,7 +95,7 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force ergebnis | Out-Null
           Copy-Item "$env:RUNNER_TEMP\windows-bildschirm.png", "$env:RUNNER_TEMP\installation.txt", "$env:LOCALAPPDATA\Workplace\logs\app.log" ergebnis -ErrorAction SilentlyContinue
-          Copy-Item "$env:RUNNER_TEMP\fenster\*.png", "$env:TEMP\workplace-installation*" ergebnis -ErrorAction SilentlyContinue
+          Copy-Item "$env:RUNNER_TEMP\fenster\*", "$env:TEMP\workplace-installation*" ergebnis -Recurse -ErrorAction SilentlyContinue
           exit 0
       - name: Ergebnis sichern
         if: always()

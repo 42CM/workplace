@@ -89,7 +89,7 @@ if (-not (Test-Path "$Data\aliases.json") -and (Test-Path "$Prog\vorlagen\aliase
 }
 
 
-Step "Alte Verknüpfungen „Briefing Cockpit“ ersetzen · Replacing old “Briefing Cockpit” shortcuts"
+Step "Alte Verknüpfungen ersetzen (Briefing Cockpit) · Replacing old shortcuts (Briefing Cockpit)"
 $startup = [Environment]::GetFolderPath("Startup")
 $hadAutostartBC = Test-Path "$startup\Briefing Cockpit.lnk"
 foreach ($l in (Join-Path ([Environment]::GetFolderPath("Programs")) "Briefing Cockpit.lnk"), (Join-Path ([Environment]::GetFolderPath("Desktop")) "Briefing Cockpit.lnk"), "$startup\Briefing Cockpit.lnk") {
