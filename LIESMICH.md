@@ -39,6 +39,13 @@ Der Fokus oben auf „Heute“ lässt sich direkt bearbeiten.
 - **Abgehakte Vorbereitung:** Sie gilt auch unter „Zu tun heute“ und im Kalender als fertig. „Rückgängig“ holt sie zurück.
 - **Fällige Aufgaben:** Stehen weder Termine noch Vorbereitungen oder Zusagen an, schlägt der Fokus jetzt fällige Aufgaben vor.
 
+## Neu in 2.1.7
+
+Vorwarnung für den dauerhaften KI-Schlüssel.
+
+- **Schlüssel läuft ab:** Ein dauerhafter Zugangsschlüssel gilt ein Jahr. work/place erinnert dich 14 Tage vorher unter „Braucht dich“. Bisher kam die Meldung erst, wenn der Schlüssel nicht mehr galt.
+- **Schlüssel erneuern:** Einstellungen › KI & Aufnahme zeigt, bis wann der Schlüssel voraussichtlich gilt, und hat dafür einen eigenen Knopf. Das Datum rechnet work/place ab dem Tag, an dem du den Schlüssel gespeichert hast.
+
 ## Neu in 2.1.6
 
 Gründliche Durchsicht: Fehler behoben, Englisch vollständiger, schneller auf großen Beständen.

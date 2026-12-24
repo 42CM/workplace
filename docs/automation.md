@@ -14,7 +14,7 @@ work/place prepares things ahead of time and leaves the decision to you. Three r
 | Meeting preparation | before meetings, within the time window you set | The AI prepares meetings with people, open points and recent conversations | vault |
 | File voice notes | several times a day | Dictations are sorted into daily notes and projects. If there is nothing new, the AI is not started | your dictations |
 | Requests in a dictation | after each dictation | If you ask for a document (minutes, concept, presentation), work/place starts it with your template and the sources you named. The result is in the project folder under “Dokumente” | dictation, templates |
-| AI sign-in | with every AI run | If the sign-in is about to expire, a notice appears 14 days ahead with guided renewal. The key stays in the data folder (`ki-zugang.txt`) | AI program |
+| AI sign-in | with every AI run | If the sign-in is about to expire, a notice appears 14 days ahead with guided renewal. A permanent key is valid for one year, and the same notice appears 14 days before it ends. The key stays in the data folder (`ki-zugang.txt`) | AI program |
 | Weekly review | Fridays | Review, open points, capacity for the next week and three insights | the week in the vault |
 | Hint of the day | once a day | One hint on the Today page, for example a client who has gone quiet | vault, database |
 | Suggestions | daily from 7 am | Regions of organisations, job titles from the LinkedIn export, old backups to sort out | name, OpenStreetMap, AI web search, LinkedIn export |

@@ -1541,5 +1541,49 @@ class Review216(unittest.TestCase):
         self.assertEqual(sorted(set(re.findall(r"font-size:(?:[0-9]|1[01])(?:\.\d+)?px", self.app)) - {"font-size:7px"}), [])
 
 
+
+class AccessKeyExpiry(unittest.TestCase):
+    """Dauerhafter KI-Schlüssel (2.1.7): gilt ein Jahr, Hinweis 14 Tage vorher."""
+    def setUp(self):
+        import datetime as dt
+        self.dt, self.state = dt, {}
+        self.tmp = tempfile.TemporaryDirectory()
+        self.old = server.state_get, server.state_update, server.KI_TOKEN_FILE, dict(c.CLAUDE_ENV), server.claude_check
+        server.state_get, server.state_update = lambda: self.state, lambda f: f(self.state)
+        server.KI_TOKEN_FILE, server.claude_check = Path(self.tmp.name) / "ki-zugang.txt", lambda *a: None
+
+    def tearDown(self):
+        server.state_get, server.state_update, server.KI_TOKEN_FILE, env, server.claude_check = self.old
+        c.CLAUDE_ENV.clear()
+        c.CLAUDE_ENV.update(env)
+        self.tmp.cleanup()
+
+    def day(self, ago):
+        return (self.dt.date.today() - self.dt.timedelta(days=ago)).isoformat()
+
+    def test_new_key_is_silent_and_old_login_date_does_not_count(self):
+        self.state["auth_ends"] = self.day(-3)
+        self.assertEqual(server.auth_info()["key"], False)
+        server.claude_token_save("sk-ant-" + "a" * 30)
+        self.assertEqual((self.state.get("auth_ends"), self.state["key_saved"], server.key_ends(), server.auth_info()), (None, self.day(0), self.day(-365), None))
+
+    def test_warning_starts_14_days_before(self):
+        server.claude_token_save("sk-ant-" + "a" * 30)
+        for ago, days in ((350, None), (351, 14), (365, 0), (366, -1)):
+            self.state["key_saved"] = self.day(ago)
+            self.assertEqual((server.auth_info() or {}).get("days"), days, ago)
+
+    def test_key_from_older_version_uses_file_date(self):
+        import os
+        import time
+        server.claude_token_save("sk-ant-" + "a" * 30)
+        self.state.clear()
+        t = time.time() - 360 * 86400
+        os.utime(server.KI_TOKEN_FILE, (t, t))
+        self.assertIn(server.auth_info()["days"], (4, 5, 6))
+        server.ki_token_remove()
+        self.assertEqual((server.key_ends(), server.auth_info()), ("", None))
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=1)
