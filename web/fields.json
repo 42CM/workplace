@@ -202,7 +202,7 @@
   {
    "group": 0,
    "name": "Pflege",
-   "jobs": "pflege|altenheim|seniorenheim|sozialstation|nurse|nursing home|elder care",
+   "jobs": "pflege|altenheim|seniorenheim|sozialstation|\\bnurses?\\b|nursing home|elder care",
    "topics": [
     {
      "name": "Personal",

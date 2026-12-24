@@ -23,7 +23,7 @@ fs.mkdirSync(OUT, {recursive: true});
   await at("look"); await p.waitForSelector(".thm"); await shot("look"); await next();
   await at("rhythm"); await p.click('[data-act="wizEnergyPreset"]'); await p.fill("#wlu", "12:00-13:00"); await shot("rhythm"); await next();
   await at("kalender"); await p.waitForSelector(".calg"); await shot("calendar"); await p.click('[data-act="wizPass"]');
-  await at("quellen"); await p.selectOption("#wbl", "Niedersachsen"); for(const i of [0, 2, 5]) await p.locator("[data-wth]").nth(i).check(); await shot("news"); await next();
+  await at("quellen"); await p.waitForSelector("#tp_say"); await p.fill("#tp_say", de ? "Ich leite eine Kita in Hannover" : "I run a nursery in Hannover"); await p.click('[data-act="tpRead"]'); await p.waitForSelector(".tpf"); await shot("news"); await next(); await p.waitForSelector("#tp_map"); await next(); await p.waitForSelector("[data-tpsrc]"); await next();
   await at("backup"); await p.waitForSelector("#wbd"); await p.fill("#wbd", de ? "D:\\Sicherungen" : "D:\\Backups"); await shot("backup"); await p.click('[data-act="wizPass"]'); await p.evaluate(() => { W.skip[10] = false });
   await at("more"); await p.waitForSelector(".wgrp"); await p.evaluate(() => { W.set.claude = Object.assign({}, W.set.claude, {status: "ok"}); W.set.app.prep_auto = true; S.app.prep_auto = true; wizR() }); await shot("background"); await next();
   await at("fertig"); await p.waitForSelector(".wsum>div"); await p.evaluate(() => { W.sum.find(z => z[0] === "claude")[2] = true; W.sum.find(z => z[0] === "backup")[2] = true; wizR() }); await shot("overview");

@@ -44,6 +44,9 @@ The rule covers names only. Interface texts are still needed in German and Engli
 | `landmarks.py`, `web/landmarks.js` | moments (UI: „Momente“) | turning points found in the notes, and their pictures for the time travel |
 | `web/game-objects.js` | game objects | pictures of the moments for each design set of the game |
 | `web/spiel.js` | game | the game inside the time travel view |
+| `topics.py`, `web/topics.js` | topics (UI: „Themen“) | fields of work, regions and the optional news search |
+| `web/fields.json` | fields of work (UI: „Arbeitsfelder“) | catalogue: topics, search terms and trade sources per field of work |
+| `web/places.json` | places | German towns and postcodes with coordinates (GeoNames) |
 | `web/zeitreise.js` | time travel | timeline of all projects and of one project |
 
 ## Folders in the repository

@@ -35,7 +35,7 @@ const tpAreaTerm = a => a.kind === "plz" ? `PLZ ${a.plz} + ${a.km} km` : a.kind 
 function tpAddArea(a){ const T = tpT(), key = x => x.kind + (x.plz || x.state || ""); if(tpAreas().some(x => key(x) === key(a))) return; T.region.push({name: tpAreaName(a), terms: [tpAreaTerm(a)]}) }
 function tpDropArea(a){ const T = tpT(), key = x => x && x.kind + (x.plz || x.state || ""); T.region = T.region.map(r => ({name: r.name, terms: r.terms.filter(x => key(tpArea(x)) !== key(a))})).filter((r, i) => r.terms.length || !T.region[i].terms.length) }
 function tpAddPlz(z, km){ const c = TP.ctx; c.err = ""; const p = TP.plz.get(z); if(!p){ c.err = /^\d{5}$/.test(z) ? "Diese Postleitzahl ist nicht bekannt." : "Bitte eine Postleitzahl mit fünf Ziffern eintragen."; return false } tpAddArea({kind: "plz", plz: z, km: km || 50, p}); return true }
-const tpRegionName = () => tpAll() ? "ganz Deutschland" : tpT().region.filter(r => r.terms.length).map(r => r.name).join(", ");
+const tpRegionName = () => tpAll() ? "ganz Deutschland" : tpT().region.filter(r => r.name && r.terms.some(Boolean)).map(r => r.name).join(", ");
 /* Ausblenden: Gruppen aus dem Katalog. Was zum Arbeitsfeld gehört, bleibt sichtbar. */
 const tpHideWhy = h => { const on = tpFields().map(f => f.name); return h.fields.find(n => on.includes(n)) };
 const tpHideOn = h => tpT().ausblenden.some(x => tpLow(x.name) === tpLow(h.name));
@@ -52,7 +52,7 @@ function tpRead(s){ const c = TP.ctx, L = TP.cat.fields.filter(f => f.rx.test(s)
  TP.places.states.forEach(l => { if(new RegExp("(^|[^\\wäöüß-])" + l + "($|[^\\wäöüß-])", "i").test(s) && !(place && ["Berlin", "Hamburg", "Bremen"].includes(l))){ tpAddArea({kind: "state", state: l}); place = place ? place + ", " + l : l } });
  if(/bundesweit|deutschlandweit|ganz deutschland|all over germany|nationwide/i.test(s)){ tpAddArea({kind: "all"}); place = "ganz Deutschland" }
  c.unknown = !L.length; c.found = {fields: L.map(f => f.name), place}; c.hint = "x"; tpAfterFields() }
-const tpWizardDefault = role => { const c = TP.ctx; if(c.asked) return; c.asked = true; if(!role || tpT().themen.length) return; c.say = role; tpRead(role); c.touched = false; if(c.unknown){ c.hint = ""; c.unknown = false } else c.profile = true };
+const tpWizardDefault = role => { const c = TP.ctx; if(c.asked) return; c.asked = true; if(!role || tpT().themen.length) return; c.say = role; c.before = JSON.stringify(tpT()); tpRead(role); c.touched = false; if(c.unknown){ c.hint = ""; c.unknown = false } else c.profile = true };
 /* Fachquellen zu den gewählten Feldern, jede Adresse nur einmal. extra: weitere Quellen, nicht vorausgewählt */
 function tpSources(){ const seen = new Set(); return tpFields().map(f => ({f, L: f.sources.filter(s => !seen.has(s.url) && seen.add(s.url))})).filter(x => x.L.length) }
 const tpSrcOn = s => s.url in TP.ctx.off ? !TP.ctx.off[s.url] : !s.extra;
@@ -102,7 +102,7 @@ function tpWizardHTML(have, auto){ const c = TP.ctx, H = [["Arbeitsfeld", "Was m
 const tpGo = () => { TP.ctx.touched = true; TP.ctx.redraw() };
 const tpField = n => TP.cat.fields.find(f => f.name === n);
 Object.assign(ACT, {
- tpRead: () => { const c = TP.ctx, e = $("#tp_say"); c.say = e ? e.value.trim() : ""; c.profile = false; if(!c.say){ c.hint = ""; return c.redraw() } tpRead(c.say); tpGo() },
+ tpRead: () => { const c = TP.ctx, e = $("#tp_say"); c.say = e ? e.value.trim() : ""; if(c.profile && !c.touched && c.before) Object.assign(tpT(), JSON.parse(c.before)); c.before = ""; c.profile = false; if(!c.say){ c.hint = ""; return c.redraw() } tpRead(c.say); tpGo() },
  tpAsk: async () => { try { await API("/api/v2/quellen/vorschlagen", {wunsch: TP.ctx.say}); TP.ctx.hint = ""; TP.ctx.redraw(); toast("Die KI sucht jetzt passende Themen und Quellen. Die Vorschläge findest du danach unter Einstellungen › Quellen: News & Events."); if(!TP.ctx.wizard) qLoad() } catch(e){ fail(e) } },
  tpField: n => { const f = tpField(n), L = tpChosen(f); if(L.length) L.forEach(tpDropTopic); else tpAddField(f); tpAfterFields(); tpGo() },
  tpTopic: k => { const t = TP.cat.fields.flatMap(f => f.topics).find(x => x.key === k); if(tpTheme(k)) tpDropTopic(t); else tpAddTopic(t); tpAfterFields(); tpGo() },
