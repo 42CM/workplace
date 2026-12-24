@@ -1305,6 +1305,8 @@ def page_legal(lang, key):
 # Ältere Einträge stehen vollständig in LIESMICH.md auf GitHub.
 CHG_FROM = (2, 0, 52)
 CHG_NEUTRAL = [
+    ("mit Schritten für Outlook, Google, Apple und Nextcloud, im", "mit Schritten für die verbreiteten Kalenderprogramme, im"),
+    ("Wer in Outlook den HTML-Link statt des ICS-Links kopiert oder in Nextcloud den Link zur Ansicht, bekommt ihn", "Wer den Link zur Ansicht statt des Kalender-Links kopiert, bekommt ihn bei einigen Anbietern"),
     ("Word, Excel, PowerPoint, PDF, Markdown und Text", "Dokumente, Tabellen, Präsentationen, PDF und Text"),
     ("LinkedIn, Mastodon und Bluesky lassen sich", "Drei soziale Netzwerke lassen sich"), ("mit zu LinkedIn, Mastodon und Bluesky", "mit in die verbundenen Netzwerke"), (" X wird nicht unterstützt.", ""),
     ("Hinweis zu LinkedIn:** Die Verbindung geht nicht direkt mit dem privaten LinkedIn-Konto, sondern nur über eine selbst angelegte App bei LinkedIn Developers.", "Hinweis zum beruflichen Netzwerk:** Die Verbindung braucht eine selbst angelegte App im Entwicklerbereich des Netzwerks, das private Konto allein genügt nicht."),
@@ -1409,6 +1411,10 @@ def page_install(lang):
     prob = "".join(f"<details><summary>{E(q)}</summary><p>{E(a)}</p></details>" for q, a in I["prob"])
     dl = f'<p><a class="btn p" href="{DOWNLOAD_URL}">{dl_icon()}{E(I["dl_btn"])}</a></p><p class="mute">{I["dl_note"]}</p>'
     legal = rel(path, PAGES["imprint"][0 if lang == "de" else 1]) + "#rechtliches"
+    # Bilder: setup_images.js (Assistent) und die Windows-Prüfung auf GitHub (Installationsfenster)
+    pic = lambda name, alt, w, h: '<a class="shot" href="%s"><img src="%s" alt="%s" loading="lazy" decoding="async" width="%d" height="%d"></a>' % ((rel(path, f"bilder/{lang}/{name}.jpg"),) * 2 + (E(alt), w, h))
+    window = "".join(f'<figure>{pic("install-" + k, t, 1488, 922)}<figcaption>{E(t)}</figcaption></figure>' for k, t in I["win_shots"])
+    setup = "".join(f'<li{"" if k else " class=nopic"}><div><b>{E(h)}</b><span>{p}</span></div>{pic("setup-" + k, h, 1960, 1400) if k else ""}</li>' for k, h, p in I["setup"])
     body = f"""<div class="wrap inst" style="padding:56px 24px 90px;max-width:900px"><div class="eyebrow">{E(I['eyebrow'])}</div>
 <h1 style="font-size:clamp(34px,4.4vw,54px)">{E(I['h'])}</h1><p class="lead">{E(I['lead'])}</p>
 <p class="cta" style="display:flex;flex-wrap:wrap;gap:10px">{jump}</p>
@@ -1416,7 +1422,9 @@ def page_install(lang):
 <h2 id="voraussetzungen">{E(I['need_h'])}</h2><table class="tbl"><tbody>{need}</tbody></table>
 {dl}
 <h2 id="windows">{E(I['win_h'])}</h2><ol class="steps">{li(I['win'])}</ol><p class="note blue">{I['win_done']}</p>
+<h3>{E(I['win_shots_h'])}</h3><div class="winshots">{window}</div>
 <h2 id="mac">{E(I['mac_h'])}</h2><ol class="steps">{li(I['mac'])}</ol><p class="note blue">{I['mac_done']}</p>
+<h2 id="assistent">{E(I['setup_h'])}</h2><p>{E(I['setup_p'])}</p><ol class="steps setup">{setup}</ol>
 <h2 id="probleme">{E(I['prob_h'])}</h2>{prob}
 <h2 id="aktualisieren">{E(I['upd_h'])}</h2><p>{I['upd_p']}</p>
 <p class="note">{E(I['sup'])} <a href="{legal}">{E(I['sup_more'])}</a></p>

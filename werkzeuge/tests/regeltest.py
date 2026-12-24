@@ -1620,6 +1620,13 @@ class FirstSetup(unittest.TestCase):
         with self.assertRaises(c.Conflict):
             einrichtung.caltest("https://calendar.google.com/calendar/embed?src=x")
 
+    def test_install_scripts_have_no_curly_quotes(self):
+        """PowerShell liest „ “ ” wie gerade Anführungszeichen, der Text bricht dann mitten im Satz ab."""
+        root = Path(c.__file__).resolve().parent
+        for f in root.glob("*.ps1"):
+            bad = [i for i, l in enumerate(f.read_text(encoding="utf-8-sig").splitlines(), 1) if re.search("[„“”‚‘’]", l.split("#")[0] if l.lstrip().startswith("#") else l)]
+            self.assertEqual(bad, [], f.name)
+
     def test_suggested_folder_is_not_created(self):
         self.assertTrue(einrichtung.suggest_folder().endswith("Meine Notizen"))
         self.assertTrue(einrichtung.suggest_folder("en").endswith("My Notes"))
