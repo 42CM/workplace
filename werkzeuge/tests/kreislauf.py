@@ -843,6 +843,63 @@ def _():
     ist("steht in der Notiz", [x in t for x in ("Ziel Probe", "example.org/x", "Projektleitung")], [True] * 3)
 
 
+@fall("Projektmanagement: Plan, Ziel, Person, Aufgabe, Vorschläge, Umbenennen, Rückgängig")
+def _():
+    p = "Strategie 2031"
+    plan = lambda op, **d: post("/api/v3/plan", op=op, project=p, **d)
+    datei = lambda: next((lies(str(f.relative_to(V))) for f in (V / zeile("projekt", p)["notiz_pfad"]).parent.glob("Projektplan *.md")), "")
+
+    def steht(*woerter):       # die Datei schreibt work/place im Hintergrund
+        for _i in range(60):
+            t = datei()
+            if all(w in t for w in woerter):
+                return True
+            time.sleep(0.25)
+        return False
+    ist("vorher kein Plan", plan("view")["exists"], False)
+    m = plan("save", table="milestone", data={"name": "Bericht Probe", "due_on": tag(30)})["new"]
+    a = plan("save", table="work_package", data={"name": "Paket Probe", "milestone_id": m, "responsible_id": "Paula Probe", "planned_days": "2,5"}, new_people=["Paula Probe"])["new"]
+    ist("neue Person im Verzeichnis", bool(zeile("person", "Paula Probe")), True)
+    ist("und am Projekt", "Paula Probe" in zeile("projekt", p)["beteiligte"], True)
+    ist("Datei nennt Paket und Person", steht("Paket Probe", "[[Paula Probe]]", "2,5"), True)
+    t = plan("task_new", package=a, text="Aufgabe im Paket", due=tag(5))["new"]; ui(True)
+    ist("Aufgabe im Verzeichnis", [zeile("aufgabe", t)[x] for x in ("projekt", "text")], [p, "Aufgabe im Paket"])
+    aufgabe_in_notiz(t)
+    plan("task_toggle", tid=t, done=True); ui(True)
+    ist("abgehakt", zeile("aufgabe", t)["status"], "erledigt")
+    plan("task_toggle", tid=t, done=False); ui(True)
+    ist("wieder offen", zeile("aufgabe", t)["status"], "offen")
+    plan("link", tid=t, package=""); ist("gelöst", plan("view")["packages"][0]["tasks"], [])
+    act("pin", project=p, ziel="Ziel vom Schreibtisch", kern="", notiz="")
+    ist("Ziel vom Schreibtisch im Plan", [plan("view")["plan"]["objective"], steht("Ziel vom Schreibtisch")], ["Ziel vom Schreibtisch", True])
+    plan("save", table="project_plan", data={"objective": "Ziel aus dem Plan"})
+    for _i in range(60):
+        if "Ziel aus dem Plan" in lies(zeile("projekt", p)["notiz_pfad"]):
+            break
+        time.sleep(0.25)
+    ist("Ziel aus dem Plan auf der Pinnwand", "- Ziel: Ziel aus dem Plan" in lies(zeile("projekt", p)["notiz_pfad"]), True)
+    plan("save", table="work_package", id=a, data={"status": "done"})
+    ist("Meilenstein folgt", bool(plan("view")["milestones"][0]["reached_on"]), True)
+    v = plan("undo", nr=plan("view")["last"]["nr"])
+    ist("Rückgängig", [v["packages"][0]["status"], v["milestones"][0]["reached_on"]], ["open", None])
+    b = plan("save", table="work_package", data={"name": "Zweites Paket"})["new"]
+    plan("order", table="work_package", ids=[b, a]); ist("Reihenfolge", [x["id"] for x in plan("view")["packages"]], [b, a])
+    plan("remove", table="work_package", id=b); ist("gelöscht", [x["id"] for x in plan("view")["packages"]], [a])
+    plan("voice", text="Wir brauchen Interviews und einen Bericht.")
+    for _i in range(80):
+        v = plan("view")
+        if v["suggestions"]:
+            break
+        time.sleep(0.5)
+    plan("job_seen")
+    ist("Vorschläge ändern noch nichts", [len(v["packages"]), len(v["suggestions"]) > 2], [1, True])
+    x = next(s for s in v["suggestions"] if s["target_table"] == "work_package")
+    plan("accept", ids=[x["id"]]); v = plan("reject", ids=[s["id"] for s in v["suggestions"] if s["id"] != x["id"]])
+    ist("übernommen und verworfen", [len(v["packages"]), len(v["suggestions"])], [2, 0])
+    do("save", typ="person", id=zeile("person", "Paula Probe")["id"], data={"name": "Paula Probe-Neu"})
+    ist("umbenannte Person", [plan("view")["packages"][0]["responsible"], steht("[[Paula Probe-Neu]]")], ["Paula Probe-Neu", True])
+
+
 @fall("Inbox: Brain Dump, News merken, Zeile wird Aufgabe, Daily Note oder verworfen")
 def _():
     post("/api/capture", text="Gedanke aus dem Spickzettel eins"); post("/api/capture", text="Gedanke zwei"); post("/api/capture", text="Gedanke drei")
@@ -1060,7 +1117,7 @@ OHNE_EINTRAG = {
 @fall("Vollständig: jeder Aufruf der Oberfläche ist geprüft oder begründet")
 def _():
     web = Path(__file__).resolve().parents[2] / "web"
-    q = "".join((web / f).read_text(encoding="utf-8") for f in ("cockpit.html", "float.html", "zeitreise.js", "spiel.js"))
+    q = "".join((web / f).read_text(encoding="utf-8") for f in ("cockpit.html", "float.html", "zeitreise.js", "spiel.js", "project-window.js"))
     frei = [x for s in OHNE_EINTRAG.values() for x in s.split()]
     teil = tuple(benutzt)      # im Quelltext steht manchmal nur der Anfang eines Wegs, der Rest wird angehängt
     wege = {p.rstrip("/") for p in re.findall(r"[\"'`](/api/[A-Za-z0-9/_-]+)", q)}

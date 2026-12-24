@@ -27,6 +27,8 @@ import hinweis  # noqa: E402
 import kern as K  # noqa: E402
 import landmarks  # noqa: E402
 import neu  # noqa: E402
+import plan_ai  # noqa: E402
+import project_plan as pp  # noqa: E402
 import quellen  # noqa: E402
 import quellenvorschlag as qv  # noqa: E402
 import server  # noqa: E402
@@ -1123,6 +1125,285 @@ class Datenbank(Basis):
         self.assertEqual((x["title"], x["body"], x["id"]), ("Zusagen: 1 heute fällig, 0 überfällig", "· Zahlen liefern (an Anna Webex)", "x"))
         self.assertEqual(server.meldungen_aktuell([m], {"zusall": []}, jetzt), [])
         self.assertEqual(server.meldungen_aktuell([{"title": "Sicherung fertig"}], {}, jetzt), [{"title": "Sicherung fertig"}])
+
+
+class ProjectPlan(Basis):
+    """2.1.16: project management. All fields in the database, readable copy in the project folder, undo for every step."""
+    PLAN = A + "/Projektplan Strategie.md"
+
+    def setUp(self):
+        super().setUp()
+        self.wp, c.WORKPLACE = c.WORKPLACE, True
+        self.notiz(A + "/! Strategie.md", "---\ntyp: projekt\n---\n\n# Strategie\n\n## Aufgaben\n\n- [ ] Leitfaden entwerfen 🆔 A-1\n- [ ] Termin abstimmen 🆔 A-2\n")
+        with K.Kern(self.v, create=True) as k:
+            k.save("organisation", {"name": "Stadt Musterstadt", "art": "kunde"})
+            for n in ("Erika Musterfrau", "Alex Beispiel"):
+                k.save("person", {"name": n, "organisation": "Stadt Musterstadt"})
+            self.pid = k.save("projekt", {"name": "Strategie", "kunde": "Stadt Musterstadt", "phase": "Beauftragt"})
+            k.db.execute("UPDATE projekt SET notiz_pfad = ? WHERE id = ?", (A + "/! Strategie.md", self.pid))
+        self.alt = server.load_cfg, server.STATE_PATH
+        server.load_cfg = lambda: {"vault_path": str(self.v), "app": {}}
+        server.STATE_PATH = self.v / "state-test.json"
+
+    def tearDown(self):
+        server.load_cfg, server.STATE_PATH = self.alt
+        c.WORKPLACE = self.wp
+        super().tearDown()
+
+    def do(self, fn):
+        return workplace.kern_write(self.v, CFG, fn)
+
+    def save(self, table, data, rid=None):
+        return self.do(lambda k: pp.save(k, "Strategie", table, data, rid))
+
+    def view(self):
+        return workplace.kern_read(self.v, lambda k: pp.view(k, "Strategie"))
+
+    def undo(self):
+        def act(k):
+            nr = next(x["nr"] for x in k.protokoll(50) if x["geht"] and not x["zurueck"] and x["typ"] == pp.LOG_TYPE)
+            return k.undo(nr)
+        return self.do(act)
+
+    def text(self):
+        return (self.v / self.PLAN).read_text(encoding="utf-8")
+
+    def test_no_file_without_a_plan(self):
+        self.do(lambda k: None)
+        self.assertFalse((self.v / self.PLAN).exists())
+        self.assertFalse(self.view()["exists"])
+
+    def test_every_change_is_exported(self):
+        m = self.save("milestone", {"name": "Zwischenbericht", "due_on": "2027-02-26"})
+        a = self.save("work_package", {"name": "Interviews", "milestone_id": m, "responsible_id": "Erika Musterfrau", "planned_days": "2,5", "ends_on": "2027-02-12"})
+        g = self.save("goal", {"text": "Alle Fachbereiche nutzen den Leitfaden", "packages": [a]})
+        i = self.save("indicator", {"goal_id": g, "name": "Fachbereiche", "target": 8})
+        self.save("measurement", {"indicator_id": i, "measured_on": "2027-03-01", "value": 3})
+        t = self.text()
+        for x in ("Zwischenbericht", "Interviews", "[[Erika Musterfrau]]", "2,5", "26.02.2027", "Alle Fachbereiche nutzen den Leitfaden", "typ: projektplan"):
+            self.assertIn(x, t)
+        self.save("work_package", {"name": "Interviews führen"}, a)
+        self.assertIn("Interviews führen", self.text())
+        self.assertIn("Erika Musterfrau", c.read(self.v / A / "! Strategie.md"))       # joined the project
+
+    def test_changed_by_hand_is_kept_in_the_trash(self):
+        a = self.save("work_package", {"name": "Interviews"})
+        p = self.v / self.PLAN
+        p.write_text(self.text() + "\nVon Hand ergänzt\n", encoding="utf-8")
+        self.save("work_package", {"planned_days": 2}, a)
+        self.assertNotIn("Von Hand ergänzt", self.text())
+        kept = [f for f in self.v.rglob("*") if f.is_file() and f != p and "Von Hand ergänzt" in f.read_text(encoding="utf-8", errors="ignore")]
+        self.assertTrue(kept)
+
+    def test_undo_step_by_step(self):
+        self.save("work_package", {"name": "Interviews"})
+        a = self.view()["packages"][0]["id"]
+        self.save("work_package", {"status": "done"}, a)
+        self.assertEqual(self.view()["packages"][0]["done_on"], dt.date.today().isoformat())
+        self.undo()
+        self.assertEqual((self.view()["packages"][0]["status"], self.view()["packages"][0]["done_on"]), ("open", None))
+        self.do(lambda k: pp.remove(k, "Strategie", "work_package", a))
+        self.assertEqual(self.view()["packages"], [])
+        self.undo()
+        self.assertEqual(len(self.view()["packages"]), 1)
+        self.undo()
+        self.assertEqual(self.view()["packages"], [])
+        self.assertFalse((self.v / self.PLAN).exists())
+
+    def test_undo_refuses_when_changed_since(self):
+        a = self.save("work_package", {"name": "Interviews"})
+        self.save("work_package", {"planned_days": 2}, a)
+        with K.Kern(self.v) as k:
+            nr = [x["nr"] for x in k.protokoll(50) if x["typ"] == pp.LOG_TYPE][-1]
+            self.assertRaises(K.KernFehler, k.undo, nr)
+
+    def test_milestone_follows_its_packages(self):
+        m = self.save("milestone", {"name": "Bericht", "due_on": "2027-02-26"})
+        a, b = [self.save("work_package", {"name": n, "milestone_id": m}) for n in ("Eins", "Zwei drei")]
+        self.save("work_package", {"status": "done"}, a)
+        self.assertIsNone(self.view()["milestones"][0]["reached_on"])
+        self.save("work_package", {"status": "done"}, b)
+        self.assertTrue(self.view()["milestones"][0]["reached_on"])
+        self.save("work_package", {"status": "active"}, b)
+        self.assertIsNone(self.view()["milestones"][0]["reached_on"])
+
+    def test_moved_milestone_keeps_first_date(self):
+        m = self.save("milestone", {"name": "Bericht", "due_on": "2027-02-26"})
+        self.save("milestone", {"due_on": "2027-03-05"}, m)
+        self.save("milestone", {"due_on": "2027-03-12"}, m)
+        self.assertEqual(self.view()["milestones"][0]["original_due_on"], "2027-02-26")
+
+    def test_no_circle_and_no_nonsense(self):
+        a = self.save("work_package", {"name": "Eins"})
+        b = self.save("work_package", {"name": "Zwei drei", "after": [a]})
+        for data, rid in (({"after": [b]}, a), ({"planned_days": "viel"}, a), ({"planned_days": -1}, a), ({"starts_on": "2027-02-02", "ends_on": "2027-02-01"}, a),
+                          ({"responsible_id": "Niemand Bekannt"}, a), ({"ends_on": "32.13."}, a), ({"name": " "}, a), ({"foo": 1}, a)):
+            with self.subTest(data=data):
+                self.assertRaises((K.KernFehler, c.Conflict), self.save, "work_package", data, rid)
+        self.assertEqual(self.view()["packages"][0]["after"], [])
+
+    def test_task_stays_in_its_note_and_counts_once(self):
+        server.aufr_sync(self.v)
+        a = self.save("work_package", {"name": "Interviews"})
+        self.do(lambda k: pp.link_task(k, "Strategie", "A-1", a))
+        self.assertEqual([t["tid"] for t in self.view()["packages"][0]["tasks"]], ["A-1"])
+        self.assertIn("Leitfaden entwerfen", self.text())
+        rows = [r for r in aufgaben.scan(self.v, CFG) if "Leitfaden" in r["text"]]
+        self.assertEqual(len(rows), 1)
+        n = self.v / A / "! Strategie.md"
+        n.write_text(c.read(n).replace("- [ ] Leitfaden entwerfen", "- [x] Leitfaden entwerfen ✅ 2026-12-20"), encoding="utf-8")
+        server.aufr_sync(self.v)
+        self.assertTrue(self.view()["packages"][0]["tasks"][0]["done"])
+        self.assertIn("erledigt", next(l for l in self.text().split("\n") if "Leitfaden entwerfen" in l))
+        self.assertTrue([x for x in self.view()["checks"] if x["kind"] == "finish"])
+        self.do(lambda k: pp.remove(k, "Strategie", "work_package", a))
+        self.assertIn("Leitfaden entwerfen", c.read(n))
+
+    def test_merging_two_people_moves_the_plan(self):
+        with K.Kern(self.v) as k:
+            k.save("person", {"name": "Erika Mustermann"})
+        a = self.save("work_package", {"name": "Interviews", "responsible_id": "Erika Mustermann"})
+        self.save("team_member", {"person_id": "Erika Mustermann", "available_days": 5})
+        with K.Kern(self.v) as k:
+            k.zusammenfuehren(k.find("Erika Mustermann", "person")[1]["id"], k.find("Erika Musterfrau", "person")[1]["id"])
+        v = self.view()
+        self.assertEqual((v["packages"][0]["id"], v["packages"][0]["responsible"]), (a, "Erika Musterfrau"))
+        self.assertEqual([p["available_days"] for p in v["people"] if p["name"] == "Erika Musterfrau"], [5])
+        with K.Kern(self.v) as k:
+            k.undo(next(x["nr"] for x in k.protokoll(20) if x["geht"] and not x["zurueck"]))
+        self.assertEqual(self.view()["packages"][0]["responsible"], "Erika Mustermann")
+
+    def test_person_in_use_is_not_deleted_silently(self):
+        self.save("work_package", {"name": "Interviews", "responsible_id": "Erika Musterfrau"})
+        with K.Kern(self.v) as k:
+            self.assertRaises(K.KernFehler, k.delete, "person", k.find("Erika Musterfrau", "person")[1]["id"])
+
+    def test_suggestions_change_nothing_until_accepted(self):
+        def act(k):
+            return pp.suggest(k, "Strategie", {"plan": {"objective": "Ein gemeinsamer Leitfaden"}, "milestones": [{"name": "Bericht", "due_on": "2027-02-26"}],
+                                               "packages": [{"name": "Interviews", "milestone_id": "Bericht", "responsible_id": "Unbekannt Person", "planned_days": 3},
+                                                            {"name": "Auswertung", "after": ["Interviews"], "ends_on": "kein Datum"}, {"name": ""}, "Unfug"],
+                                               "goals": [{"text": "Leitfaden wird genutzt", "indicator": {"name": "Fachbereiche", "target": 8}}]}, "Inbox/Angebot.docx")
+        ids = self.do(act)
+        self.assertEqual(len(ids), 5)
+        v = self.view()
+        self.assertEqual((v["packages"], v["milestones"], v["goals"], len(v["suggestions"])), ([], [], [], 5))
+        self.assertEqual(self.do(act), [])       # the same document twice: no second set
+        self.do(lambda k: pp.accept(k, "Strategie", ids))
+        v = self.view()
+        self.assertEqual([p["name"] for p in v["packages"]], ["Interviews", "Auswertung"])
+        self.assertEqual((v["packages"][1]["after"], v["packages"][0]["milestone_id"]), ([v["packages"][0]["id"]], v["milestones"][0]["id"]))
+        self.assertEqual((v["plan"]["objective"], v["goals"][0]["indicators"][0]["target"], v["suggestions"]), ("Ein gemeinsamer Leitfaden", 8, []))
+        self.undo()
+        v = self.view()
+        self.assertEqual((v["packages"], v["milestones"], v["goals"], len(v["suggestions"])), ([], [], [], 5))
+
+    def test_copy_before_the_first_start(self):
+        with K.Kern(self.v) as k:
+            for (t,) in k.db.execute("SELECT name FROM sqlite_master WHERE type = 'table'").fetchall():
+                if t in pp.TABLES or t in pp.KEYS and t != "beteiligt" or t in ("document_version", "suggestion"):
+                    k.db.execute("PRAGMA foreign_keys = OFF")
+                    k.db.execute("DROP TABLE " + t)
+        with K.Kern(self.v) as k:
+            self.assertEqual(len(k.rows("person")), 2)
+        self.assertTrue((self.v / "System" / "kern vor 2.1.16.db").is_file())
+
+    def test_plan_file_is_not_a_project_note(self):
+        self.save("work_package", {"name": "Interviews"})
+        P = c.load_projects(self.v, dt.date.today())
+        self.assertEqual([(p["name"], p["path"]) for p in P], [("Strategie", A + "/! Strategie.md")])
+
+    def test_goal_on_the_pin_board_and_in_the_plan_are_one(self):
+        rel = A + "/! Strategie.md"
+        ziel = lambda: workplace.read_pin(c.read(self.v / rel))["ziel"]
+        workplace.pin_save(self.v, CFG, rel, "Leitfaden für alle", "Kurz halten", "Merkzettel")
+        self.save("work_package", {"name": "Interviews"})
+        self.assertEqual(self.view()["plan"]["objective"], "Leitfaden für alle")            # taken over with the first entry
+        self.save("project_plan", {"objective": "Leitfaden für alle Bereiche"})
+        self.assertEqual(ziel(), "Leitfaden für alle Bereiche")
+        self.assertEqual(workplace.read_pin(c.read(self.v / rel))["kern"], "Kurz halten")
+        workplace.pin_save(self.v, CFG, rel, "Von Hand geändert", "Kurz halten", "Merkzettel")
+        server.aufr_sync(self.v)
+        self.assertEqual(self.view()["plan"]["objective"], "Von Hand geändert")
+        self.assertIn("Von Hand geändert", self.text())
+        with K.Kern(self.v) as k:
+            self.assertFalse(workplace.plans_stale(self.v, k))
+        self.assertRaises(c.Conflict, self.undo)          # the edit it would take back has been overwritten in the note
+        self.assertEqual(ziel(), "Von Hand geändert")
+
+    def test_undo_leaves_the_goal_of_the_note_alone(self):
+        rel = A + "/! Strategie.md"
+        workplace.pin_save(self.v, CFG, rel, "Leitfaden für alle", "", "")
+        self.save("work_package", {"name": "Interviews"})
+        server.aufr_sync(self.v)
+        self.undo()                                         # the goal came from the note after the entry: no obstacle, no loss
+        self.assertEqual(self.view()["packages"], [])
+        server.aufr_sync(self.v)
+        self.assertEqual(workplace.read_pin(c.read(self.v / rel))["ziel"], "Leitfaden für alle")
+
+    def test_suggestions_for_existing_entries_show_the_difference(self):
+        a = self.save("work_package", {"name": "Interviews", "planned_days": 4})
+        ids = self.do(lambda k: pp.suggest(k, "Strategie", {"packages": [{"name": "interviews", "planned_days": 6, "status": "done"}]}, "", "Aufnahme"))
+        self.assertEqual(len(ids), 1)
+        t = self.view()["suggestions"][0]["text"]
+        self.assertIn("(bisher 4)", t)
+        self.assertIn("fertig (bisher offen)", t)
+        self.assertEqual(self.do(lambda k: pp.suggest(k, "Strategie", {"packages": [{"name": "Interviews", "planned_days": 4}]}, "", "Aufnahme")), [])       # nothing new
+        self.do(lambda k: pp.accept(k, "Strategie", ids))
+        self.assertEqual([(p["id"], p["planned_days"], p["status"]) for p in self.view()["packages"]], [(a, 6, "done")])
+
+    def test_answer_of_the_ai_is_read_carefully(self):
+        ok = plan_ai.parse('Gern.\nPROJEKTPLAN: {"packages": [{"name": "Interviews", "responsible": "Erika Musterfrau", "milestone": "Bericht"}], "milestones": "kein Feld"}')
+        self.assertEqual([(p["name"], p["responsible_id"], p["milestone_id"]) for p in ok["packages"]], [("Interviews", "Erika Musterfrau", "Bericht")])
+        for bad in ("", "Ich habe nichts gefunden.", "PROJEKTPLAN: {kaputt", "PROJEKTPLAN: [1, 2]"):
+            with self.subTest(bad=bad):
+                try:
+                    r = plan_ai.parse(bad)
+                except (ValueError, c.Conflict):
+                    r = None
+                self.assertFalse(r and any(r.values()))
+
+    def test_goals_of_the_plan_reach_the_journey(self):
+        g = self.save("goal", {"text": "Fachbereiche nutzen den Leitfaden"})
+        i = self.save("indicator", {"goal_id": g, "name": "Fachbereiche", "baseline": 2, "target": 8})
+        over = lambda: self.do(pp.goals_for_overview)["Strategie"]["goals"]
+        self.assertEqual([x["done"] for x in over()], [False])
+        self.save("measurement", {"indicator_id": i, "value": 8, "measured_on": "2026-12-20"})
+        self.assertEqual([x["done"] for x in over()], [True])
+        self.assertFalse(pp.reached({"baseline": 10, "target": 3, "values": [{"value": 5}]}))        # should fall
+        self.assertTrue(pp.reached({"baseline": 10, "target": 3, "values": [{"value": 2}]}))
+
+    def test_task_without_number_gets_one_when_linked(self):
+        n = self.v / A / "! Strategie.md"
+        n.write_text(c.read(n) + "\n- [ ] Raum für die Vorstellung buchen 📅 2027-01-15\n", encoding="utf-8")
+        server.aufr_summary(self.v)
+        pid = self.view()["project"]["id"]
+        free = lambda: self.do(lambda k: server.free_tasks(k, self.v, pid))
+        t = next(x for x in free() if x["text"].startswith("Raum für die Vorstellung"))
+        self.assertEqual(t["due"], "2027-01-15")
+        self.assertRaises(c.Conflict, server.task_numbered, self.v, "Strategie", "neu-abcdefab")
+        tid = server.task_numbered(self.v, "Strategie", server.task_key(t))
+        self.assertRegex(c.read(n), r"Raum für die Vorstellung buchen 📅 2027-01-15 🆔 %s\n" % tid)
+        self.assertFalse([x for x in free() if x["text"].startswith("Raum")])
+
+    def test_own_document_with_the_same_name_stays(self):
+        self.notiz(self.PLAN, "# Mein eigener Plan\n")
+        self.save("work_package", {"name": "Interviews"})
+        self.assertEqual(self.text(), "# Mein eigener Plan\n")
+        self.assertIn("Interviews", c.read(self.v / A / "Projektplan Strategie (Datenbank).md"))
+
+    def test_command_line(self):
+        import contextlib
+        import io
+        def run(*a):
+            o = io.StringIO()
+            with contextlib.redirect_stdout(o):
+                self.assertEqual(K.main([str(self.v), "plan", *a]), 0)
+            return o.getvalue()
+        rid = run("neu", "Strategie", "work_package", '{"name": "Interviews", "planned_days": 3}').split()[-1]
+        run("aendern", "Strategie", "work_package", rid, '{"status": "done"}')
+        self.assertEqual(json.loads(run("zeigen", "Strategie"))["summary"]["share"], 100)
+        self.assertIn("Interviews", self.text())
 
 
 class Doppelte(Basis):

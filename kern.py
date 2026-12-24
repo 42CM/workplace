@@ -19,6 +19,10 @@ Kommandozeile (für Claude und zum Prüfen):
   python kern.py <Workplace-Ordner> zuordnen <Person> <Organisation> [Funktion] [--weg]
   python kern.py <Workplace-Ordner> zusammenfuehren <falsche Schreibweise> <richtige Person>
   python kern.py <Workplace-Ordner> loeschen <typ> <Name|ID>     (nur markieren, Rückgängig möglich)
+  python kern.py <Workplace-Ordner> plan zeigen <Projekt>           Projektplan: Auftrag, Ziele, Meilensteine, Arbeitspakete, Team
+  python kern.py <Workplace-Ordner> plan neu <Projekt> <Bereich> '<JSON>'
+  python kern.py <Workplace-Ordner> plan aendern <Projekt> <Bereich> <ID> '<JSON>'
+  python kern.py <Workplace-Ordner> plan loeschen <Projekt> <Bereich> <ID>
   python kern.py <Workplace-Ordner> protokoll
   python kern.py <Workplace-Ordner> spiegeln
   python kern.py <Workplace-Ordner> pruefen
@@ -39,6 +43,8 @@ import time
 import unicodedata
 import uuid
 from pathlib import Path
+
+import project_plan
 
 DB_REL = "System/kern.db"
 TYPES = ("organisation", "person", "projekt", "termin")
@@ -146,7 +152,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS u_org_name ON organisation(name COLLATE NOCASE
 CREATE UNIQUE INDEX IF NOT EXISTS u_per_name ON person(name COLLATE NOCASE) WHERE geloescht IS NULL;
 CREATE UNIQUE INDEX IF NOT EXISTS u_prj_name ON projekt(name COLLATE NOCASE) WHERE geloescht IS NULL;
 CREATE UNIQUE INDEX IF NOT EXISTS u_ter_kal ON termin(kalender_id) WHERE geloescht IS NULL AND kalender_id IS NOT NULL AND kalender_id <> '';
-"""
+""" + project_plan.SCHEMA      # Projektmanagement (ab 2.1.16)
 
 BAD = re.compile(r'[\\/:*?"<>|#^\[\];\r\n]')
 EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
@@ -215,6 +221,8 @@ def q(s):
 
 
 class Kern:
+    Error, lock = KernFehler, _lock      # für project_plan.py, das dieses Modul nicht einbindet
+
     def __init__(self, root, quelle="app", create=False, path=None):
         """create=True legt die Datenbank an (nur „Datenbank aufbauen“). Sonst muss sie schon da sein, damit ein Lesezugriff
         nie still eine leere Datenbank erzeugt. path=":memory:" für Probeläufe."""
@@ -237,7 +245,7 @@ class Kern:
 
     def _vor_umstellung(self, p):
         """Vor einer Umstellung einmal eine Kopie der Datenbank ablegen: 2.0.89 (mehrere Organisationen je Person) und
-        2.0.91 (Aufgaben und Kalendertermine). Tabellen und Spalten kommen nur dazu, vorhandene Angaben bleiben."""
+        2.0.91 (Aufgaben und Kalendertermine) und 2.1.16 (Projektmanagement). Tabellen und Spalten kommen nur dazu, vorhandene Angaben bleiben."""
         if p == ":memory:":
             return
         with _lock:
@@ -248,6 +256,8 @@ class Kern:
                 ziel = Path(p).with_name("kern vor 2.0.89.db")
             elif "aufgabe" in da and "frist" not in {x[1] for x in self.db.execute("PRAGMA table_info(aufgabe)")}:
                 ziel = Path(p).with_name("kern vor 2.0.91.db")
+            elif "work_package" not in da:
+                ziel = Path(p).with_name("kern vor 2.1.16.db")
             else:
                 return
             if ziel.exists():
@@ -998,7 +1008,10 @@ class Kern:
                     [("Person", r["name"]) for r in self.db.execute("SELECT name FROM person WHERE geloescht IS NULL AND (organisation_id = ? OR id IN "
                                                                      "(SELECT person_id FROM zugehoerig WHERE organisation_id = ?)) ORDER BY name", (rid, rid))])
         if typ == "projekt":
-            return [("Termin", r["titel"]) for r in self.db.execute("SELECT titel FROM termin WHERE projekt_id = ? AND geloescht IS NULL", (rid,))]
+            return ([("Termin", r["titel"]) for r in self.db.execute("SELECT titel FROM termin WHERE projekt_id = ? AND geloescht IS NULL", (rid,))] +
+                    [("Arbeitspaket", r["name"]) for r in self.db.execute("SELECT name FROM work_package WHERE projekt_id = ? AND deleted IS NULL ORDER BY position", (rid,))])
+        if typ == "person":
+            return [("Arbeitspaket", n) for n in project_plan.packages_of(self, rid)]
         return []
 
     def delete(self, typ, rid, text="", force=False):
@@ -1010,7 +1023,10 @@ class Kern:
                 raise KernFehler("Datensatz nicht gefunden")
             if typ == "termin" and aus_kalender(old) and not old["entfallen"]:
                 raise KernFehler("Dieser Termin kommt aus deinem Kalender. Bitte dort löschen, work/place markiert ihn dann als entfallen.")
-            used = self.users(typ, rid) if typ == "organisation" else []
+            used = self.users(typ, rid) if typ in ("organisation", "person") else []
+            if used and not force and typ == "person":
+                raise KernFehler("„%s“ ist noch für offene Arbeitspakete verantwortlich: %s. Bitte sie zuerst im Fenster „Projektmanagement“ jemand anderem geben." % (
+                    old["name"], ", ".join("„%s“" % u[1] for u in used[:6]) + (" und %d weitere" % (len(used) - 6) if len(used) > 6 else "")))
             if used and not force:
                 raise KernFehler("„%s“ hat noch %s. Bitte diese zuerst einer anderen Organisation zuordnen oder löschen." % (
                     old["name"], ", ".join("%s %s" % u for u in used[:6]) + (" und %d weitere" % (len(used) - 6) if len(used) > 6 else "")))
@@ -1043,6 +1059,8 @@ class Kern:
                 raise KernFehler("Eintrag nicht gefunden")
             if r["zurueck"]:
                 raise KernFehler("Schon zurückgenommen")
+            if r["typ"] == project_plan.LOG_TYPE and r["vorher"]:
+                return project_plan.undo(self, r)
             if r["typ"] not in TYPES or not r["ref_id"]:
                 raise KernFehler("Dieser Eintrag lässt sich hier nicht zurücknehmen")
             cur = self._snapshot(r["typ"], r["ref_id"])
@@ -1121,6 +1139,7 @@ class Kern:
                 self.db.execute("INSERT OR IGNORE INTO teilnahme VALUES (?,?)", (x["termin_id"], b["id"]))
             zog["aufgabe"] = [x["nr"] for x in self.db.execute("SELECT nr FROM aufgabe WHERE person_id = ?", (w["id"],)).fetchall()]
             self.db.execute("UPDATE aufgabe SET person_id = ? WHERE person_id = ?", (b["id"], w["id"]))
+            zog["plan"] = project_plan.move_person(self, w["id"], b["id"])
             for t in ("beteiligt", "teilnahme"):
                 self.db.execute("DELETE FROM %s WHERE person_id = ?" % t, (w["id"],))
             self.db.execute("DELETE FROM alias WHERE ref_id = ?", (w["id"],))
@@ -1159,6 +1178,7 @@ class Kern:
             self.db.execute("INSERT OR IGNORE INTO teilnahme VALUES (?,?)", (tid, w))
         for nr in zog["aufgabe"]:
             self.db.execute("UPDATE aufgabe SET person_id = ? WHERE nr = ? AND person_id = ?", (w, nr, b))
+        project_plan.move_person_back(self, zog.get("plan") or [], w, b)
 
     def doppelte(self):
         """Personen, die vermutlich nur verschieden geschrieben sind: [(weg, bleibt)] als Zeilen, der vollständigere Eintrag bleibt."""
@@ -1224,7 +1244,7 @@ class Kern:
                 v = json.loads(v or "{}") or {}
                 r["geht"] = bool(v.get("papierkorb")) or v.get("spalte") is not None
             else:
-                r["geht"] = r["typ"] in TYPES and bool(r["ref_id"]) and r["aktion"] != "zurückgenommen"
+                r["geht"] = r["typ"] in TYPES + (project_plan.LOG_TYPE,) and bool(r["ref_id"]) and r["aktion"] != "zurückgenommen"
             out.append(r)
         return out
 
@@ -1261,7 +1281,7 @@ class Kern:
                 out.append({"art": "leer", "text": "Termin %s gehört zu einem gelöschten Projekt" % t["titel"], "id": t["id"]})
             if t["entfallen"] and (t["projekt_id"] or t["notiz"] or self.teilnehmende(t["id"])):
                 out.append({"art": "entfallen", "text": "%s am %s steht nicht mehr im Kalender, hat aber Angaben von dir" % (t["titel"], t["beginn"][:16].replace("T", " ")), "id": t["id"]})
-        return out
+        return out + project_plan.problems(self)
 
     # ------------------------------------------------------------------ CSV
     def export_csv(self, typ, deleted=False):
@@ -1382,10 +1402,31 @@ class Kern:
                   "projekt: " + (q("[[%s|%s]]" % (self._projekt_datei(r["projekt_id"], v["projekt"]), v["projekt"])) if v["projekt"] else '""'),
                   "teilnehmende: " + json.dumps(["[[%s]]" % x for x in v["teilnehmende"]], ensure_ascii=False), "ort: " + q(v["ort"])]
             want[rel] = (r["id"], fm, r["titel"], v["notiz"])
+        want.update(self.plan_files())
         return want
+
+    def plan_files(self):
+        """Projektplan als Datei im Projektordner, sobald es einen gibt: {Pfad: (Kennung, None, Name, Text)}."""
+        out = {}
+        for r in self.rows("projekt"):
+            if r["notiz_pfad"] and "/" in r["notiz_pfad"] and project_plan.exists(self, r["id"]):
+                stem = self._projekt_datei(r["id"], r["name"])
+                rel = "%s/Projektplan %s" % (r["notiz_pfad"].rsplit("/", 1)[0], re.sub(r"^! ", "", stem))
+                own = self.root / (rel + ".md")
+                if own.is_file() and MARK not in (read_text(own) or "").split("\n---", 1)[0]:     # eigenes Dokument mit diesem Namen: bleibt unangetastet
+                    rel += " (Datenbank)"
+                out[rel + ".md"] = ("plan-" + r["id"], None, r["name"], project_plan.markdown(self, r["id"], "[[%s|%s]]" % (stem, r["name"])))
+        return out
+
+    def plans_stale(self):
+        """Weicht ein Projektplan von der zuletzt geschriebenen Datei ab, etwa weil eine Aufgabe in einer Notiz abgehakt wurde?"""
+        have = {r["pfad"]: r["hash"] for r in self.db.execute("SELECT pfad, hash FROM spiegel WHERE ref_id LIKE 'plan-%'")}
+        return have != {rel: _hash(x[3]) for rel, x in self.plan_files().items()}
 
     @staticmethod
     def _text(fm, title, body):
+        if fm is None:      # fertige Datei (Projektplan)
+            return body
         return "---\n" + "\n".join(fm + [MARK]) + "\n---\n\n# " + title + "\n\n" + HINT + "\n" + (("\n" + body.strip() + "\n") if body.strip() else "")
 
     def adopt(self):
@@ -1405,6 +1446,8 @@ class Kern:
             if cur is None or _hash(cur) == k["hash"] or rel not in want:
                 continue
             rid, fm, title, body = want[rel]
+            if fm is None:
+                continue
             cut = cur.find(HINT + "\n")
             if cut < 0:
                 continue
@@ -1913,6 +1956,19 @@ geht überall auch die Nummer, z. B. `zeigen projekt P-12`.
 ```
 
 Statt des JSON-Texts geht auch `@datei.json` (eine Datei mit dem JSON), wenn Anführungszeichen Ärger machen.
+
+Auch der Projektplan steht in der Datenbank (Auftrag, Ziele, Meilensteine, Arbeitspakete, Messwerte). Zum Lesen liegt er nach jeder
+Änderung als `Projektplan ….md` im Projektordner. Ändern nur so, auch hier mit Protokoll und Rückgängig:
+
+```
+{py} "{kern}" "{root}" plan zeigen "Projekt"
+{py} "{kern}" "{root}" plan neu "Projekt" work_package '{{"name": "…", "result": "…", "responsible_id": "Vorname Nachname", "planned_days": 3, "ends_on": "2027-01-29"}}'
+{py} "{kern}" "{root}" plan aendern "Projekt" work_package pkg-… '{{"status": "done"}}'
+{py} "{kern}" "{root}" plan loeschen "Projekt" work_package pkg-…
+```
+
+Die IDs zeigt `plan zeigen`. Bereiche und Felder: {plan}
+
 Eine Person steht nur einmal in der Datenbank und kann zu mehreren Organisationen gehören: `organisation` ist die
 Hauptorganisation, `weitere` nennt die übrigen als „Organisation: Funktion“. `zuordnen` ergänzt, `zuordnen … --weg` löst.
 Vor dem Anlegen einer Person mit `zeigen person "…"` nachsehen. Diktierte Namen sind oft falsch geschrieben: `neu person` lehnt
@@ -1942,7 +1998,7 @@ Nutzer „Annehmen“ klickt, wird daraus eine Aufgabe in der Projektnotiz (ohne
 
 def zugang_text(root, py, kern_file):
     felder = "; ".join("%s: %s" % (t, ", ".join(f for f, _, _, _ in FIELDS[t] if f not in ("id", "notiz_pfad"))) for t in TYPES)
-    return ZUGANG.format(py=py, kern=kern_file, root=root, felder=felder, arten=", ".join(ARTEN), phasen=", ".join(PHASES))
+    return ZUGANG.format(py=py, kern=kern_file, root=root, felder=felder, plan="; ".join("%s: %s" % (t, ", ".join(f)) for t, f in project_plan.TABLES.items()), arten=", ".join(ARTEN), phasen=", ".join(PHASES))
 
 
 def main(argv):
@@ -1997,6 +2053,16 @@ def main(argv):
                 raise KernFehler("Nicht gefunden: %s" % rest[1])
             k.delete(t, r["id"])
             print("als gelöscht markiert (Rückgängig in der App unter Einstellungen › Datenbank)", r["id"])
+        elif cmd == "plan" and len(rest) > 1 and rest[0] in ("zeigen", "neu", "aendern", "loeschen"):
+            if rest[0] == "zeigen":
+                print(json.dumps(project_plan.view(k, rest[1]), ensure_ascii=False, indent=1))
+            elif rest[0] == "loeschen":
+                project_plan.remove(k, rest[1], rest[2], rest[3])
+                print("als gelöscht markiert (Rückgängig in der App unter Einstellungen › Datenbank)", rest[3])
+            else:
+                neu_ = rest[0] == "neu"
+                rid = project_plan.save(k, rest[1], rest[2], _arg_json(rest[3 if neu_ else 4]), None if neu_ else rest[3])
+                print("angelegt" if neu_ else "geändert", rid)
         elif cmd == "protokoll":
             for r in k.protokoll(50):
                 print("%(nr)s\t%(zeit)s\t%(quelle)s\t%(aktion)s\t%(text)s" % r)
@@ -2006,7 +2072,7 @@ def main(argv):
         elif cmd != "spiegeln":
             print(__doc__)
             return 2
-        if cmd in ("neu", "aendern", "beteiligen", "zuordnen", "zusammenfuehren", "loeschen", "spiegeln"):
+        if cmd in ("neu", "aendern", "beteiligen", "zuordnen", "zusammenfuehren", "loeschen", "spiegeln") or (cmd == "plan" and rest[0] != "zeigen"):
             for n in k.mirror(trash=None):      # nichts wegräumen: das macht die App mit ihrem Papierkorb
                 print("Hinweis:", n["text"])
         return 0

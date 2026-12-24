@@ -17,7 +17,7 @@ import sqlite3
 import time
 from pathlib import Path
 
-TYPES = ("organisation", "person", "projekt", "termin", "notiz", "gespraech", "daily", "klaeren")
+TYPES = ("organisation", "person", "projekt", "termin", "notiz", "gespraech", "daily", "klaeren", "projektplan")
 SKIP_DIRS = {".git", ".obsidian", ".trash", ".claude", "node_modules", "Papierkorb"}
 FM_RE = re.compile(r"^---\s*\n(.*?)\n---\s*(?:\n|$)", re.S)
 LINK_RE = re.compile(r"\[\[([^\]|#]+)(?:#[^\]|]*)?(?:\|([^\]]+))?\]\]")

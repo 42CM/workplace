@@ -76,6 +76,8 @@ if "EINSORTIERT:" in auftrag:      # Dateien aus der Inbox: Zuordnung allein nac
         o = {"name": name, "titel": "Beispielinhalt zu " + (p or "einem allgemeinen Thema"), "notizen": ["Erste Notiz aus dem Inhalt", "- [ ] Zweite Notiz mit Kästchen"], "projekt": p, "ziel": "", "sicher": bool(p), "grund": "Der Inhalt nennt das Projekt."}
         if not p:
             o.update(ziel=ordner[0] if ordner and "NURKUNDE" not in inhalt else "Projekte", alternativen=projekte[:1], grund="Der Inhalt nennt kein Projekt.")
+        if "ARBEITSPAKET: " in inhalt:
+            o["projektplan"] = {"packages": [{"name": x.strip(), "planned_days": 2} for x in re.findall("ARBEITSPAKET: (.+)", inhalt)]}
         if "Frist" in inhalt:
             o["frage"] = "Soll die Frist als Aufgabe ins Projekt?"
         out.append(o)
@@ -85,6 +87,15 @@ if "ordnest einzelne Zeilen aus Arbeitsnotizen" in auftrag:      # Zeitreise: Nu
     print(json.dumps([{"nr": z["nr"], "muster": "fork", "titel": "Testmoment statt Zufall", "gewicht": 3} for z in Z if "Testmoment" in z["text"]])); sys.exit(0)
 if "Gedankenspiel zu einer früheren Entscheidung" in auftrag:
     print("Du hättest auch den anderen Weg nehmen können. Was davon wäre heute noch nützlich?"); sys.exit(0)
+if "überträgst eine gesprochene Beschreibung in einen Projektplan" in auftrag:      # Projektmanagement: fester Vorschlag, „Fertig: <Paket>“ meldet ein vorhandenes Paket fertig
+    text = auftrag.split("<<<TEXT")[-1].split("TEXT>>>")[0]
+    m = re.search(r"Fertig: (.+)", text)
+    P = {"packages": [{"name": m.group(1).strip(), "status": "done"}]} if m else {"plan": {"background": "Bisher gibt es keinen gemeinsamen Leitfaden."},
+         "milestones": [{"name": "Bericht liegt vor", "due_on": "2027-05-31"}], "packages": [
+            {"name": "Interviews führen", "result": "Zwölf Gesprächsnotizen", "planned_days": 6, "starts_on": "2027-03-01", "ends_on": "2027-03-26", "milestone": "Bericht liegt vor"},
+            {"name": "Bericht schreiben", "planned_days": 4, "starts_on": "2027-03-15", "ends_on": "2027-04-30", "milestone": "Bericht liegt vor", "after": ["Interviews führen"]}],
+         "goals": [{"text": "Alle Fachbereiche nutzen den Leitfaden", "indicator": {"name": "Fachbereiche mit Leitfaden", "target": 8}}]}
+    print("PROJEKTPLAN:"); print(json.dumps(P, ensure_ascii=False)); sys.exit(0)
 if "mit QUELLEN: beginnt" in auftrag:     # Quellensuche: feste Antwort mit guten, toten, doppelten und verbotenen Adressen
     e = lambda n, pfad, **k: dict({"name": n, "url": "https://www.example.org/" + pfad, "bezug": "Datenkultur", "grund": "Passt zum Thema."}, **k)
     print("QUELLEN: " + json.dumps({

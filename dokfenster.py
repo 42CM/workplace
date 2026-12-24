@@ -13,9 +13,18 @@ import traceback
 import urllib.parse
 
 TITEL = "Editor · work/place"
+PROJECT_TITLE = "Projektmanagement · work/place"
 
 
 class Editorfenster:
+    titel = TITEL
+
+    def adresse(self, rel):
+        return "/?dok=" + urllib.parse.quote(rel)
+
+    def wechsel(self, rel):
+        return "window.dokWechsel && dokWechsel(%s)" % json.dumps(rel)
+
     def __init__(self, erzeugen, nach_vorn, port, beendet=lambda: False, bereit=None, ausblende_pause=0.0, verlassen=None):
         """erzeugen(url, titel) baut das Fenster, nach_vorn(fenster) holt es nach vorn, port() nennt den Port der App,
         beendet() sagt, ob die App gerade schließt, bereit(fenster, zeigen) läuft nach jedem Zeigen (Anzeige-Schutz;
@@ -45,13 +54,13 @@ class Editorfenster:
             if self.fenster is not None:
                 try:
                     self.nach_vorn(self.fenster)
-                    self._js("window.dokWechsel && dokWechsel(%s)" % json.dumps(rel))
+                    self._js(self.wechsel(rel))
                     self._zeigen()
                     return True
                 except Exception:           # Fenster gibt es nicht mehr: neu anlegen
                     traceback.print_exc()
                     self.fenster = None
-            w = self.erzeugen("http://127.0.0.1:%s/?dok=%s" % (self.port(), urllib.parse.quote(rel)), TITEL)
+            w = self.erzeugen("http://127.0.0.1:%s%s" % (self.port(), self.adresse(rel)), self.titel)
             self.fenster, self.art, self.gross = w, "", False
             w.events.maximized += lambda *a: self._groesse(True)
             w.events.restored += lambda *a: self._groesse(False)
@@ -148,3 +157,18 @@ class Editorfenster:
         threading.Thread(target=lauf, daemon=True).start()
         fertig.wait(warten)
         threading.Event().wait(warten)
+
+
+class ProjectWindow(Editorfenster):
+    """Fenster „Projektmanagement“ (ab 2.1.16): ein Fenster für alle Projekte, gleiches Verhalten wie der Editor.
+    Geöffnet wird mit open(Projektname, Stelle); Stelle ist leer, eine Seite (z. B. „packages“) oder die ID eines Pakets."""
+    titel = PROJECT_TITLE
+
+    def adresse(self, target):
+        return "/project?name=%s&at=%s" % tuple(urllib.parse.quote(x, safe="") for x in target)
+
+    def wechsel(self, target):
+        return "window.projectOpen && projectOpen(%s, %s)" % tuple(json.dumps(x) for x in target)
+
+    def open(self, name, place=""):
+        return self.oeffnen((name, place))

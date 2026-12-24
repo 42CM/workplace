@@ -538,6 +538,7 @@ def check_update():
 def quit_app(*a):
     STATE["quitting"] = True
     EDITOR.vor_dem_beenden()
+    PROJECT.vor_dem_beenden()
     try:
         for w in list(webview.windows):
             w.destroy()
@@ -550,6 +551,7 @@ def settings_changed(cfg):
     apply_float_flags()
     apply_main_flags()
     EDITOR._zeigen()
+    PROJECT._zeigen()
     hotkeys(cfg["app"].get("hotkeys_on", True))
 
 
@@ -657,6 +659,8 @@ def _editor_raus(w):
 EDITOR = dokfenster.Editorfenster(_editor_neu, _editor_vorn, lambda: S.load_cfg()["port"], lambda: STATE["quitting"], _editor_schutz,
                                    ausblende_pause=1.2, verlassen=_editor_raus)      # Vollbild ist auf dem Mac ein eigener Schreibtisch, der Wechsel zurück dauert
 
+PROJECT = dokfenster.ProjectWindow(_editor_neu, _editor_vorn, lambda: S.load_cfg()["port"], lambda: STATE["quitting"], _editor_schutz)
+
 
 def main():
     global main_win, float_win
@@ -672,6 +676,7 @@ def main():
     S.HOOKS["doc_window"] = EDITOR.oeffnen
     S.HOOKS["doc_window_close"] = EDITOR.schliessen
     S.HOOKS["doc_full"] = EDITOR.vollbild
+    S.HOOKS["project_window"] = PROJECT.open
     try:
         srv, url = S.start_server()
     except OSError:

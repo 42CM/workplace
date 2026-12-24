@@ -102,6 +102,11 @@ def _parts(body):
 _GOAL_HEAD = re.compile(r"^#{2,4}\s+(projekt)?(ziele?|goals?|objectives?)\b", re.I)
 
 
+def _short_goal(text):
+    short = landmarks.headline(text)
+    return short if len(short) <= 48 else short[:48].rsplit(" ", 1)[0].rstrip(" ,;:–-") + " …"
+
+
 def goals_of(body):
     """Goal of a project out of its note, for the islands behind the summit: {"text", "goals": [{"t", "s", "done"}]} or None.
     Read are „Ziel“ on the pin board and a section „Ziel“ or „Ziele“. Nothing is guessed."""
@@ -125,11 +130,21 @@ def goals_of(body):
         return None
     out = []
     for p in points[:5] or [{"t": text, "done": False}]:
-        short = landmarks.headline(p["t"])
-        if len(short) > 48:
-            short = short[:48].rsplit(" ", 1)[0].rstrip(" ,;:–-") + " …"
-        out.append({"t": short, "s": "", "done": p["done"]})
+        out.append({"t": _short_goal(p["t"]), "s": "", "done": p["done"]})
     return {"text": landmarks.headline(text), "goals": out}
+
+
+def plan_goals(vault):
+    """Goals of the project plans in the database, {project name: {"text", "goals"}}. A goal counts as done when every indicator reached its target."""
+    import workplace
+    import project_plan
+    if not c.WORKPLACE or not workplace.kern_on(vault):
+        return {}
+    try:
+        return workplace.kern_read(vault, project_plan.goals_for_overview)
+    except Exception as ex:       # the overview works without the plans
+        print("Projektpläne:", ex)
+        return {}
 
 
 def build(vault, notes, cfg, today=None):
@@ -143,6 +158,7 @@ def build(vault, notes, cfg, today=None):
              "z": 1 if p.get("label") == "privat" else 0, **({"b": 1} if p.get("book") else {})} for p in P]
     by_rel = {p["path"]: i for i, p in enumerate(P) if p["path"]}
     by_name = {p["name"]: i for i, p in enumerate(P)}
+    planned = plan_goals(vault)
     dirs = sorted(((p["dir"] + "/", i) for i, p in enumerate(P) if p.get("is_dir")), key=lambda x: -len(x[0]))
     leute, items, da = {}, [], set()
 
@@ -221,6 +237,10 @@ def build(vault, notes, cfg, today=None):
             sources.append(landmarks.Source(n["id"], 0, text, "", [projekt(n["id"])], ()))
             if n["id"] in by_rel:
                 goal = goals_of(text)
+                plan = planned.get(P[by_rel[n["id"]]]["name"])
+                if plan:            # the project plan knows the goals and whether they are reached
+                    goal = {"text": landmarks.headline(plan["text"] or (goal or {}).get("text") or plan["goals"][0]["t"]),
+                            "goals": [dict(g, t=_short_goal(g["t"])) for g in plan["goals"][:5]]}
                 if goal:
                     goals[by_rel[n["id"]]] = goal
         if n.get("db") or n["k"] in ("projekt", "cockpit"):
