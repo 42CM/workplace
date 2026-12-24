@@ -30,6 +30,17 @@ Eng begrenzt und mit Sicherungskopie: Aufgaben abhaken, verschieben oder ins Arc
 
 work/place ist kostenlos und wird ohne Gewähr bereitgestellt. Es gibt keinen Support. Die Nutzung geschieht auf eigene Verantwortung. Soweit gesetzlich zulässig, haftet der Herausgeber nicht für Schäden oder Datenverluste. Bitte sichere deine Daten selbst. Mehr unter „Rechtliche Hinweise“. Lizenz: EUPL-1.2 (Datei LICENSE). Die ausführliche Fassung steht in der README und im Handbuch.
 
+## Neu in 2.1.15
+
+Zeitreise, Projektweg und Spiel zeigen nur noch Momente, die du auch verstehst.
+
+- **Bessere Auswahl:** Reine Dateinamen, Bruchstücke und Verweise fehlen. Von einem Dokument mit mehreren Fassungen steht nur die jüngste da, die Kapitel eines Buches zählen als ein Moment.
+- **Warum dieser Moment?** Jeder Moment sagt, warum er ausgewählt ist, und zeigt den Satz aus deiner Notiz. Die KI gibt unklaren Zeilen einen verständlichen Titel. Sie beginnt damit jetzt auch, wenn du die Zeitreise öffnest, höchstens 25 Läufe am Tag.
+- **Projektweg in einem Stück:** erst durch die Landschaft, dann auf den Berg. Der Gipfel ist heute, bei kurzen wie bei langen Projekten. Oben zeigt das Fernrohr die Ziele des Projekts als Inseln. Sie kommen aus dem Feld „Ziel“ der Pinnwand oder dem Abschnitt „Ziel“ der Projektnotiz.
+- **Meilensteine:** keine Linien mehr unter den Himmelskörpern, die Schrift bleibt bis zum Ende des Flugs lesbar, lange Titel stehen zweizeilig.
+- **Immer von vorn:** Beim Wechsel zwischen Wochen, Meilensteinen und Aufstieg beginnt jede Ansicht am Anfang.
+- **Spiel:** Momente erscheinen als ganzer Satz mit längerer Lesezeit. Das Fundstück nennt Projekt und Grund der Auswahl.
+
 ## Neu in 2.1.13
 
 Die Zeitreise zeigt jetzt, was du geschafft hast.

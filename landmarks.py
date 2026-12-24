@@ -29,8 +29,8 @@ _PAPER = re.compile(r"(?<!\w)(\w*strategie|\w*konzept(ion)?|leitbild|whitepaper|
 
 _BOOKISH = re.compile(r"(?<!\w)(\w*buch|manuskript\w*|kapitel|\w*aufsatz|\w*artikel|monogra\w+|dissertation|book|manuscript|chapter|thesis|(working )?paper)(?!\w)", re.I)
 # File names of drafts, forms, comments and other people's material say nothing about a finished piece of work
-_NO_PAPER = re.compile(r"query|antwort|kommentar|protokoll|vorlage|fragebogen|fragenkatalog|anhang|anlage|hinweis|feedback|notiz|agenda|einladung|teilnehm|checkliste|angebot|rechnung|änderung|korrektur|entwurf"
-                       r"|workshop|(?<!\w)ws(?!\w)|präsentation|teamrunde|recherche|transkript|zeitplan|vorgehen|interview|umschlag|template|comment|minutes|draft|appendix|\d{5,}", re.I)
+_NO_PAPER = re.compile(r"query|antwort|kommentar|anmerkung|linkedin|amazon|protokoll|vorlage|fragebogen|fragenkatalog|anhang|anlage|hinweis|feedback|notiz|agenda|einladung|teilnehm|checkliste|angebot|rechnung|änderung|korrektur|entwurf"
+                       r"|workshop|(?<!\w)ws(?!\w)|präsentation|teamrunde|recherche|transs?[ck]ript|zeitplan|vorgehen|interview|umschlag|template|comment|minutes|draft|appendix|\d{5,}", re.I)
 _FOREIGN = re.compile(r"/[^/]*(quellen|literatur|recherche|referenz|material|vorlage|extern|eingang|sources|literature|research|template)[^/]*/", re.I)
 
 # kind: (meaning for the AI, clear wording, wording that only makes a line a candidate)
@@ -164,7 +164,7 @@ def _lines(lines):
     return out
 
 
-MAX_TITLE = 90
+MAX_TITLE = 110
 _BARE = re.compile(r"^(entscheidung|entschieden|beschluss|beschlossen|erkenntnis|kernerkenntnis|einsicht|leitsatz|lehre|learning|merksatz|aha|offene frage|noch offen|ungeklärt|unklar|decision|insight|lesson learned|key finding|open question)\s*:\s*", re.I)
 # Words that point at something outside the line: „Variante B“, „D (…)“, „Dies …“
 _POINTER = re.compile(r"\b(variante|option|symbol|entwurf|vorschlag|version|von|variant|draft)\s+[A-Z]\b(?!\.)|^[A-Z]\s*(\(|:|$)|^(dies\w*|das (ist|war|wurde|wird|hat)|es|sie|er|darin|hier|dort|dabei|siehe|einstieg|this|that|it|see|here)\b", re.I)
@@ -190,7 +190,7 @@ def headline(text, kind=""):
 
 def understandable(title):
     """False if a title needs its neighbours to make sense."""
-    return not title.endswith(":") and not _POINTER.search(title) and len(re.findall(r"\w{2,}", title)) >= 3
+    return not title.endswith(":") and not _POINTER.search(title) and len(re.findall(r"\w+", title)) >= 3
 
 
 def found_by(text, kind):
@@ -313,7 +313,7 @@ def paper_name(name):
     t = re.sub(r"\d{4}-\d{2}-\d{2}|\d{1,2}\.\d{1,2}\.(\d{2,4})?|\([^)]*\)", " ", t)
     t = re.sub(r"\s+", " ", t).strip(" -–")
     while True:
-        n = re.sub(r"[\s–-]*(\bstand|\bfassung( \d+)?|\bversion( \d+)?|\bv\.? ?\d+([.,]\d+)*|\bfinal|\bneu|\bkopie|\ben|\bde|(?-i:\b[A-ZÄÖÜ]{2}))$", "", t, flags=re.I).strip(" -–")
+        n = re.sub(r"[\s–-]*(\bstand|\bfassung( \d+)?|\bversion( \d+)?|\bv\.? ?\d+([.,]\d+)*|\bfinal|\bneu|\bkopie|\ben|\bde|(?-i:\b(?!II$|IV$|VI$|IX$|XI$)[A-ZÄÖÜ]{2}))$", "", t, flags=re.I).strip(" -–")
         if n == t or not n:
             return t
         t = n

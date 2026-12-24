@@ -1649,6 +1649,47 @@ class Landmarks(Basis):
         self.assertEqual([(x["kind"], x["title"], x["weight"]) for x in r], [("", "", 0), ("gate", "Ja", 3)])
         self.assertEqual(len(landmarks.parse("[]", rows)), 2)
 
+    def test_titles_make_sense_on_their_own(self):
+        """Since 2.1.15: no file names, no fragments, no text that needs its neighbours."""
+        h = landmarks.headline("[Fakten] Alles ruhig. Auftrag der Stadt Musterstadt erhalten. Danach Kaffee.", "foundation")
+        self.assertEqual(h, "Auftrag der Stadt Musterstadt erhalten")
+        long = landmarks.headline("Angebot an den Landkreis Beispiel abgeschickt, " + "dazu viele weitere Einzelheiten, " * 8, "bottle")
+        self.assertLessEqual(len(long), landmarks.MAX_TITLE + 2)
+        self.assertTrue(long.startswith("Angebot an den Landkreis Beispiel abgeschickt"))
+        for text, want in (("Pilot mit drei Fachbereichen beschlossen", True), ("Entschieden:", False), ("D", False)):
+            self.assertEqual(landmarks.understandable(text), want, text)
+
+    def test_every_moment_says_why_it_is_here(self):
+        text = "Angebot an die Stadt Musterstadt abgeschickt."
+        m = self.collect(text)[0][0]
+        self.assertEqual((len(m), m[10], m[13]), (14, text, 1))
+        self.assertIn(m[12].lower(), text.lower())
+        self.assertTrue(m[12])
+        row = {"kind": "bottle", "title": "Angebot liegt bei der Stadt", "weight": 2, "checked": "2026-12-11T08:00", "mark": "", "reason": "Damit begann die Zusammenarbeit."}
+        m = self.collect(text, {landmarks.key_of(text): row})[0][0]
+        self.assertEqual((m[3], m[11]), (row["title"], row["reason"]))
+
+    def test_the_reason_is_stored(self):
+        with K.Kern(self.v, create=True):
+            pass
+        key = "0123456789abcd"
+        landmarks.store(self.v, [{"key": key, "kind": "fork", "title": "T", "weight": 2, "reason": "Weil"}])
+        self.assertEqual(landmarks.stored(self.v)[key]["reason"], "Weil")
+
+    def test_documents_count_once_and_need_a_name(self):
+        doc = lambda t, d, x="docx", p=0: {"t": t, "d": d, "x": x, "p": p, "r": "P/%s.%s" % (t, x)}
+        D = [doc("Digitalstrategie Musterstadt 2026-10-01 v1", "2026-10-01"), doc("Digitalstrategie Musterstadt 2026-11-01 v2", "2026-11-01"), doc("4711 Query (1)", "2026-11-02")]
+        r = landmarks.papers(D, lambda p: "")
+        self.assertEqual([(x[0], x[2], x[3]) for x in r], [("2026-11-01", "house", "Digitalstrategie Musterstadt")])
+        self.assertEqual((landmarks.paper_name("Teil II"), landmarks.paper_name("Konzept_Beteiligung_final")), ("Teil II", "Konzept Beteiligung"))
+
+    def test_goals_come_from_the_project_note(self):
+        import bilanz
+        self.assertIsNone(bilanz.goals_of("## Notizen\n\nNur Text."))
+        g = bilanz.goals_of("## Ziele\n\n- [x] Leitbild beschlossen\n- Pilot in drei Ämtern\n\n## Sonstiges\n\n- Kein Ziel hier\n")
+        self.assertEqual([(x["t"], x["done"]) for x in g["goals"]], [("Leitbild beschlossen", True), ("Pilot in drei Ämtern", False)])
+        self.assertEqual(len(bilanz.goals_of("## Ziel\n\n" + "- Ein weiteres Ziel\n" * 9)["goals"]), 5)
+
     def test_marks_survive_a_new_verdict(self):
         with K.Kern(self.v, create=True):
             pass
