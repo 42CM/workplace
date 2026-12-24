@@ -1,9 +1,10 @@
 """Startet work/place auf einer Wegwerf-Kopie, damit Klick- und Aufgabentests nie einen echten Ordner berühren.
 
-Aufruf: python werkzeuge/tests/teststand.py <arbeitsordner> [--port 8801] [--vorlage <ordner>]
+Aufruf: python werkzeuge/tests/teststand.py <arbeitsordner> [--port 8801] [--vorlage <ordner>] [--neu]
 
 Ohne --vorlage entsteht der Beispiel-Workplace mit erfundenen Namen (workplace_demo.py) samt Zusatzdaten für die Tests.
 Mit --vorlage wird <ordner>/vault und <ordner>/data (config.json, state.json, aliases.json) kopiert; die Vorlage bleibt unverändert.
+Mit --neu ist noch nichts eingerichtet, wie direkt nach der Installation (für ersterstart.js).
 
 Im Teststand gilt immer: kein Netz, kein Mikrofon (Diktat liefert den Text aus <arbeitsordner>/diktat.txt), keine echte KI (ein Platzhalter-Programm antwortet), nichts wird in Word, Obsidian oder
 im Browser geöffnet. Was geöffnet worden wäre, steht in <arbeitsordner>/geoeffnet.log.
@@ -166,7 +167,7 @@ def office_dateien(ordner: Path):
     d.save(str(ordner / "Teststand Protokoll.docx"))
 
 
-def aufbauen(ziel: Path, port: int, vorlage=None):
+def aufbauen(ziel: Path, port: int, vorlage=None, neu=False):
     if ziel.exists() and any(ziel.iterdir()) and not (ziel / "teststand.txt").exists():
         sys.exit("Der Arbeitsordner ist nicht leer und kein Teststand: %s" % ziel)
     shutil.rmtree(ziel, ignore_errors=True)
@@ -174,7 +175,9 @@ def aufbauen(ziel: Path, port: int, vorlage=None):
         (ziel / d).mkdir(parents=True)
     (ziel / "teststand.txt").write_text("Wegwerf-Ordner von werkzeuge/tests/teststand.py\n", encoding="utf-8")
     v = ziel / "vault"
-    if vorlage:
+    if neu:
+        cfg = {"vault_path": ""}
+    elif vorlage:
         shutil.copytree(Path(vorlage) / "vault", v)
         for f in ("config.json", "state.json", "aliases.json"):
             q = Path(vorlage) / "data" / f
@@ -186,7 +189,7 @@ def aufbauen(ziel: Path, port: int, vorlage=None):
         zusatz(v)
         cfg = {"vault_name": "Beispiel", "self_names": ["Alex Beispiel"], "app": {"user_name": "Alex Beispiel", "user_role": "Beratung"}}
     # alles, was nach außen wirkt, aus
-    cfg.update(vault_path=str(v), port=port, calendar_html_url="", calendar_folder_id="", calendar_url="", calendar_file="")
+    cfg.update(vault_path="" if neu else str(v), port=port, calendar_html_url="", calendar_folder_id="", calendar_url="", calendar_file="")
     a = cfg.setdefault("app", {})
     a.update(mobil_on=False, mobil_dir="", unterwegs_on=False, unterwegs_url="", backup_on=False, backup_dir=str(ziel / "sicher"),
              update_source="", prep_auto=False, stamm_web=False, workspaces=[], tpl_dir="", lang="de")
@@ -263,11 +266,12 @@ def main():
     ap.add_argument("ordner")
     ap.add_argument("--port", type=int, default=8801)
     ap.add_argument("--vorlage")
+    ap.add_argument("--neu", action="store_true")
     o = ap.parse_args()
     ziel = Path(o.ordner).resolve()
-    aufbauen(ziel, o.port, o.vorlage)
+    aufbauen(ziel, o.port, o.vorlage, o.neu)
     tot = "http://127.0.0.1:9"
-    os.environ.update(BRIEFING_DATA=str(ziel / "data"), HOME=str(ziel / "home"), APPDATA=str(ziel / "home"), TMP=str(ziel / "tmp"), TEMP=str(ziel / "tmp"),
+    os.environ.update(BRIEFING_DATA=str(ziel / "data"), HOME=str(ziel / "home"), USERPROFILE=str(ziel / "home"), APPDATA=str(ziel / "home"), TMP=str(ziel / "tmp"), TEMP=str(ziel / "tmp"),
                       PATH=str(ziel / "bin") + os.pathsep + os.environ.get("PATH", ""),
                       HTTP_PROXY=tot, HTTPS_PROXY=tot, http_proxy=tot, https_proxy=tot, NO_PROXY="127.0.0.1,localhost", no_proxy="127.0.0.1,localhost")
     sys.dont_write_bytecode = True

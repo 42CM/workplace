@@ -63,7 +63,8 @@ What runs automatically, when, and from which source is listed in [docs/automati
 3. The installer looks for Python, sets up its own environment, creates shortcuts (Start menu, desktop, autostart) and starts the app. The first time takes a few minutes.
 4. The **setup assistant** opens on first launch:
    - It asks for the language: German, English or the system language.
-   - It finds the vaults on your computer and you choose one.
+   - You decide whether to look at an **example** first or start with your own notes right away. The example is an invented consulting firm in its own folder; a tour with eight stations shows the most important pages. It needs neither AI, calendar nor notes of your own.
+   - For your own notes it finds the vaults on your computer; you choose one or create a new folder.
    - It recognises daily notes, projects and inbox, and adds missing folders and templates. It never overwrites existing files.
    - On request it adds a basic `CLAUDE.md` with rules for the AI to your vault.
    - It installs Claude Code if needed, opens the sign-in and runs a short test.

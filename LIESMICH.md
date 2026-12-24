@@ -30,6 +30,16 @@ Eng begrenzt und mit Sicherungskopie: Aufgaben abhaken, verschieben oder ins Arc
 
 work/place ist kostenlos und wird ohne Gewähr bereitgestellt. Es gibt keinen Support. Die Nutzung geschieht auf eigene Verantwortung. Soweit gesetzlich zulässig, haftet der Herausgeber nicht für Schäden oder Datenverluste. Bitte sichere deine Daten selbst. Mehr unter „Rechtliche Hinweise“. Lizenz: EUPL-1.2 (Datei LICENSE). Die ausführliche Fassung steht in der README und im Handbuch.
 
+## Neu in 2.1.5
+
+Erster Start: Beispiel und Rundgang.
+
+- **Erst ansehen, dann einrichten:** Der Assistent bietet beim ersten Start ein Beispiel an. Es ist ein erfundenes Beratungshaus mit Kunden, Terminen, Aufgaben und einer fertigen Terminvorbereitung, in einem eigenen Ordner. KI, Kalender und eigene Notizen sind dafür nicht nötig.
+- **Rundgang:** Acht kurze Stationen führen durch Heute, Terminvorbereitung, Einsprechen, Inbox, Projekte, Aufgaben und Radar. Er lässt sich jederzeit beenden und unter Einstellungen › Über & Update erneut starten.
+- **Eigene Notizen bleiben unberührt:** Eine gelbe Leiste zeigt, dass die Daten erfunden sind, und führt mit einem Klick zu den eigenen Notizen. Erinnerungen, Sicherung und Handy-Abgleich ruhen im Beispiel.
+- **Behoben:** Ohne eingerichteten Notizordner blieb der Assistent beim ersten Start leer. Nach der Wahl der Sprache wartete die App bis zu 20 Sekunden.
+- **Hinweis zu LinkedIn:** Die Verbindung geht nicht direkt mit dem privaten LinkedIn-Konto, sondern nur über eine selbst angelegte App bei LinkedIn Developers. Das steht jetzt an der Stelle, an der du sie einrichtest.
+
 ## Neu in 2.1.4
 
 Editor: Vollbild und Präsentation.

@@ -42,6 +42,8 @@ const BEREIT = {claude: async () => { await ACT.kiCheck(); for(let n = 0; n < 30
   ueber: () => { SET.program_dir = "C:\\…\\Programs\\Workplace"; SET.data_dir = "C:\\…\\Workplace"; SET.app.update_source = "D:\\Downloads\\Workplace"; R.einstellungen(); document.querySelector("#v-einstellungen .about div > span").remove() },
   quellen: async () => { if(QD && QD.err){ await ACT.qAnlegen(); await new Promise(r => setTimeout(r, 800)) } [...document.querySelectorAll("#v-einstellungen span")].forEach(x => { if(/^(Fehler|Error)$/.test(x.textContent.trim())) x.remove() }) }};
 for(const t of REITER) B["st-" + t] = set(t);
+/* Erster Start: das Beispiel für neue Nutzer (beispiel.py) mit Station 2 des Rundgangs. Es entsteht im Benutzerordner des Servers, danach geht es zurück in den Beispiel-Workplace. */
+B.start = ["", async () => { await API("/api/v2/setup/beispiel", {}); store.set("rg", 1) }];
 const SETS = ["klassisch", "siebdruck", "natur", "weltraum", "bunt", "sanft", "pixel", "nuechtern"];
 fs.mkdirSync(ZIEL, {recursive: true});
 (async () => {
@@ -56,6 +58,7 @@ fs.mkdirSync(ZIEL, {recursive: true});
   const spiel = async p => { await p.locator("#zrsp").click(); await p.waitForFunction(() => window.SPIEL && SPIEL.offen(), null, {timeout: 20000}); await p.evaluate(() => { SPIEL.steht(true); SPIEL.start(0); const g = SPIEL.lauf(); g.dr = null; g.L.ei = g.L.eis.find(q => q.art === "weltall"); g.h.x = g.L.ei.x; SPIEL.betrete(g); let z = 4; for(let i = 0; i < 172; i++){ SPIEL.zeit(z += 1 / 60); SPIEL.schritt(g, 1 / 60, {r: 1, sprung: i === 60 || i === 142, halt: 1}) } g.unver = g.blende = 0; SPIEL.malen() }); await p.addStyleTag({content: "#sp #spt, #sp #spk{visibility:hidden}"}) };
   let p = await neu(); await start(p);
   for(const [n, [s, f, a]] of Object.entries(B)) if(will(n)){ if(s) await p.evaluate(x => go(x), s); await ruhe(p); if(f){ await p.evaluate(f, a); await ruhe(p) } if(n === "heute" || n === "bilanz") await p.waitForFunction(() => hvB(), null, {timeout: 60000}).then(() => p.waitForTimeout(400));
+    if(n === "start"){ await start(p); await p.waitForFunction(() => hvB(), null, {timeout: 60000}); await foto(p, n); await p.evaluate(async () => { ACT.rgEnde(); await API("/api/v2/setup/beispiel/ende", {}); await load(true) }); continue }
     if(n === "datenbank") await p.waitForFunction(() => document.querySelectorAll("#v-einstellungen tbody tr").length > 3, null, {timeout: 20000}).catch(() => console.log("Datenbank ohne Zeilen"));
     const zr = {zeitreise: ["karten", 34], projektweg: [null, 16.3], spiel: ["karten", 34]}[n];
     if(zr){ await p.waitForFunction(() => window.ZR && ZR.stand().da, null, {timeout: 60000}); await p.evaluate(([v, u]) => { if(v) document.querySelector(`#zr [data-si=${v}]`).click(); const a = document.querySelector("#zrp"); if(ZR.stand().spielt) a.click(); ZR.fest(u) }, zr); await p.waitForTimeout(500) }

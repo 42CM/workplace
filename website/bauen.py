@@ -333,6 +333,7 @@ TXT = {
           ("Welche KI brauche ich?", "work/place arbeitet mit §CLAUDE§ von Anthropic. Nötig ist ein bezahltes §CLAUDE§-Abo (Pro oder höher). Andere Anbieter sind noch nicht eingebaut. Der Code ist offen, Erweiterungen über GitHub sind willkommen."),
           ("Geht es auch ohne Claude?", "Ja. Ohne Claude zeigt work/place weiter Termine, Aufgaben, Notizen, Kontakte und Analysen. Vorbereitungen, Briefings und Dokumente brauchen Claude."),
           ("Wie lange dauert die Einrichtung?", "Meist einige Minuten. Installieren.cmd richtet alles ein, danach führt dich ein Assistent durch Sprache, Vault, Kalender und Claude."),
+          ("Kann ich work/place erst ausprobieren?", "Ja. Beim ersten Start legt work/place auf Wunsch ein Beispiel mit einem erfundenen Beratungshaus an. Ein Rundgang zeigt in acht Stationen Tag, Terminvorbereitung, Einsprechen, Inbox, Projekte, Aufgaben und Radar. KI, Kalender und eigene Notizen sind dafür nicht nötig."),
           ("Muss ich Obsidian schon kennen?", "Nein. Hast du noch keinen Vault, legst du in Obsidian einen leeren an. Der Einrichtungsassistent baut die nötigen Ordner und Vorlagen."),
           ("Läuft work/place auf dem Mac?", "Ja, als Vorschau ab macOS 12. Hauptfenster, Spickzettel, Symbol in der Menüleiste, Tastenkürzel, Kalender und Diktat laufen wie unter Windows. Mitteilungen haben auf dem Mac keine Knöpfe. Geprüft wird die Mac-Fassung bisher automatisch, die Bedienung auf einem echten Mac noch nicht von Hand. Für Linux gibt es keine Fassung."),
           ("Werden meine Notizen hochgeladen?", "Nein. work/place schickt deine Notizen an keinen eigenen Dienst. Claude liest nur die Inhalte, die ein Auftrag braucht, und nur wenn du Claude angemeldet hast."),
@@ -478,6 +479,7 @@ TXT = {
           ("What does work/place cost?", "Nothing. work/place is open source. For the AI features you need a paid §CLAUDE§ plan (Pro or higher); its cost depends on Anthropic's plans."),
           ("Which AI do I need?", "work/place works with §CLAUDE§ by Anthropic. A paid §CLAUDE§ plan (Pro or higher) is required. Other providers are not built in yet. The code is open, extensions via GitHub are welcome."),
           ("Does it work without Claude?", "Yes. Without Claude, work/place still shows meetings, tasks, notes, contacts and analyses. Preparations, briefings and documents need Claude."),
+          ("Can I try work/place first?", "Yes. At the first start, work/place creates an example with an invented consulting firm if you like. A tour with eight stations shows the day, meeting preparation, dictation, inbox, projects, tasks and radar. You need neither AI, calendar nor notes of your own for it."),
           ("How long does setup take?", "Usually a few minutes. Installieren.cmd sets everything up, then an assistant walks you through language, vault, calendar and Claude."),
           ("Do I need to know Obsidian?", "No. If you don't have a vault yet, create an empty one in Obsidian. The setup assistant builds the folders and templates."),
           ("Does work/place run on a Mac?", "Yes, as a preview from macOS 12. Main window, cheat sheet, menu bar icon, keyboard shortcuts, calendar and dictation work as on Windows. Notifications have no buttons on the Mac. The Mac version is so far tested automatically, not yet by hand on a real Mac. There is no Linux version."),
@@ -771,6 +773,7 @@ NEUTRAL = {
   # Handbuch der Einstellungen: Die App nennt hier die Dienste beim Namen, die Website nicht
   ("Sonnet ist schnell und empfohlen. Opus arbeitet gründlicher und verbraucht mehr von deinem Kontingent.", "Zur Wahl stehen ein schnelles Modell (empfohlen) und ein gründlicheres, das mehr von deinem Kontingent verbraucht."),
   ("LinkedIn, Posten</b> Du legst auf developer.linkedin.com eine eigene App an", "Berufliches Netzwerk, Posten</b> Du legst im Entwicklerbereich des Netzwerks eine eigene App an"),
+  ("LinkedIn, Umweg über eine eigene App</b> Mit deinem privaten LinkedIn-Konto allein geht die Verbindung nicht. Du legst einmal selbst eine App bei LinkedIn Developers an", "Berufliches Netzwerk, Umweg über eine eigene App</b> Mit deinem privaten Konto allein geht die Verbindung nicht. Du legst einmal selbst eine App im Entwicklerbereich des Netzwerks an"),
   ("LinkedIn, Lesen</b>", "Berufliches Netzwerk, Lesen</b>"),
   ("<b>Mastodon</b> Adresse deines Servers", "<b>Kurznachrichtendienst mit eigenem Server</b> Adresse deines Servers"),
   ("<b>Bluesky</b>", "<b>Kurznachrichtendienst mit App-Passwort</b>"),
@@ -825,6 +828,7 @@ NEUTRAL = {
   # Handbuch der Einstellungen: Die App nennt hier die Dienste beim Namen, die Website nicht
   ("Sonnet is fast and recommended. Opus works more thoroughly and uses more of your quota.", "You can choose between a fast model (recommended) and a more thorough one that uses more of your quota."),
   ("LinkedIn, posting</b> You create your own app on developer.linkedin.com", "Professional network, posting</b> You create your own app in the network's developer area"),
+  ("LinkedIn, detour via your own app</b> The connection does not work with your private LinkedIn account alone. You create an app at LinkedIn Developers once", "Professional network, detour via your own app</b> The connection does not work with your private account alone. You create an app in the network's developer area once"),
   ("LinkedIn, reading</b>", "Professional network, reading</b>"),
   ("<b>Mastodon</b> The address", "<b>Short message service with its own server</b> The address"),
   ("<b>Bluesky</b>", "<b>Short message service with an app password</b>"),
@@ -1302,6 +1306,7 @@ CHG_FROM = (2, 0, 52)
 CHG_NEUTRAL = [
     ("Word, Excel, PowerPoint, PDF, Markdown und Text", "Dokumente, Tabellen, Präsentationen, PDF und Text"),
     ("LinkedIn, Mastodon und Bluesky lassen sich", "Drei soziale Netzwerke lassen sich"), ("mit zu LinkedIn, Mastodon und Bluesky", "mit in die verbundenen Netzwerke"), (" X wird nicht unterstützt.", ""),
+    ("Hinweis zu LinkedIn:** Die Verbindung geht nicht direkt mit dem privaten LinkedIn-Konto, sondern nur über eine selbst angelegte App bei LinkedIn Developers.", "Hinweis zum beruflichen Netzwerk:** Die Verbindung braucht eine selbst angelegte App im Entwicklerbereich des Netzwerks, das private Konto allein genügt nicht."),
     ("in Obsidian", "im Vault"), ("LinkedIn-Impressionen je Woche aus der Excel-Statistik", "Impressionen je Woche aus der Statistik-Tabelle"),
     ("Endet die LinkedIn-Anmeldung bald", "Endet eine Anmeldung bald"),
     ("an einen neuen LinkedIn-Export, weil LinkedIn keine Schnittstelle anbietet", "an einen neuen Datenexport aus deinem beruflichen Netzwerk, weil es dafür keine Schnittstelle gibt"),

@@ -30,6 +30,7 @@ from pathlib import Path
 
 import cockpit as c
 import neu
+import beispiel
 import einrichtung
 import einsortieren
 import analyse
@@ -864,6 +865,7 @@ def ui_get(force=False, wait=True):
 
 def _ui_build():
     _ui["building"] = True
+    want = _ui.get("want", 0)
     try:
         # Kam während des Bauens eine Änderung (dirty), wird gleich noch einmal gebaut, damit nichts Veraltetes stehen bleibt
         for _ in range(3):
@@ -880,7 +882,7 @@ def _ui_build():
                 break
     except Exception as ex:
         traceback.print_exc()
-        _ui["error"] = str(ex)
+        _ui["error"], _ui["fehl"] = str(ex), want
     finally:
         _ui["building"] = False
     try:
@@ -905,6 +907,9 @@ def ui_fresh(limit=60):
         if not stale:
             break
         if not _ui["building"]:
+            # Ist der Bau für genau diesen Stand gescheitert (z. B. noch kein Vault), hilft Warten nicht: Die Seite soll den Fehler gleich zeigen
+            if _ui["error"] and _ui.get("fehl", -1) >= _ui.get("want", 0):
+                break
             ui_get(force=True, wait=False)
         time.sleep(0.1)
     return _ui["data"]
@@ -2011,7 +2016,7 @@ def ampel():
     now = dt.datetime.now()
     today = dt.date.today()
     red, yellow = [], []
-    cs = _claude["status"]
+    cs = "" if cfg.get("beispiel") else _claude["status"]      # das Beispiel kommt ohne KI aus, dort ist ihr Fehlen keine Störung
     if cs == "abgemeldet":
         red.append({"text": "Claude ist nicht angemeldet. Deshalb laufen keine Vorbereitungen.", "action": "login", "label": "Anmelden"})
     elif cs == "fehlt":
@@ -2305,7 +2310,7 @@ def in_meeting(data, now):
 
 def tick_reminders(cfg, data, now):
     A = cfg["app"]
-    if not data:
+    if not data or cfg.get("beispiel"):      # an erfundene Termine wird nicht erinnert
         return
     today = now.date().isoformat()
     quiet = A["quiet_in_meetings"] and in_meeting(data, now)
@@ -2355,6 +2360,8 @@ def next_workday(d):
 def auto_allowed(cfg):
     """Automatische Claude-Läufe (Routinen, Vorbereitungen) nur im eigenen Arbeitsbereich.
     In einem Beispiel- oder Testordner würden sie mit den eigenen Vorlagen und dem echten Kalender laufen."""
+    if cfg.get("beispiel"):
+        return False
     L = cfg["app"].get("workspaces") or []
     cur = cfg.get("vault_path")
     for i, w in enumerate(L):
@@ -4598,7 +4605,7 @@ def mobil_write(cfg, data=None, force=False):
 
 def tick_mobil(cfg, data, now):
     A = cfg["app"]
-    if not A.get("mobil_on") or not A.get("mobil_dir"):
+    if not A.get("mobil_on") or not A.get("mobil_dir") or cfg.get("beispiel"):
         return
     folder = Path(A["mobil_dir"])
     if not folder.is_dir():
@@ -4722,7 +4729,7 @@ def uw_loop():
     while True:
         try:
             cfg = load_cfg()
-            if uw_bereit(cfg):
+            if uw_bereit(cfg) and not cfg.get("beispiel"):      # erfundene Termine nie aufs Handy schicken
                 uw_tick(cfg)
         except Exception:
             traceback.print_exc()
@@ -6198,7 +6205,7 @@ VS_DAILY.append(vs_quellen_auto)
 def tick_vorschlaege(cfg, now):
     """Einmal am Tag (ab 7 Uhr) im Hintergrund vorbereiten: Regionen, Kontakte, Sicherungen aufräumen.
     Ändert nichts, legt nur Vorschläge an; sichtbar in der Statuszentrale."""
-    if now.hour < 7 or state_get().get("vs_day") == now.date().isoformat():
+    if cfg.get("beispiel") or now.hour < 7 or state_get().get("vs_day") == now.date().isoformat():
         return
     state_update(lambda st: st.__setitem__("vs_day", now.date().isoformat()))
     for f in [lambda: vs_regionen(cfg), lambda: vs_linkedin(cfg), lambda: backup_vorschlag(cfg), lambda: vs_stamm(cfg)] + VS_DAILY:
@@ -6226,7 +6233,7 @@ def scheduler():
             for step in (lambda: tick_reminders(cfg, data, now), lambda: tick_routines(cfg, now),
                          lambda: tick_preps(cfg, data, now),
                          lambda: tick_pruefung(cfg, now),            # immer vor der Sicherung
-                         lambda: backup_due(cfg, now) and backup_start(cfg),
+                         lambda: not cfg.get("beispiel") and backup_due(cfg, now) and backup_start(cfg),
                          lambda: tick_mobil(cfg, data, now),
                          lambda: tick_vorschlaege(cfg, now),
                          lambda: HOOKS["status_changed"](ampel())):
@@ -7046,7 +7053,9 @@ WS_OPTS = ("daily_subfolders", "no_client_folders", "tpl_dir")     # gelten je A
 
 
 def ws_badge(cfg):
-    """Name des aktiven Arbeitsbereichs, wenn es nicht der erste (eigene) ist."""
+    """Name des aktiven Arbeitsbereichs, wenn es nicht der erste (eigene) ist. Das Beispiel hat eine eigene Leiste (beispiel_info)."""
+    if cfg.get("beispiel"):
+        return ""
     L = cfg["app"].get("workspaces") or []
     cur = cfg.get("vault_path")
     return next((w["name"] for i, w in enumerate(L) if i > 0 and w.get("path") == cur), "")
@@ -7056,6 +7065,43 @@ def ws_add(cfg, name, path, paths):
     L = [w for w in ws_list(cfg) if w["path"] != path]
     L.append({"name": name, "path": path, "paths": paths})
     save_cfg_patch({"workspaces": [{k: w.get(k) for k in ("name", "path", "paths", "opts") if w.get(k) is not None} for w in L]})
+
+
+def ws_eigener(cfg):
+    """Der eigene Arbeitsbereich, zu dem es vom Beispiel aus zurückgeht. None, wenn noch keiner eingerichtet ist."""
+    return next((w for w in cfg["app"].get("workspaces") or [] if isinstance(w, dict) and w.get("path") and Path(w["path"]).is_dir()
+                 and not beispiel.lesen(w["path"])), None)
+
+
+def beispiel_info(cfg):
+    """Angaben für Leiste und Rundgang, solange das Beispiel offen ist."""
+    m = beispiel.lesen(cfg.get("vault_path") or "") if cfg.get("beispiel") else None
+    return dict({k: m.get(k, "") for k in ("projekt", "termin", "titel")}, eigener=bool(ws_eigener(cfg))) if m else None
+
+
+def beispiel_start(cfg):
+    """Beispiel anlegen (oder ein frisches weiterverwenden) und dorthin wechseln. Der eigene Notizordner bleibt unberührt."""
+    if cfg.get("beispiel"):
+        return {"path": cfg["vault_path"], "neu": False}
+    ziel = beispiel.ordner(Path.home())
+    neu_ = not beispiel.lesen(ziel)
+    if neu_:
+        beispiel.anlegen(ziel, ui_lang(cfg["app"]))
+    alt = [w for w in cfg["app"].get("workspaces") or [] if isinstance(w, dict) and not beispiel.lesen(w.get("path") or "")]
+    ws_add(dict(cfg, app=dict(cfg["app"], workspaces=alt)), "Beispiel", str(ziel), dict(c.WP_PATHS))
+    ws_switch(str(ziel))
+    ui_get(force=True)      # die Seite lädt gleich neu und soll schon das Beispiel zeigen
+    return {"path": str(ziel), "neu": neu_}
+
+
+def beispiel_ende(cfg):
+    """Zurück zum eigenen Arbeitsbereich. Gibt es noch keinen, öffnet die Oberfläche den Einrichtungsassistenten."""
+    w = ws_eigener(cfg)
+    if not cfg.get("beispiel") or not w:
+        return {"einrichten": not w}
+    r = dict(ws_switch(w["path"]), einrichten=False)
+    ui_get(force=True)
+    return r
 
 
 def ws_switch(path):
@@ -7374,7 +7420,7 @@ class Handler(c.Handler):
                 if data is None:
                     return self.send(500, json.dumps({"error": _ui["error"] or "Daten nicht verfügbar"}, ensure_ascii=False))
                 CFG = load_cfg(); A = CFG["app"]
-                return self.send(200, json.dumps(dict(data, eingang=inbox_jetzt(data), aufr=aufr_summary(Path(CFG["vault_path"])) if CFG.get("vault_path") else None, ver=_ui.get("have", 0), built_at=int(_ui.get("built", 0) * 1000), ampel=ampel(), workday=[CFG.get("workday_start", 8), CFG.get("workday_end", 18)], app=dict({k: A[k] for k in ("prep_evening", "prep_auto", "claude_target", "user_name", "user_role", "doc_hint_pptx", "doc_hint_docx", "avatar", "avatar_anim", "avatar_every", "avatar_eyes", "avatar_icon", "avatar_me", "photo_anim", "photo_ring", "setup_done", "energy", "theme", "theme_dark", "theme_farben", "lang", "stamm_web", "logo_anim")}, web_filled=state_get().get("web_filled", {}), lang_eff=ui_lang(A), photo=(DATA_DIR / "profilbild.jpg").exists(), photo_rand=(DATA_DIR / "profilbild-rand.jpg").exists(), face=(DATA_DIR / "gesicht.png").exists(), logo=firmenlogo_stand(), setup_needed=setup_needed(), ws=ws_badge(CFG), open_with=open_with(CFG), obsidian=obsidian_installed(), lunch=A.get("lunch", ""), kunde_ruhig=state_get().get("kunde_ruhig", []), kunde_status=state_get().get("kunde_status", {}), kunde_wv={k: v for k, v in state_get().get("kunde_wv", {}).items() if v > dt.date.today().isoformat()}, workplace=c.WORKPLACE, company=A.get("company", ""), kanban=kanban_get(), wp_recent=[n for n in state_get().get("wp_recent", []) if n in {p["name"] for p in workplace.project_list(data)}][:5], ft=FILE_TOKEN)), ensure_ascii=False))
+                return self.send(200, json.dumps(dict(data, eingang=inbox_jetzt(data), aufr=aufr_summary(Path(CFG["vault_path"])) if CFG.get("vault_path") else None, ver=_ui.get("have", 0), built_at=int(_ui.get("built", 0) * 1000), ampel=ampel(), workday=[CFG.get("workday_start", 8), CFG.get("workday_end", 18)], app=dict({k: A[k] for k in ("prep_evening", "prep_auto", "claude_target", "user_name", "user_role", "doc_hint_pptx", "doc_hint_docx", "avatar", "avatar_anim", "avatar_every", "avatar_eyes", "avatar_icon", "avatar_me", "photo_anim", "photo_ring", "setup_done", "energy", "theme", "theme_dark", "theme_farben", "lang", "stamm_web", "logo_anim")}, web_filled=state_get().get("web_filled", {}), lang_eff=ui_lang(A), photo=(DATA_DIR / "profilbild.jpg").exists(), photo_rand=(DATA_DIR / "profilbild-rand.jpg").exists(), face=(DATA_DIR / "gesicht.png").exists(), logo=firmenlogo_stand(), setup_needed=setup_needed(), ws=ws_badge(CFG), beispiel=beispiel_info(CFG), open_with=open_with(CFG), obsidian=obsidian_installed(), lunch=A.get("lunch", ""), kunde_ruhig=state_get().get("kunde_ruhig", []), kunde_status=state_get().get("kunde_status", {}), kunde_wv={k: v for k, v in state_get().get("kunde_wv", {}).items() if v > dt.date.today().isoformat()}, workplace=c.WORKPLACE, company=A.get("company", ""), kanban=kanban_get(), wp_recent=[n for n in state_get().get("wp_recent", []) if n in {p["name"] for p in workplace.project_list(data)}][:5], ft=FILE_TOKEN)), ensure_ascii=False))
             if path == "/api/float":
                 return self.send(200, json.dumps(float_data(), ensure_ascii=False))
             if path == "/api/status":
@@ -7801,7 +7847,14 @@ class Handler(c.Handler):
                 ui_refresh_soon()
                 return ok(res)
             if path == "/api/v2/setup/vaults":
-                return ok({"vaults": einrichtung.find_vaults(), "current": cfg.get("vault_path", "")})
+                return ok({"vaults": einrichtung.find_vaults(), "current": "" if cfg.get("beispiel") else cfg.get("vault_path", ""), "beispiel": bool(cfg.get("beispiel")),
+                           "lang": {"lang": cfg["app"].get("lang") or "auto", "lang_eff": ui_lang(cfg["app"])}})
+            if path == "/api/v2/setup/beispiel":
+                return ok(beispiel_start(cfg))
+            if path == "/api/v2/setup/beispiel/ende":
+                return ok(beispiel_ende(cfg))
+            if path in ("/api/v2/setup/scan", "/api/v2/setup/apply") and beispiel.lesen(str(req.get("vault") or "").strip()):
+                raise c.Conflict("Das ist der Beispielordner. Bitte einen eigenen Ordner wählen oder einen neuen eintragen.")
             if path == "/api/v2/setup/scan":
                 return ok(einrichtung.scan(str(req.get("vault") or "")))
             if path == "/api/v2/setup/apply":
@@ -7814,6 +7867,7 @@ class Handler(c.Handler):
                     res = dict(einrichtung.apply_wp(str(sv)), workplace=True)
                     save_cfg_patch({"daily_subfolders": as_bool(req.get("daily_subfolders"))}, {"vault_path": str(sv), "vault_name": sv.name})
                     load_cfg()
+                    _an.update(data=None, at=0)      # Auswertungen des vorigen Ordners (z. B. des Beispiels) vergessen
                     ui_refresh_soon()
                     return ok(res)
                 try:
@@ -7825,6 +7879,7 @@ class Handler(c.Handler):
                 save_cfg_patch({"daily_subfolders": as_bool(req.get("daily_subfolders"))},
                                {"vault_path": vp, "vault_name": Path(vp).name, "paths": res["paths"]})
                 c.PATHS.update(res["paths"])
+                _an.update(data=None, at=0)
                 ui_refresh_soon()
                 return ok(res)
             if path == "/api/v2/struct/status":

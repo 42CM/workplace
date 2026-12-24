@@ -28,6 +28,7 @@ B, STAND = sys.argv[1].rstrip("/"), Path(sys.argv[2])
 V = STAND / "vault"
 HEUTE = dt.date.today()
 tag = lambda n: (HEUTE + dt.timedelta(days=n)).isoformat()
+werktag = lambda n: [x for x in (HEUTE + dt.timedelta(days=i) for i in range(1, 9)) if x.weekday() < 5][n - 1].isoformat()      # Vorbereitungen und Hinweise hängen an Arbeitstagen
 funde, gut, schritt = [], 0, ""
 
 
@@ -754,15 +755,15 @@ def _():
 
 @fall("Selbst angelegter Termin mit Hinweis und Vorbereitung verschoben")
 def _():
-    i = do("save", typ="termin", data={"titel": "Gespräch Verschiebung", "beginn": tag(1) + "T12:00", "ende": tag(1) + "T12:30"})["id"]
+    i = do("save", typ="termin", data={"titel": "Gespräch Verschiebung", "beginn": werktag(1) + "T12:00", "ende": werktag(1) + "T12:30"})["id"]
     e = termin("Gespräch Verschiebung")
     post("/api/hint", key=e["key"], kind="bring", text="Vertrag")
-    post("/api/v2/slot", action="add", date=tag(1), start="07:00", end="07:30", title="Vorbereiten Verschiebung", for_key=e["key"])
+    post("/api/v2/slot", action="add", date=werktag(1), start="07:00", end="07:30", title="Vorbereiten Verschiebung", for_key=e["key"])
     b = V / "Briefings" if (V / "Briefings").is_dir() else next((x for x in V.rglob("Briefings") if x.is_dir()), V / "System" / "Briefings")
     b.mkdir(parents=True, exist_ok=True)
-    (b / (tag(1) + " – Vorbereitung Verschiebung.md")).write_text("---\ntyp: terminvorbereitung\ntermin: %sT12:00\ndate: %s\n---\n\n## Gesprächspunkte\n\n1. Punkt eins\n" % (tag(1), tag(0)), encoding="utf-8")
+    (b / (werktag(1) + " – Vorbereitung Verschiebung.md")).write_text("---\ntyp: terminvorbereitung\ntermin: %sT12:00\ndate: %s\n---\n\n## Gesprächspunkte\n\n1. Punkt eins\n" % (werktag(1), tag(0)), encoding="utf-8")
     ist("Vorbereitung vorher", bool(next(x for L in ui(True)["weekev"].values() for x in L if x["title"] == "Gespräch Verschiebung")["prep"]), True)
-    do("save", typ="termin", id=i, data={"titel": "Gespräch Verschiebung neu", "beginn": tag(2) + "T13:00", "ende": tag(2) + "T13:30"})
+    do("save", typ="termin", id=i, data={"titel": "Gespräch Verschiebung neu", "beginn": werktag(2) + "T13:00", "ende": werktag(2) + "T13:30"})
     e2 = termin("Gespräch Verschiebung neu")
     ist("Feld geht mit", [x["text"] for x in e2["hints"]], ["Vertrag"])
     ist("Vorbereitung geht mit", bool(e2["prep"]), True)

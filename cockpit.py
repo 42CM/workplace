@@ -120,6 +120,9 @@ def load_config():
         NO_CLIENT_FOLDERS[:] = [str(x).lower() for x in ncf]
     if not cfg.get("calendar_file"):
         cfg["calendar_file"] = PATHS["cockpit"] + "/calendar.ics"
+    cfg["beispiel"] = wp and (Path(cfg["vault_path"]) / "System" / "beispiel.json").is_file()
+    if cfg["beispiel"]:      # Beispiel mit erfundenen Daten (beispiel.py): nie den eigenen Kalender hineinmischen
+        cfg.update(calendar_url="", calendar_html_url="", calendar_folder_id="", calendar_file="System/calendar.ics")
     if not cfg.get("vault_name"):
         cfg["vault_name"] = Path(cfg["vault_path"]).name if cfg.get("vault_path") else ""
     return cfg
