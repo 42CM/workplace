@@ -117,7 +117,8 @@ svg.ic{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.9;str
 .hmid{min-width:0}.hmid .gr{font-size:13px;color:#4a5b78;font-weight:600}.hmid .gr span{color:var(--mut);font-weight:400}
 .hmid .fl{display:flex;align-items:center;gap:10px;margin-top:4px}.hmid .fl em{font-style:normal;font-size:12px;font-weight:700;color:#fff;background:var(--grad);border-radius:6px;padding:2px 8px;flex:none}
 .hmid .fl span{font-size:18px;font-weight:650;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.hmid .fl input{flex:1;font:600 17px "Segoe UI",system-ui;border:0;border-bottom:2px solid var(--g2);outline:0;padding:2px 0;background:transparent}
+.hmid .fl span{white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4;line-height:1.35}.fseg{cursor:pointer;color:inherit;text-decoration:none;border-radius:6px;border-bottom:1.5px dotted color-mix(in srgb,var(--g2) 55%,transparent)}.fseg:hover{color:var(--g2);border-bottom-style:solid}.fseg i{font-style:normal}
+.wppm.focusm{width:310px}.fnh{margin:0 0 8px;font-weight:600}.fpk{display:flex;flex-direction:column;gap:4px;max-height:300px;overflow:auto}.fpk button{all:unset;box-sizing:border-box;cursor:pointer;display:flex;align-items:center;gap:9px;padding:8px 10px;border-radius:9px;border:1px solid var(--line);font-size:13.5px}.fpk button:hover,.fpk button.on{border-color:var(--g2);background:color-mix(in srgb,var(--g2) 6%,transparent)}.fpk svg{width:16px;height:16px;flex:none}.fpk span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.fpk small{flex:none;color:var(--mut);font-size:12px}
 .hst{display:flex;gap:8px;position:relative;z-index:1}.hst div{background:#ffffffcc;border-radius:11px;padding:7px 12px;min-width:74px;box-shadow:0 0 0 1px #e3eaf5}.hst b{display:block;font-size:18px;line-height:1.1}.hst span{font-size:12px;color:var(--mut)}
 .focus .dt{font-size:13px;color:var(--mut);font-weight:600;white-space:nowrap;padding-right:16px;border-right:1px solid #d5e0f0}.focus .dt b{display:block;font-size:22px;color:var(--ink);line-height:1.1}
 .focus .fs{display:flex;align-items:center;gap:12px;flex:1;background:#fff;border-radius:12px;padding:10px 14px;box-shadow:0 0 0 1px var(--ring);border-left:5px solid var(--g2)}
@@ -1546,7 +1547,7 @@ function applyGone(){ const now = Date.now(), built = (S && S.built_at) || 0;
 const STAND = {ver: 0, busy: 0}, PTR = {t: 0};
 /* Neu zeichnen erst, wenn die Maus kurz ruht: sonst verrutscht die Liste genau in dem Moment, in dem man klickt. Höchstens 6 Sekunden. */
 async function mausRuhe(){ for(let i = 0; i < 24 && Date.now() - PTR.t < 700; i++) await new Promise(r => setTimeout(r, 250)) }
-function standFrei(){ if(!S || document.hidden || editFocus || $("#ovl").classList.contains("on") || (PAGE === "einstellungen" && !dbDa())) return false;
+function standFrei(){ if(!S || document.hidden || $("#ovl").classList.contains("on") || (PAGE === "einstellungen" && !dbDa())) return false;
  const a = document.activeElement; return !(a && (a.tagName === "INPUT" || a.tagName === "TEXTAREA" || a.isContentEditable)) }
 /* Geänderter Stand: auch die Seiten auffrischen, die ihre Daten selbst holen (Datenbank, Kontakte samt offener Karte) */
 function standNeu(){ if(DW_SOLO) return; if(dbDa()) dbLoad(); PF.d = PAGE === "einstellungen" ? PF.d : null; KT.t = 0;
@@ -1698,7 +1699,7 @@ const openUrl = u => u && API("/api/open", {url: u}).catch(fail);
 const appAct = (action, arg) => API("/api/app", {action, arg}).catch(fail);
 
 /* ================= Zustand ================= */
-let S = null, TODAY = "", PAGE = store.get("page", "heute") === "pruef" ? "einstellungen" : store.get("page", "heute"), SEL = null, SELPIN = false, editFocus = false;
+let S = null, TODAY = "", PAGE = store.get("page", "heute") === "pruef" ? "einstellungen" : store.get("page", "heute"), SEL = null, SELPIN = false;
 let tdSeg = "alle", wkOff = 0, bSel = new Map(), pipeF = "alle", kSel = null, thR = store.get("thr", 13), thAhead = store.get("tha", true), thTag = null;
 let evF = store.get("evf", "alle"), evSort = store.get("evs", "datum"), nwF = store.get("nwf", "alle"), nwSort = "datum";
 const done = new Set();
@@ -1790,15 +1791,30 @@ const HEADS = {
  papierkorb: () => ["Papierkorb", "Was work/place geändert oder entfernt hat. „Zurücknehmen“ stellt den alten Stand wieder her."],
  handbuch: () => ["Handbuch", "Jede Seite kurz erklärt, mit Bildschirmfoto"],
  einstellungen: () => ["Einstellungen", "Wie work/place arbeitet: Vault, Kalender, KI, Erinnerungen, Spickzettel, Update"]};
-function autoFocus(){
- const now = new Date(), evs = (S.todays || []).filter(e => e.kind === "prep" && d0(e.end) > now);
- const big = (S.prepplan || []).find(p => p.status !== "ok" && (d0(p.start) - now) / 864e5 < 4);
- if(evs.length){ const e = evs[0]; return `${kShort(e.kunde) ? kShort(e.kunde) + ": " : ""}${e.title} um ${hm(e.start)}${big && big.key !== e.key ? `, dazu Zeit für ${big.title}` : ""}` }
- if(big) return `Zeit für die Vorbereitung: ${big.title} (${DS[d0(big.start).getDay()]} ${dm(big.start)})`;
- const z = (S.zusall || []).filter(z => z.mine && z.due && z.due <= TODAY);
- if(z.length) return `Zusagen abschließen: ${z.slice(0, 2).map(x => x.text.slice(0, 50)).join(", ")}`;
- return "Freier Tag für eigene Arbeit";
-}
+/* Fokus oben auf „Heute“: Jeder Eintrag ist ein Termin, eine Vorbereitung oder eine Aufgabe und öffnet per Klick ein kleines Menü.
+   Termin und Vorbereitung teilen sich den Schlüssel, damit „abgehakt“ und „heute nicht“ für beide gelten. */
+const focusTask = x => { const id = String(x.ref.raw || "").match(/🆔\s*(A-\d+)/); return "task|" + (id ? id[1] : x.ref.path + "|" + x.text) };
+function focusCandidates(){
+ const now = new Date(), L = [], add = x => { if(!L.some(y => y.key === x.key)) L.push(x) };
+ (S.todays || []).filter(e => e.kind === "prep" && d0(e.end) > now).forEach(e => add({key: "meet|" + e.key, kind: "event", title: e.title, when: "um " + hm(e.start), project: e.project, kunde: e.kunde, e}));
+ (S.prepplan || []).filter(p => p.status !== "ok" && (d0(p.start) - now) / 864e5 < 7).forEach(p => add({key: "meet|" + p.key, kind: "prep", title: p.title, when: DS[d0(p.start).getDay()] + " " + dm(p.start), days: (d0(p.start) - now) / 864e5, project: p.project, p}));
+ todayItems().filter(x => x.kind === "zusage" || x.kind === "todo").forEach(x => add({key: focusTask(x), kind: "task", title: x.text, when: "", project: x.proj, kunde: x.kunde, x}));
+ return L }
+/* Liste aus festen Wörtern und Einträgen, in der Reihenfolge des Satzes */
+function focusParts(){
+ const all = focusCandidates(), L = all.filter(x => !(S.focus_off || {})[x.key]), lead = "Zeit für die Vorbereitung: ";
+ if(S.focus){ if(!S.focus_ref) return [{key: "own", kind: "own", title: S.focus, when: ""}]; const x = L.find(y => y.key === S.focus_ref); if(x) return x.kind === "prep" ? [lead, x] : [x] }   /* gewählter Eintrag erledigt oder vorbei: wieder automatisch */
+ const ev = L.find(x => x.kind === "event"), big = L.find(x => x.kind === "prep" && x.days < 4), two = k => L.filter(x => x.kind === "task" && x.x.kind === k).slice(0, 2), list = (t, l) => [t].concat(l.flatMap((x, n) => n ? [", ", x] : [x]));
+ if(ev) return big ? [ev, ", dazu Zeit für ", big] : [ev];
+ if(big) return [lead, big];
+ if(two("zusage").length) return list("Zusagen abschließen: ", two("zusage"));
+ if(two("todo").length) return list("Aufgaben abschließen: ", two("todo"));
+ return [] }
+const focusFind = k => focusParts().concat(focusCandidates()).find(x => x.key === k);
+const focusShort = (t, n) => t.length > n ? t.slice(0, n - 1).trim() + "…" : t;
+function focusHTML(){ const P = focusParts();
+ return P.length ? P.map(x => typeof x === "string" ? esc(x) : `<a class="fseg" role="button" tabindex="0" data-act="focusMenu" data-arg="${esc(x.key)}" aria-haspopup="menu" title="Anklicken: abhaken, Notiz, ändern, Dokument, Projekt">${x.kind === "event" && kShort(x.kunde) ? `<i data-noi18n>${esc(kShort(x.kunde))}: </i>` : ""}<i data-noi18n>${esc(P.length > 2 ? focusShort(x.title, 50) : x.title)}</i>${x.when ? ` <i>${x.kind === "prep" ? "(" + esc(x.when) + ")" : esc(x.when)}</i>` : ""}</a>`).join("")
+  : `<a class="fseg" role="button" tabindex="0" data-act="focusEdit">Freier Tag für eigene Arbeit</a>` }
 function wsBadge(){ rgLeiste(); let el = $("#wsbadge"); const n = (S.app || {}).ws; if(!n){ if(el) el.remove(); return }
  if(!el){ el = document.createElement("button"); el.id = "wsbadge"; el.dataset.act = "wsBack"; document.body.appendChild(el) } el.textContent = "Arbeitsbereich: " + n + " · zurück wechseln" }
 /* Symbol im Seitenkopf: farbige Kachel, so hoch wie Überschrift und Unterzeile zusammen. Sets mit eigenen Piktogrammen behalten ihre Zeichnung. */
@@ -1839,18 +1855,16 @@ const stLogoNeu = () => { if(PAGE === "einstellungen" && stTab === "profil"){ st
 async function logoSet(file){ try { const r = await API("/api/v2/firmenlogo", {data: await logoPNG(file)}); S.app.logo = r.logo; head(); stLogoNeu(); toast("Firmenlogo gespeichert. Es steht jetzt oben rechts.") } catch(e){ fail(e) } }
 const logoHTML = () => { const A = S.app || {}; return A.logo ? `<img class="flogo" src="/api/v2/firmenlogo?v=${A.logo}" alt="${esc(A.company || "Firmenlogo")}" title="${esc(A.company || "")}">` : "" };
 function head(){ wsBadge();
- const H = $("#head"), fi = editFocus && $("#fin"), fin = fi ? [fi.value, fi.selectionStart, fi.selectionEnd, document.activeElement === fi] : null;   /* Neuzeichnen beim Tippen: der Text bleibt */
+ const H = $("#head");
  if(PAGE === "heute"){
-  const d = d0(TODAY), f = S.focus || autoFocus();
+  const d = d0(TODAY);
   const hr = new Date().getHours(), gruss = hr < 11 ? "Guten Morgen" : hr < 17 ? "Hallo" : "Guten Abend", vn = ((S.app || {}).user_name || "").split(/\s+/)[0];
   const kw = (() => { const x = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())); x.setUTCDate(x.getUTCDate() + 4 - (x.getUTCDay() || 7)); const y = new Date(Date.UTC(x.getUTCFullYear(), 0, 1)); return Math.ceil(((x - y) / 864e5 + 1) / 7) })();
   const nT = (S.todays || []).filter(e => !e.allday).length, nTd = todayItems().length, cp = (S.cap || []).find(c => c.date === TODAY), fr = cp ? String(cp.free_h).replace(".", ",") : "–";
   H.innerHTML = `<div class="dhero"><div class="ctile"><em>${DS[d.getDay()].toUpperCase()}</em><b>${d.getDate()}</b><small>${ML[d.getMonth()].slice(0, 3)} · KW ${kw}</small></div>
    <div class="hmid"><div class="gr">${gruss}${vn ? ", " + esc(vn) : ""} <span>· ${DL[d.getDay()]}, ${d.getDate()}. ${ML[d.getMonth()]}</span></div>
-    <div class="fl"><em>Fokus</em>${editFocus ? `<input id="fin" value="${esc(f)}" maxlength="200" aria-label="Fokus-Satz">` : `<span title="${esc(f)}">${esc(f)}</span>`}
-    ${editFocus ? `<button class="act" data-act="focusSave">Speichern</button>${S.focus ? `<button class="act lite" data-act="focusReset">Automatisch</button>` : ""}` : `<button class="ibtn" data-act="focusEdit" title="Fokus-Satz ändern">${ic("pen")}</button>`}</div></div>
+    <div class="fl"><em>Fokus</em><span>${focusHTML()}</span><button class="ibtn" data-act="focusEdit" title="Fokus ändern">${ic("pen")}</button></div></div>
    <div class="hst">${logoHTML()}<div><b>${nT}</b><span>Termine</span></div><div><b>${nTd}</b><span>zu tun</span></div><div><b>${fr}</b><span>Std frei</span></div></div></div>`;
-  if(editFocus){ const i = $("#fin"); if(fin) i.value = fin[0]; if(!fin){ i.focus(); i.select() } else if(fin[3]){ i.focus(); i.setSelectionRange(fin[1], fin[2]) } i.onkeydown = e => { if(e.key === "Enter") ACT.focusSave(); if(e.key === "Escape"){ editFocus = false; head() } } }
  } else { const LG = (S.app || {}).logo, [t, s] = (HEADS[PAGE] || (() => ["", ""]))(), sb = subsOf(famOf(PAGE)); const pg = PAGES.find(p => p.id === famOf(PAGE)) || {}, pkh = {papierkorb: "trash", einstellungen: "gear", handbuch: "help"}[PAGE] || pg.i; const vt = !sb && VTABS[PAGE] ? VTABS[PAGE]() : null;
   H.innerHTML = `${pkh ? kopfBild(famOf(PAGE), pkh) : ""}<div class="pl2"><b>${esc(t)}</b><span>${esc(s)}</span></div>${logoHTML()}${PAGE !== "handbuch" ? `<button class="ibtn" data-act="help" title="Im Handbuch nachlesen" style="margin-left:${LG ? 0 : "auto"};font-weight:700;font-size:15px;width:28px;height:28px;box-shadow:0 0 0 1px var(--ring);border-radius:50%">?</button>` : ""}`
    + (sb ? `<div class="subtabs row2" role="tablist">${sb.map(([id, l, tb]) => `<button role="tab" class="${PAGE === id && (!tb || KT.tab === tb) ? "on" : ""}" data-act="${tb ? "subTab" : "page"}" data-arg="${id}${tb ? "|" + tb : ""}">${l}${id === "aufm" ? `<b class="bdg" id="wpaufn" title="So viele Projekte brauchen gerade Aufmerksamkeit"${wpAufN() ? "" : " hidden"}>${wpAufN()}</b>` : ""}</button>`).join("")}</div>`
@@ -1893,7 +1907,7 @@ document.addEventListener("mousedown", e => { if(e.button === 3 || e.button === 
 document.addEventListener("keydown", e => { if(e.altKey && !e.ctrlKey && (e.key === "ArrowLeft" || e.key === "ArrowRight") && !e.target.closest("input,textarea,[contenteditable]")){ e.preventDefault(); e.key === "ArrowLeft" ? history.back() : history.forward() } });
 let bSteht = {f: "", k: new Set()};
 function go(p, wp){ if(p === "board" && PAGE !== "board") bSteht.k.clear(); const back = p === "wp" && PAGE !== "wp"; if(back && typeof WP !== "undefined") WP.ord = WP.sbAuto = null; if(p !== PAGE){ navPush(); if(PAGE === "kontakte"){ ktNzKeep(); if(KT.nz) ktNzSave() } if(PAGE === "einstellungen" && SET){ if(ST_OFFEN) toast("Geänderte Einstellungen sind gemerkt, aber noch nicht gespeichert."); stKeep() } }   /* offene Notiz auf der Kontaktkarte wird beim Seitenwechsel gespeichert */
- if(p === "einstellungen" && PAGE !== p) DB.st = null; PAGE = p; store.set("page", p); editFocus = false; render(); $("#v-" + p) && ($("#v-" + p).scrollTop = 0);
+ if(p === "einstellungen" && PAGE !== p) DB.st = null; PAGE = p; store.set("page", p); render(); $("#v-" + p) && ($("#v-" + p).scrollTop = 0);
  if(back && wp && wp !== WP.name) return wpOpen(wp, true);
  if(back && (WP.v || wp || WP.name)) return wpOpen() }   /* zurück im Schreibtisch: Änderungen aus Board/Woche holen */
 
@@ -2759,7 +2773,7 @@ function aufmSig(){ const K = AN.kern; if(!K) return null; const T = TODAY, in7 
  const act = K.projects.filter(p => !["abgeschlossen", "pausiert"].includes(p.phase));
  const RO = S.rollen || {};
  act.forEach(p => { const ro = RO[p.name] || "", leise = ro === "mitarbeit" || ro === "experte", ph = p.phase === "aktiv" ? "Beauftragt" : p.phase, a = rxAge("projekt", p.name), mine = tasks.filter(t => t.project === p.name), late = mine.filter(t => t.due && t.due < T), sig = [];
-  const pp = (S.prepplan || []).filter(x => x.project === p.name && (x.start || "").slice(0, 10) >= T && (x.start || "").slice(0, 10) <= in7 && x.have_h < x.need_h);
+  const pp = (S.prepplan || []).filter(x => x.project === p.name && (x.start || "").slice(0, 10) >= T && (x.start || "").slice(0, 10) <= in7 && x.have_h < x.need_h && x.status !== "ok");
   if(pp.length) sig.push({l: "r", s: `Termin ${DS[d0(pp[0].start).getDay()]} ${dm(pp[0].start)}: ${pp[0].have_h} von ${pp[0].need_h} Std vorbereitet`, b: "Öffnen"});
   if(late.length) sig.push({l: "r", s: late.length === 1 ? "1 Aufgabe über der Frist" : `${late.length} Aufgaben über der Frist`, b: "Öffnen"});
   if(!leise && ph === "Angebot" && a > 14 && a < 999) sig.push({l: a > 21 ? "r" : "y", s: `Angebot seit ${a} Tagen ohne Bewegung`, task: `${p.name}: beim Kunden nachfassen`, b: "Nachfassen als Aufgabe"});
@@ -6371,9 +6385,6 @@ const ACT = {
     if(weg){} else if(r.state === "done" && r.text){ const f = document.getElementById(MIC.id); if(!f || !micVisible()){ try { const x = await API("/api/capture", {text: r.text.trim()}); bdSofort(x.braindump); toast("Das Feld ist nicht mehr offen. Dein Text liegt in der Inbox."); softReload() } catch(e){ fail(e) } } else { f.value = (f.value.trim() + " " + r.text.trim()).trim(); f.dispatchEvent(new Event("input", {bubbles: true})); RC.tipp = true; f.focus() } } else if(r.state === "error") toast(r.error || "Aufnahme fehlgeschlagen.", "err");
     API("/api/rec/reset", {}).catch(() => {}); micUI() } }, 400) },
  capSave: async () => { const i = $("#capt"), t = i.value.trim(); if(!t) return toast("Bitte erst etwas eintragen.", "err"); try { const r = await API("/api/capture", {text: t}); dlgCloseNow(); toast("Im Brain Dump gespeichert."); bdSofort(r.braindump); softReload() } catch(e){ fail(e); toast("Nicht gespeichert. Dein Text steht noch im Feld, bitte noch einmal versuchen.", "err") } },
- focusEdit: () => { editFocus = true; head() },
- focusSave: async () => { const t = $("#fin").value.trim(); try { await API("/api/v2/focus", {date: TODAY, text: t}); S.focus = t; editFocus = false; head() } catch(e){ fail(e) } },
- focusReset: async () => { try { await API("/api/v2/focus", {date: TODAY, text: ""}); S.focus = ""; editFocus = false; head() } catch(e){ fail(e) } },
  sel: a => { SEL = a; SELPIN = true; R.heute() },
  unpin: () => { SELPIN = false; R.heute() },
  weekEv: a => { const d = a.slice(0, 10); if(d === TODAY){ SEL = a; SELPIN = true; go("heute") } else { const e = Object.values(S.weekev || {}).flat().concat(Object.values(S.calev || {}).flat()).find(x => x.key === a); if(e) dlg(`<h3>${esc(e.title)}</h3><p>${DL[d0(e.start).getDay()]}, ${dm(e.start)} ${hm(e.start)} bis ${hm(e.end)}${e.loc ? " · " + esc(e.loc) : ""}</p>${e.persons.length ? `<p>${ic("people")} ${esc(e.persons.join(", "))}</p>` : ""}${e.todos.length ? `<p><b>Offen</b></p><ul>${e.todos.slice(0, 4).map(t => `<li>${esc(t)}</li>`).join("")}</ul>` : ""}${e.kind === "prep" || e.talk ? [["bring", "Ich bringe ein"], ["expect", "Ich erwarte"]].map(([kd, lbl]) => { const own = (e.hints || []).find(h => h.kind === kd); return `<p><b>${lbl}</b> <button class="act lite" data-act="fieldEdit" data-arg="${esc(JSON.stringify([e.key, kd, lbl]))}">${own ? "ändern" : "eintragen"}</button>${own ? `<br>${own.text.split("\n").filter(Boolean).map(esc).join("<br>")}` : ""}</p>` }).join("") : ""}<div class="hbar">${e.project_path ? `<button class="hbtn" data-act="path" data-arg="${esc(e.project_path)}">Projekt öffnen</button>` : ""}${e.note ? `<button class="hbtn" data-act="path" data-arg="${esc(e.note)}">Termin-Notiz öffnen</button>` : ""}${e.kind === "prep" ? (e.prep ? `<button class="hbtn" data-act="path" data-arg="${esc(e.prep.path)}">Vorbereitung öffnen</button>` : `<button class="hbtn" data-act="prep" data-arg="${esc(e.key)}">Vorbereitung erstellen</button>`) : ""}${e.tnr ? `<button class="hbtn" data-act="dbOpen" data-arg="termin|${esc(e.tnr)}" title="Projekt, Teilnehmende und Notiz zu diesem Termin festlegen">Zuordnen</button>` : ""}</div><div class="bb"><button class="bigbtn" data-act="dlgClose">Schließen</button></div>`) } },
@@ -6385,7 +6396,7 @@ const ACT = {
  hintSave: async a => { const t = $("#hintt").value.trim(); if(!t) return toast("Bitte erst einen Hinweis eintragen.", "err"); dlgClose(); toast("Hinweis gespeichert."); return bgDo(() => API("/api/hint", {key: a, text: t}), () => softReload()) },
  tdseg: a => { tdSeg = a; R.heute() },
  tdone: async a => { const x = findTodo(a); if(!x) return; done.add(a); R.heute();
-  try { if(x.kind === "zusage") await API("/api/zusage", {...x.ref, target: "done"}); else if(x.kind === "todo"){ const bt = (S.boardT || []).find(b => b.path === x.ref.path && b.raw === x.ref.raw) || {path: x.ref.path, text: x.text}; await todoUndoable(Object.assign({}, bt, x.ref), "done", "Erledigt.", () => { done.delete(a); softReload() }); if(bt.text) API("/api/v2/kanban", {done: [kbKey(bt)]}).then(r => { S.app.kanban = r }).catch(() => {}) }
+  try { if(x.kind === "zusage"){ const r = await API("/api/zusage", {...x.ref, target: "done"}); /^\s*[-*]\s+\[.\]\s/.test(x.ref.raw || "") ? undoToast("Erledigt.", async () => { await API("/api/todo/restore", {path: x.ref.path, line: x.ref.line, raw: r.raw, old: x.ref.raw}); done.delete(a); await load() }) : toast("Erledigt.") } else if(x.kind === "todo"){ const bt = (S.boardT || []).find(b => b.path === x.ref.path && b.raw === x.ref.raw) || {path: x.ref.path, text: x.text}; await todoUndoable(Object.assign({}, bt, x.ref), "done", "Erledigt.", () => { done.delete(a); softReload() }); if(bt.text) API("/api/v2/kanban", {done: [kbKey(bt)]}).then(r => { S.app.kanban = r }).catch(() => {}) }
    else if(x.kind === "follow"){ const r = await API("/api/followup", {project: x.m.project || "", title: x.m.title, date: x.f.date, persons: x.m.persons || [], meta: "Termin am " + dm(x.f.date), open: true}); if(r.view) noteView(r.path); toast(r.created ? "Gesprächsnotiz angelegt und geöffnet." : "Notiz gab es schon, ist geöffnet.") }
    softReload() } catch(e){ done.delete(a); R.heute(); fail(e) } },
  tmove: a => { const x = findTodo(a); if(!x) return; done.add(a); R.heute(); toast("Auf den nächsten Arbeitstag gelegt."); return API(x.kind === "zusage" ? "/api/zusage" : "/api/todo", {...x.ref, target: "tomorrow"}).then(() => softReload()).catch(e => { done.delete(a); R.heute(); fail(e) }) },
@@ -6452,7 +6463,42 @@ const ACT = {
  newsRefresh: async () => { try { await API("/api/news/refresh", {}); toast("Rufe die Quellen ab. Neue Meldungen erscheinen in ein bis zwei Minuten."); setTimeout(() => load(true), 60000) } catch(e){ fail(e) } },
  newsKeep: async (a, el) => { const n = (S.newsAll || [])[+el.dataset.i]; if(!n) return; toast("In der Inbox gemerkt."); return API("/api/news/merken", {title: n.title, source: n.via || n.source, date: n.date, link: n.link}).catch(e => fail(e)) }
 };
-Object.assign(ACT, QACT, ENACT, QDACT, KUACT, FACT, ODACT, NVACT, RADACT, WKACT, WPACT, KBACT, WEACT, GAPACT, KLACT, PWACT);
+/* Kleines Menü und Fenster zum Fokus: Die Seite selbst bleibt ruhig, alles Weitere öffnet sich erst auf Klick. */
+const FOCUSACT = {
+ focusMenu: (k, el) => { const x = focusFind(k); if(!x) return; if(x.kind === "event" && SEL !== x.e.key) ACT.sel(x.e.key); const a = (act, i, t) => `<a data-act="${act}" data-arg="${esc(k)}">${ic(i)}${t}</a>`, doneT = {event: "Vorbereitet, abhaken", prep: "Vorbereitung ist fertig", task: "Erledigt, abhaken", own: "Erledigt, abhaken"}[x.kind];
+  wpPopup(el, `<b data-noi18n title="${esc(x.title)}">${esc(x.title)}</b>${a("focusDone", "check", doneT)}${a("focusNote", "mic", "Notiz einsprechen oder schreiben")}${x.kind === "task" ? a("focusChange", "pen", "Aufgabe ändern") : ""}${x.kind === "event" ? a("focusHint", "bulb", "Hinweis für die Vorbereitung") : ""}${x.kind === "event" && x.e.tnr ? a("focusAssign", "link", "Termin anders zuordnen") : ""}${x.kind === "prep" ? `<a data-act="page" data-arg="woche">${ic("cal")}Zeit einplanen</a>` : ""}${a("focusDoc", "doc", "Dokument erstellen")}${x.project ? a("focusProject", "folder", "Zum Projekt") : ""}<hr>${x.kind === "own" ? "" : a("focusSkip", "arrow", "Passt heute nicht, nächsten zeigen")}${a("focusEdit", "rep", "Anderen Fokus wählen")}`);
+  const m = document.querySelector(".wppm"), r = el.getBoundingClientRect(); m.classList.add("focusm"); m.style.left = Math.max(8, Math.min(r.left, innerWidth - m.offsetWidth - 8)) + "px"; m.style.top = Math.max(8, Math.min(r.bottom + 6, innerHeight - m.offsetHeight - 10)) + "px" },
+ focusDone: async k => { const x = focusFind(k); if(!x) return;
+  if(x.kind === "own"){ const t = S.focus; await focusSet("", ""); return undoToast("Erledigt.", () => focusSet(t, "", true)) }
+  if(x.kind !== "task") return focusMark(k, "done", "Vorbereitung abgehakt."); const run = ACT.tdone(x.x.id); head(); await run; head() },
+ focusSkip: k => focusMark(k, "skip", "Kommt heute nicht mehr als Fokus."),
+ focusNote: k => { const x = focusFind(k); if(!x) return; RC.focusX = x;
+  dlg(`<h3>Notiz zum Fokus</h3><p class="fnh" data-noi18n>${esc(x.title)}</p><div class="microw">${micBtn("fnote")}</div><textarea id="fnote" rows="5" placeholder="Einsprechen oder schreiben"></textarea><p class="mute small">${x.project ? "Steht danach in der Daily Note von heute, beim Projekt." : "Landet im Brain Dump, weil kein Projekt zugeordnet ist."}</p><div class="bb"><button class="hbtn" data-act="dlgClose">Abbrechen</button><button class="bigbtn" data-act="focusNoteSave">Speichern</button></div>`); $("#fnote").onkeydown = e => { if(e.key === "Enter" && e.ctrlKey) ACT.focusNoteSave() } },
+ focusNoteSave: async () => { const x = RC.focusX, t = $("#fnote").value.trim(), text = x.title + ": " + t; if(!t) return toast("Bitte erst etwas einsprechen oder schreiben.", "err");
+  try { if(x.project) await API("/api/v2/wp/act", {op: "daily_add", project: x.project, text}); else bdSofort((await API("/api/capture", {text})).braindump); dlgCloseNow(); toast(x.project ? "Steht in der Daily Note von heute." : "Im Brain Dump gespeichert."); softReload() } catch(e){ fail(e) } },
+ focusChange: k => { const x = focusFind(k); if(!x || x.kind !== "task") return; const r = x.x.ref; if(!/^\s*[-*]\s+\[.\]\s/.test(r.raw || "")) return openPath(r.path);   /* Zusage ohne Kästchen: direkt in der Notiz ändern */
+  RC.focusX = x; const due = (r.raw.match(/📅\s*(\d{4}-\d{2}-\d{2})/) || [])[1] || "";
+  dlg(`<h3>Aufgabe ändern</h3><div class="qform"><label style="grid-column:span 2"><span class="micl">Text ${micBtn("ftext")}</span><input id="ftext" value="${esc(x.title)}"></label><label>Frist<input id="fdue" type="date" value="${esc(due)}"></label></div><div class="bb"><button class="hbtn" data-act="dlgClose">Abbrechen</button><button class="bigbtn" data-act="focusChangeSave">Speichern</button></div>`) },
+ focusChangeSave: async () => { const x = RC.focusX, t = $("#ftext").value.trim(); if(!t) return toast("Bitte einen Text eintragen", "err");
+  try { await API("/api/v2/wp/act", {op: "task_edit", ...x.x.ref, text: t === x.title.trim() ? null : t, due: $("#fdue").value}); dlgCloseNow(); toast("Aufgabe geändert."); await load() } catch(e){ fail(e) } },
+ focusHint: k => { const x = focusFind(k); if(x && x.e) ACT.hint(x.e.key) },
+ focusAssign: k => { const x = focusFind(k); if(x && x.e && x.e.tnr) ACT.dbOpen("termin|" + x.e.tnr) },
+ focusProject: k => { const x = focusFind(k); if(x && x.project) ACT.wpGo(x.project) },
+ focusDoc: async k => { const x = focusFind(k); if(!x) return; const text = "Zu „" + x.title + "“: ";
+  if(x.project){ if(!WP.list) await wpLoadList(); await wpOpen(x.project, true); if(WP.v && WP.name === WP.v.name) return wpAuftragDlg(text) }
+  Object.assign(WK, {kunde: x.kunde || "", pdir: "", title: x.title, brief: text, info: null}); wkSave(); go("werk") },
+ focusEdit: () => { const L = focusCandidates(), cur = new Set(focusParts().map(x => x.key));
+  dlg(`<h3>Fokus für heute</h3><div class="microw">${micBtn("fin")}</div><input id="fin" class="wpin" value="${esc(S.focus && !S.focus_ref ? S.focus : "")}" maxlength="200" aria-label="Fokus-Satz" placeholder="Eigener Fokus, z. B. Konzept fertig schreiben">${L.length ? `<p class="mute small">Oder etwas von heute auswählen:</p><div class="fpk">${L.slice(0, 8).map(x => `<button data-act="focusPick" data-arg="${esc(x.key)}" class="${cur.has(x.key) ? "on" : ""}">${ic({event: "cal", prep: "hour", task: "check"}[x.kind])}<span data-noi18n>${esc(x.title)}</span><small>${esc(x.when)}</small></button>`).join("")}</div>` : ""}<div class="bb">${S.focus ? `<button class="hbtn" data-act="focusReset" style="margin-right:auto">Automatisch wählen</button>` : ""}<button class="hbtn" data-act="dlgClose">Abbrechen</button><button class="bigbtn" data-act="focusSave">Speichern</button></div>`);
+  $("#fin").onkeydown = e => { if(e.key === "Enter") ACT.focusSave() } },
+ focusPick: async k => { const x = focusFind(k); if(x && await focusSet(x.title, k)) dlgCloseNow() },
+ focusSave: async () => { const t = $("#fin").value.trim(); if(!t) return toast("Bitte einen Fokus eintragen oder unten auswählen.", "err"); if(await focusSet(t, "")) dlgCloseNow() },
+ focusReset: async () => { if(await focusSet("", "")) dlgCloseNow() }
+};
+$("#head").addEventListener("keydown", e => { if((e.key === "Enter" || e.key === " ") && e.target.matches(".fseg")){ e.preventDefault(); e.target.click() } });
+async function focusSet(text, ref, strict){ try { await API("/api/v2/focus", {date: TODAY, text, ref}); S.focus = text.slice(0, 200); S.focus_ref = ref; if(ref && S.focus_off) delete S.focus_off[ref]; if(PAGE === "heute") head(); return true } catch(e){ if(strict) throw e; fail(e); return false } }
+async function focusMark(key, mark, msg){ const paint = () => { if(PAGE === "heute"){ head(); R.heute() } }; S.focus_off = Object.assign({}, S.focus_off, {[key]: mark}); const p = mark === "done" && (S.prepplan || []).find(y => "meet|" + y.key === key), old = p && p.status; if(p) p.status = "ok"; paint();
+ try { await API("/api/v2/focus", {key, mark}); undoToast(msg, async () => { await API("/api/v2/focus", {key, mark: ""}); delete S.focus_off[key]; if(p) p.status = old; await load() }) } catch(e){ delete S.focus_off[key]; if(p) p.status = old; paint(); fail(e) } }
+Object.assign(ACT, FOCUSACT, QACT, ENACT, QDACT, KUACT, FACT, ODACT, NVACT, RADACT, WKACT, WPACT, KBACT, WEACT, GAPACT, KLACT, PWACT);
 /* Text markieren und erst neben dem Dialog loslassen ist kein Klick daneben */
 let MDOWN = null; document.addEventListener("mousedown", e => { MDOWN = e.target; PTR.t = Date.now() }, true); document.addEventListener("mousemove", () => { PTR.t = Date.now() }, {capture: true, passive: true});
 /* Wird die Liste genau zwischen Drücken und Loslassen neu gezeichnet, verschluckt der Browser den Klick. Liegt unter dem Zeiger wieder
@@ -6717,7 +6763,7 @@ const HB = [
   s: ["Ab dem ersten Tag: Tagesplan, Kalender, Diktat und Spickzettel. Vorbereitungen nutzen, was schon in deinen Notizen steht.", "Nach einigen Wochen: Vorbereitungen greifen auf frühere Gespräche zurück, die Kunden-Ampel kennt Kontakte und offene Zusagen, „Dokument erstellen“ nimmt frühere Dokumente gleicher Art als Vorbild.", "Nach einigen Monaten: Radar und Themen-Vorlauf vergleichen Zeiträume und zeigen, was wächst und was still wird. Der Tageshinweis erkennt Muster wie einen Kunden, der seit Wochen nichts von dir gehört hat. Seine Zahlen stimmen mit der Seite überein, zu der er führt.", "Was hilft: nach jedem Termin zwei, drei Sätze einsprechen, Kunden und Ansprechpartner anlegen, Daily Notes regelmäßig füllen, Vorlagen und gelungene Dokumente in den Projektordner legen, Region, Themen und News-Quellen einrichten.", "Anweisungen wirken sofort: „Merk dir: …“ legt eine Regel an, die ab dann für jeden Auftrag an die KI gilt.", "Vorhandene Notizen, Gesprächsmitschriften und Dokumente kannst du in den Notizordner übernehmen. work/place bezieht sie beim nächsten Einlesen mit ein und hat so von Anfang an mehr Verlauf."],
   v: "Alles, woraus work/place lernt, liegt als Datei in deinem Notizordner und in der Datenbank auf deinem Rechner. Die gelernten Regeln stehen lesbar in „Workplace lernt.md“."},
  {id: "heute", t: "Heute", i: "sun", img: "heute", w: "Dein Tag auf einen Blick: Termine, der ausgewählte Termin in der Mitte und was heute zu tun ist.",
-  s: ["Oben stehen Datum, Kalenderwoche und dein Fokus-Satz. Mit dem Stift änderst du ihn. Hast du einen eigenen geschrieben, steht dort auch „Automatisch“: Dann schlägt ihn wieder work/place vor.", "Klick links auf einen Termin, dann zeigt die Mitte Vorbereitung, Personen und offene Punkte dazu.", "Rechts „Zu tun heute“: „Erledigt“ hakt ab, „Auf morgen“ verschiebt, „Zeit finden“ sucht bei Vorbereitungen eine freie Stelle im Kalender. Die Filter Alle, Mit Frist, Kurz und Vorbereitung schränken die Liste ein.", "Ganz unten steht „Weiterarbeiten“ mit deinen letzten Projekten und daneben die Verlaufsleiste: jeder Tag eine Spalte, jeder Punkt ein Eintrag aus deinen Notizen. Fährst du darüber, wird der Tag groß und zeigt, was war. Ein Klick reist in der Zeitreise dorthin.", "Den Zeitraum der Leiste wählst du zwischen 2 Wochen und 1 Jahr, auch mit dem Mausrad. „Anpassen“ legt fest, was sie zeigt, oder blendet sie aus. Termine reichen 21 Tage zurück, alles andere so weit wie deine Notizen."],
+  s: ["Oben stehen Datum, Kalenderwoche und dein Fokus. work/place schlägt ihn vor: der nächste Termin, eine fehlende Vorbereitung oder eine fällige Aufgabe.", "Ein Klick auf einen Eintrag im Fokus öffnet ein kleines Menü: abhaken, Notiz einsprechen, Aufgabe ändern oder Termin zuordnen, Dokument erstellen und zum Projekt springen.", "Passt der Fokus nicht, zeigt „Passt heute nicht“ den nächsten Vorschlag. „Anderen Fokus wählen“ oder der Stift öffnet ein Fenster: Dort sprichst du einen eigenen Fokus ein oder wählst etwas von heute. „Automatisch wählen“ überlässt es wieder work/place.", "Klick links auf einen Termin, dann zeigt die Mitte Vorbereitung, Personen und offene Punkte dazu.", "Rechts „Zu tun heute“: „Erledigt“ hakt ab, „Auf morgen“ verschiebt, „Zeit finden“ sucht bei Vorbereitungen eine freie Stelle im Kalender. Die Filter Alle, Mit Frist, Kurz und Vorbereitung schränken die Liste ein.", "Ganz unten steht „Weiterarbeiten“ mit deinen letzten Projekten und daneben die Verlaufsleiste: jeder Tag eine Spalte, jeder Punkt ein Eintrag aus deinen Notizen. Fährst du darüber, wird der Tag groß und zeigt, was war. Ein Klick reist in der Zeitreise dorthin.", "Den Zeitraum der Leiste wählst du zwischen 2 Wochen und 1 Jahr, auch mit dem Mausrad. „Anpassen“ legt fest, was sie zeigt, oder blendet sie aus. Termine reichen 21 Tage zurück, alles andere so weit wie deine Notizen."],
   v: "Abhaken setzt [x] und das Datum an die Aufgabe in der Notiz."},
  {id: "vorbereitung", t: "Termine vor- und nachbereiten", i: "cal", img: "heute", w: "Zu jedem Gespräch stellt die KI zusammen, was du wissen musst. Danach hältst du mit wenigen Sätzen fest, was herauskam.",
   s: ["Auf „Heute“ klickst du links einen Termin an. In der Mitte steht dann das Ziel, wer dabei ist, die Gesprächspunkte und was noch offen ist.",
@@ -7542,8 +7588,8 @@ function ktFaden(v){ const sn = String(v.name || "").trim().split(/\s+/).pop().t
  return `<div class="ktfad">${ic("spark")}<b>Der Faden</b><span>${parts.join(" · ")}</span></div>` }
 /* ================= Start ================= */
 load(); setTimeout(aktLoad, 1500);
-setInterval(() => { if(S && PAGE === "heute" && !$("#ovl").classList.contains("on") && !editFocus) R.heute() }, 60000);
-setInterval(() => { if(S && PAGE !== "einstellungen" && !$("#ovl").classList.contains("on") && !editFocus && document.visibilityState === "visible") load() }, 180000);   // Einstellungen: ungespeicherte Eingaben nicht überschreiben
+setInterval(() => { if(S && PAGE === "heute" && !$("#ovl").classList.contains("on")) R.heute() }, 60000);
+setInterval(() => { if(S && PAGE !== "einstellungen" && !$("#ovl").classList.contains("on") && document.visibilityState === "visible") load() }, 180000);   // Einstellungen: ungespeicherte Eingaben nicht überschreiben
 setInterval(async () => { try { const a = await API("/api/status"); if(S){ S.ampel = a; head() } } catch(e){} }, 30000);
 </script>
 </body>

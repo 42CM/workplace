@@ -8150,9 +8150,16 @@ class Handler(c.Handler):
                 HOOKS["icon_changed"]()
                 return ok({"face": f.exists()})
             if path == "/api/v2/focus":
+                if "mark" in req:       # Eintrag abhaken (done), heute auslassen (skip) oder beides zurücknehmen (leer)
+                    key, mark = str(req.get("key") or "")[:400], str(req.get("mark") or "")
+                    if not key or mark not in ("", "done", "skip"):
+                        raise c.Conflict("Ungültige Angabe")
+                    state_update(lambda st: neu.focus_mark(st, key, mark, today))
+                    ui_refresh_soon()
+                    return ok()
                 d_ = str(req.get("date") or today.isoformat())[:10]
-                txt = str(req.get("text") or "").strip()[:200]
-                state_update(lambda st: st.setdefault("focus", {}).__setitem__(d_, txt))
+                txt, ref = str(req.get("text") or "").strip()[:200], str(req.get("ref") or "")[:400]
+                state_update(lambda st: neu.focus_set(st, d_, txt, ref))
                 ui_refresh_soon()
                 return ok({"focus": txt})
             if path == "/api/v2/slot":

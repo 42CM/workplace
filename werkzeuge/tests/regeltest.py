@@ -1521,6 +1521,21 @@ class Review216(unittest.TestCase):
         self.assertIn("--prefix=%s/" % name[:-4], yml)
         self.assertIn("<code>%s</code>" % name, (self.wurzel / "website" / "installation.py").read_text(encoding="utf-8"))
 
+    def test_focus_marks_and_reference(self):
+        today, st = dt.date(2027, 1, 4), {"focus_off": {"task|alt": {"mark": "done", "date": "2026-10-01"}}}
+        neu.focus_mark(st, "meet|a", "skip", today)
+        neu.focus_mark(st, "meet|b", "done", today)
+        self.assertEqual(neu.focus_off(st, today), {"meet|a": "skip", "meet|b": "done"})      # zu alte Einträge sind weg
+        self.assertEqual(neu.focus_off(st, today + dt.timedelta(days=1)), {"meet|b": "done"})  # „heute nicht“ gilt nur heute
+        plan = neu.focus_done_prep([{"key": "a", "status": "fehlt", "suggest": [1]}, {"key": "b", "status": "fehlt", "suggest": [1]}], st)
+        self.assertEqual([(p["status"], p["suggest"]) for p in plan], [("fehlt", [1]), ("ok", [])])
+        neu.focus_set(st, "2027-01-04", "A", "meet|a")      # wer den Eintrag wieder wählt, hebt „heute nicht“ auf
+        self.assertEqual((st["focus_ref"], neu.focus_off(st, today)), ({"2027-01-04": "meet|a"}, {"meet|b": "done"}))
+        neu.focus_set(st, "2027-01-04", "Eigener Text")
+        self.assertEqual((st["focus"], st["focus_ref"]), ({"2027-01-04": "Eigener Text"}, {}))
+        neu.focus_mark(st, "meet|b", "", today)
+        self.assertEqual(neu.focus_off(st, today), {})
+
     def test_smallest_font_is_12_pixels(self):
         # 7px: die verkleinerte Seite im Muster der Schriftwahl, kein Text zum Lesen
         self.assertEqual(sorted(set(re.findall(r"font-size:(?:[0-9]|1[01])(?:\.\d+)?px", self.app)) - {"font-size:7px"}), [])
