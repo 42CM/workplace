@@ -97,9 +97,10 @@ jobs:
           $t = New-Object System.Net.Sockets.TcpClient "api.github.com", 443; $s = New-Object System.Net.Security.SslStream $t.GetStream()
           $s.AuthenticateAsClient("api.github.com"); $chain.Build([System.Security.Cryptography.X509Certificates.X509Certificate2]$s.RemoteCertificate) | Out-Null; $s.Dispose(); $t.Dispose()
           $root = $chain.ChainElements[$chain.ChainElements.Count - 1].Certificate; "Stammzertifikat: $($root.Subject)"
-          Get-ChildItem Cert:\LocalMachine\Root, Cert:\LocalMachine\AuthRoot, Cert:\CurrentUser\Root | Where-Object Subject -eq $root.Subject | ForEach-Object { try { Remove-Item $_.PSPath -Force } catch { "Bleibt: $_" } }
+          Get-ChildItem Cert:\LocalMachine\Root, Cert:\LocalMachine\AuthRoot, Cert:\CurrentUser\Root | Where-Object { $_.Subject -eq $root.Subject -or $_.Subject -match 'Sectigo|USERTrust|COMODO|AAA Certificate' } | ForEach-Object { "Entfernt: $($_.Subject)"; try { Remove-Item $_.PSPath -Force } catch { "Bleibt: $_" } }
           $py = "$env:LOCALAPPDATA\Programs\Workplace\.venv\Scripts\python.exe"
-          & $py -c "import urllib.request; urllib.request.urlopen('https://api.github.com/zen', timeout=20); print('Python allein: verbunden')" 2>&1 | Select-Object -Last 1
+          & $py -c "import urllib.request; urllib.request.urlopen('https://api.github.com/zen', timeout=20); print('Python allein: verbunden')" 2>&1 | Tee-Object -Variable allein | Select-Object -Last 1
+          if ("$allein" -match "verbunden") { "::warning::Der Fehler ließ sich hier nicht nachstellen, Python fand noch ein Stammzertifikat." }
           $env:PYTHONPATH = "$env:LOCALAPPDATA\Programs\Workplace"
           & $py -c "import certificates, urllib.request, urllib.error; assert certificates.use_system()
           try: urllib.request.urlopen('https://api.github.com/zen', timeout=30)
