@@ -64,12 +64,18 @@
     });
   });
 })();
-/* Design-Sets: wechseln alle 3 Sekunden, Klick wählt eins aus und hält an */
+/* Bilder zum Durchklicken: wechseln von selbst, solange sie im Blick sind. Maus oder Tastatur darauf hält an, ein Klick wählt aus und beendet den Wechsel */
 document.querySelectorAll(".dsw").forEach(function (w) {
-  var bs = w.querySelectorAll(".dtabs button"), is = w.querySelectorAll(".dimgs img"), i = 0, t;
-  function show(n) { i = n; bs.forEach(function (b, k) { b.classList.toggle("on", k === n) }); is.forEach(function (m, k) { m.classList.toggle("on", k === n); if (k === (n + 1) % is.length) m.loading = "eager" }) }
-  bs.forEach(function (b, k) { b.addEventListener("click", function () { clearInterval(t); show(k) }) });
-  if (!matchMedia("(prefers-reduced-motion: reduce)").matches) t = setInterval(function () { show((i + 1) % is.length) }, 3000);
+  var bs = w.querySelectorAll(".dtabs button"), is = w.querySelectorAll(".dimgs a"), i = 0, t, seen = false, held = false, done = false;
+  function fetch(n) { is[n].querySelectorAll("img[data-src]").forEach(function (m) { m.src = m.getAttribute("data-src"); m.removeAttribute("data-src") }) }
+  function show(n) { i = n; fetch(n); bs.forEach(function (b, k) { b.classList.toggle("on", k === n); b.setAttribute("aria-pressed", k === n) }); is.forEach(function (m, k) { m.classList.toggle("on", k === n) }) }
+  function run() { clearInterval(t); if (seen && !held && !done) t = setInterval(function () { show((i + 1) % is.length); fetch((i + 1) % is.length) }, 4000) }
+  function hold(h) { return function () { held = h; run() } }
+  bs.forEach(function (b, k) { b.addEventListener("click", function () { done = true; run(); show(k) }) });
+  w.addEventListener("pointerenter", function (e) { if (e.pointerType === "mouse") hold(true)() }); w.addEventListener("pointerleave", hold(false));
+  w.addEventListener("focusin", hold(true)); w.addEventListener("focusout", hold(false));
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches || !("IntersectionObserver" in window)) return;
+  new IntersectionObserver(function (es) { seen = es[es.length - 1].isIntersecting; if (seen) fetch(1); run() }, {threshold: .5}).observe(w);
 });
 /* Datenschutz: Besucherstatistik (Umami) in diesem Browser ab- oder wieder einschalten.
    Umami sendet nichts, solange im Browserspeicher „umami.disabled“ gesetzt ist. Der Eintrag entsteht nur durch Klick. */
