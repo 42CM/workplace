@@ -896,6 +896,21 @@ def _():
     x = next(s for s in v["suggestions"] if s["target_table"] == "work_package")
     plan("accept", ids=[x["id"]]); v = plan("reject", ids=[s["id"] for s in v["suggestions"] if s["id"] != x["id"]])
     ist("übernommen und verworfen", [len(v["packages"]), len(v["suggestions"])], [2, 0])
+    # Angebot, Aufwand, Logbuch, Auswertung und Projektbild
+    plan("save", table="project_plan", data={"day_rate_cents": 90000}); f = plan("offer_fix")["new"]
+    ist("Fassung als Word im Projektordner", (V / f["file"]).is_file(), True)
+    ist("Stand der Fassung", [plan("offer_status", id=f["id"], status="sent") and None, plan("view")["versions"][0]["status"]], [None, "sent"])
+    pid = plan("view")["packages"][0]["id"]
+    plan("save", table="time_entry", data={"package_id": pid, "worked_on": tag(0), "days": "0,5", "activity": "Leitfaden Probe"})
+    ist("Aufwand in der Datei", steht("Leitfaden Probe"), True)
+    n = plan("save", table="log_entry", data={"kind": "change", "text": "Workshop Probe", "extra_days": 1})["new"]
+    ist("Änderungsantrag als Word", (V / plan("change_word", id=n)["new"]["file"]).is_file(), True)
+    plan("change_package", id=n); ist("Änderung wird Paket", [x["name"] for x in plan("view")["packages"]][-1], "Workshop Probe")
+    plan("save", table="evaluation", data={"kind": "interim", "goal_answer": "Antwort Probe"}); ist("Auswertung in der Datei", steht("Antwort Probe"), True)
+    ist("Bericht als Word", (V / plan("report_word")["new"]["file"]).is_file(), True)
+    plan("save", table="work_package", id=pid, data={"strand": "Strang Probe"})
+    ist("Projektbild kennt den Strang", "Strang Probe" in [x[1] for x in post("/api/v3/picture", project=p)["lanes"]], True)
+    plan("strand", entry="probe", strand="Strang Probe", hidden=True)
     do("save", typ="person", id=zeile("person", "Paula Probe")["id"], data={"name": "Paula Probe-Neu"})
     ist("umbenannte Person", [plan("view")["packages"][0]["responsible"], steht("[[Paula Probe-Neu]]")], ["Paula Probe-Neu", True])
 
@@ -1117,13 +1132,13 @@ OHNE_EINTRAG = {
 @fall("Vollständig: jeder Aufruf der Oberfläche ist geprüft oder begründet")
 def _():
     web = Path(__file__).resolve().parents[2] / "web"
-    q = "".join((web / f).read_text(encoding="utf-8") for f in ("cockpit.html", "float.html", "zeitreise.js", "spiel.js", "project-window.js"))
+    q = "".join((web / f).read_text(encoding="utf-8") for f in ("cockpit.html", "float.html", "zeitreise.js", "spiel.js", "project-window.js", "project-picture.js"))
     frei = [x for s in OHNE_EINTRAG.values() for x in s.split()]
     teil = tuple(benutzt)      # im Quelltext steht manchmal nur der Anfang eines Wegs, der Rest wird angehängt
     wege = {p.rstrip("/") for p in re.findall(r"[\"'`](/api/[A-Za-z0-9/_-]+)", q)}
     ist("Meldung schließen", post("/api/msg/dismiss", id="gibt-es-nicht") is not None, True)
     ist("Wege ohne Prüfung", sorted(p for p in wege if p not in benutzt and not any(b.startswith(p + "/") for b in teil) and not any(fnmatch.fnmatch(p, f) or f == p + "/*" for f in frei)), [])
-    frei_op = {"open_dir", "open_vault", "open_tpl", "search",      # öffnet oder sucht nur
+    frei_op = {"open_dir", "open_vault", "open_tpl", "search", "offer_show",      # öffnet oder sucht nur
                "pin_project",                           # angeheftete Projekte: Ansicht, gemerkt in den Einstellungen
                "add", "alt", "vor"}                     # Beiträge für Social Media
     ist("Aktionen ohne Prüfung", sorted(set(re.findall(r"\bop: ?\"([a-z_]+)\"", q)) - befehle - frei_op), [])

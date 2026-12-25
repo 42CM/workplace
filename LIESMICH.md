@@ -30,6 +30,21 @@ Eng begrenzt und mit Sicherungskopie: Aufgaben abhaken, verschieben oder ins Arc
 
 work/place ist kostenlos und wird ohne Gewähr bereitgestellt. Es gibt keinen Support. Die Nutzung geschieht auf eigene Verantwortung. Soweit gesetzlich zulässig, haftet der Herausgeber nicht für Schäden oder Datenverluste. Bitte sichere deine Daten selbst. Mehr unter „Rechtliche Hinweise“. Lizenz: EUPL-1.2 (Datei LICENSE). Die ausführliche Fassung steht in der README und im Handbuch.
 
+## Neu in 2.1.17
+
+Das Projektmanagement begleitet ein Projekt jetzt vom Angebot bis zum Abschlussbericht. Gepflegt wird weiter nur eine Liste, die Arbeitspakete.
+
+- **Angebot und Kosten:** Aus Paketen, Tagen, Tagessatz und Sachkosten entsteht das Angebot. work/place nennt vor dem Versand fehlende Angaben und speichert jede Fassung als Word-Datei, auf Wunsch in deiner Vorlage. Weicht der Plan später vom angenommenen Angebot ab, steht das im Fenster. Das Budget des Kunden ist vom eigenen Honorar getrennt.
+- **Aufwand:** Ein gesprochener Satz genügt, um geleistete Tage festzuhalten. Du siehst, was noch nötig ist und ob das Vereinbarte reicht. Der Leistungsnachweis entsteht als Word-Datei.
+- **Logbuch:** Risiken, Entscheidungen, Änderungen und offene Fragen stehen an einem Ort. Aus einer Änderung wird ein Änderungsantrag und nach der Bestätigung ein Arbeitspaket. Die KI sucht auf Wunsch nach Lücken im Plan.
+- **Evaluation:** Messwerte im Verlauf, eine Auswertung mit vier Fragen, Erfahrungen für das nächste Projekt und ein Abschlussbericht als Word-Datei. Die KI bereitet auf Wunsch einen Entwurf vor.
+- **Projektbild:** Ein eigenes Fenster zeigt das Projekt als Linienplan, Matrix, Netzwerk und Relief. In der Präsentation für Kunden und Gremien stehen Rollen statt Namen, Vertrauliches und offene Punkte bleiben draußen, solange du sie nicht freigibst.
+- **Schreibtisch:** Die Kachel „Stand“ nennt auch das Angebot und die nächste Entscheidung und öffnet das Projektbild.
+- **Honorar bleibt intern:** Tagessatz, Preis und Aufwand stehen nicht im Statusbericht, im Abschlussbericht oder im Projektbild.
+- **Behoben:** Personen aus Gesprächsnotizen mit dem Feld „personen“ zählen jetzt in Arbeitsbilanz, Wissensnetz und Radar mit.
+
+Vor der Umstellung legt work/place eine Kopie der Datenbank an.
+
 ## Neu in 2.1.16
 
 Jedes Projekt bekommt ein Projektmanagement in einem eigenen Fenster.

@@ -41,6 +41,7 @@ import daten
 import kern as K
 import bilanz
 import landmarks
+import word_file
 import workplace
 import mobil
 import unterwegs
@@ -49,8 +50,11 @@ import vorschlag
 import lernen
 import aufgaben
 import office
+import offer
 import plan_ai
+import project_picture
 import project_plan
+import project_reports
 import secrets
 import social
 import mimetypes
@@ -76,6 +80,7 @@ HOOKS["pick_folder"] = lambda start="": None      # Ordner-Auswahl der Desktop-H
 HOOKS["doc_window"] = lambda rel: False             # Dokument in eigenem Fenster (ab 2.0.63); ohne Hülle öffnet der Browser es
 HOOKS["doc_window_close"] = lambda rel: False
 HOOKS["project_window"] = lambda name, place="": False      # Projektmanagement in eigenem Fenster (ab 2.1.16); ohne Hülle öffnet es der Browser
+HOOKS["project_full"] = lambda art: False            # Vollbild für das Projektbild (ab 2.1.17)
 HOOKS["doc_full"] = lambda art: False                # Vollbild und Präsentation im Editorfenster (ab 2.1.4); ohne Hülle macht das der Browser
 
 # ======================================================================= Einstellungen
@@ -2079,17 +2084,128 @@ def plan_view(cfg, vault, name):
         last = k.db.execute("SELECT nr, text FROM protokoll WHERE typ = ? AND ref_id = ? AND zurueck IS NULL AND aktion <> 'zurückgenommen' ORDER BY nr DESC LIMIT 1",
                             (project_plan.LOG_TYPE, pid)).fetchone()
         v["last"] = {"nr": last["nr"], "text": last["text"]} if last else None
-        return v
+        return project_plan.review(k, v)
     v = workplace.kern_read(vault, read)
     if not v["plan"].get("objective") and v["plan"].get("objective_note") is None and v["project"]["path"]:      # vor dem ersten Eintrag: Ziel von der Pinnwand zeigen
         try:
             v["plan"]["objective"] = workplace.read_pin(c.read(c.safe_path(vault, v["project"]["path"])) or "")["ziel"]
         except (OSError, c.Conflict):
             pass
+    v["preview"] = offer.blocks(offer.snapshot(v, plan_sender(cfg), v["offer"]["version"]))
+    v["report"] = project_reports.final_report(v, v["evaluations"][0] if v["evaluations"] else None, plan_sender(cfg), project_plan.reached)
+    v["templates"] = [{"rel": f["rel"], "name": f["name"]} for f in offer_templates(vault, cfg, v["project"]["kunde"])]
+    v["me"] = (cfg["app"].get("user_name") or "").strip()
+    for x in v["versions"]:
+        x["file"] = bool(x["file_path"]) and (vault / x["file_path"]).is_file()
     v["job"] = _plan_jobs.get(v["project"]["id"])
     v["ai"] = bool(c.find_claude()) and _claude["status"] not in ("abgemeldet", "fehlt")
     v["today"] = dt.date.today().isoformat()
     return v
+
+
+def picture_get(cfg, name):
+    """Stand für das Projektbild. „loading“ heißt: Die Auswertung der Notizen läuft noch, bis dahin steht nur da, was im Plan steht."""
+    vault = Path(cfg["vault_path"])
+    if not workplace.kern_on(vault):
+        raise c.Conflict("Das Projektbild braucht die Datenbank. Einrichten unter Einstellungen › Datenbank.")
+    A, data = plan_sender(cfg), analyse_get(cfg)
+
+    def read(k):
+        org = lambda r: k.name_of("organisation", r["organisation_id"])
+        return project_plan.view(k, name), project_plan.picture_choice(k, name), {r["name"]: {"position": r["funktion"], "organisation": org(r)} for r in k.rows("person")}
+    v, choice, contacts = workplace.kern_read(vault, read)
+    B = data.get("bilanz") if not data.get("loading") else None
+    return dict(project_picture.build(v, B if B and "items" in B else None, choice, contacts, A["name"], A["company"], dt.date.today().isoformat()),
+                loading=bool(data.get("loading") and not data.get("error")), refreshing=bool(data.get("refreshing")), note=(B or {}).get("error") or data.get("error") or "")
+
+
+def plan_sender(cfg):
+    A = cfg.get("app") or {}
+    return {"name": str(A.get("user_name") or "").strip(), "company": str(A.get("company") or "").strip()}
+
+
+def offer_templates(vault, cfg, client=""):
+    """Word templates for the offer: the own ones first, then those of the client."""
+    tpl = vorlagen.status(vault, cfg, client)
+    L = [f for part in ("own", "kunde") for f in (tpl.get(part) or {}).get("files") or [] if f["rel"].lower().endswith((".dotx", ".docx"))]
+    return sorted(L, key=lambda f: f["role"] != "angebot" and "angebot" not in f["name"].lower())
+
+
+def offer_file(vault, cfg, k, name, title, blocks, template=""):
+    """Write a Word file into the folder "Dokumente" of the project. Returns the path in the vault. Never replaces a file."""
+    p = k.get("projekt", project_plan.project_id(k, name))
+    d = p["notiz_pfad"].rsplit("/", 1)[0] if "/" in (p["notiz_pfad"] or "") else ""
+    folder = vorlagen.out_dir(vault, k.name_of("organisation", p["kunde_id"]), d)
+    tpl = None
+    if template:
+        tpl = vault / template
+        if not c.inside(vault, tpl) or not tpl.is_file():
+            raise c.Conflict("Die Vorlage „%s“ gibt es nicht mehr. Bitte eine andere wählen." % template.split("/")[-1])
+    stem = "%s_%s" % (dt.date.today().strftime("%y-%m-%d"), vorlagen.safe_name(title))
+    for n in range(1, 200):
+        rel = "%s/%s%s.docx" % (folder, stem, "" if n == 1 else " (%d)" % n)
+        try:
+            word_file.write(vault / rel, blocks, tpl)
+            return rel
+        except FileExistsError:
+            continue
+        except word_file.TemplateError as ex:
+            raise c.Conflict(str(ex))
+        except OSError as ex:
+            raise c.Conflict("Die Word-Datei ließ sich nicht schreiben: %s" % (ex.strerror or ex))
+    raise c.Conflict("Im Ordner liegen schon zu viele Dateien mit diesem Namen.")
+
+
+def offer_act(cfg, vault, name, op, s):
+    """Fix a version of the offer, write its Word file, change its status, or create a timesheet. Returns what the window reports."""
+    def run(k):
+        v = project_plan.view(k, name)
+        if op == "offer_fix":
+            if not [a for a in v["packages"] if not a["optional"]]:
+                raise c.Conflict("Ein Angebot braucht mindestens ein Arbeitspaket.")
+            o = offer.snapshot(v, plan_sender(cfg), v["offer"]["version"])
+            title = "Angebot %s %s Fassung %d" % (o["project"], o["number"], o["version"])
+            rel = offer_file(vault, cfg, k, name, title, offer.blocks(o), v["plan"].get("offer_template") or "")
+            try:
+                rid = project_plan.add_version(k, name, "offer", o["number"], o, o["costs"]["net"], rel)
+            except Exception:       # without the entry the file would belong to nothing
+                (vault / rel).unlink(missing_ok=True)
+                raise
+            return {"id": rid, "file": rel}
+        if op == "offer_word":
+            x = project_plan.version_content(k, name, s("id"))
+            if x["kind"] != "offer":
+                raise c.Conflict("Dieses Dokument bitte neu erstellen.")
+            o = x["content"]
+            rel = offer_file(vault, cfg, k, name, "Angebot %s %s Fassung %d" % (o["project"], o["number"], o["version"]), offer.blocks(o), v["plan"].get("offer_template") or "")
+            project_plan.set_version_file(k, name, s("id"), rel)
+            return {"id": s("id"), "file": rel}
+        if op == "offer_status":
+            return {"id": s("id"), "phase": project_plan.set_version_status(k, name, s("id"), s("status"))}
+        if op in ("change_word", "report_word"):
+            who, tpl = plan_sender(cfg), v["plan"].get("offer_template") or ""
+            if op == "change_word":
+                x = next((x for x in v["log"] if x["id"] == s("id") and x["kind"] == "change"), None)
+                if not x:
+                    raise c.Conflict("Eintrag nicht gefunden. Bitte neu laden.")
+                kind, number, title, B = "change", "Änderung %d" % x["number"], "Änderungsantrag %d %s" % (x["number"], v["project"]["name"]), project_reports.change_request(v, x, who)
+            else:
+                ev = v["evaluations"][0] if v["evaluations"] else None
+                kind, number = "final", project_reports.KINDS[(ev or {}).get("kind") or "final"]
+                title, B = "%s %s" % (number, v["project"]["name"]), project_reports.final_report(v, ev, who, project_plan.reached)
+            rel = offer_file(vault, cfg, k, name, title, B, tpl)
+            return {"id": project_plan.add_version(k, name, kind, number, {"blocks": B}, None, rel), "file": rel}
+        try:
+            a, b = [dt.date.fromisoformat(s(x)).isoformat() for x in ("from", "to")]
+        except ValueError:
+            raise c.Conflict("Bitte Beginn und Ende des Zeitraums eintragen.")
+        B, n = offer.timesheet(v, a, b, plan_sender(cfg))
+        if not n:
+            raise c.Conflict("In diesem Zeitraum ist kein abrechenbarer Aufwand eingetragen.")
+        rel = offer_file(vault, cfg, k, name, "Leistungsnachweis %s %s bis %s" % (v["project"]["name"], a, b), B, v["plan"].get("offer_template") or "")
+        rid = project_plan.add_version(k, name, "timesheet", "%s bis %s" % (offer.day(a), offer.day(b)), {"date": dt.date.today().isoformat(), "from": a, "to": b, "blocks": B}, None, rel)
+        return {"id": rid, "file": rel}
+    return workplace.kern_read(vault, run)
 
 
 def task_key(t):
@@ -2163,7 +2279,7 @@ def plan_tasks_create(vault, cfg, name, ids):
     return out
 
 
-def plan_voice(cfg, vault, name, text):
+def plan_voice(cfg, vault, name, text, place="Aufnahme vom "):
     """Gesprochene Beschreibung → Auftrag an die KI. Das Ergebnis sind Vorschläge, siehe plan_job_done."""
     text = str(text or "").strip()
     if len(text) < 5:
@@ -2177,7 +2293,22 @@ def plan_voice(cfg, vault, name, text):
     if (_plan_jobs.get(pid) or {}).get("state") == "waiting":
         raise c.Conflict("Die KI arbeitet noch an der letzten Aufnahme zu diesem Projekt.")
     _plan_jobs[pid] = {"state": "waiting", "text": text}
-    enqueue("plan", {"project": pid, "text": text, "prompt": plan_ai.prompt(v, text)}, front=True)
+    enqueue("plan", {"project": pid, "text": text, "prompt": plan_ai.prompt(v, text), "place": place}, front=True)
+
+
+def plan_draft(cfg, vault, name, op):
+    """The AI drafts answers for the evaluation, or looks for gaps in the project. Both only become suggestions."""
+    v = workplace.kern_read(vault, lambda k: project_plan.review(k, project_plan.view(k, name)))
+    facts = workplace.kern_read(vault, lambda k: project_plan.report(k, name))
+    if not v["packages"] and not v["goals"]:
+        raise c.Conflict("Dafür braucht es zuerst Arbeitspakete oder Ziele.")
+    if op == "review_draft":
+        text = "Schreib aus den folgenden Angaben Entwürfe für alle Felder von „evaluation“, je Feld zwei bis vier sachliche Sätze. Nur belegen, was hier steht. Was offen ist, als offen benennen. Keine anderen Teile ausfüllen.\n\n"
+        text += "\n".join([facts] + ["- " + x for f in project_plan.ANSWERS[:4] for x in v["facts"][f]] + ["- Nur für lessons_answer, in keinem anderen Feld nennen: " + x for x in v["facts"]["lessons_answer"]])
+    else:
+        text = "Suche in den folgenden Angaben höchstens fünf Lücken: betroffene Stellen, die nirgends vorkommen, ungeprüfte Annahmen, offene Folgen, Fragen ohne Antwort. Schreib jede als Eintrag in „log“ mit kind question oder risk, einem Satz und einem Vorschlag in action. Nichts nennen, was im Logbuch schon steht. Keine anderen Teile ausfüllen.\n\n"
+        text += "\n".join([facts] + ["- Annahmen: " + v["plan"].get("assumptions", "")] + ["- Beteiligt: %s, %s, %s" % (x["name"], x["role"] or x["position"] or "ohne Rolle", x["organisation"] or "ohne Organisation") for x in v["people"]])
+    plan_voice(cfg, vault, name, text, "Entwurf der KI vom " if op == "review_draft" else "Prüfung der KI vom ")
 
 
 def plan_job_done(j, p):
@@ -2189,13 +2320,24 @@ def plan_job_done(j, p):
             found = plan_ai.parse(Path(j["log"]).read_text(encoding="utf-8", errors="ignore"))
             if found is not None:
                 with workplace.kern_of(Path(load_cfg()["vault_path"])) as k:
-                    n = len(project_plan.suggest(k, pid, found, "", "Aufnahme vom " + dt.datetime.now().strftime("%d.%m.%Y, %H:%M Uhr")))
+                    n = len(project_plan.suggest(k, pid, found, "", p.get("place", "Aufnahme vom ") + dt.datetime.now().strftime("%d.%m.%Y, %H:%M Uhr")))
                 res = {"state": "done", "n": n}
                 if not n:
-                    res.update(state="error", error="In der Aufnahme stand nichts Neues für den Plan.", text=p["text"])
+                    res.update(state="error", error="In der Aufnahme stand nichts Neues für den Plan." if p.get("place", "Aufnahme vom ") == "Aufnahme vom " else "Die KI hat nichts Neues gefunden.", text=p["text"])
     except Exception:
         traceback.print_exc()
+    if p.get("place", "Aufnahme vom ") != "Aufnahme vom ":      # an instruction of the app, not a recording somebody would want back
+        res.pop("text", None)
     _plan_jobs[pid] = res
+
+
+def plan_value(x):
+    """Ein Feld zum Vergleichen: 60, 60.0 und „60“ sind derselbe Wert, leer und nicht vorhanden auch."""
+    t = str(x if x is not None else "").strip()
+    try:
+        return "%g" % float(t.replace(",", "."))
+    except ValueError:
+        return t
 
 
 def plan_act(cfg, req):
@@ -2215,6 +2357,9 @@ def plan_act(cfg, req):
     if op == "voice":
         plan_voice(cfg, vault, name, req.get("text"))
         return plan_view(cfg, vault, name)
+    if op in ("review_draft", "gaps_draft"):
+        plan_draft(cfg, vault, name, op)
+        return plan_view(cfg, vault, name)
     if op == "job_seen":
         _plan_jobs.pop(workplace.kern_read(vault, lambda k: project_plan.project_id(k, name)), None)
         return plan_view(cfg, vault, name)
@@ -2227,7 +2372,13 @@ def plan_act(cfg, req):
         aufr_sync(vault)
         workplace.kern_read(vault, lambda k: project_plan.link_task(k, name, new, s("package"), s("parent")))
         notes = True
-    elif op in ("save", "remove", "order", "link", "meeting", "accept", "reject", "undo"):
+    elif op == "offer_show":
+        x = workplace.kern_read(vault, lambda k: project_plan.version_content(k, name, s("id")))
+        return {"blocks": offer.blocks(x["content"]) if x["kind"] == "offer" else x["content"]["blocks"], "title": x["number"], "version": x["version"]}
+    elif op in ("offer_fix", "offer_word", "offer_status", "timesheet", "change_word", "report_word"):
+        new = offer_act(cfg, vault, name, op, s)
+        notes = True
+    elif op in ("save", "remove", "order", "change_package", "strand", "link", "meeting", "accept", "reject", "undo"):
         tid = task_numbered(vault, name, s("tid")) if op == "link" else ""
         notes = tid != s("tid") and op == "link"
         tasks = plan_tasks_create(vault, cfg, name, ids) if op == "accept" else {}
@@ -2236,14 +2387,18 @@ def plan_act(cfg, req):
         def write(k):
             if op == "save":
                 if req.get("before") and s("id"):       # anderes Fenster, die KI oder ein zweiter Klick waren schneller
-                    row = next((x for part in ("packages", "milestones", "goals") for x in project_plan.view(k, name)[part] if x["id"] == s("id")), {})
+                    row = next((x for part in ("packages", "milestones", "goals", "log", "evaluations") for x in project_plan.view(k, name)[part] if x["id"] == s("id")), {})
                     for f, old in req["before"].items():
-                        if f in row and f in data and str(row[f] if row[f] is not None else "") not in (str(old if old is not None else ""), str(data[f] if data[f] is not None else "")):
+                        if f in row and f in data and plan_value(row[f]) not in (plan_value(old), plan_value(data[f])):
                             raise c.Conflict("„%s“ wurde inzwischen an anderer Stelle geändert. Der neue Stand ist jetzt geladen." % project_plan.FIELD_LABELS.get(f, f))
                 personen_anlegen(k, req.get("new_people"))
                 return project_plan.save(k, name, s("table"), data, s("id") or None)
             if op == "remove":
                 return project_plan.remove(k, name, s("table"), s("id"))
+            if op == "change_package":
+                return project_plan.change_to_package(k, name, s("id"))
+            if op == "strand":
+                return project_plan.assign_entry(k, name, s("entry"), req.get("strand"), req.get("hidden"))
             if op == "order":
                 return project_plan.order(k, name, s("table"), ids)
             if op == "link":
@@ -4549,13 +4704,17 @@ def werk_prompt(cfg, req):
             f.relative_to(vault.resolve())
         except ValueError:
             raise c.Conflict("Quelle liegt nicht im Vault: " + s)
-    facts = ""
+    facts = offered = ""
     if req.get("project") and workplace.kern_on(vault):
         try:
+            if req.get("kind") == "angebot":
+                v = workplace.kern_read(vault, lambda k: project_plan.view(k, str(req["project"])))
+                if v["packages"]:
+                    offered = offer.plain(offer.blocks(offer.snapshot(v, plan_sender(cfg), v["offer"]["version"])))
             facts = workplace.kern_read(vault, lambda k: project_plan.report(k, str(req["project"])))
         except Exception:                   # das Dokument entsteht auch ohne die Angaben aus dem Plan
             traceback.print_exc()
-    return vorlagen.build_prompt(vault, cfg, dict(req, sources=srcs, plan_facts=facts), kontext)
+    return vorlagen.build_prompt(vault, cfg, dict(req, sources=srcs, plan_facts=facts, offer_facts=offered), kontext)
 
 
 # ---------------------------------------------------------------- Dokumente mit KI ändern (ab 2.0.62), Chat und Fragen (ab 2.0.63)
@@ -7907,12 +8066,12 @@ class Handler(c.Handler):
                 return self.send(404, json.dumps({"error": "nicht gefunden"}))
             if path == "/float":
                 return self.send(200, lang_page("float.html"), "text/html; charset=utf-8")
-            if path == "/project":           # Fenster „Projektmanagement“
+            if path in ("/project", "/picture"):           # Fenster „Projektmanagement“ und „Projektbild“
                 A_ = load_cfg()["app"]
-                page = lang_page("project-window.html").decode("utf-8").replace("<html ", '<html data-theme="%s"%s ' % (
+                page = lang_page("project-window.html" if path == "/project" else "project-picture.html").decode("utf-8").replace("<html ", '<html data-theme="%s"%s ' % (
                     re.sub(r"[^a-z]", "", str(A_.get("theme") or "klassisch")), " data-dark" if A_.get("theme_dark") else ""), 1)
                 return self.send(200, page.encode("utf-8"), "text/html; charset=utf-8")
-            if path in ("/project-window.js", "/project-window.css"):
+            if path in ("/project-window.js", "/project-window.css", "/project-picture.js", "/project-picture.css"):
                 return self.send(200, (c.WEB_DIR / path[1:]).read_bytes(), ("text/css" if path.endswith("css") else "application/javascript") + "; charset=utf-8")
             if path == "/api/ui":
                 # Nach einer Aktion läuft der Neuaufbau schon (want > have): nicht noch einen zweiten erzwingen, nur auf den laufenden warten.
@@ -8497,6 +8656,8 @@ class Handler(c.Handler):
                 return ok(wp_act(load_cfg(), req))
             if path == "/api/v3/plan":       # Fenster „Projektmanagement“
                 return ok(plan_act(load_cfg(), req))
+            if path == "/api/v3/picture":    # Fenster „Projektbild“
+                return ok(picture_get(load_cfg(), str(req.get("project") or "")))
             if path == "/api/v2/kunde/people":
                 cfg = load_cfg()
                 return ok(workplace.kunde_people(Path(cfg["vault_path"]), str(req.get("kunde") or ""), cfg.get("self_names") or []))
@@ -8771,7 +8932,7 @@ class Handler(c.Handler):
                     return ok({"opened": bool(HOOKS[act](rel))})
                 if act == "project_window":
                     return ok({"opened": bool(HOOKS[act](workplace.project(str(req.get("arg") or ""))["name"], str(req.get("place") or "")))})
-                if act == "doc_full":
+                if act in ("doc_full", "project_full"):
                     return ok({"opened": bool(HOOKS[act](str(req.get("arg") or "")))})
                 if act not in ("show_main", "toggle_float", "show_float", "float_opacity", "float_flags", "float_size", "float_hover", "float_drag", "quit", "reload"):
                     raise c.Conflict("Unbekannte Aktion")

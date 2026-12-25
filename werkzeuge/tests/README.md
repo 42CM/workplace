@@ -16,6 +16,8 @@ node werkzeuge/tests/zeitreisetest.js http://127.0.0.1:8801 <arbeitsordner> <erg
 node werkzeuge/tests/praesentationstest.js http://127.0.0.1:8801 <arbeitsordner> <ergebnisordner>
 node werkzeuge/tests/projecttest.js http://127.0.0.1:8801 <arbeitsordner> <ergebnisordner>
 node werkzeuge/tests/projectdesktest.js http://127.0.0.1:8801 <arbeitsordner> <ergebnisordner>
+node werkzeuge/tests/projectoffertest.js http://127.0.0.1:8801 <arbeitsordner> <ergebnisordner>
+node werkzeuge/tests/projectpicturetest.js http://127.0.0.1:8801 <arbeitsordner> <ergebnisordner>
 node werkzeuge/tests/focustest.js http://127.0.0.1:8801 <arbeitsordner> <ergebnisordner>
 node werkzeuge/tests/ersterstart.js http://127.0.0.1:8802 <arbeitsordner-neu> <ergebnisordner>      # Teststand mit --neu
 python werkzeuge/tests/inboxlauf.py http://127.0.0.1:8801 <arbeitsordner>
@@ -37,6 +39,8 @@ node werkzeuge/tests/inboxtest.js http://127.0.0.1:8801 <arbeitsordner> <ergebni
 | `praesentationstest.js` | Editor: Vollbild und Präsentation mit Klick, Tasten und automatischem Lauf, zwei Seiten nebeneinander, ausgeblendete Folien, Rückkehr in den Editor (unter einer Minute) |
 | `projecttest.js` | Fenster „Projektmanagement“: Vorschläge der KI, Pakete, Aufgaben, Personen, Ziele, Zeitplan, Haken aus Obsidian, Unterlage über die Inbox, Löschen und Rückgängig, verglichen mit Notiz und Projektplan auf der Platte (unter einer Minute) |
 | `projectdesktest.js` | Projektschreibtisch und Fenster zusammen: Kachel, Paketname an Aufgaben, Meilensteine im Verlauf, Hinweise, Projektwechsel (unter einer Minute) |
+| `projectoffertest.js` | Angebot und Kosten, Fassungen als Word, Aufwand, Logbuch, Änderungsantrag, Messwerte, Auswertung, Erfahrungen, Abschlussbericht: bedienen und mit Datenbank und Dateien vergleichen (unter zwei Minuten) |
+| `projectpicturetest.js` | Projektbild: Linienplan, Matrix, Netzwerk, Relief, Verlauf, Strang ändern, Ebenen, und dass die Präsentation weder Namen noch Vertrauliches noch Beträge zeigt (unter zwei Minuten) |
 | `focustest.js` | Fokus auf „Heute“: Menü, abhaken und zurücknehmen, auslassen, eigenen Fokus wählen, Notiz, Aufgabe ändern, Dokument, Sprung ins Projekt, auf Deutsch und Englisch (unter einer Minute) |
 | `ersterstart.js` | Erster Start ohne Notizordner: Assistent, Beispiel anlegen, Rundgang mit allen Stationen, eigener Ordner, zurück ins Beispiel. Braucht einen Teststand mit `--neu` (unter einer Minute) |
 | `inboxlauf.py` | Inbox mit echten Dateien (Word, Excel, PowerPoint, PDF, eingescannte PDF, Ordner): Aufräumen, danach Vergleich mit dem Ordner auf der Platte, Notizen, Vorschläge, Rückgängig, Abbruch der KI. Läuft auch auf Windows und macOS bei GitHub |

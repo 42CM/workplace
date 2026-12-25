@@ -677,6 +677,7 @@ def main():
     S.HOOKS["doc_window_close"] = EDITOR.schliessen
     S.HOOKS["doc_full"] = EDITOR.vollbild
     S.HOOKS["project_window"] = PROJECT.open
+    S.HOOKS["project_full"] = PROJECT.vollbild
     try:
         srv, url = S.start_server()
     except OSError:

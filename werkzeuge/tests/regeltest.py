@@ -27,8 +27,11 @@ import hinweis  # noqa: E402
 import kern as K  # noqa: E402
 import landmarks  # noqa: E402
 import neu  # noqa: E402
+import offer  # noqa: E402
 import plan_ai  # noqa: E402
+import project_picture  # noqa: E402
 import project_plan as pp  # noqa: E402
+import project_reports  # noqa: E402
 import quellen  # noqa: E402
 import quellenvorschlag as qv  # noqa: E402
 import server  # noqa: E402
@@ -1307,6 +1310,73 @@ class ProjectPlan(Basis):
         with K.Kern(self.v) as k:
             self.assertEqual(len(k.rows("person")), 2)
         self.assertTrue((self.v / "System" / "kern vor 2.1.16.db").is_file())
+
+    def test_offer_adds_up_and_a_kept_version_stays(self):
+        m = self.save("milestone", {"name": "Bericht", "due_on": "2027-05-31", "payment_percent": 40})
+        a = self.save("work_package", {"name": "Interviews", "planned_days": "2,5", "expenses_cents": 10000, "milestone_id": m})
+        self.save("work_package", {"name": "Schulung", "planned_days": 4, "optional": True})
+        self.save("project_plan", {"day_rate_cents": 90000, "vat_percent": 19, "billing_type": "fixed"})
+        v = self.view()
+        x = offer.costs(v)
+        self.assertEqual((x["net"], x["vat"], x["gross"]), (235000, 44650, 279650))        # the optional package does not count
+        self.assertEqual([p["sum"] for p in x["payments"]], [94000])
+        o = offer.snapshot(v, {"name": "Alex Beispiel"}, 1)
+        rid = self.do(lambda k: pp.add_version(k, "Strategie", "offer", o["number"], o, o["costs"]["net"]))
+        self.assertEqual(self.do(lambda k: pp.set_version_status(k, "Strategie", rid, "accepted")) or "Beauftragt", "Beauftragt")
+        self.save("work_package", {"planned_days": 5}, a)
+        v = self.view()
+        self.assertEqual(self.do(lambda k: pp.version_content(k, "Strategie", rid))["content"]["costs"]["net"], 235000)
+        self.assertEqual(v["offer"]["difference"]["days"], 2.5)
+
+    def test_own_fee_stays_out_of_reports_and_pictures(self):
+        a = self.save("work_package", {"name": "Interviews", "planned_days": 3, "status": "active"})
+        self.save("project_plan", {"day_rate_cents": 98700, "client_budget_cents": 7654300})
+        self.save("time_entry", {"package_id": a, "worked_on": "2026-12-01", "days": 1})
+        self.save("evaluation", {"kind": "final", "goal_answer": "Ja", "economy_answer": "Angemessen"})
+        v = self.view()
+        report = offer.plain(project_reports.final_report(v, v["evaluations"][0], {"name": "Alex Beispiel"}, pp.reached))
+        facts = json.dumps(workplace.kern_read(self.v, lambda k: pp.report(k, "Strategie")), ensure_ascii=False)
+        picture = json.dumps(self.picture(), ensure_ascii=False)
+        self.assertIn("Interviews", report)
+        for text in (report, facts, picture):
+            for secret in ("987", "Tagessatz", "day_rate"):
+                self.assertNotIn(secret, text)
+        self.assertNotIn("7654300", picture)            # the client's budget may appear in a report to the client, but not in the picture
+
+    def picture(self, items=()):
+        v = self.view()
+        choice = workplace.kern_read(self.v, lambda k: pp.picture_choice(k, "Strategie"))
+        return project_picture.build(v, {"items": list(items), "marks": []}, choice, [], today="2026-12-20")
+
+    def test_log_entries_change_the_plan_only_on_request(self):
+        c1 = self.save("log_entry", {"kind": "change", "text": "Zusätzlicher Workshop", "extra_days": 2, "extra_cents": 150000})
+        self.assertEqual(self.view()["packages"], [])
+        self.do(lambda k: pp.change_to_package(k, "Strategie", c1))
+        v = self.view()
+        self.assertEqual([(p["name"], p["planned_days"]) for p in v["packages"]], [("Zusätzlicher Workshop", 2)])
+        self.assertTrue(v["log"][0]["confirmed_on"])
+        self.undo()
+        self.assertEqual(self.view()["packages"], [])
+        self.save("log_entry", {"kind": "decision", "text": "Betrieb klären", "due_on": "2027-02-01"})
+        self.save("log_entry", {"kind": "decision", "text": "Pilot zuerst", "due_on": "2027-01-10"})
+        self.assertEqual(self.view()["decision"]["text"], "Pilot zuerst")
+
+    def test_picture_uses_strands_and_own_choices(self):
+        for n, s in (("Interviews", "Beteiligung"), ("Schnittstelle", "Technik"), ("Bericht", "Beteiligung")):
+            self.save("work_package", {"name": n, "strand": s})
+        self.assertEqual([x[1] for x in self.picture()["lanes"]], ["Beteiligung", "Technik"])
+        self.save("log_entry", {"kind": "risk", "text": "Heikel"})
+        self.assertFalse(self.picture()["hints"][0]["shown"])            # only released points appear in the presentation
+        self.do(lambda k: pp.assign_entry(k, "Strategie", "x", "Technik", True))
+        self.assertEqual(workplace.kern_read(self.v, lambda k: pp.picture_choice(k, "Strategie")), {"x": {"strand": "Technik", "hidden": True}})
+        self.undo()
+        self.assertEqual(workplace.kern_read(self.v, lambda k: pp.picture_choice(k, "Strategie")), {})
+
+    def test_same_number_in_another_spelling_is_no_conflict(self):
+        for x in (60, 60.0, "60"):
+            self.assertEqual(server.plan_value(x), server.plan_value(60))
+        self.assertEqual(server.plan_value(None), server.plan_value(""))
+        self.assertNotEqual(server.plan_value(60), server.plan_value(61))
 
     def test_plan_file_is_not_a_project_note(self):
         self.save("work_package", {"name": "Interviews"})

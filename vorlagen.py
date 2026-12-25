@@ -288,6 +288,12 @@ def build_prompt(vault: Path, cfg, req, kontext=""):
               "Diese Angaben kommen aus der Datenbank und gelten, wenn eine Notiz etwas anderes sagt. Nenne Zahlen, Termine und Messwerte genau so und nur, wenn sie zum Auftrag passen. "
               "Ein Statusbericht nennt am Anfang Fortschritt, nächsten Meilenstein, Abweichungen vom ursprünglichen Termin und die Messwerte der Ziele, danach die Ergebnisse je Arbeitspaket. "
               "Die Datei „Projektplan …“ im Projektordner enthält zusätzlich interne Angaben zu Personentagen und Team. Übernimm sie nicht in Dokumente für andere.", "", req["plan_facts"]]
+    if req.get("offer_facts"):
+        L += ["", "## Inhalt des Angebots", "Dieses Angebot ist im Projektmanagement berechnet. Übernimm Nummer, Leistungen, Tage, Beträge, Termine und Bedingungen unverändert und vollständig, rechne nichts neu. "
+              "Du darfst Ausgangslage und Beschreibungen besser formulieren. Stellen mit [offen: …] bleiben sichtbar offen.", "", req["offer_facts"]]
+    elif proj:
+        L += ["", "Mein Honorar gehört nicht in dieses Dokument: Nenne keinen Tagessatz, keinen Angebotspreis, keine Obergrenze und keine Personentage aus Angeboten oder aus der Datei „Projektplan …“. "
+              "Das Projektbudget des Kunden ist etwas anderes und darf genannt werden, wenn es zum Auftrag passt."]
     vb = [p for p in (req.get("vorbilder") or []) if isinstance(p, str)][:4]
     if vb:
         L += ["", "## Vorbilder aus früheren Arbeiten",

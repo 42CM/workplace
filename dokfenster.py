@@ -165,7 +165,7 @@ class ProjectWindow(Editorfenster):
     titel = PROJECT_TITLE
 
     def adresse(self, target):
-        return "/project?name=%s&at=%s" % tuple(urllib.parse.quote(x, safe="") for x in target)
+        return ("/picture" if target[1] == "picture" else "/project") + "?name=%s&at=%s" % tuple(urllib.parse.quote(x, safe="") for x in target)
 
     def wechsel(self, target):
         return "window.projectOpen && projectOpen(%s, %s)" % tuple(json.dumps(x) for x in target)
