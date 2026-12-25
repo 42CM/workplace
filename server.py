@@ -54,7 +54,10 @@ import office
 import offer
 import plan_ai
 import project_picture
+import consistency
+import contracts
 import project_plan
+import project_schema
 import project_reports
 import secrets
 import social
@@ -2071,6 +2074,31 @@ def plan_from_file(vault, filed, v):
         traceback.print_exc()
 
 
+CONTRACT_FOLDERS = ("auftrag", "angebot", "vergabe", "vertrag", "ausschreibung", "contract", "offer", "tender", "order")
+
+
+def contract_files(vault, v):
+    """Dateien im Ordner jedes Auftrags, neueste zuerst. Ohne festgelegten Ordner stehen passende vorhandene Ordner als Vorschlag da."""
+    note, out = v["project"]["path"], {}
+    if "/" not in note:
+        return {"base": "", "of": out, "suggested": []}
+    base = note.rsplit("/", 1)[0]
+
+    def files(rel):
+        d = vault / rel
+        if not c.inside(vault, d) or not d.is_dir():
+            return None
+        L = [f for f in d.rglob("*") if f.is_file() and not any(x.startswith((".", "~$")) for x in f.relative_to(d).parts)]
+        return [{"rel": f.relative_to(vault).as_posix(), "name": f.name, "sub": "/".join(f.relative_to(d).parts[:-1]), "day": dt.date.fromtimestamp(f.stat().st_mtime).isoformat()}
+                for f in sorted(L, key=lambda f: -f.stat().st_mtime)[:200]]
+    for x in v["contracts"]:
+        if x["folder"]:
+            out[x["id"]] = {"rel": x["folder"], "files": files(x["folder"])}
+    taken, d = {x["folder"] for x in v["contracts"]}, vault / base
+    near = [base + "/" + f.name for f in sorted(d.iterdir()) if f.is_dir() and any(w in f.name.lower() for w in CONTRACT_FOLDERS)] if d.is_dir() else []
+    return {"base": base, "of": out, "suggested": [] if out else [r for r in near if r not in taken]}
+
+
 def plan_view(cfg, vault, name):
     ui = ui_get(wait=False) or {}
 
@@ -2082,8 +2110,12 @@ def plan_view(cfg, vault, name):
         v["meetings"] = sorted(v["meetings"] + project_plan.meetings_of_keys(k, keys), key=lambda m: m["start"])
         v["loose"] = [{"tid": "A-%d" % r["nr"], "text": r["text"], "due": r["frist"], "path": r["pfad"]} for r in k.db.execute(
             "SELECT * FROM aufgabe WHERE projekt_id = ? AND status = 'offen' AND nr NOT IN (SELECT aufgabe_nr FROM package_task) ORDER BY frist IS NULL, frist, nr LIMIT 200", (pid,))]
-        v["loose"] += [{"tid": task_key(t), "text": t["text"], "due": t["due"], "path": t["path"]} for t in free_tasks(k, vault, pid)]
+        free = [{"tid": task_key(t), "text": t["text"], "due": t["due"], "path": t["path"]} for t in free_tasks(k, vault, pid)]
+        v["loose"] += free
+        v["open_tasks"] = v["open_tasks"] + [dict(t, person="", waiting=False, package="", strand="") for t in free]
+        v["board"]["tasks"]["open"] += [{"id": t["tid"], "number": 0, "text": t["text"], "person": "", "due": t["due"] or "", "priority": "", "position": None, "strand": "", "package": "", "done_on": "", "path": t["path"]} for t in free]
         v["contacts"] = [r["name"] for r in k.rows("person")]
+        v["people_near"] = project_plan.people_near(k, pid)
         last = k.db.execute("SELECT nr, text FROM protokoll WHERE typ = ? AND ref_id = ? AND zurueck IS NULL AND aktion <> 'zurückgenommen' ORDER BY nr DESC LIMIT 1",
                             (project_plan.LOG_TYPE, pid)).fetchone()
         v["last"] = {"nr": last["nr"], "text": last["text"]} if last else None
@@ -2098,6 +2130,7 @@ def plan_view(cfg, vault, name):
     v["report"] = project_reports.final_report(v, v["evaluations"][0] if v["evaluations"] else None, plan_sender(cfg), project_plan.reached)
     v["templates"] = [{"rel": f["rel"], "name": f["name"]} for f in offer_templates(vault, cfg, v["project"]["kunde"])]
     v["me"] = (cfg["app"].get("user_name") or "").strip()
+    v["folders"] = contract_files(vault, v)
     for x in v["versions"]:
         x["file"] = bool(x["file_path"]) and (vault / x["file_path"]).is_file()
     v["job"] = _plan_jobs.get(v["project"]["id"])
@@ -2110,7 +2143,7 @@ def picture_get(cfg, name):
     """Stand für das Projektbild. „loading“ heißt: Die Auswertung der Notizen läuft noch, bis dahin steht nur da, was im Plan steht."""
     vault = Path(cfg["vault_path"])
     if not workplace.kern_on(vault):
-        raise c.Conflict("Das Projektbild braucht die Datenbank. Einrichten unter Einstellungen › Datenbank.")
+        raise c.Conflict("Die Ansichten brauchen die Datenbank. Einrichten unter Einstellungen › Datenbank.")
     A, data = plan_sender(cfg), analyse_get(cfg)
 
     def read(k):
@@ -2375,22 +2408,55 @@ def plan_act(cfg, req):
         aufr_sync(vault)
         workplace.kern_read(vault, lambda k: project_plan.link_task(k, name, new, s("package"), s("parent")))
         notes = True
+    elif op == "board":                         # Karte im Board abgelegt. Bei Aufgaben steht der Haken in der Notiz, deshalb zuerst dort.
+        kind, column, new = s("kind"), s("column"), s("id")
+        if kind == "tasks":
+            new = task_numbered(vault, name, new)
+            a = workplace.kern_read(vault, lambda k: k.aufgabe(new))
+            done = column in ("done", "approved")
+            notes = new != s("id")
+            if a and done != (a["status"] == "erledigt"):
+                plan_task_toggle(vault, new, done)
+                notes = True
+        before = "" if s("before").startswith("neu-") else s("before")          # Aufgaben ohne Nummer stehen immer unten
+        workplace.kern_read(vault, lambda k: project_plan.put_on_board(k, name, kind, new, column, before))
+    elif op == "task_add":                      # neue Aufgabe, freiwillig gleich in einem Strang
+        rel = workplace.kern_read(vault, lambda k: k.get("projekt", project_plan.project_id(k, name))["notiz_pfad"])
+        new = workplace.task_add(vault, cfg, rel, s("text") + (" [[%s]]" % s("person") if s("person") else ""), s("due"))["tid"]
+        aufr_sync(vault)
+        if s("strand"):
+            workplace.kern_read(vault, lambda k: project_plan.set_task(k, name, new, s("strand")))
+        notes = True
+    elif op == "state":                         # „Stand“: steht in der Projektnotiz, frühere Fassungen in der Datenbank
+        rel = workplace.kern_read(vault, lambda k: k.get("projekt", project_plan.project_id(k, name))["notiz_pfad"])
+        pin = workplace.read_pin(c.read(c.safe_path(vault, rel)) or "")
+        workplace.pin_save(vault, cfg, rel, pin["ziel"], pin["kern"], s("text"))
+        workplace.kern_read(vault, lambda k: project_plan.state_from_note(k, project_plan.project_id(k, name), s("text"), dt.date.today().isoformat()))
+        notes = True
+    elif op == "person_new":                    # neue Person direkt ins Team, mit der Dublettenprüfung der Kontakte
+        new = team_person(vault, name, data, bool(req.get("anyway")))
+        notes = isinstance(new, str)
+    elif op == "folder":                        # Ordner mit den Unterlagen zum Auftrag
+        new = contract_folder(vault, name, s("id"), s("path"))
+        notes = True
     elif op == "offer_show":
         x = workplace.kern_read(vault, lambda k: project_plan.version_content(k, name, s("id")))
         return {"blocks": offer.blocks(x["content"]) if x["kind"] == "offer" else x["content"]["blocks"], "title": x["number"], "version": x["version"]}
     elif op in ("offer_fix", "offer_word", "offer_status", "timesheet", "change_word", "report_word"):
         new = offer_act(cfg, vault, name, op, s)
         notes = True
-    elif op in ("save", "remove", "order", "change_package", "strand", "link", "meeting", "accept", "reject", "undo"):
-        tid = task_numbered(vault, name, s("tid")) if op == "link" else ""
-        notes = tid != s("tid") and op == "link"
+    elif op in ("save", "remove", "order", "change_package", "strand", "link", "meeting", "accept", "reject", "undo", "task_set", "merge_strands"):
+        tid = {"link": s("tid"), "task_set": s("id")}.get(op, "")
+        if tid:
+            tid = task_numbered(vault, name, tid)
+            notes = tid not in (s("tid"), s("id"))
         tasks = plan_tasks_create(vault, cfg, name, ids) if op == "accept" else {}
         notes = notes or bool(tasks)
 
         def write(k):
             if op == "save":
                 if req.get("before") and s("id"):       # anderes Fenster, die KI oder ein zweiter Klick waren schneller
-                    row = next((x for part in ("packages", "milestones", "goals", "log", "evaluations") for x in project_plan.view(k, name)[part] if x["id"] == s("id")), {})
+                    row = next((x for part in ("packages", "milestones", "goals", "log", "evaluations", "strands", "contracts", "facts_now") for x in project_plan.view(k, name)[part] if x["id"] == s("id")), {})
                     for f, old in req["before"].items():
                         if f in row and f in data and plan_value(row[f]) not in (plan_value(old), plan_value(data[f])):
                             raise c.Conflict("„%s“ wurde inzwischen an anderer Stelle geändert. Der neue Stand ist jetzt geladen." % project_plan.FIELD_LABELS.get(f, f))
@@ -2398,6 +2464,10 @@ def plan_act(cfg, req):
                 return project_plan.save(k, name, s("table"), data, s("id") or None)
             if op == "remove":
                 return project_plan.remove(k, name, s("table"), s("id"))
+            if op == "task_set":
+                return project_plan.set_task(k, name, tid, req.get("strand"), req.get("priority"))
+            if op == "merge_strands":
+                return project_plan.merge_strands(k, name, s("id"), s("into"))
             if op == "change_package":
                 return project_plan.change_to_package(k, name, s("id"))
             if op == "strand":
@@ -2418,6 +2488,95 @@ def plan_act(cfg, req):
     if notes:
         ui_refresh_soon()
     return dict(plan_view(cfg, vault, name), new=new)
+
+
+def team_person(vault, name, data, anyway):
+    """Eine neue Person anlegen und ins Team nehmen. Gibt es jemanden mit fast gleichem Namen, kommt die Frage zurück, wer gemeint ist."""
+    v = {f: str(data.get(f) or "").strip() for f in ("name", "organisation", "funktion", "email", "side", "role")}
+
+    def run(k):
+        _, r = k.find(v["name"], "person")
+        if not r and not anyway:
+            near = [p["name"] for p in k.rows("person") if K.namen_aehnlich(v["name"], p["name"], leer=True)]
+            if near:
+                return {"similar": near[:4], "name": v["name"]}
+        with k.lock, k._tx():
+            if not r:
+                if v["organisation"] and not k.find(v["organisation"], "organisation")[1]:
+                    k.save("organisation", {"name": v["organisation"], "art": {"client": "kunde", "partner": "partner", "own": "intern"}.get(v["side"], "kontakt")})
+                k.save("person", {f: v[f] for f in ("name", "organisation", "funktion", "email") if v[f]})
+            return project_plan.save(k, name, "team_member", {"person_id": v["name"], **{f: v[f] for f in ("side", "role") if v[f]}})
+    return workplace.kern_read(vault, run)
+
+
+def contract_folder(vault, name, rid, path):
+    """Ordner eines Auftrags festlegen. Ohne Pfad entsteht „Auftrag“ im Projektordner, vorhandene Dateien bleiben, wo sie sind."""
+    def run(k):
+        pid = project_plan.project_id(k, name)
+        note = k.get("projekt", pid)["notiz_pfad"] or ""
+        if "/" not in note:
+            raise c.Conflict("Das Projekt hat noch keinen eigenen Ordner.")
+        base = note.rsplit("/", 1)[0]
+        first, own = contracts.main(k, pid), project_plan._row(k, "contract", {"id": rid}) if rid else None
+        rel = path.strip("/") or "%s/%s" % (base, "Contract" if ui_lang() == "en" else "Auftrag")
+        if not path and own and first and own["id"] != first["id"]:     # weiterer Auftrag: eigener Unterordner
+            rel = (first["folder"] or rel) + "/" + workplace.clean_name(own["name"] or "2", 60)
+        d = vault / rel
+        if not c.inside(vault, d) or not (rel + "/").startswith(base + "/") or rel == base:
+            raise c.Conflict("Der Ordner muss im Projektordner liegen.")
+        d.mkdir(parents=True, exist_ok=True)
+        with k.lock, k._tx():
+            e = project_plan._Edit(k)
+            row = contracts.ensure(k, e, pid) if not rid else project_plan._row(k, "contract", {"id": rid})
+            if not row or row["projekt_id"] != pid or row["deleted"]:
+                raise c.Conflict("Auftrag nicht gefunden. Bitte neu laden.")
+            e.put("contract", {"id": row["id"]}, {"folder": rel})
+            e.log(pid, "geändert", "Ordner zum Auftrag: " + rel.rsplit("/", 1)[-1])
+        return rel
+    return workplace.kern_read(vault, run)
+
+
+def contracts_overview(cfg):
+    """Menüpunkt mit allen Aufträgen, Angeboten und Fristen."""
+    vault = Path(cfg["vault_path"])
+    if not workplace.kern_on(vault):
+        raise c.Conflict("Diese Seite braucht die Datenbank. Einrichten unter Einstellungen › Datenbank.")
+    r = workplace.kern_read(vault, lambda k: contracts.overview(k, project_plan.view))
+    for x in r["offers"]:
+        x["file"] = bool(x["file_path"]) and (vault / x["file_path"]).is_file()
+    return r
+
+
+def check_fix(cfg, req):
+    """Ein Fund der Prüfung wird mit einem Klick behoben. Alles steht im Protokoll und lässt sich zurücknehmen."""
+    vault, s = Path(cfg["vault_path"]), lambda key: str(req.get(key) or "")
+    op = s("op")
+    if op == "task_conflict":
+        row = workplace.kern_read(vault, lambda k: k.aufgabe(s("id")))
+        if not row or not row["conflict"]:
+            raise c.Conflict("Dieser Fall ist schon erledigt.")
+        said = json.loads(row["conflict"])
+        if s("keep") == "note":
+            workplace.kern_read(vault, lambda k: k.aufgabe_setzen(s("id"), conflict=None, **said))
+        else:
+            t = aufgaben.finde(vault, cfg, s("id"), row["pfad"])
+            if not t:
+                raise c.Conflict("Die Aufgabe %s steht in keiner Notiz mehr." % s("id"))
+            names = {"text": "text", "frist": "due", "status": "status"}
+            workplace.task_save(vault, cfg, t, **{names[f]: row[f] for f in said})
+        workplace.kern_read(vault, lambda k: k.aufgabe_protokoll(s("id"), "geändert", "%s %s" % (s("id"), "Notiz übernommen" if s("keep") == "note" else "Notiz an die Datenbank angeglichen")))
+        aufr_sync(vault)
+    elif op == "export":
+        workplace.kern_sync(vault, cfg)
+    else:
+        run = {"release": lambda k: consistency.release(k, s("project"), s("table"), s("id"), s("field")), "clear_links": consistency.clear_links,
+               "minutes": lambda k: consistency.fix_minutes(k, s("project"), s("id")), "strand": lambda k: project_plan.merge_strands(k, s("project"), s("id"), s("into"))}.get(op)
+        if not run:
+            raise c.Conflict("Unbekannte Aktion")
+        workplace.kern_read(vault, run)
+        plan_export_soon(cfg)
+    ui_refresh_soon()
+    return {"ok": True}
 
 
 def ablage_zurueck(vault, r):
@@ -5942,7 +6101,9 @@ def pruefung(cfg):
             for g in sy["fehlt"]:
                 issues.append({"art": "weg", "text": "A-%d: %s" % (g["nr"], g["text"][:120]), "rel": g["pfad"], "line": None, "target": None,
                                "tun": {"op": "aufgabe_weg", "id": "A-%d" % g["nr"]}})
-        pr, notes, kal = workplace.kern_read(vault, lambda k: (k.pruefen(), k.hinweise(), k.kalender_stand()))
+        pr, notes, kal, found, moved = workplace.kern_read(vault, lambda k: (k.pruefen(), k.hinweise(), k.kalender_stand(), consistency.run(k), project_schema.migration_note(k)))
+        issues += [dict(i, rel="", line=None, target=None) for i in found]
+        sm["umstellung"] = moved
         if kal.get("unsicher"):
             issues.append({"art": "kalender", "text": "Beim letzten Abruf fehlten auffällig viele Termine (%d). work/place hat nichts als entfallen markiert." % kal["unsicher"],
                            "rel": "", "line": None, "target": None})
@@ -8142,8 +8303,10 @@ class Handler(c.Handler):
                 page = lang_page("project-window.html" if path == "/project" else "project-picture.html").decode("utf-8").replace("<html ", '<html data-theme="%s"%s ' % (
                     re.sub(r"[^a-z]", "", str(A_.get("theme") or "klassisch")), " data-dark" if A_.get("theme_dark") else ""), 1)
                 return self.send(200, page.encode("utf-8"), "text/html; charset=utf-8")
-            if path in ("/project-window.js", "/project-window.css", "/project-picture.js", "/project-picture.css"):
+            if path in ("/project-window.js", "/project-window.css", "/project-board.js", "/project-desk.js", "/project-desk.css", "/contracts.js", "/project-picture.js", "/project-picture.css"):
                 return self.send(200, (c.WEB_DIR / path[1:]).read_bytes(), ("text/css" if path.endswith("css") else "application/javascript") + "; charset=utf-8")
+            if path == "/contract-name.js":
+                return self.send(200, ("window.CONTRACT_NAME = %s;" % json.dumps(contracts.PAGE_NAMES_EN if ui_lang() == "en" else contracts.PAGE_NAMES, ensure_ascii=False)).encode("utf-8"), "application/javascript; charset=utf-8")
             if path == "/api/ui":
                 # Nach einer Aktion läuft der Neuaufbau schon (want > have): nicht noch einen zweiten erzwingen, nur auf den laufenden warten.
                 # Das halbiert die Wartezeit nach Anlegen, Archivieren usw.
@@ -8233,6 +8396,10 @@ class Handler(c.Handler):
                     base = Path(cfg0["vault_path"]) / vorlagen.own_dir(Path(cfg0["vault_path"]), cfg0)
                 elif kind == "tpl":
                     base = project_docs_dir(cfg0, d).parent / "Vorlagen"
+                elif kind == "contract":        # nur in einen Ordner, der bei einem Auftrag festgelegt ist
+                    if not d or not workplace.kern_read(Path(cfg0["vault_path"]), lambda k: k.db.execute("SELECT 1 FROM contract WHERE folder = ? AND deleted IS NULL", (d,)).fetchone()):
+                        raise c.Conflict("Dieser Ordner gehört zu keinem Auftrag.")
+                    base = Path(cfg0["vault_path"]) / d
                 else:
                     base = project_docs_dir(cfg0, d) if d else None
                 if base is not None and not c.inside(Path(cfg0["vault_path"]), base):
@@ -8727,6 +8894,10 @@ class Handler(c.Handler):
                 return ok(wp_act(load_cfg(), req))
             if path == "/api/v3/plan":       # Fenster „Projektmanagement“
                 return ok(plan_act(load_cfg(), req))
+            if path == "/api/v3/contracts":  # Menüpunkt mit allen Aufträgen
+                return ok(contracts_overview(load_cfg()))
+            if path == "/api/v3/check/fix":  # Einstellungen › Datenbank › Prüfung: einen Fund beheben
+                return ok(check_fix(load_cfg(), req))
             if path == "/api/v3/picture":    # Fenster „Projektbild“
                 return ok(picture_get(load_cfg(), str(req.get("project") or "")))
             if path == "/api/v2/kunde/people":

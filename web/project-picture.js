@@ -1,4 +1,4 @@
-/* Fenster „Projektbild“ (ab 2.1.17): ein Projekt als Linienplan, Matrix, Netzwerk und Relief. Die Daten stellt project_picture.py zusammen,
+/* „Evaluation › Ansichten“, bis 2.1.20 Fenster „Projektbild“: ein Projekt als Linienplan, Matrix, Netzwerk und Relief. Die Daten stellt project_picture.py zusammen,
    hier wird nur gezeichnet. Nichts wird geschätzt: Fehlt eine Angabe, fehlt auch das Element und sein Eintrag in der Legende.
    In der Präsentation stehen Rollen statt Namen, keine heiklen Einträge und offene Punkte nur nach Freigabe. */
 "use strict";
@@ -34,7 +34,7 @@ let PEAK = 1, STEP = 1, EH = .5;
 /* ---------- Zustand ---------- */
 const LAY = [["links", "Folge der Wendepunkte", "Eine Linie von einem zum nächsten"], ["minor", "Weitere Momente", "Neben den Wendepunkten"], ["talk", "Gespräche und Termine", ""], ["doc", "Dokumente", ""], ["note", "Notizen", "Auch Erwähnungen in Tagesnotizen"], ["task", "Erledigte Aufgaben", ""], ["people", "Namen von Beteiligten", "Aus: Rollen statt Namen"], ["ahead", "Ziele und Ausblick", "Geplante Meilensteine und Ziele"], ["need", "Nächste Entscheidung", "Der Satz unter dem Plan"], 0, ["quiet", "Seit wann nichts notiert ist", "Gestrichelte Linie nach dem letzten Eintrag"], ["open", "Offene Punkte", "Risiken und Fragen aus dem Logbuch"], ["priv", "Heikle Momente", "Risiken, Wartezeiten, Personal, Geld"]];
 const PRE = {work: {links: 0, ahead: 1, need: 1, minor: 1, talk: 1, doc: 1, note: 0, task: 0, people: 1, quiet: 1, open: 1, priv: 1}, present: {links: 0, ahead: 1, need: 1, minor: 1, talk: 0, doc: 0, note: 0, task: 0, people: 0, quiet: 0, open: 1, priv: 0}};
-const LOCKED = ["quiet", "priv"], S = {draft: "lines", mode: "work", L: {...PRE.work}, t: 1, sel: null, pane: "legend", sec: 20};
+const LOCKED = ["quiet", "priv"], S = {draft: ["matrix", "net", "relief"].includes(Q0.get("view")) ? Q0.get("view") : "lines", mode: "work", L: {...PRE.work}, t: 1, sel: null, pane: "legend", sec: 20};
 const fine = e => !(e.priv && !S.L.priv) && !(S.mode === "present" && (e.hidden || e.priv)), past = e => e.u <= S.t + .001;
 const visE = e => fine(e) && (e.type === "mark" ? e.turn || S.L.minor : !!S.L[e.type]), visH = h => S.L.open && (S.mode === "work" || h.shown);
 const evs = () => E.filter(visE), hs = () => H.filter(visH), byId = i => E.find(e => e.id === i) || H.find(e => e.id === i);
@@ -254,11 +254,11 @@ $("#now").addEventListener("input", e => { stop(); S.t = e.target.value / 1000; 
 
 /* ---------- Laden: Die Auswertung der Notizen läuft im Hintergrund, der Plan steht sofort da ---------- */
 let wait = 0;
-async function fetchData(){ const d = await API("/api/v3/picture", {project: PROJECT}), key = S.sel && byId(S.sel) ? byId(S.sel).key : null; load(d); document.title = d.name + " · Projektbild"; $("#name h1").textContent = d.name; $("#sub").innerHTML = [d.client ? own(d.client) : "", `<span data-noi18n>${esc(T("{0} bis heute", long(d.start)))}</span>`].filter(Boolean).join(" · ") + (d.loading ? ` · <span class="load">Notizen werden ausgewertet …</span>` : ""); if(d.note) toast(d.note);
- $("#empty").innerHTML = d.loading ? `<h2>Notizen werden ausgewertet …</h2>` : `<h2>Zu diesem Projekt ist noch nichts notiert</h2><p>Das Projektbild entsteht aus Notizen, Gesprächen, Dokumenten und dem Projektplan. Der schnellste Anfang ist ein Arbeitspaket oder ein Meilenstein.</p><button class="main" data-do="strands">Projekt planen</button>`;
+async function fetchData(){ const d = await API("/api/v3/picture", {project: PROJECT}), key = S.sel && byId(S.sel) ? byId(S.sel).key : null; load(d); document.title = d.name + " · Ansichten"; $("#name h1").textContent = d.name; $("#sub").innerHTML = [d.client ? own(d.client) : "", `<span data-noi18n>${esc(T("{0} bis heute", long(d.start)))}</span>`].filter(Boolean).join(" · ") + (d.loading ? ` · <span class="load">Notizen werden ausgewertet …</span>` : ""); if(d.note) toast(d.note);
+ $("#empty").innerHTML = d.loading ? `<h2>Notizen werden ausgewertet …</h2>` : `<h2>Zu diesem Projekt ist noch nichts notiert</h2><p>Die Ansichten entstehen aus Notizen, Gesprächen, Dokumenten und dem Projektplan. Der schnellste Anfang ist ein Arbeitspaket oder ein Meilenstein.</p><button class="main" data-do="strands">Projekt planen</button>`;
  $("#mon").innerHTML = TICKS.filter(q => q.u < 1).map((q, i, A) => { const z = i + 1 < A.length ? A[i + 1].u : 1; return `<span style="width:${(z - (i ? q.u : 0)) * 100}%">${esc(innerWidth < 900 ? M3(q.m).slice(0, 1) : tick(q))}</span>` }).join("");
  matrix.last = NET.svg = null; ui(); const e = key && [...E, ...H].find(e => e.key === key); S.sel = null; $("#card").hidden = !e; draw(); if(e) show(e.id); clearTimeout(wait); if(d.loading || d.refreshing) wait = setTimeout(() => fetchData().catch(e => toast(e.message)), 2500) }
-if(innerWidth <= 1000) S.pane = null; ui(); let rzT = 0; new ResizeObserver(() => { clearTimeout(rzT); rzT = setTimeout(() => D && (is3() ? frame() : draw()), 60) }).observe($("#map"));
+if(innerWidth <= 1000) S.pane = null; linkOn(); ui(); let rzT = 0; new ResizeObserver(() => { clearTimeout(rzT); rzT = setTimeout(() => D && (is3() ? frame() : draw()), 60) }).observe($("#map"));
 fetchData().catch(e => { $("#empty").hidden = false; $("#empty").innerHTML = `<h2>${esc(e.message)}</h2>` });
 addEventListener("focus", () => D && !run && !$("#note").open && fetchData().catch(() => {}));
 window.PB = {S, go, mode, show, reveal, edges, cellE, tilt: tiltTo, set: t => { S.t = t; reveal() }, data: () => D, entries: () => E, visible: () => evs().concat(hs())};

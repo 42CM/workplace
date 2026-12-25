@@ -1593,10 +1593,13 @@ def _sync_objectives(vault, cfg, k, notes):
     """„Ziel“ der Pinnwand und Ziel des Projektplans sind derselbe Satz: Hier werden beide Stellen gleich gehalten."""
     for r in k.rows("projekt"):
         rel = r["notiz_pfad"]
-        if not rel or not project_plan.exists(k, r["id"]) or not (vault / rel).is_file():
+        if not rel or not (vault / rel).is_file():
             continue
         try:
             pin = read_pin(K.read_text(vault / rel) or "")
+            project_plan.state_from_note(k, r["id"], pin["notiz"])      # Stand mit Datum merken, auch ohne Plan (ab 2.2.0)
+            if not project_plan.exists(k, r["id"]):
+                continue
             goal = project_plan.objective_from_note(k, r["id"], pin["ziel"])
             if goal is not None:
                 pin_save(vault, cfg, rel, goal, pin["kern"], pin["notiz"])
