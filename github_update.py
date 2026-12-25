@@ -22,7 +22,11 @@ DOWNLOAD_PREFIX = "https://github.com/%s/releases/download/" % REPO
 PACKAGE = "workplace-main.zip"
 LABEL = "GitHub"
 MAX_BYTES = 500 * 1024 * 1024
-OFFLINE = "GitHub ist gerade nicht erreichbar. Bitte die Internetverbindung prüfen und später noch einmal versuchen."
+OFFLINE = ("GitHub ist gerade nicht erreichbar. Bitte die Internetverbindung prüfen und später noch einmal versuchen. "
+           "Öffnet sich github.com im Browser, blockiert vermutlich ein Virenschutz oder eine Firewall work/place.")
+CERTIFICATE = ("work/place konnte das Sicherheitszertifikat von GitHub nicht prüfen und hat die Verbindung deshalb abgebrochen. "
+               "Bitte Datum und Uhrzeit des Rechners prüfen, ausstehende Systemupdates einspielen und noch einmal versuchen.")
+UNEXPECTED = "GitHub hat unerwartet geantwortet. Bitte später noch einmal versuchen."
 BUSY = "GitHub nimmt gerade keine weiteren Anfragen an. Bitte in einer Stunde noch einmal versuchen."
 BROKEN = "Das Paket von GitHub ist unvollständig oder beschädigt. Es wurde nichts verändert. Bitte noch einmal versuchen."
 RUNNING = "Das Update wird gerade schon geladen."
@@ -38,13 +42,22 @@ def _open(url, timeout):
     try:
         return urllib.request.urlopen(rq, timeout=timeout)
     except urllib.error.HTTPError as ex:
-        raise UpdateError(BUSY if ex.code in (403, 429) else OFFLINE) from ex
+        print("Antwort von GitHub:", ex.code)
+        raise UpdateError(BUSY if ex.code in (403, 429) else UNEXPECTED) from ex
     except urllib.error.URLError as ex:
         if not isinstance(ex.reason, ssl.SSLCertVerificationError):
             raise
-    # Python von python.org bringt auf dem Mac keine Zertifikate mit. Geprüft wird trotzdem, dann mit der Liste aus certifi.
-    import certifi
-    return urllib.request.urlopen(rq, timeout=timeout, context=ssl.create_default_context(cafile=certifi.where()))
+        print("Zertifikat von GitHub:", ex.reason)
+    # Üblich sind die Zertifikate des Betriebssystems (certificates.py). Reichen sie nicht, prüft work/place mit der Liste aus certifi.
+    try:
+        import certifi
+        return urllib.request.urlopen(rq, timeout=timeout, context=ssl.create_default_context(cafile=certifi.where()))
+    except ImportError as ex:
+        raise UpdateError(CERTIFICATE) from ex
+    except urllib.error.URLError as ex:
+        if isinstance(ex.reason, ssl.SSLCertVerificationError):
+            raise UpdateError(CERTIFICATE) from ex
+        raise
 
 
 def latest():
@@ -60,7 +73,7 @@ def latest():
         raise
     except Exception as ex:
         print("Update-Abfrage bei GitHub:", repr(ex))
-        raise UpdateError(OFFLINE) from ex
+        raise UpdateError(OFFLINE if isinstance(ex, OSError) else UNEXPECTED) from ex
     if not re.fullmatch(r"\d+(\.\d+){1,3}", version) or not out["url"].lower().startswith(DOWNLOAD_PREFIX.lower()) \
             or not 0 < out["size"] <= MAX_BYTES:
         raise UpdateError(BROKEN)

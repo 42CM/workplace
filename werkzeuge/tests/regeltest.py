@@ -2349,9 +2349,37 @@ class GithubUpdate(unittest.TestCase):
 
     def test_offline(self):
         for self.error, text in ((gu.urllib.error.URLError("weg"), gu.OFFLINE), (TimeoutError(), gu.OFFLINE),
-                                 (gu.urllib.error.HTTPError(gu.API_URL, 403, "", {}, None), gu.BUSY)):
+                                 (gu.urllib.error.HTTPError(gu.API_URL, 403, "", {}, None), gu.BUSY),
+                                 (gu.urllib.error.HTTPError(gu.API_URL, 500, "", {}, None), gu.UNEXPECTED)):
             u = server.update_check()
             self.assertEqual((u["newer"], u["error"]), (False, text))
+
+    def test_missing_certificate(self):
+        """Fehlte das Stammzertifikat und das Paket certifi, hieß es fälschlich „GitHub ist gerade nicht erreichbar“."""
+        bad = gu.urllib.error.URLError(gu.ssl.SSLCertVerificationError("unable to get local issuer certificate"))
+        self.error = bad
+        with mock.patch.dict(sys.modules, certifi=None):
+            self.assertEqual(server.update_check()["error"], gu.CERTIFICATE)
+        listed = mock.Mock(where=lambda: None)
+        with mock.patch.dict(sys.modules, certifi=listed):
+            self.assertEqual(server.update_check()["error"], gu.CERTIFICATE)
+            with mock.patch.object(gu.urllib.request, "urlopen", lambda rq, timeout=0, context=None: self.urlopen(rq) if context else self.fail_with(bad)), \
+                    mock.patch.object(self, "error", None):
+                self.assertEqual(server.update_check()["available"], "99.0.0")
+
+    def fail_with(self, error):
+        raise error
+
+    def test_system_certificates(self):
+        import certificates
+        packages = (Path(server.__file__).parent / "requirements.txt").read_text(encoding="utf-8")
+        self.assertTrue("truststore" in packages and "certifi" in packages)
+        with mock.patch.dict(sys.modules, truststore=None):
+            self.assertFalse(certificates.use_system())      # ohne das Paket startet die App trotzdem
+        ts = mock.Mock()
+        with mock.patch.dict(sys.modules, truststore=ts):
+            self.assertTrue(certificates.use_system())
+        ts.inject_into_ssl.assert_called_once()
 
     def test_automatic_search(self):
         st, told = {}, []

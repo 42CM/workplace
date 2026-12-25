@@ -8,3 +8,5 @@ windows-toasts>=1.1.0; sys_platform == "win32"
 pypdfium2>=4.20
 cryptography>=42.0
 segno>=1.6
+truststore>=0.10
+certifi>=2024.2.2

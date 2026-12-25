@@ -89,6 +89,26 @@ jobs:
           "---- app.log ----"; Get-Content $log -Tail 80
           if (-not (Test-Path "$env:LOCALAPPDATA\Programs\Workplace\Workplace.exe")) { throw "Workplace.exe fehlt." }
           if (Select-String -Path $log -Pattern "ImportError|ModuleNotFoundError|NameError|AttributeError|TypeError|SyntaxError" -Quiet) { exit 1 }
+      - name: Update-Suche ohne Stammzertifikat (wie auf einem neuen Rechner)
+        shell: pwsh
+        run: |
+          # Neue Windows-Rechner haben das Stammzertifikat von GitHub oft noch nicht. Python allein scheitert dann, work/place muss es über Windows nachladen.
+          $chain = New-Object System.Security.Cryptography.X509Certificates.X509Chain; $chain.ChainPolicy.RevocationMode = "NoCheck"
+          $t = New-Object System.Net.Sockets.TcpClient "api.github.com", 443; $s = New-Object System.Net.Security.SslStream $t.GetStream()
+          $s.AuthenticateAsClient("api.github.com"); $chain.Build([System.Security.Cryptography.X509Certificates.X509Certificate2]$s.RemoteCertificate) | Out-Null; $s.Dispose(); $t.Dispose()
+          $root = $chain.ChainElements[$chain.ChainElements.Count - 1].Certificate; "Stammzertifikat: $($root.Subject)"
+          Get-ChildItem Cert:\LocalMachine\Root, Cert:\LocalMachine\AuthRoot, Cert:\CurrentUser\Root | Where-Object Subject -eq $root.Subject | ForEach-Object { try { Remove-Item $_.PSPath -Force } catch { "Bleibt: $_" } }
+          $py = "$env:LOCALAPPDATA\Programs\Workplace\.venv\Scripts\python.exe"
+          & $py -c "import urllib.request; urllib.request.urlopen('https://api.github.com/zen', timeout=20); print('Python allein: verbunden')" 2>&1 | Select-Object -Last 1
+          $env:PYTHONPATH = "$env:LOCALAPPDATA\Programs\Workplace"
+          & $py -c "import certificates, urllib.request, urllib.error; assert certificates.use_system()
+          try: urllib.request.urlopen('https://api.github.com/zen', timeout=30)
+          except urllib.error.HTTPError as ex: print('Antwort', ex.code)
+          print('work/place: verbunden')"
+          if ($LASTEXITCODE) { throw "Keine Verbindung über die Zertifikate von Windows." }
+          $c = Invoke-RestMethod "http://127.0.0.1:8765/api/update" -Headers @{ "X-Cockpit" = "1" } -TimeoutSec 60
+          if ("$($c.error)" -match "erreichbar|Zertifikat|zertifikat") { throw $c.error }
+          "Antwort der App: $($c.available) $($c.error)"
       - name: Update von GitHub laden und einspielen
         shell: pwsh
         run: |

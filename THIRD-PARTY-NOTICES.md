@@ -27,6 +27,8 @@ These packages are not bundled. The installer downloads them from PyPI into a se
 | pypdfium2 | BSD-3-Clause, Apache-2.0 (PDFium: BSD-3-Clause) |
 | cryptography | Apache-2.0 oder BSD-3-Clause |
 | segno | BSD-3-Clause |
+| truststore | MIT |
+| certifi | MPL-2.0 |
 
 Das Sprachmodell für die Spracherkennung wird beim ersten Diktat geladen und steht unter seiner eigenen Lizenz. Programme und Dienste anderer Anbieter, die Workplace aufruft (zum Beispiel für die KI oder den Kalender), sind nicht Teil des Pakets; es gelten deren Bedingungen.
 
