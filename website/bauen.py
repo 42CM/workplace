@@ -323,7 +323,7 @@ TXT = {
   "priv": [("schloss", "Läuft lokal", "work/place läuft auf deinem Rechner unter 127.0.0.1. Es gibt kein Konto und keinen Server von work/place."),
            ("notizen", "Markdown bleibt Markdown", "Alles steht weiter als lesbare Datei in deinem Obsidian-Vault. Du kannst work/place jederzeit weglassen."),
            ("papierkorb", "Keine Notiz geht verloren", "Vor jeder Änderung liegt eine Kopie im Papierkorb-Ordner. Ein Protokoll hält fest, was geändert wurde."),
-           ("pfeil", "Klare Verbindungen", "Ins Internet gehen nur die Abrufe, die du einrichtest, und Claude, wenn du es angemeldet hast. Claude liest nur, was der Auftrag braucht.")],
+           ("pfeil", "Klare Verbindungen", "Ins Internet gehen nur die Abrufe, die du einrichtest, die Suche nach Updates und Claude, wenn du es angemeldet hast. Claude liest nur, was der Auftrag braucht.")],
   "os_eyebrow": "Open Source", "os_h": "Kostenlos. Quelloffen. Zum Mitmachen.",
   "os_lead": "work/place ist frei auf GitHub verfügbar. Du kannst den Code lesen, anpassen und Verbesserungen vorschlagen.",
   "os_btn": "Quellcode ansehen",
@@ -390,7 +390,7 @@ TXT = {
   "d_where_h": "Wo deine Daten liegen",
   "d_where": [("Programm (Windows)", "<code>%LOCALAPPDATA%\\Programs\\Workplace</code>"), ("Daten (Windows): Einstellungen, Profilbild, Sicherungen, Protokolle", "<code>%LOCALAPPDATA%\\Workplace</code>"), ("Programm (Mac)", "<code>~/Applications/Workplace.app</code>"), ("Daten (Mac)", "<code>~/Library/Application Support/Workplace</code>"), ("Deine Notizen", "in deinem Obsidian-Vault, wie bisher")],
   "d_upd_h": "Aktualisieren und entfernen",
-  "d_upd": "Neue Fassung herunterladen, entpacken und wieder <code>Installieren.cmd</code> starten (Mac: <code>install.sh</code> oder „Nach Update suchen“ in der Menüleiste). Ersetzt wird nur das Programm, deine Einstellungen und Daten bleiben. <code>Deinstallieren.cmd</code> entfernt Programm und Verknüpfungen; deine Daten bleiben, außer du stimmst ausdrücklich zu.",
+  "d_upd": "Rechter Mausklick auf das Symbol von work/place neben der Uhr (Mac: in der Menüleiste), dann „Nach Update suchen“. work/place holt die neue Fassung von GitHub. Gibt es eine, sagt es dir von selbst Bescheid. Von Hand geht es auch: neue Fassung herunterladen, entpacken und wieder <code>Installieren.cmd</code> starten (Mac: <code>install.sh</code>). Ersetzt wird nur das Programm, deine Einstellungen und Daten bleiben. <code>Deinstallieren.cmd</code> entfernt Programm und Verknüpfungen; deine Daten bleiben, außer du stimmst ausdrücklich zu.",
   "d_cc": "Du nutzt Claude Code? Dann kannst du Claude bitten, das Repository zu holen und <code>Installieren.cmd</code> auszuführen. Nur die Frage nach Python und den Zugriff auf das Repository bestätigst du selbst.",
   # Handbuch
   "title_manual": "Handbuch", "m_h": "Handbuch", "m_lead": "Dieselben Texte wie im Handbuch der App, mit Bildschirmfotos. In der App öffnest du es über die Seitenleiste oder das „?“ oben rechts.",
@@ -401,7 +401,7 @@ TXT = {
   "imprint_body": "<p class='note'>Platzhalter. Die Angaben nach § 5 DDG (Name, Anschrift, Kontakt) werden vor der Veröffentlichung ergänzt.</p>",
   "privacy_body": ("<p class='note'>Entwurf. Vor der Veröffentlichung prüfen und um die Angaben des Anbieters und des Hosters ergänzen.</p>"
                    "<h2>Diese Website</h2><p>Die Website setzt keine Cookies, bindet keine Analysewerkzeuge, keine fremden Schriften und keine Videos von Drittanbietern ein. Beim Aufruf verarbeitet der Hoster technisch notwendige Daten (zum Beispiel IP-Adresse, Zeitpunkt, aufgerufene Seite) in Server-Protokollen.</p>"
-                   "<h2>Die App work/place</h2><p>work/place läuft auf deinem Rechner. Es gibt kein Konto und keinen Server von work/place. Ins Internet gehen nur die Abrufe, die du einrichtest (Kalender, News-Quellen) und Claude, wenn du es angemeldet hast. Für Claude gelten die Bedingungen von Anthropic.</p>"
+                   "<h2>Die App work/place</h2><p>work/place läuft auf deinem Rechner. Es gibt kein Konto und keinen Server von work/place. Ins Internet gehen nur die Abrufe, die du einrichtest (Kalender, News-Quellen), die Suche nach Updates bei GitHub (abschaltbar) und Claude, wenn du es angemeldet hast. Für Claude gelten die Bedingungen von Anthropic.</p>"
                    "<h2>Links zu GitHub</h2><p>Download und Quellcode liegen bei GitHub. Beim Aufruf gelten die Datenschutzbestimmungen von GitHub.</p>"),
  },
  "en": {
@@ -470,7 +470,7 @@ TXT = {
   "priv": [("schloss", "Runs locally", "work/place runs on your computer at 127.0.0.1. There is no work/place account and no work/place server."),
            ("notizen", "Markdown stays Markdown", "Everything remains a readable file in your Obsidian vault. You can stop using work/place at any time."),
            ("papierkorb", "No note gets lost", "Before every change a copy goes to the bin folder. A log records what was changed."),
-           ("pfeil", "Clear connections", "Only the sources you set up go online, plus Claude if you have signed in. Claude reads only what a task needs.")],
+           ("pfeil", "Clear connections", "Only the sources you set up and the search for updates go online, plus Claude if you have signed in. Claude reads only what a task needs.")],
   "os_eyebrow": "Open source", "os_h": "Free. Open source. Join in.",
   "os_lead": "work/place is freely available on GitHub. You can read the code, adapt it and suggest improvements.",
   "os_btn": "View source code",
@@ -535,7 +535,7 @@ TXT = {
   "d_where_h": "Where your data lives",
   "d_where": [("Program (Windows)", "<code>%LOCALAPPDATA%\\Programs\\Workplace</code>"), ("Data (Windows): settings, profile picture, backups, logs", "<code>%LOCALAPPDATA%\\Workplace</code>"), ("Program (Mac)", "<code>~/Applications/Workplace.app</code>"), ("Data (Mac)", "<code>~/Library/Application Support/Workplace</code>"), ("Your notes", "in your Obsidian vault, as before")],
   "d_upd_h": "Update and remove",
-  "d_upd": "Download the new version, unpack it and run <code>Installieren.cmd</code> again (Mac: <code>install.sh</code> or “Check for update” in the menu bar). Only the program is replaced, your settings and data stay. <code>Deinstallieren.cmd</code> removes the program and shortcuts; your data stays unless you explicitly agree.",
+  "d_upd": "Right-click the work/place icon next to the clock (Mac: in the menu bar), then “Check for update”. work/place gets the new version from GitHub. It tells you by itself when there is one. You can also do it by hand: download the new version, unpack it and run <code>Installieren.cmd</code> again (Mac: <code>install.sh</code>). Only the program is replaced, your settings and data stay. <code>Deinstallieren.cmd</code> removes the program and shortcuts; your data stays unless you explicitly agree.",
   "d_cc": "Using Claude Code? You can ask Claude to fetch the repository and run <code>Installieren.cmd</code>. You only confirm the Python question and access to the repository yourself.",
   "title_manual": "Manual", "m_h": "Manual", "m_lead": "The same texts as the manual inside the app, with screenshots. In the app, open it from the sidebar or the “?” at the top right.",
   "how": "How it works", "vault": "In the vault", "rule": "Basic rule: work/place never deletes notes or documents. Before every change a copy goes to the bin.",
@@ -544,7 +544,7 @@ TXT = {
   "imprint_body": "<p class='note'>Placeholder. The legal notice (name, address, contact) will be added before publication.</p>",
   "privacy_body": ("<p class='note'>Draft. To be checked before publication and completed with the details of the provider and the host.</p>"
                    "<h2>This website</h2><p>This website sets no cookies and embeds no analytics, no third-party fonts and no third-party videos. When you visit, the host processes technically necessary data (such as IP address, time, page requested) in server logs.</p>"
-                   "<h2>The work/place app</h2><p>work/place runs on your computer. There is no work/place account and no work/place server. Only the sources you set up go online (calendar, news sources), plus Claude if you have signed in. Anthropic's terms apply to Claude.</p>"
+                   "<h2>The work/place app</h2><p>work/place runs on your computer. There is no work/place account and no work/place server. Only the sources you set up (calendar, news sources) and the search for updates on GitHub (can be turned off) go online, plus Claude if you have signed in. Anthropic's terms apply to Claude.</p>"
                    "<h2>Links to GitHub</h2><p>Download and source code are hosted on GitHub. GitHub's privacy policy applies there.</p>"),
  },
 }

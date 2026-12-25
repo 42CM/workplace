@@ -218,7 +218,7 @@ def aufbauen(ziel: Path, port: int, vorlage=None, neu=False):
     cfg.update(vault_path="" if neu else str(v), port=port, calendar_html_url="", calendar_folder_id="", calendar_url="", calendar_file="")
     a = cfg.setdefault("app", {})
     a.update(mobil_on=False, mobil_dir="", unterwegs_on=False, unterwegs_url="", backup_on=False, backup_dir=str(ziel / "sicher"),
-             update_source="", prep_auto=False, stamm_web=False, workspaces=[], tpl_dir="", lang="de")
+             update_source="", update_every="off", prep_auto=False, stamm_web=False, workspaces=[], tpl_dir="", lang="de")
     a["routines"] = {k: dict(r, on=False) for k, r in (a.get("routines") or {}).items() if isinstance(r, dict)}
     (ziel / "data" / "config.json").write_text(json.dumps(cfg, ensure_ascii=False, indent=1), encoding="utf-8")
     ki = ziel / "bin" / "claude"

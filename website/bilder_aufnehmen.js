@@ -39,7 +39,7 @@ const B = {
     L === "de" ? "Projektstand Datenplattform für den Vorstand, 10 Folien, in der Vorlage von Muster Logistik" : "Project status Datenplattform for the board, 10 slides, in the template of Muster Logistik"]};
 /* So sieht ein Bereich auf einem eingerichteten Rechner aus: KI und Aufnahme bereit, Beispielkurve, neutrale Ordner, keine Autorenzeile */
 const BEREIT = {claude: async () => { await ACT.kiCheck(); for(let n = 0; n < 30 && (SET.claude || {}).status !== "ok"; n++) await new Promise(r => setTimeout(r, 1000)); SET.rec_ok = true; R.einstellungen() }, energie: () => ACT.enPre("Morgenmensch"),
-  ueber: () => { SET.program_dir = "C:\\…\\Programs\\Workplace"; SET.data_dir = "C:\\…\\Workplace"; SET.app.update_source = "D:\\Downloads\\Workplace"; R.einstellungen(); document.querySelector("#v-einstellungen .about div > span").remove() },
+  ueber: () => { SET.program_dir = "C:\\…\\Programs\\Workplace"; SET.data_dir = "C:\\…\\Workplace"; SET.app.update_source = ""; R.einstellungen(); document.querySelector("#v-einstellungen .about div > span").remove() },
   quellen: async () => { if(QD && QD.err){ await ACT.qAnlegen(); await new Promise(r => setTimeout(r, 800)) } [...document.querySelectorAll("#v-einstellungen span")].forEach(x => { if(/^(Fehler|Error)$/.test(x.textContent.trim())) x.remove() }) }};
 for(const t of REITER) B["st-" + t] = set(t);
 /* Erster Start: das Beispiel für neue Nutzer (beispiel.py) mit Station 2 des Rundgangs. Es entsteht im Benutzerordner des Servers, danach geht es zurück in den Beispiel-Workplace. */

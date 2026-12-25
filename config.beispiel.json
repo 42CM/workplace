@@ -40,6 +40,7 @@
     "unterwegs_kontakte": true,
     "linkedin_dir": "C:\\Users\\<Name>\\LinkedIn-Export",
     "update_source": "",
+    "update_every": "daily",
     "backup_on": false,
     "backup_dir": "C:\\Users\\<Name>\\Sicherungen",
     "backup_clean": false,

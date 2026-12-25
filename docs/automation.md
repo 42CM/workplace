@@ -49,6 +49,7 @@ work/place prepares things ahead of time and leaves the decision to you. Three r
 | Delete old backups | after each successful backup, only if turned on | Deletes this vault's backup files that exceed your age or size limits. The newest ones always stay (two of each kind by default). If the newest one cannot be opened or looks incomplete, nothing is deleted. This is permanent and logged | backup folder, your limits |
 | Phone | every few minutes | Collects dictations from the phone | your phone folder |
 | Logo shows the state | all the time | The symbol at the top right moves while listening, thinking, preparing or saving. Can be switched off | status display |
+| Search for updates | daily by default, optionally weekly, monthly or off | Asks GitHub for the latest version and reports a new one under “Needs you” and once as a notification. It is only downloaded and installed after your click | GitHub, optionally your own folder first |
 | Reminders | before meetings | A short notice, silent during meetings | calendar |
 
 Work that uses the AI sends the task and the notes it reads to Anthropic. See [What leaves your computer](../README.md#what-leaves-your-computer).

@@ -56,9 +56,8 @@ step "Umgebung einrichten, beim ersten Mal einige Minuten · Setting up, a few m
 step "Datenordner · Data folder: $DATA"
 mkdir -p "$DATA/data" "$DATA/logs" "$DATA/backup" "$DATA/models" "$DATA/routinen"
 if [ ! -f "$DATA/config.json" ]; then
-  # neue Einstellungen nur, wenn noch keine da sind; die Update-Quelle zeigt auf diesen Ordner
-  "$VENV/bin/python3" -c 'import json,sys; json.dump({"vault_path": "", "app": {"update_source": sys.argv[2]}}, open(sys.argv[1], "w"), ensure_ascii=False, indent=1)' \
-    "$DATA/config.json" "$SRC"
+  # neue Einstellungen nur, wenn noch keine da sind; Updates kommen ohne weitere Angabe von GitHub
+  "$VENV/bin/python3" -c 'import json,sys; json.dump({"vault_path": ""}, open(sys.argv[1], "w"), ensure_ascii=False, indent=1)' "$DATA/config.json"
   echo "Neue config.json angelegt · New config.json created"
 fi
 [ -f "$DATA/aliases.json" ] || { [ -f "$PROG/vorlagen/aliases.json" ] && cp "$PROG/vorlagen/aliases.json" "$DATA/aliases.json"; } || true
