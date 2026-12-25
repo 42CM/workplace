@@ -90,7 +90,16 @@ if "Gedankenspiel zu einer früheren Entscheidung" in auftrag:
 if "überträgst eine gesprochene Beschreibung in einen Projektplan" in auftrag:      # Projektmanagement: fester Vorschlag, „Fertig: <Paket>“ meldet ein vorhandenes Paket fertig
     text = auftrag.split("<<<TEXT")[-1].split("TEXT>>>")[0]
     m = re.search(r"Fertig: (.+)", text)
-    P = {"packages": [{"name": m.group(1).strip(), "status": "done"}]} if m else {"plan": {"background": "Bisher gibt es keinen gemeinsamen Leitfaden."},
+    if "Entwürfe für alle Felder von „evaluation“" in text:
+        P = {"evaluation": {"goal_answer": "Der Leitfaden liegt vor.", "lasting_answer": "Der Leitfaden bleibt in Gebrauch."}}
+    elif "höchstens fünf Lücken" in text:
+        P = {"log": [{"kind": "question", "text": "Wer pflegt den Leitfaden nach dem Projekt?", "action": "Zuständigkeit klären"}]}
+    elif "Tagessatz" in text:
+        P = {"plan": {"day_rate": 900, "offer_valid_until": "2027-02-28"}, "time": [{"package": "Interviews führen", "days": 0.5, "activity": "Leitfragen"}],
+             "log": [{"kind": "decision", "text": "Der Rat entscheidet über den Betrieb", "due_on": "2027-03-31", "status": "open"}, {"kind": "risk", "text": "Zahlen kommen zu spät", "probability": "high", "impact": "medium"}],
+             "values": [{"indicator": "Fachbereiche mit Leitfaden", "value": 3}, {"indicator": "Gibt es nicht", "value": 1}]}
+    else:
+        P = {"packages": [{"name": m.group(1).strip(), "status": "done"}]} if m else {"plan": {"background": "Bisher gibt es keinen gemeinsamen Leitfaden."},
          "milestones": [{"name": "Bericht liegt vor", "due_on": "2027-05-31"}], "packages": [
             {"name": "Interviews führen", "result": "Zwölf Gesprächsnotizen", "planned_days": 6, "starts_on": "2027-03-01", "ends_on": "2027-03-26", "milestone": "Bericht liegt vor",
              "tasks": [{"text": "Gesprächspartner einladen", "due": "2027-02-20", "subtasks": ["Liste der Fachbereiche abstimmen", "Einladungstext schreiben"]}]},

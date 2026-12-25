@@ -106,7 +106,7 @@ SPALTEN_NEU = {
                ("fuer", "TEXT NOT NULL DEFAULT ''")],      # fuer: Schlüssel des Termins, für den diese Zeit eingeplant ist (quelle „block“)
     "aufgabe": [("frist", "TEXT NOT NULL DEFAULT ''"), ("geplant", "TEXT NOT NULL DEFAULT ''"), ("projekt_id", "TEXT"), ("person_id", "TEXT"),
                 ("spalte", "TEXT NOT NULL DEFAULT ''")],
-    "landmark": [("reason", "TEXT NOT NULL DEFAULT ''")]}
+    "landmark": [("reason", "TEXT NOT NULL DEFAULT ''")]} | project_plan.NEW_COLUMNS
 # Was bei einem Kalendertermin der Kalender vorgibt. In work/place änderbar sind Projekt, Teilnehmende und Notiz.
 KAL_FELDER = ("titel", "beginn", "ende", "ort", "kalender_id")
 KAL_NEBEN = KAL_FELDER + ("kal_key", "frueher", "entfallen", "quelle")
@@ -245,7 +245,7 @@ class Kern:
 
     def _vor_umstellung(self, p):
         """Vor einer Umstellung einmal eine Kopie der Datenbank ablegen: 2.0.89 (mehrere Organisationen je Person) und
-        2.0.91 (Aufgaben und Kalendertermine) und 2.1.16 (Projektmanagement). Tabellen und Spalten kommen nur dazu, vorhandene Angaben bleiben."""
+        2.0.91 (Aufgaben und Kalendertermine) 2.1.16 (Projektmanagement) und 2.1.17 (Angebot). Tabellen und Spalten kommen nur dazu, vorhandene Angaben bleiben."""
         if p == ":memory:":
             return
         with _lock:
@@ -258,6 +258,8 @@ class Kern:
                 ziel = Path(p).with_name("kern vor 2.0.91.db")
             elif "work_package" not in da:
                 ziel = Path(p).with_name("kern vor 2.1.16.db")
+            elif "offer_number" not in {x[1] for x in self.db.execute("PRAGMA table_info(project_plan)")}:
+                ziel = Path(p).with_name("kern vor 2.1.17.db")
             else:
                 return
             if ziel.exists():

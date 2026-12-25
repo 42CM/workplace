@@ -56,6 +56,15 @@ The rule covers names only. Interface texts are still needed in German and Engli
 | `goal`, `indicator`, `measurement` | goal (UI: „Ziel“), indicator („Messgröße“), measurement („Messwert“) | what should be achieved, how it is measured, and the measured values |
 | `baseline`, `target`, `planned_days` | baseline (UI: „Ausgangswert“), target („Zielwert“), person-days („Personentage“) | fields of indicator and work package |
 | `objective` | goal of the project (UI: „Ziel des Projekts“) | the one sentence shared by the plan and the pin board |
+| `offer.py`, `web/project-window.*` | offer (UI: „Angebot“), costing („Kalkulation“) | price from days, daily rate and expenses; the text of the offer and of the time sheet |
+| `document_version` | version (UI: „Fassung“) | an offer, change request, time sheet or report as it was when it was saved |
+| `time_entry`, `effort` | effort (UI: „Aufwand“), time sheet („Leistungsnachweis“) | days worked per package, and what is still needed |
+| `day_rate_cents`, `client_budget_cents` | daily rate (UI: „Tagessatz“), client's budget („Projektbudget des Kunden“) | own fee, never part of a report or picture; money the client has for the project |
+| `log_entry` | log entry (UI: „Logbuch“) | risk, decision, change or open question |
+| `evaluation`, `lesson` | assessment (UI: „Auswertung“), lessons learned („Erfahrungen“) | four questions about the result; internal notes for the next project |
+| `project_reports.py`, `word_file.py` | reports, Word file | text of change request and final report; writes Word files, also into an own template |
+| `project_picture.py`, `web/project-picture.*` | project picture (UI: „Projektbild“) | line map, matrix, network and relief of one project |
+| `strand`, `picture_entry` | workstream (UI: „Arbeitsstrang“) | packages with the same name form one line; own choice of strand for an entry, or kept out of the presentation |
 | `suggestion` | suggestion (UI: „Vorschlag“) | proposed entry of the plan, stored but without effect until accepted |
 | `web/game-objects.js` | game objects | pictures of the moments for each design set of the game |
 | `web/spiel.js` | game | the game inside the time travel view |

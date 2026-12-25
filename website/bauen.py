@@ -237,7 +237,7 @@ ICON_ID = {"start": "entscheidung", "arbeitsweise": "schloss", "updates": "updat
            "st-allg": "einstellungen", "st-profil": "personen", "st-look": "look", "st-energie": "frist", "st-ordner": "projekte", "st-vorl": "dokumente", "st-sicher": "schloss",
            "st-handy": "unterwegs", "st-quellen": "news", "st-kanaele": "stift", "st-kal": "woche", "st-vorb": "briefing", "st-erin": "warnung", "st-spick": "spick",
            "st-claude": "claude", "st-leser": "personen", "st-ueber": "update", "st-dev": "tasten",
-           "playful": "idee", "zeitreise": "frist", "spiel": "idee", "projektweg": "termin", "projektplan": "board", "bilanz": "geschafft", "unterwegs": "unterwegs", "datenbank": "haken", "dokfenster": "dokumente", "praesentation": "praesentation", "mac": "einstellungen", "lernen": "idee", "aufm": "frist", "pstat": "projekte", "kmap": "personen", "tasten": "tasten", "themen": "themen", "tage": "tage", "spick": "spick"}  # Website-Piktogramm je Handbuch-Kapitel
+           "playful": "idee", "zeitreise": "frist", "spiel": "idee", "projektweg": "termin", "projektplan": "board", "projektangebot": "dokumente", "projektbild": "wissensnetz", "bilanz": "geschafft", "unterwegs": "unterwegs", "datenbank": "haken", "dokfenster": "dokumente", "praesentation": "praesentation", "mac": "einstellungen", "lernen": "idee", "aufm": "frist", "pstat": "projekte", "kmap": "personen", "tasten": "tasten", "themen": "themen", "tage": "tage", "spick": "spick"}  # Website-Piktogramm je Handbuch-Kapitel
 ICON_FOR = {"spark": "claude", "sun": "heute", "inbox": "inbox", "pres": "projekte", "cal": "woche", "board": "board", "funnel": "entscheidung",
             "people": "personen", "book": "notizen", "heat": "radar", "ticket": "events", "news": "news", "note": "spick",
             "trash": "papierkorb", "gear": "einstellungen"}
@@ -771,6 +771,7 @@ def films(lang, path, which=(0, 1)):
 # GitHub (Ablage von Code und Download) bleiben, weil sie für Download und Quellcode nötig sind.
 NEUTRAL = {
  "de": [
+  ("als Word-Datei", "als Dokument"), ("als Word und PDF", "als Dokument und PDF"),
   # Handbuch der Einstellungen: Die App nennt hier die Dienste beim Namen, die Website nicht
   ("Sonnet ist schnell und empfohlen. Opus arbeitet gründlicher und verbraucht mehr von deinem Kontingent.", "Zur Wahl stehen ein schnelles Modell (empfohlen) und ein gründlicheres, das mehr von deinem Kontingent verbraucht."),
   ("LinkedIn, Posten</b> Du legst auf developer.linkedin.com eine eigene App an", "Berufliches Netzwerk, Posten</b> Du legst im Entwicklerbereich des Netzwerks eine eigene App an"),
@@ -826,6 +827,7 @@ NEUTRAL = {
   ("Word und PowerPoint öffnen im Programm", "Office-Dateien öffnen im passenden Programm"),
  ],
  "en": [
+  ("as a Word file", "as a document"), ("as Word file", "as document"),
   # Handbuch der Einstellungen: Die App nennt hier die Dienste beim Namen, die Website nicht
   ("Sonnet is fast and recommended. Opus works more thoroughly and uses more of your quota.", "You can choose between a fast model (recommended) and a more thorough one that uses more of your quota."),
   ("LinkedIn, posting</b> You create your own app on developer.linkedin.com", "Professional network, posting</b> You create your own app in the network's developer area"),
@@ -1316,6 +1318,7 @@ CHG_NEUTRAL = [
     ("an einen neuen LinkedIn-Export, weil LinkedIn keine Schnittstelle anbietet", "an einen neuen Datenexport aus deinem beruflichen Netzwerk, weil es dafür keine Schnittstelle gibt"),
     ("LinkedIn-Datenexport", "Datenexport aus dem beruflichen Netzwerk"), ("LinkedIn-Export", "Netzwerk-Export"),
     ("LinkedIn-Beiträge", "Beiträge in beruflichen Netzwerken"), ("LinkedIn", "berufliches Netzwerk"),
+    ("als Word-Datei", "als Dokument"),
 ]
 CHG_WARN = re.compile(r"\b(Obsidian|Anthropic|LinkedIn|Nextcloud|Outlook|PowerPoint|Word|Excel|Google|Teams|OneDrive|Dropbox|Whisper|OpenStreetMap)\b")
 
