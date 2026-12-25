@@ -4,6 +4,7 @@ A contract belongs to one project. The first contract without a parent is the ma
 and "Vertrag" show (number of the offer, rate, cap …). Until 2.1.20 these stood in project_plan, which is no longer read for them.
 Amounts leave this module only through view() and overview(), which the pages for the own use show.
 """
+import copy
 import datetime as dt
 
 import offer
@@ -39,11 +40,49 @@ def ensure(k, e, pid):
     return main(k, pid)
 
 
-def day_rate(k, contract, on=None):
-    """The rate per day that counts for everybody on a day."""
+def of_package(k, package):
+    """The contract a package or category belongs to: its own, that of the package above, otherwise the main contract."""
+    r = next(iter(_rows(k, "SELECT a.projekt_id, coalesce(a.contract_id, p.contract_id) AS c FROM work_package a LEFT JOIN work_package p ON p.id = a.parent_id WHERE a.id = ?", package)), None)
+    return None if not r else next(iter(_rows(k, "SELECT * FROM contract WHERE id = ? AND deleted IS NULL", r["c"])), None) if r["c"] else main(k, r["projekt_id"])
+
+
+def rates_of(k, contract):
+    """Rates of a contract. A call-off without own rates uses those of its framework contract."""
+    c = next(iter(_rows(k, "SELECT id, parent_id FROM contract WHERE id = ?", contract)), None)
+    L = _rows(k, "SELECT * FROM rate WHERE contract_id = ? AND deleted IS NULL ORDER BY created, rowid", contract)
+    return L if L or not c or not c["parent_id"] else rates_of(k, c["parent_id"])
+
+
+def pick_rate(rates, person=None, on=None, rate_id=None):
+    """The rate that counts for a person on a day: the chosen one, then the one for this person, then the general one. Of several the
+    one that began last. A chosen rate also stands for its later versions with the same name, so a rise in between is found."""
     on = on or _today()
-    L = _rows(k, "SELECT * FROM rate WHERE contract_id = ? AND deleted IS NULL AND person_id IS NULL AND unit = 'day' ORDER BY coalesce(valid_from, '') DESC, created, id", contract)
-    return next((r for r in L if (r["valid_from"] or "") <= on <= (r["valid_until"] or "9")), None)
+    valid = [r for r in rates if (r["valid_from"] or "") <= on <= (r["valid_until"] or "9")]
+    last = lambda L: max(L, key=lambda r: r["valid_from"] or "") if L else None
+    chosen = next((r for r in rates if r["id"] == rate_id), None)
+    if chosen:
+        same = [r for r in valid if (r["label"], r["unit"], r["person_id"]) == (chosen["label"], chosen["unit"], chosen["person_id"])]
+        return last(same) or chosen
+    own = [r for r in valid if r["person_id"] and r["person_id"] == person]
+    if own:
+        return last(own)
+    general = [r for r in valid if not r["person_id"]]
+    name = "" if any(not r["label"] for r in general) else general[0]["label"] if general else ""
+    return last([r for r in general if r["label"] == name])
+
+
+def day_rate(k, contract, on=None):
+    """The rate per day that counts for everybody on a day. The offer calculates with it."""
+    return pick_rate([r for r in rates_of(k, contract) if r["unit"] == "day" and not r["person_id"]], None, on)
+
+
+def day_cents(k, c):
+    """What a day costs in the calculation. With a rate per hour only, a day costs its hours."""
+    r = day_rate(k, c["id"])
+    if r:
+        return r["cents"]
+    r = pick_rate([r for r in rates_of(k, c["id"]) if not r["person_id"]])
+    return offer.whole(offer._dec(r["cents"]) * c["minutes_per_day"] / 60) if r else 0
 
 
 def overlay(k, pid, plan):
@@ -53,9 +92,8 @@ def overlay(k, pid, plan):
         return {}
     for f, col in schema.MOVED.items():
         out[f] = c[col] if c else schema.EMPTY.get(f, 0 if f == "expenses_cents" else None if f in ("cap_cents", "offer_date", "offer_valid_until") else "")
-    r = day_rate(k, c["id"]) if c else None
     out["billing_type"] = "fixed" if c and c["kind"] in BY_FIXED_PRICE else "effort"
-    out["day_rate_cents"] = r["cents"] if r else 0
+    out["day_rate_cents"] = day_cents(k, c) if c else 0
     return out
 
 
@@ -85,9 +123,7 @@ def put_plan_fields(k, e, pid, values):
 
 def minutes_per_day(k, package):
     """How long a day is, for the contract a package belongs to."""
-    r = _rows(k, "SELECT projekt_id, contract_id FROM work_package WHERE id = ?", package)
-    c = next(iter(_rows(k, "SELECT minutes_per_day FROM contract WHERE id = ?", r[0]["contract_id"])), None) if r and r[0]["contract_id"] else main(k, r[0]["projekt_id"]) if r else None
-    return (c or {}).get("minutes_per_day") or schema.MINUTES_PER_DAY
+    return (of_package(k, package) or {}).get("minutes_per_day") or schema.MINUTES_PER_DAY
 
 
 def set_step(k, e, pid, step, only_forward=True):
@@ -106,16 +142,56 @@ def view(k, v):
         c["contact"] = name(c["contact_id"]) or (v["plan"].get("contact") or "" if c["main"] else "")
         c["client"] = k.name_of("organisation", c["client_id"]) or v["project"]["kunde"]
         c["rates"] = [dict(r, person=name(r["person_id"])) for r in _rows(k, "SELECT * FROM rate WHERE contract_id = ? AND deleted IS NULL ORDER BY person_id IS NOT NULL, valid_from, created", c["id"])]
+        c["day_cents"] = day_cents(k, c)
         c["deadlines"] = _rows(k, "SELECT * FROM contract_deadline WHERE contract_id = ? AND deleted IS NULL ORDER BY done_on IS NOT NULL, due_on, due_time", c["id"])
+        c["baselines"] = [dict(b, days=offer.total(p["days"] for p in b["packages"] if not p["optional"]), net_cents=sum(p["cents"] or 0 for p in b["packages"] if not p["optional"])) for b in baselines(k, c["id"])]
         c["net_cents"] = net(v) if c["main"] else c["cap_cents"]
         out.append(c)
     return out
 
 
 def net(v):
-    """Agreed amount of the main contract: the accepted offer, before that the calculation of the plan. None when nothing is calculated yet."""
+    """Agreed amount of the main contract: the accepted offer with all accepted changes, before that the calculation of the plan. None when nothing is calculated yet."""
     c = (v.get("accepted") or {}).get("costs") or v["costs"]
     return c["net"] or None
+
+
+# ------------------------------------------------------------------ the agreed plan (baseline)
+def baselines(k, contract):
+    L = _rows(k, "SELECT * FROM baseline WHERE contract_id = ? ORDER BY version", contract)
+    for b in L:
+        b["packages"] = _rows(k, "SELECT * FROM baseline_package WHERE baseline_id = ? ORDER BY rowid", b["id"])
+    return L
+
+
+def fix_baseline(k, e, contract, reason, packages, change=None):
+    """Keep the agreed plan as it is now. packages: [{"id", "name", "starts_on", "ends_on", "days", "sum", "optional"}]. Never changed later, a change adds the next version."""
+    n = (k.db.execute("SELECT max(version) FROM baseline WHERE contract_id = ?", (contract,)).fetchone()[0] or 0) + 1
+    rid = schema.new_id("bas")
+    e.put("baseline", {"id": rid}, {"contract_id": contract, "version": n, "reason": reason[:300], "fixed_on": _today(), "change_id": change, "created": dt.datetime.now().isoformat(timespec="seconds")})
+    for a in packages:
+        if k.db.execute("SELECT 1 FROM work_package WHERE id = ?", (a["id"],)).fetchone():
+            e.put("baseline_package", {"baseline_id": rid, "package_id": a["id"]}, {"name": a["name"], "starts_on": a["starts_on"] or None, "ends_on": a["ends_on"] or None, "days": a["days"], "cents": a["sum"], "optional": int(bool(a["optional"]))})
+    return rid
+
+
+def agreed(k, v, accepted):
+    """What counts as agreed: the accepted offer, from the first accepted change on the latest baseline. The shape stays the one of the offer."""
+    c = main(k, v["project"]["id"])
+    b = (baselines(k, c["id"]) or [None])[-1] if c else None
+    if not b or not b["change_id"]:
+        return accepted
+    out = copy.deepcopy(accepted) if accepted else {"costs": copy.deepcopy(v["costs"]), "packages": []}
+    old, costs = {a["id"]: a for a in out["packages"]}, out["costs"]
+    out["packages"] = [dict(old.get(p["package_id"]) or {}, id=p["package_id"], name=p["name"], starts_on=p["starts_on"], ends_on=p["ends_on"], days=p["days"], sum=p["cents"] or 0, optional=bool(p["optional"])) for p in b["packages"]]
+    L = [a for a in out["packages"] if not a["optional"]]
+    costs["net"] = sum(a["sum"] for a in L) + (costs.get("side") or 0)
+    costs["days"] = offer.total(a["days"] for a in L)
+    costs["vat"] = offer.whole(offer._dec(costs["net"]) * offer._dec(costs["vat_percent"]) / 100)
+    costs["gross"] = costs["net"] + costs["vat"]
+    if not costs["fixed"]:
+        costs["cap"] = c["cap_cents"] if c["cap_cents"] is not None else costs["net"]
+    return out
 
 
 def overview(k, plan_view, today=None):

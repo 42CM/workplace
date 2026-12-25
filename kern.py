@@ -248,7 +248,7 @@ class Kern:
 
     def _vor_umstellung(self, p):
         """Vor einer Umstellung einmal eine Kopie der Datenbank ablegen: 2.0.89 (mehrere Organisationen je Person) und
-        2.0.91 (Aufgaben und Kalendertermine) 2.1.16 (Projektmanagement), 2.1.17 (Angebot) und 2.2.0 (Stränge und Aufträge). Tabellen und Spalten kommen nur dazu, vorhandene Angaben bleiben."""
+        2.0.91 (Aufgaben und Kalendertermine) 2.1.16 (Projektmanagement), 2.1.17 (Angebot), 2.2.0 (Stränge und Aufträge) und 2.3.0 (Buchen, Änderungen, Rechnungen). Tabellen und Spalten kommen nur dazu, vorhandene Angaben bleiben."""
         if p == ":memory:":
             return
         with _lock:
@@ -265,6 +265,8 @@ class Kern:
                 ziel = Path(p).with_name("kern vor 2.1.17.db")
             elif "contract" not in da:
                 ziel = Path(p).with_name("kern vor 2.2.0.db")
+            elif "snapshot" not in {x[1] for x in self.db.execute("PRAGMA table_info(invoice)")}:
+                ziel = Path(p).with_name("kern vor 2.3.0.db")
             else:
                 return
             if ziel.exists():
@@ -1261,7 +1263,7 @@ class Kern:
                 v = json.loads(v or "{}") or {}
                 r["geht"] = bool(v.get("papierkorb")) or v.get("spalte") is not None
             else:
-                r["geht"] = r["typ"] in TYPES + (project_plan.LOG_TYPE,) and bool(r["ref_id"]) and r["aktion"] != "zurückgenommen"
+                r["geht"] = r["typ"] in TYPES + (project_plan.LOG_TYPE,) and bool(r["ref_id"]) and r["aktion"] not in ("zurückgenommen",) + project_plan.FINAL
             out.append(r)
         return out
 

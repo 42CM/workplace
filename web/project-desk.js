@@ -142,12 +142,13 @@ function deskFrame(v){ const tab = deskTab(v), first = tab === "contract" ? "con
  const w = DF.el.contentWindow; if(w && w.projectOpen) w.projectOpen(v.name, at); else DF.el.src = `/project?name=${encodeURIComponent(v.name)}&at=${encodeURIComponent(at)}&embed=1` }
 window.addEventListener("message", e => { const m = e.data; if(e.origin !== location.origin || !DF.el || e.source !== DF.el.contentWindow || !m || !m.desk) return; if(m.project !== DF.name) return;
  if(m.desk === "changed") return wpSyncLater(); if(m.desk === "picture") return planWindow(m.project, "picture" + (m.view ? ":" + m.view : ""));
+ if(m.desk === "settings"){ stTab = m.tab; store.set("sttab", m.tab); return go("einstellungen") }
  if(m.desk === "missing") return $("#wpfr").classList.remove("ld");
  if(m.desk === "section"){ $("#wpfr").classList.remove("ld"); DF.place[m.section] = m.page; if(DF.tab !== m.section){ DF.tab = m.section; if(DESK_FRAME.includes(deskTab(WP.v)) && WP.name === m.project){ WP.tab = m.section; if(PAGE === "wp") R.wp() } } } });
 /* Eine Stelle im Projektmanagement öffnen: im selben Fenster als Reiter der Projektseite */
 function planOpen(name, at){ if(!name) return; if(/^picture/.test(at) || DW_SOLO) return planWindow(name, at); WP.hin = WP.menu = WP.all = false; if(PAGE === "wp") navPush();
  WP.at = at || ""; WP.tab = deskSection(at); return PAGE !== "wp" ? go("wp", name) : WP.name === name ? R.wp() : wpOpen(name, true) }
-const DESK_AT = {plan: ["order", "goals", "packages", "schedule", "team"], eval: ["measure", "review", "report", "views"], contract: ["contracts", "costs", "contract", "document", "versions"]};
+const DESK_AT = {plan: ["order", "goals", "packages", "schedule", "team"], eval: ["measure", "review", "report", "views"], contract: ["contracts", "costs", "contract", "document", "versions", "terms", "finance", "changes", "invoices", "evidence"]};
 const deskSection = at => Object.keys(DESK_AT).find(k => DESK_AT[k].includes(at)) || (DESK_FRAME.includes(at) ? at : "run");       // Ein Paket oder Strang meldet seinen Reiter selbst
 
 /* ---------- Knöpfe ---------- */

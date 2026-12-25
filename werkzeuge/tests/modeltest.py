@@ -16,13 +16,19 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 import board  # noqa: E402
+import change_requests  # noqa: E402
 import consistency  # noqa: E402
 import contracts  # noqa: E402
+import evidence  # noqa: E402
+import invoices  # noqa: E402
 import kern as K  # noqa: E402
 import project_plan as P  # noqa: E402
+import time_booking  # noqa: E402
 
 PEOPLE = ("Erika Musterfrau", "Alex Beispiel", "Kim Muster", "Toni Probe")
 TABLES = [t for t in P.KEYS if t not in ("project_plan", "beteiligt", "aufgabe")] + list(P.PREFIX)
+FIELDS = {t: f for t, f in P.TABLES.items() if t not in P.OWN_MODULES}
+SENDER = invoices.clean_sender({"name": "Alex Beispiel", "street": "Musterweg 1", "postcode": "12345", "city": "Musterstadt", "tax_number": "12/345", "phone": "030", "email": "alex@example.org", "iban": "DE89370400440532013000"})
 OF_PROJECT = ("milestone", "work_package", "goal", "strand", "contract", "valid_fact", "log_entry")
 
 
@@ -35,7 +41,7 @@ class World:
         self.r = random.Random(seed)
         self.dir = tempfile.TemporaryDirectory()
         self.k = k = K.Kern(Path(self.dir.name), create=True)
-        k.save("organisation", {"name": "Stadt Musterstadt", "art": "kunde"})
+        k.save("organisation", {"name": "Stadt Musterstadt", "art": "kunde", "adresse": "Rathausplatz 1, 12345 Musterstadt", "email": "rechnung@example.org"})
         k.save("organisation", {"name": "Beispiel Partner GmbH", "art": "partner"})
         for i, n in enumerate(PEOPLE):
             k.save("person", {"name": n, "organisation": ("Stadt Musterstadt", "Beispiel Partner GmbH")[i % 2]})
@@ -88,9 +94,9 @@ class World:
 
     def step(self):
         k, r, p = self.k, self.r, self.r.choice(self.projects)
-        what = r.choices(["new", "change", "remove", "board", "task", "link", "merge", "order", "undo", "note", "version", "entry", "person"], [22, 26, 8, 14, 5, 6, 2, 3, 6, 6, 2, 3, 1])[0]
+        what = r.choices(["new", "change", "remove", "board", "task", "link", "merge", "order", "undo", "note", "version", "entry", "person", "book", "invoice", "request", "evidence"], [22, 26, 8, 14, 5, 6, 2, 3, 6, 6, 2, 3, 1, 14, 16, 10, 2])[0]
         if what in ("new", "change"):
-            t = r.choices(list(P.TABLES), [9 if x in ("work_package", "time_entry", "strand") else 3 for x in P.TABLES])[0]
+            t = r.choices(list(FIELDS), [9 if x in ("work_package", "time_entry", "strand") else 3 for x in FIELDS])[0]
             rid = self.one(t, p) if what == "change" and t in P.PREFIX and t != "absence" else None
             must = [f for f in ("name", "text", "package_id", "goal_id", "indicator_id", "contract_id", "due_on", "days") if f in P.TABLES[t]] if not rid else []
             fields = set(must) | {f for f in P.TABLES[t] if r.random() < 0.18}
@@ -101,7 +107,7 @@ class World:
             P.save(k, p, t, d, rid or None)
             return "%s %s %s" % (what, t, d)
         if what == "remove":
-            t = r.choice([x for x in list(P.PREFIX) + ["team_member"] if x not in ("suggestion", "document_version", "current_state", "absence")])
+            t = r.choice([x for x in list(P.PREFIX) + ["team_member"] if x not in ("suggestion", "document_version", "current_state", "absence", "change_item", "invoice_line")])
             rid = self.k.find(r.choice(PEOPLE), "person")[1]["id"] if t == "team_member" else self.one(t, p)
             P.remove(k, p, t, rid)
         elif what == "board":
@@ -146,6 +152,22 @@ class World:
             P.set_version_status(k, p, rid, r.choice(["draft", "sent", "accepted", "rejected"]))
         elif what == "entry":
             P.assign_entry(k, p, "Gespräch|%d" % r.randint(1, 5), r.choice(["Betrieb", "Neuer Strang", "", None]), r.choice([True, False, None]))
+        elif what == "book":
+            a = self.one("work_package", p)
+            v, _ = time_booking.values(k, a, dict({"worked_on": (dt.date.today() - dt.timedelta(days=r.randint(0, 40))).isoformat(), "person_id": r.choice(PEOPLE), "billable": r.random() < .8, "rate_id": self.one("rate", p) if r.random() < .3 else ""},
+                                                  **r.choice([{"minutes": r.choice(["1:20", "0,5", "90 min", "halber Tag"])}, {"start": "22:30", "end": "00:10"}])))
+            P.save(k, p, "time_entry", dict(v, package_id=a))
+        elif what == "invoice":
+            self.invoice(p)
+        elif what == "request":
+            self.request(p)
+        elif what == "evidence":
+            L = rows(k, "SELECT id FROM evidence WHERE deleted IS NULL")
+            if L and r.random() < .7:
+                x = r.choice(L)["id"]
+                r.choice([lambda: evidence.remove(k, x), lambda: evidence.use(k, p, x, self.one("contract", p), r.random() < .7), lambda: evidence.save(k, {"valid_until": self.day()}, x)])()
+            else:
+                evidence.save(k, {"name": "Erklärung", "kind": "declaration", "valid_until": self.day()})
         elif what == "person":              # a contact is deleted or merged: nothing may point into the void silently
             a = k.save("person", {"name": "Doppelt %d" % r.randint(1, 10 ** 6)})
             P.save(k, p, "team_member", {"person_id": a, "role": "Probe"})
@@ -155,12 +177,51 @@ class World:
             assert not [1 for t, cols in P.PERSON_COLUMNS.items() for c in cols if rows(k, "SELECT 1 FROM %s WHERE %s = ?" % (t, c), a)], "Verweis auf zusammengeführte Person"
         return what
 
+    def invoice(self, p):
+        k, r, pid = self.k, self.r, P.project_id(self.k, p)
+        L = rows(k, "SELECT i.* FROM invoice i JOIN contract c ON c.id = i.contract_id WHERE c.projekt_id = ? AND i.deleted IS NULL", pid)
+        drafts, out = [x["id"] for x in L if x["status"] == "draft"], [x["id"] for x in L if x["status"] in ("issued", "paid")]
+        numbers = {"format": "JJ-NNN", "start": 1}
+        do = r.choice(["new", "new", "new", "issue", "issue", "line", "drop", "edit", "pay", "cancel", "sent"])
+        if do == "new":
+            c = self.one("contract", p)
+            row = P._row(k, "contract", {"id": c}) or {"kind": "time"}
+            invoices.create(k, p, c, r.choice(invoices.ways(row)))
+        elif do in ("issue", "line", "drop", "edit") and drafts:
+            x = r.choice(drafts)
+            lines = [l["id"] for l in invoices._lines(k, x)]
+            {"issue": lambda: (invoices.edit(k, p, x, {"period_from": "2026-01-01", "period_to": "2026-01-31"}), invoices.issue(k, p, x, SENDER, numbers)), "line": lambda: invoices.edit_line(k, p, x, "", {"text": "Pauschale", "quantity": r.choice([1, 2.5, -1]), "price_cents": r.choice([100, 33333])}),
+             "drop": lambda: invoices.drop(k, p, x, r.choice(lines + [""])), "edit": lambda: invoices.edit(k, p, x, {"note": "Danke", "period_from": self.day()})}[do]()
+        elif do in ("pay", "cancel", "sent") and out:
+            x = r.choice(out)
+            {"pay": lambda: invoices.pay(k, p, x, "", r.choice([None, 0, 500])), "cancel": lambda: invoices.cancel(k, p, x, "Probe", SENDER, numbers), "sent": lambda: invoices.sent(k, p, x)}[do]()
+
+    def request(self, p):
+        k, r, pid = self.k, self.r, P.project_id(self.k, p)
+        L = rows(k, "SELECT q.* FROM change_request q JOIN contract c ON c.id = q.contract_id WHERE c.projekt_id = ? AND q.deleted IS NULL", pid)
+        if not L or r.random() < .2:
+            return change_requests.create(k, p, "Mehr Umfang", self.one("contract", p))
+        x = r.choice(L)
+        if x["status"] == "accepted":
+            return change_requests.withdraw(k, p, x["id"])
+        do = r.choice(["change"] * 4 + ["status"] * 3 + ["drop"])
+        if do == "change":
+            t = r.choice(["work_package", "work_package", "work_package", "milestone", "contract", "team_member"])
+            target = r.choice(PEOPLE) if t == "team_member" else "new" if t == "work_package" and r.random() < .3 else self.one(t, p)
+            new = target == "new"
+            f = {"work_package": [{"planned_days": 3}, {"price_cents": 50000}, {"ends_on": "2027-05-01"}, {"optional": 1}, {"deleted": 1}, {"name": "Umbenannt"}], "milestone": [{"due_on": "2027-04-01"}], "contract": [{"cap_cents": 900000}, {"ends_on": "2027-12-31"}], "team_member": [{"joins": 1}, {"leaves": 1}]}[t]
+            change_requests.change(k, p, x["id"], t, target, dict(r.choice(f[:4] if new else f), **({"name": "Neues Paket"} if new else {})))
+        elif do == "status":
+            change_requests.set_status(k, p, x["id"], r.choice(["sent", "accepted", "accepted", "rejected", "draft"]), "", r.choice(PEOPLE))
+        else:
+            change_requests.drop(k, p, x["id"])
+
     def check(self):
         """What must always be true."""
         k = self.k
         bad = rows(k, "PRAGMA foreign_key_check")
         assert not bad, "Verweis ins Leere: %s" % bad
-        found = [x["text"] for x in consistency.run(k) if x["art"] in ("verweis", "buchung") and "ohne Satz" not in x["text"]]
+        found = [x["text"] for x in consistency.run(k) if x["art"] in ("verweis", "buchung", "rechnung") and "ohne Satz" not in x["text"]]
         assert not found, "Prüfung findet: %s" % found
         for t in OF_PROJECT:                # a reference never leaves the project
             for f, kind in P.TABLES[t].items():
@@ -187,7 +248,15 @@ class World:
             P.short(k, p)
         for t in self.lines:                # the check mark in the note always wins
             assert (k.aufgabe(t["tid"])["status"] == "erledigt") == t["done"], "Haken von %s" % t["tid"]
+            for c in v["contracts"]:
+                for b in c["baselines"]:
+                    assert b["version"] == c["baselines"].index(b) + 1, "Lücke in den Fassungen des Plans"
+            for i in v["invoices"]:
+                invoices.show(k, p, i["id"], SENDER, {"format": "JJ-NNN", "start": 1})
+        numbers = [x["number"] for x in rows(k, "SELECT number FROM invoice WHERE number <> '' ORDER BY rowid")]
+        assert len(numbers) == len(set(numbers)), "Rechnungsnummer doppelt"
         contracts.overview(k, P.view)
+        invoices.overview(k)
 
     def state(self):
         """Everything visible, without days and marks of the bookkeeping."""
@@ -226,7 +295,7 @@ def run(args):
             except (K.KernFehler, ValueError):
                 continue
             new = rows(w.k, "SELECT nr, typ, aktion FROM protokoll WHERE nr > ?", top)
-            if len(new) == 1 and new[0]["typ"] == P.LOG_TYPE and new[0]["aktion"] != "zurückgenommen" and not str(last[-1]).startswith("note"):
+            if len(new) == 1 and new[0]["typ"] == P.LOG_TYPE and new[0]["aktion"] not in ("zurückgenommen",) + P.FINAL and not str(last[-1]).startswith("note"):
                 w.k.undo(new[0]["nr"])
                 now = w.state()
                 diff = {t: (set(before[t]) ^ set(now[t])) for t in before if before[t] != now[t]}

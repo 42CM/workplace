@@ -30,6 +30,21 @@ Eng begrenzt und mit Sicherungskopie: Aufgaben abhaken, verschieben oder ins Arc
 
 work/place ist kostenlos und wird ohne Gewähr bereitgestellt. Es gibt keinen Support. Die Nutzung geschieht auf eigene Verantwortung. Soweit gesetzlich zulässig, haftet der Herausgeber nicht für Schäden oder Datenverluste. Bitte sichere deine Daten selbst. Mehr unter „Rechtliche Hinweise“. Lizenz: EUPL-1.2 (Datei LICENSE). Die ausführliche Fassung steht in der README und im Handbuch.
 
+## Neu in 2.3.0
+
+Stunden buchen, Änderungen vereinbaren und Rechnungen stellen: Alles geht von denselben Arbeitspaketen aus wie Planung, Angebot und Board.
+
+- **Reporting:** Stunden auf Arbeitspakete, Unterpakete und eigene Kategorien buchen, eingesprochen oder von Hand, je Auftrag gerundet auf genaue Minuten, Viertelstunden, halbe oder ganze Stunden. Dazu Wochen- und Monatsübersicht und Vorschläge aus dem Kalender. Die Seite hieß bisher „Aufwand“ und steht unter „Management“.
+- **Sätze und Abrechnung:** Stunden- und Tagessätze je Auftrag, auf Wunsch je Person oder Kategorie und mit Gültigkeit. Rahmenverträge geben ihre Sätze an die Abrufe weiter.
+- **Plan und Ist:** Was vereinbart, geleistet und abgerechnet ist und womit am Ende zu rechnen ist.
+- **Änderungsantrag:** Alter und neuer Stand nebeneinander. Erst die eingetragene Zustimmung des Kunden ändert Umfang, Preis, Zeitplan und Team in einem Schritt. Sie lässt sich zurücknehmen, solange nichts darauf abgerechnet ist.
+- **Rechnungen:** Aus offenen Stunden, fertigen Paketen oder dem Zahlungsplan, mit fortlaufender Nummer, E-Rechnung (XRechnung), Leistungsnachweis, Zahlungseingang und Storno. Die laufende Nummer beginnt dort, wo deine bisherigen Rechnungen aufhören.
+- **Nachweise:** Bescheinigungen, Erklärungen, Bürgschaften und Versicherungen mit Gültigkeit, für mehrere Aufträge verwendbar.
+- **Vor der ersten Rechnung:** Einstellungen › Rechnungen ausfüllen. Die Angaben bleiben in der `config.json` auf deinem Rechner. Eine gestellte Rechnung enthält eine Kopie davon, in der Datenbank und in ihren Dateien.
+- **Sicherung vor der Umstellung:** Beim ersten Start legt work/place eine Kopie der Datenbank ab (`System/kern vor 2.3.0.db`).
+- **Zurück auf 2.2.0:** work/place beenden und `Installieren.cmd` (macOS: `Installieren (Mac).command`) aus dem Paket von 2.2.0 starten, Deinstallieren ist nicht nötig. Deine Daten bleiben, auch Buchungen und Rechnungen aus 2.3.0. 2.2.0 zeigt Rechnungen und Änderungsanträge nicht an, sie sind nach dem nächsten Update wieder da. Soll alles auf den Stand davor, zusätzlich im Ordner `System` die Dateien `kern.db`, `kern.db-wal` und `kern.db-shm` beiseitelegen und `kern vor 2.3.0.db` in `kern.db` umbenennen. Gestellte Rechnungen stehen dann nur noch in den beiseitegelegten Dateien und im Ordner des Auftrags.
+- **Noch nicht enthalten:** Gantt und Netzplan folgen in der nächsten größeren Fassung. Rechnungen im Format ZUGFeRD und Rechnungen mit Steuerschuld des Empfängers im Ausland gibt es nicht.
+
 ## Neu in 2.2.0
 
 Die Projektseite ist neu aufgebaut. Alles zu einem Projekt steht auf einer Seite mit sechs Reitern: Überblick, Dokumente, Planung, Management, Evaluation und Auftrag.

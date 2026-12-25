@@ -55,7 +55,7 @@ The rule covers names only. Interface texts are still needed in German and Engli
 | `journey`, `plan_marks` | the project plan as the interactive views need it | goals, milestones and packages for project trail, telescope, time travel and game |
 | `package_task.parent_nr`, `package_meeting` | subtask (UI: „Unteraufgabe“), meeting („Termin“) | a task below another task of the same package; an appointment that belongs to a package |
 | `overview`, `report` in `project_plan.py` | overview, report | progress of all projects for status page and calendar; facts of one plan for documents |
-| `project_schema.py` | tables of the project data and the step from 2.1 to 2.2 | creates tables and columns, moves contracts, strands and minutes once |
+| `project_schema.py` | tables of the project data and the steps from 2.1 to 2.2 and 2.3 | creates tables and columns, moves contracts, strands and minutes once |
 | `contract`, `contracts.py`, `web/contracts.js` | contract (UI: „Auftrag“, menu item „Aufträge“) | agreement with a client: step, term, folder, deadlines; the name in the interface is `PAGE_NAMES` |
 | `step` of a contract | award (UI: „Vergabe“), offer, order („Beauftragung“), delivery („Leistung“), acceptance („Abnahme“), invoice, closing | the seven steps of a contract |
 | `strands.py`, `strand` | strand (UI: „Strang“) | a thread within a project with role, status, packages and tasks |
@@ -70,6 +70,18 @@ The rule covers names only. Interface texts are still needed in German and Engli
 | `offer.py`, `web/project-window.*` | offer (UI: „Angebot“), costing („Kalkulation“) | price from days, daily rate and expenses; the text of the offer and of the time sheet |
 | `document_version` | version (UI: „Fassung“) | an offer, change request, time sheet or report as it was when it was saved |
 | `time_entry`, `effort` | effort (UI: „Aufwand“), time sheet („Leistungsnachweis“) | days worked per package, and what is still needed |
+| `time_booking.py`, `web/reporting.js` | booking of hours (UI: „Reporting“) | duration, rounding, week and month, reading of a spoken sentence |
+| `kind` of a `work_package` | package (UI: „Arbeitspaket“), category („Kategorie“) | one tree for offer, board and booking; hours are booked on the lowest level |
+| `rate` | rate (UI: „Satz“) | price per hour or day, optionally per person or category, with a validity |
+| `call-off` | call-off (UI: „Abruf“) | contract below a framework contract („Rahmenvertrag“), uses its rates |
+| `change_request`, `change_requests.py` | change request (UI: „Änderungsantrag“) | old and new state side by side; the consent of the client („Zustimmung“) changes the plan |
+| `baseline` of a contract | agreed plan (UI: „Vereinbarter Plan“) | frozen state of the packages at the time of an agreement |
+| `invoice`, `invoices.py` | invoice (UI: „Rechnung“), draft („Entwurf“), cancellation invoice („Stornorechnung“) | lines with their origin, number, payment |
+| `e_invoice.py` | electronic invoice (UI: „E-Rechnung“) | XRechnung as UBL 2.1 |
+| `invoice_sender` | own details (UI: „Deine Angaben für Rechnungen“) | setting, stands only in the local `config.json` |
+| `evidence`, `evidence.py` | evidence (UI: „Nachweis“) | certificate, declaration, guarantee or insurance with validity |
+| `project_finance.py` | plan and actual (UI: „Plan und Ist“) | agreed, done, invoiced, expected in the end |
+| `web/billing.js` | billing pages (UI: „Sätze und Abrechnung“, „Plan und Ist“, „Änderungen“, „Rechnungen“, „Nachweise“) | pages of a contract about money |
 | `day_rate_cents`, `client_budget_cents` | daily rate (UI: „Tagessatz“), client's budget („Projektbudget des Kunden“) | own fee, never part of a report or picture; money the client has for the project |
 | `log_entry` | log entry (UI: „Logbuch“) | risk, decision, change or open question |
 | `evaluation`, `lesson` | assessment (UI: „Auswertung“), lessons learned („Erfahrungen“) | four questions about the result; internal notes for the next project |

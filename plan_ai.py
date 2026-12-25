@@ -14,7 +14,7 @@ SHAPE = """{"plan": {"objective": "Ziel des Projekts in einem Satz", "background
  "milestones": [{"name": "…", "due_on": "JJJJ-MM-TT"}],
  "packages": [{"name": "…", "description": "was getan wird", "result": "was am Ende vorliegt", "done_when": "woran zu erkennen ist, dass es fertig ist", "responsible": "Vor- und Nachname", "planned_days": 3, "expenses": 0, "optional": false, "starts_on": "JJJJ-MM-TT", "ends_on": "JJJJ-MM-TT", "milestone": "Name des Meilensteins", "after": ["Name des Pakets, das vorher fertig sein muss"], "status": "open, active oder done", "tasks": [{"text": "einzelne Aufgabe", "due": "JJJJ-MM-TT", "subtasks": ["einzelner Schritt dieser Aufgabe"]}]}],
  "goals": [{"text": "…", "level": "output, outcome oder impact", "target_group": "für wen", "due_on": "JJJJ-MM-TT", "indicator": {"name": "Messgröße", "unit": "Einheit", "baseline": 0, "target": 0, "source": "woher der Wert kommt", "rhythm": "wie oft"}}],
- "time": [{"package": "Name des Arbeitspakets", "person": "Vor- und Nachname", "date": "JJJJ-MM-TT", "days": 0.5, "activity": "was getan wurde"}],
+ "time": [{"package": "Name des Arbeitspakets", "person": "Vor- und Nachname", "date": "JJJJ-MM-TT", "minutes": 90, "from": "HH:MM", "to": "HH:MM", "days": 0.5, "activity": "was getan wurde"}],
  "log": [{"kind": "risk, decision, change oder question", "text": "worum es geht, in einem Satz", "owner": "Vor- und Nachname", "due_on": "JJJJ-MM-TT", "action": "was dagegen oder dafür getan wird", "probability": "low, medium oder high", "impact": "low, medium oder high", "extra_days": 2, "status": "open oder closed"}],
  "values": [{"goal": "Wortlaut des Ziels oder Name der Messgröße", "value": 0, "date": "JJJJ-MM-TT", "note": "…"}],
  "evaluation": {"goal_answer": "Wurden die Ziele erreicht?", "effect_answer": "Was hat sich dadurch verändert?", "economy_answer": "Stehen Aufwand und Nutzen in einem guten Verhältnis?", "lasting_answer": "Was bleibt nach dem Projekt bestehen?", "lessons_answer": "Was würde man beim nächsten Mal anders machen?"}}"""
@@ -23,7 +23,7 @@ RULES = """- Nur Angaben, die im Text stehen. Nichts erfinden, keine Tage, Termi
 - level: output = was geliefert wird, outcome = was sich dadurch bei der Zielgruppe ändert, impact = langfristige Wirkung.
 - Geldbeträge in Euro als Zahl ohne Zeichen: day_rate = Honorar je Personentag netto, expenses = Sach- und Nebenkosten netto, cap = Obergrenze netto. client_budget = Geld, das der Kunde insgesamt für sein Projekt hat, nie das Honorar. billing_type: effort = nach Aufwand, fixed = Festpreis. contract_type: work nur bei Werkvertrag.
 - optional: true nur für Pakete, die ausdrücklich als Option, Bedarfs- oder Eventualposition angeboten sind.
-- time: bereits geleistete Arbeit, zum Beispiel „gestern einen halben Tag Interviews“. Ein Tag hat acht Stunden. Geplanter Aufwand gehört in planned_days.
+- time: bereits geleistete Arbeit, zum Beispiel „gestern einen halben Tag Interviews“. Stunden und Minuten in minutes, Uhrzeiten in from und to, nur ganze oder halbe Tage in days. Genau eine dieser drei Angaben. package ist auch der Name eines Unterpakets oder einer Kategorie. Geplanter Aufwand gehört in planned_days.
 - log: risk = etwas könnte schiefgehen, decision = etwas wurde entschieden (status closed) oder muss entschieden werden (status open, mit due_on), change = der Kunde möchte etwas anderes oder zusätzlich, question = eine offene Frage. probability und impact nur bei risk, extra_days nur bei change.
 - values: gemessene Werte zu einem Ziel, das unter „Bisheriger Plan“ steht. evaluation: rückblickende Aussagen über das Projekt, nicht über einzelne Tage.
 - Kurze sachliche Namen, höchstens acht Wörter. Texte auf Deutsch, sachlich und neutral."""
@@ -40,11 +40,12 @@ def _known(v):
     for a in v["packages"][:60]:
         facts = [a["status"], a["responsible"], a["planned_days"] and "%g Tage" % a["planned_days"], a["starts_on"] and "ab " + a["starts_on"], a["ends_on"] and "bis " + a["ends_on"], miles.get(a["milestone_id"])]
         lines.append("Arbeitspaket: %s (%s)" % (a["name"], ", ".join(str(x) for x in facts if x)))
-        lines += ["  Aufgabe: " + t["text"][:160] for t in a["tasks"][:20]]
+        lines += ["  Aufgabe: " + t["text"][:160] for t in a["tasks"][:20]] + ["  Unterpaket: " + x["name"] for x in a["children"]]
+    lines += ["Kategorie: " + a["name"] + "".join("; darunter: " + x["name"] for x in a["children"]) for a in v["categories"]]
     for g in v["goals"]:
         lines += ["Ziel: " + g["text"]] + ["  Messgröße: %s%s" % (i["name"], ", letzter Wert %g am %s" % (i["values"][-1]["value"], i["values"][-1]["measured_on"]) if i["values"] else "") for i in g["indicators"] if i["name"]]
     lines += ["Logbuch, %s (%s): %s" % (x["kind"], x["status"], x["text"][:200]) for x in v["log"][:40]]
-    lines += ["Schon eingetragener Aufwand: %s, %s, %g Tage" % (t["package"], t["worked_on"], t["days"]) for t in v["entries"][:15]]
+    lines += ["Schon eingetragener Aufwand: %s, %s, %d Minuten" % (t["package"], t["worked_on"], t["minutes"]) for t in v["entries"][:15]]
     return "\n".join("- " + x for x in lines) or "- (noch leer)"
 
 

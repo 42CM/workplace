@@ -117,6 +117,13 @@ NEW_COLUMNS = {
     "team_member": [("side", "TEXT CHECK (side IN ('own','partner','client'))"), ("role", "TEXT NOT NULL DEFAULT ''"), ("starts_on", "TEXT"), ("ends_on", "TEXT")],
     "package_dependency": [("kind", "TEXT NOT NULL DEFAULT 'finish_start' CHECK (kind IN ('finish_start'))"), ("lag_days", "INTEGER NOT NULL DEFAULT 0")],
     "picture_entry": [("strand_id", "TEXT REFERENCES strand(id)")],
+    # 2.3.0: who gets the invoice, and what an issued invoice said. snapshot and xml are the original that has to be kept.
+    "contract": [("bill_name", "TEXT NOT NULL DEFAULT ''"), ("bill_unit", "TEXT NOT NULL DEFAULT ''"), ("bill_street", "TEXT NOT NULL DEFAULT ''"), ("bill_postcode", "TEXT NOT NULL DEFAULT ''"),
+                 ("bill_city", "TEXT NOT NULL DEFAULT ''"), ("bill_email", "TEXT NOT NULL DEFAULT ''"), ("bill_vat_id", "TEXT NOT NULL DEFAULT ''"), ("buyer_reference", "TEXT NOT NULL DEFAULT ''"),
+                 ("vat_note", "TEXT NOT NULL DEFAULT ''")],
+    "invoice": [("snapshot", "TEXT NOT NULL DEFAULT ''"), ("xml", "TEXT NOT NULL DEFAULT ''"), ("xml_path", "TEXT NOT NULL DEFAULT ''"), ("pdf_path", "TEXT NOT NULL DEFAULT ''"), ("sheet_path", "TEXT NOT NULL DEFAULT ''"), ("sent_on", "TEXT")],
+    "invoice_line": [("source", "TEXT NOT NULL DEFAULT 'manual' CHECK (source IN ('time','package','payment','manual'))"), ("milestone_id", "TEXT REFERENCES milestone(id)"), ("rate_id", "TEXT REFERENCES rate(id)")],
+    "baseline_package": [("optional", "INTEGER NOT NULL DEFAULT 0 CHECK (optional IN (0,1))")],
     # note_*: what the line in the note said at the last comparison. conflict: note and database were changed differently since then.
     "aufgabe": [("note_text", "TEXT"), ("note_due", "TEXT"), ("note_status", "TEXT"), ("conflict", "TEXT"), ("state", "TEXT NOT NULL DEFAULT ''"), ("board_position", "INTEGER NOT NULL DEFAULT 0"),
                 ("priority", "TEXT NOT NULL DEFAULT ''")],
@@ -145,6 +152,14 @@ CREATE TRIGGER IF NOT EXISTS invoice_line_late BEFORE INSERT ON invoice_line WHE
 CREATE TRIGGER IF NOT EXISTS time_entry_billed BEFORE UPDATE OF package_id, person_id, worked_on, days, minutes, activity, billable, rate_id, invoice_line_id, deleted ON time_entry
   WHEN OLD.invoice_line_id IS NOT NULL AND (SELECT i.status FROM invoice_line l JOIN invoice i ON i.id = l.invoice_id WHERE l.id = OLD.invoice_line_id) IN ('issued','paid')
   BEGIN SELECT RAISE(ABORT, 'billed entries are frozen'); END;
+CREATE UNIQUE INDEX IF NOT EXISTS u_invoice_number ON invoice(number) WHERE number <> '';
+CREATE TRIGGER IF NOT EXISTS invoice_content_frozen BEFORE UPDATE OF snapshot, xml ON invoice WHEN OLD.status <> 'draft'
+  BEGIN SELECT RAISE(ABORT, 'issued invoices are frozen'); END;
+CREATE TRIGGER IF NOT EXISTS invoice_stays BEFORE DELETE ON invoice WHEN OLD.status <> 'draft' BEGIN SELECT RAISE(ABORT, 'issued invoices are frozen'); END;
+CREATE TRIGGER IF NOT EXISTS invoice_line_stays BEFORE DELETE ON invoice_line WHEN (SELECT status FROM invoice WHERE id = OLD.invoice_id) <> 'draft'
+  BEGIN SELECT RAISE(ABORT, 'issued invoices are frozen'); END;
+CREATE TRIGGER IF NOT EXISTS invoice_cancelled_stays BEFORE UPDATE OF status ON invoice WHEN OLD.status = 'cancelled' AND NEW.status <> 'cancelled'
+  BEGIN SELECT RAISE(ABORT, 'cancelled invoices stay cancelled'); END;
 CREATE TRIGGER IF NOT EXISTS baseline_frozen BEFORE UPDATE ON baseline BEGIN SELECT RAISE(ABORT, 'baselines are frozen'); END;
 CREATE TRIGGER IF NOT EXISTS baseline_package_frozen BEFORE UPDATE ON baseline_package BEGIN SELECT RAISE(ABORT, 'baselines are frozen'); END;
 """
@@ -152,6 +167,7 @@ CREATE TRIGGER IF NOT EXISTS baseline_package_frozen BEFORE UPDATE ON baseline_p
 # The database refuses these on its own. This is what people read.
 REFUSED = {"two levels at most": "Ein Unterpaket kann keine weiteren Unterpakete haben.",
            "issued invoices are frozen": "Eine gestellte Rechnung lässt sich nicht mehr ändern. Bitte stornieren und neu erstellen.",
+           "cancelled invoices stay cancelled": "Eine stornierte Rechnung bleibt storniert. Bitte eine neue Rechnung erstellen.",
            "billed entries are frozen": "Diese Buchung steht schon in einer Rechnung und lässt sich nicht mehr ändern.",
            "baselines are frozen": "Ein festgeschriebener Plan lässt sich nicht ändern. Bitte eine neue Fassung festschreiben."}
 
