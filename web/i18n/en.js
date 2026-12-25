@@ -2,6 +2,10 @@
 window.I18N = window.I18N || {};
 window.I18N.en = {
 "full": {
+"Alle Personen": "All people",
+"Buchung in einem Satz": "Booking in one sentence",
+"Festgehalten, noch nicht verschickt": "Saved, not sent yet",
+"Wer?": "Who?",
 "Stunden auf Arbeitspakete und Kategorien buchen. Die Seite steht im Projekt unter „Management“. Dieselben Buchungen stehen in Plan und Ist, im Leistungsnachweis und in der Rechnung.": "Book hours on work packages and categories. The page is in the project under “Management”. The same bookings appear in plan and actual, in the timesheet and in the invoice.",
 "Einsprechen: Ein Satz genügt, zum Beispiel „Gestern von 9 bis 11 Uhr Workshop vorbereitet“ oder „Zwei Stunden Betriebskonzept heute Vormittag“. work/place füllt das Formular aus, du prüfst und klickst „Buchen“.": "Dictate: One sentence is enough, for example “Yesterday from 9 to 11 prepared the workshop” or “Two hours operating concept this morning”. work/place fills in the form, you check it and click “Book”.",
 "Von Hand: Tag, Paket oder Kategorie, Dauer und eine kurze Beschreibung. Die Dauer schreibst du als 1:30, 1,5 oder 90 min. Mit Beginn und Ende rechnet work/place die Dauer selbst aus.": "By hand: day, package or category, duration and a short description. The duration can be written as 1:30, 1.5 or 90 min. With start and end, work/place calculates the duration itself.",
@@ -12,7 +16,7 @@ window.I18N.en = {
 "Termine des Projekts ohne Buchung erscheinen als Vorschlag. Gebucht wird erst, wenn du „In das Formular“ klickst und bestätigst.": "Appointments of the project without a booking appear as a suggestion. Nothing is booked until you click “Into the form” and confirm.",
 "Die Wochentabelle zeigt Stunden je Tag, auf Wunsch für eine Person. Darunter stehen die Einträge der Woche und die Summen des Monats je Kategorie und Paket.": "The week table shows hours per day, optionally for one person. Below are the entries of the week and the monthly totals per category and package.",
 "„Gegen den Plan“ stellt gebuchte und geplante Tage gegenüber. Trägst du ein, was noch nötig ist, siehst du früh, ob das Vereinbarte reicht.": "“Compared with the plan” sets booked days against planned days. If you enter what is still needed, you see early whether the agreed budget is enough.",
-"„Leistungsnachweis“ schreibt die Buchungen eines Zeitraums als Word-Datei. Zu einer Rechnung nach Stunden entsteht der passende Nachweis von selbst.": "“Timesheet” writes the bookings of a period to a Word file. The matching timesheet for an invoice by hours is created on its own.",
+"„Leistungsnachweis“ schreibt die Buchungen eines Zeitraums als Word-Datei. Zu einer Rechnung nach Stunden entsteht der passende Nachweis von selbst.": "“Timesheet” saves the bookings of a period as a Word file. The matching timesheet for an invoice by hours is created on its own.",
 "Eine Buchung in einer Rechnung lässt sich nicht mehr ändern. Steht sie erst im Entwurf, nimmst du sie dort heraus. Alles andere nimmt „Rückgängig“ zurück.": "A booking that is part of an invoice can no longer be changed. As long as it is in a draft, you can take it out there. “Undo” takes back everything else.",
 "Rechnungen, Änderungen und Nachweise": "Invoices, changes and evidence",
 "Vom Satz je Stunde bis zum Zahlungseingang. Die Seiten stehen im Projekt unter „Auftrag“, Rechnungen und Nachweise aller Projekte zusätzlich im Menüpunkt „Aufträge“.": "From the hourly rate to the incoming payment. The pages are in the project under “Contract”, invoices and evidence of all projects are also in the menu item “Contracts”.",

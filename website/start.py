@@ -14,7 +14,7 @@ PICTURES = {
  "einsprechen": [("eingang", "Inbox", "Inbox"), ("vorschlag", "Vorschläge bestätigen", "Confirm suggestions"), ("tage", "Daily Notes", "Daily notes")],
  "unterwegs": [("handy-heute", "Heute", "Today"), ("handy-projekte", "Projekte", "Projects"), ("handy-kunden", "Kunden", "Clients"), ("handy-personen", "Personen", "People")],
  "fristen": [("board", "Offene Punkte", "Open items"), ("woche", "Kalender", "Calendar"), ("aufm", "Aufmerksamkeit", "Attention")],
- "schreibtisch": [("wp", "Projektseite", "Project page"), ("projektplan", "Projektmanagement", "Project management"), ("projektangebot", "Angebot", "Offer"), ("projektbild", "Ansichten", "Views"), ("contracts", "Aufträge", "Contracts"),
+ "schreibtisch": [("wp", "Projektseite", "Project page"), ("projektplan", "Projektmanagement", "Project management"), ("projektangebot", "Angebot", "Offer"), ("projektbild", "Ansichten", "Views"), ("contracts", "Aufträge", "Contracts"), ("reporting", "Reporting", "Reporting"), ("billing", "Rechnungen", "Invoices"),
                   ("pstat", "Projektstatus", "Project status"), ("bilanz", "Arbeitsbilanz", "Work review"), ("pipeline", "Pipeline", "Pipeline"), ("netz", "Wissensnetz", "Knowledge network")],
  "editor": [("dokfenster", "Editor", "Editor"), ("dokfenster-alle", "Alle Folien", "All slides"), ("praesentation", "Präsentation", "Presentation"), ("st-leser", "Zielgruppen", "Audiences")],
  "dokumente": [("werk", "Dokument erstellen", "Create a document"), ("st-vorl", "Vorlagen", "Templates"), ("angebot", "Fertiges Angebot", "Finished offer")],
