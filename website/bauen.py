@@ -721,13 +721,14 @@ DESIGNS = {"de": [("klassisch", "Klassisch"), ("siebdruck", "Comic"), ("natur", 
 def picture_tabs(lang, path, items, label):
     """Bilder zum Durchklicken: wechseln von selbst und per Klick (site.js), ein Klick auf das Bild öffnet es groß.
 
-    items: (Bildname, Beschriftung). Nur das erste Bild lädt sofort, die übrigen holt site.js bei Bedarf (data-src)."""
+    items: (Bildname, Beschriftung). Nur das erste Bild lädt sofort, die übrigen holt site.js bei Bedarf (data-src).
+    Liegt neben dem Bild eine Schleife loop-<Bildname>.mp4 (record_loops.js), läuft sie stumm über dem Standbild. Mit reduzierter Bewegung bleibt das Standbild."""
     src = lambda k: rel(path, "bilder/%s/%s.jpg" % (lang, k))
     for k, _ in items:
         if not (HERE / "bilder" / lang / (k + ".jpg")).is_file():
             sys.exit("Abbruch: website/bilder/%s/%s.jpg fehlt." % (lang, k))
     tabs = "".join('<button type="button" aria-pressed="%s"%s>%s</button>' % ("false" if i else "true", "" if i else ' class="on"', E(n)) for i, (_, n) in enumerate(items))
-    slides = []
+    slides, loops = [], 0
     for i, (k, n) in enumerate(items):
         phone = k.startswith("handy-")
         pic = lambda q, alt, size: '<img %s="%s" alt="%s" decoding="async"%s %s>' % ("data-src" if i else "src", src(q), E(alt), "" if i else ' loading="lazy"', size)
@@ -737,9 +738,15 @@ def picture_tabs(lang, path, items, label):
             inner = pic("heute", "", 'width="1800" height="1125"') + pic(k, n, 'width="760" height="1120"')
         else:
             inner = pic(k, n, 'width="1800" height="1125"')
+        target, loop = src(k), HERE / "bilder" / lang / ("loop-%s.mp4" % k)
+        if loop.is_file():
+            target, loops = rel(path, "bilder/%s/%s" % (lang, loop.name)), loops + 1
+            inner += '<video data-src="%s" muted loop playsinline preload="none" aria-hidden="true" tabindex="-1"></video>' % target
         cls = " ".join(c for c in ("" if i else "on", "phones" if phone else "portrait" if k == "spick" else "") if c)
-        slides.append('<a href="%s"%s>%s</a>' % (src(k), ' class="%s"' % cls if cls else "", inner))
-    return '<div class="dsw"><div class="dtabs" role="group" aria-label="%s">%s</div><div class="dimgs shot">%s</div></div>' % (E(label), tabs, "".join(slides))
+        slides.append('<a href="%s"%s>%s</a>' % (target, ' class="%s"' % cls if cls else "", inner))
+    words = ("Bewegung anhalten", "Bewegung abspielen") if lang == "de" else ("Pause the motion", "Play the motion")
+    button = '<button type="button" class="dpause" data-pause="%s" data-play="%s" aria-label="%s" title="%s" hidden></button>' % (words + words[:1] * 2) if loops else ""
+    return '<div class="dsw"><div class="dtabs" role="group" aria-label="%s">%s</div><div class="dimgs shot">%s%s</div></div>' % (E(label), tabs, "".join(slides), button)
 
 
 def pictures(lang, path, key):

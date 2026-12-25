@@ -67,15 +67,29 @@
 /* Bilder zum Durchklicken: wechseln von selbst, solange sie im Blick sind. Maus oder Tastatur darauf hält an, ein Klick wählt aus und beendet den Wechsel */
 document.querySelectorAll(".dsw").forEach(function (w) {
   var bs = w.querySelectorAll(".dtabs button"), is = w.querySelectorAll(".dimgs a"), i = 0, t, seen = false, held = false, done = false;
+  var pb = w.querySelector(".dpause"), stop = false, still = matchMedia("(prefers-reduced-motion: reduce)").matches || !("IntersectionObserver" in window);
   function fetch(n) { is[n].querySelectorAll("img[data-src]").forEach(function (m) { m.src = m.getAttribute("data-src"); m.removeAttribute("data-src") }) }
-  function show(n) { i = n; fetch(n); bs.forEach(function (b, k) { b.classList.toggle("on", k === n); b.setAttribute("aria-pressed", k === n) }); is.forEach(function (m, k) { m.classList.toggle("on", k === n) }) }
-  function run() { clearInterval(t); if (seen && !held && !done) t = setInterval(function () { show((i + 1) % is.length); fetch((i + 1) % is.length) }, 4000) }
+  /* Schleifen: laufen nur, solange ihr Bild zu sehen ist, und laden erst dann */
+  function film(n) { return is[n].querySelector("video") }
+  function play() {
+    is.forEach(function (_, k) {
+      var v = film(k); if (!v) return;
+      if (k !== i || !seen || stop || still) return v.pause();
+      if (v.hasAttribute("data-src")) { v.src = v.getAttribute("data-src"); v.removeAttribute("data-src"); v.muted = true; v.addEventListener("playing", function () { v.classList.add("live") }) }
+      var p = v.play(); if (p) p.catch(function () {});
+    });
+    if (pb) pb.hidden = still || !film(i);
+  }
+  function show(n) { i = n; fetch(n); bs.forEach(function (b, k) { b.classList.toggle("on", k === n); b.setAttribute("aria-pressed", k === n) }); is.forEach(function (m, k) { m.classList.toggle("on", k === n) }); var v = film(n); if (v && v.src) v.currentTime = 0; play() }
+  /* Bilder stehen vier Sekunden, eine Schleife läuft einmal ganz durch */
+  function run() { clearTimeout(t); if (!seen || held || done || stop) return; var v = film(i), s = v ? Math.max(4, v.duration ? v.duration - v.currentTime : 10) : 4; t = setTimeout(function () { show((i + 1) % is.length); fetch((i + 1) % is.length); run() }, s * 1000) }
   function hold(h) { return function () { held = h; run() } }
   bs.forEach(function (b, k) { b.addEventListener("click", function () { done = true; run(); show(k) }) });
+  if (still) return;
+  if (pb) pb.addEventListener("click", function () { stop = !stop; pb.classList.toggle("off", stop); var x = pb.getAttribute(stop ? "data-play" : "data-pause"); pb.setAttribute("aria-label", x); pb.title = x; play(); run() });
   w.addEventListener("pointerenter", function (e) { if (e.pointerType === "mouse") hold(true)() }); w.addEventListener("pointerleave", hold(false));
   w.addEventListener("focusin", hold(true)); w.addEventListener("focusout", hold(false));
-  if (matchMedia("(prefers-reduced-motion: reduce)").matches || !("IntersectionObserver" in window)) return;
-  new IntersectionObserver(function (es) { seen = es[es.length - 1].isIntersecting; if (seen) fetch(1); run() }, {threshold: .5}).observe(w);
+  new IntersectionObserver(function (es) { seen = es[es.length - 1].isIntersecting; if (seen) fetch(1); play(); run() }, {threshold: .5}).observe(w);
 });
 /* Datenschutz: Besucherstatistik (Umami) in diesem Browser ab- oder wieder einschalten.
    Umami sendet nichts, solange im Browserspeicher „umami.disabled“ gesetzt ist. Der Eintrag entsteht nur durch Klick. */
