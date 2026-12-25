@@ -1365,6 +1365,7 @@ html.dark[data-theme=nuechtern] :is(.hbtn.p,.bigbtn:not(.sec)) svg.pks-nuechtern
 .hbmn{background:linear-gradient(160deg,#dce9ff,#eef3ff);border-radius:16px;padding:16px;margin:14px 0;display:grid;justify-items:end;gap:8px;max-width:520px;color:#14233f}.hbmn>p{justify-self:start;margin:0;font-weight:600}.hbmm{background:#fff;border-radius:10px;box-shadow:0 12px 28px -14px #0f1b33;padding:6px;font-size:13.5px;width:230px}.hbmm div{padding:7px 12px;border-radius:7px}.hbmm .on{background:#2f5bea;color:#fff;font-weight:600}.hbmm hr{border:0;border-top:1px solid #e3e9f4;margin:5px 0}.hbml{display:flex;gap:10px;align-items:center;background:#ffffffc0;border-radius:9px;padding:5px 12px;font-size:13px}.hbmi{outline:2px solid #2f5bea;outline-offset:3px;border-radius:5px;display:flex}.hbmi svg{width:20px;height:20px}
 @media (max-width:900px){.hbs,.hbmd{grid-template-columns:1fr}}
 </style>
+<link rel="stylesheet" href="/project-desk.css">
 </head>
 <body>
 <div id="ldr"><div id="ldrm"><div class="spin"></div></div><div>Lese den Vault …</div></div>
@@ -1387,6 +1388,7 @@ html.dark[data-theme=nuechtern] :is(.hbtn.p,.bigbtn:not(.sec)) svg.pks-nuechtern
 
 <div id="wiz" role="dialog" aria-label="Einrichtung"></div>
 <div id="toast"></div>
+<script src="/contract-name.js"></script><script src="/project-desk.js"></script><script src="/contracts.js"></script>
 <script>
 "use strict";
 /* ================= Grundlagen ================= */
@@ -1720,8 +1722,8 @@ const PAGES = [
  {g: "Tag", id: "heute", t: "Heute", i: "sun"},
  {g: "Tag", id: "eingang", t: "Inbox", i: "inbox"},
  {g: "Arbeit", id: "wp", t: "Projekte", i: "pres"},
- {g: "Arbeit", id: "board", t: "Aufgaben", i: "board"},
  {g: "Arbeit", id: "woche", t: "Kalender", i: "cal"},
+ {g: "Arbeit", id: "contracts", t: CONTRACT_NAME[0], i: "file", wp: 1},
  {g: "Arbeit", id: "beitraege", t: "Social Media", i: "pen"},
  {g: "Nachschlagen", id: "kunden", t: "Kunden", tw: "Kontakte", i: "people"},
  {g: "Nachschlagen", id: "tage", t: "Daily Notes", i: "book"},
@@ -1730,7 +1732,9 @@ const PAGES = [
  {g: "Analyse", id: "radar", t: "Radar", i: "radar"},
  {g: "Analyse", id: "bilanz", t: "Arbeitsbilanz", i: "hour"},
  {g: "Analyse", id: "netz", t: "Wissensnetz", i: "graph"},
- {sub: "board", id: "pipeline", t: "Pipeline", i: "funnel"},
+ {sub: "heute", id: "board", t: "Offene Punkte", i: "board"},
+ {sub: "contracts", id: "offers", t: "Angebote", i: "file", wp: 1},
+ {sub: "heute", id: "pipeline", t: "Pipeline", i: "funnel"},
  {sub: "kunden", id: "kontakte", t: "Kontakte", i: "card", wp: 1},
  {sub: "wp", id: "werk", t: "Dokument erstellen", i: "pres"},
  {sub: "wp", id: "aufm", t: "Aufmerksamkeit", i: "flag"},
@@ -1741,7 +1745,7 @@ const PAGES = [
 ];
 /* Menü: Tag, Arbeit, Nachschlagen, Analyse; verwandte Seiten liegen als Reiter oben im Kopf ihrer Hauptseite */
 const NAV = () => PAGES.filter(p => !p.sub && (!p.wp || (S && S.app && S.app.workplace))), famOf = id => ((PAGES.find(p => p.id === id) || {}).sub || id);
-const SUBS = {wp: [["wp", "Schreibtisch"], ["pstat", "Projektstatus"], ["aufm", "Aufmerksamkeit"], ["werk", "Dokument erstellen"]], events: [["events", "Events"], ["news", "News"]], beitraege: [["beitraege", "Beiträge"], ["snetz", "Netzwerk"]],
+const SUBS = {heute: [["heute", "Heute"], ["board", "Offene Punkte"], ["pipeline", "Pipeline"]], contracts: [["contracts", "Übersicht"], ["offers", "Angebote"]], wp: [["wp", "Schreibtisch"], ["pstat", "Projektstatus"], ["aufm", "Aufmerksamkeit"], ["werk", "Dokument erstellen"]], events: [["events", "Events"], ["news", "News"]], beitraege: [["beitraege", "Beiträge"], ["snetz", "Netzwerk"]],
  kunden: [["kunden", "Kunden"], ["kontakte", "Personen", "p"], ["kontakte", "Organisationen", "o"], ["kmap", "Landkarte"], ["kontakte", "Zu ergänzen", "l"]]};
 /* Kontakte (Kunden, Personen, Organisationen) gibt es nur im work/place-Ordner; im alten Modus bleibt „Kunden“ allein */
 /* Einheitlich: die Reiter einer Seite stehen als zweite Zeile unter der Überschrift, darunter Filter und Werkzeuge */
@@ -1793,8 +1797,10 @@ const HEADS = {
  wp: () => ["Projekte", "Schreibtisch: Dateien, Aufgaben und Menschen je Projekt an einem Ort"],
  werk: () => ["Projekte", "Dokument erstellen: sagen, was du brauchst, Vorlage wählen, fertig im Projektordner"],
  woche: () => ["Kalender", (() => { const a = curWeek(), z = calN > 1 ? wkDays(wkOff + calN - 1) : a, k = kwOf(d0(a[0])), kz = kwOf(d0(z[0])); return `KW ${k}${kz !== k ? " bis " + kz : ""} · ${dm(a[0])} bis ${dm(z[4] || z[0])} · Termine, Vorbereitung, freie Zeit` })()],
- board: () => ["Aufgaben", `${(S.boardT || []).length} offene Aufgaben · ${bView === "datum" ? "sortiert nach geplantem Tag oder Frist" : "dein Board mit Backlog und eigenen Spalten"}`],
- pipeline: () => ["Aufgaben", "Pipeline: Ideen, Anfragen, Angebote und lose Aufgaben, die noch kein Projekt haben"],
+ contracts: () => [CONTRACT_NAME[0], "Beauftragte und angebotene Arbeit aus allen Projekten, mit Schritt, Summe und Fristen"],
+ offers: () => [CONTRACT_NAME[0], "Angebote: was verschickt ist, was wartet und was angenommen wurde"],
+ board: () => ["Offene Punkte", `${(S.boardT || []).length} offene Aufgaben · ${bView === "datum" ? "sortiert nach geplantem Tag oder Frist" : "dein Board mit Backlog und eigenen Spalten"}`],
+ pipeline: () => ["Offene Punkte", "Pipeline: Ideen, Anfragen, Angebote und lose Aufgaben, die noch kein Projekt haben"],
  kunden: () => [(S.app || {}).workplace ? "Kontakte" : "Kunden", `${S.kunden.length} Kunden · Ansprechpartner, Projekte, Vereinbartes`],
  tage: () => ["Daily Notes", "Deine Tagesnotizen nach Woche, Monat oder Jahr"],
  themen: () => ["Themen", "Worüber du in deinen Notizen schreibst, und was in den Terminen kommt"],
@@ -1831,7 +1837,7 @@ function focusHTML(){ const P = focusParts();
 function wsBadge(){ rgLeiste(); let el = $("#wsbadge"); const n = (S.app || {}).ws; if(!n){ if(el) el.remove(); return }
  if(!el){ el = document.createElement("button"); el.id = "wsbadge"; el.dataset.act = "wsBack"; document.body.appendChild(el) } el.textContent = "Arbeitsbereich: " + n + " · zurück wechseln" }
 /* Symbol im Seitenkopf: farbige Kachel, so hoch wie Überschrift und Unterzeile zusammen. Sets mit eigenen Piktogrammen behalten ihre Zeichnung. */
-const KOPF = {eingang: ["#7dd3fc", "#3b82f6"], board: ["#fde68a", "#f59e0b"], woche: ["#a5b4fc", "#6366f1"], beitraege: ["#c4b5fd", "#8b5cf6"], kunden: ["#99f6e4", "#14b8a6"], tage: ["#fecaca", "#fb7185"], events: ["#fef08a", "#fbbf24"], themen: ["#c7d2fe", "#7c3aed"], radar: ["#bae6fd", "#0ea5e9"], bilanz: ["#fde68a", "#f97316"], netz: ["#a7f3d0", "#10b981"], wp: ["#bfdbfe", "#3b82f6"], papierkorb: ["#cbd5e1", "#64748b"], einstellungen: ["#fbcfe8", "#d946ef"], handbuch: ["#fed7aa", "#f97316"]};
+const KOPF = {eingang: ["#7dd3fc", "#3b82f6"], board: ["#fde68a", "#f59e0b"], contracts: ["#fde68a", "#f59e0b"], woche: ["#a5b4fc", "#6366f1"], beitraege: ["#c4b5fd", "#8b5cf6"], kunden: ["#99f6e4", "#14b8a6"], tage: ["#fecaca", "#fb7185"], events: ["#fef08a", "#fbbf24"], themen: ["#c7d2fe", "#7c3aed"], radar: ["#bae6fd", "#0ea5e9"], bilanz: ["#fde68a", "#f97316"], netz: ["#a7f3d0", "#10b981"], wp: ["#bfdbfe", "#3b82f6"], papierkorb: ["#cbd5e1", "#64748b"], einstellungen: ["#fbcfe8", "#d946ef"], handbuch: ["#fed7aa", "#f97316"]};
 const KOPF_B = {kunden: "kontakte", wp: "projekte"};
 /* Jedes Design-Set hat eigene Kacheln und eigene Piktogramme, nur Bunt 3D zeigt die 3D-Bilder. Farben je Menügruppe: Tag, Arbeit, Nachschlagen, Analyse, System; ab dem dritten Wert die Farben für „Dunkel“ */
 const KOPF_G = {eingang: 0, board: 1, woche: 1, beitraege: 1, wp: 1, kunden: 2, tage: 2, events: 2, themen: 3, radar: 3, bilanz: 3, netz: 3};
@@ -1867,6 +1873,7 @@ async function logoPNG(file){
 const stLogoNeu = () => { if(PAGE === "einstellungen" && stTab === "profil"){ stKeep(); R.einstellungen() } };
 async function logoSet(file){ try { const r = await API("/api/v2/firmenlogo", {data: await logoPNG(file)}); S.app.logo = r.logo; head(); stLogoNeu(); toast("Firmenlogo gespeichert. Es steht jetzt oben rechts.") } catch(e){ fail(e) } }
 const logoHTML = () => { const A = S.app || {}; return A.logo ? `<img class="flogo" src="/api/v2/firmenlogo?v=${A.logo}" alt="${esc(A.company || "Firmenlogo")}" title="${esc(A.company || "")}">` : "" };
+const subRow = sb => `<div class="subtabs row2" role="tablist">${sb.map(([id, l, tb]) => `<button role="tab" class="${PAGE === id && (!tb || KT.tab === tb) ? "on" : ""}" data-act="${tb ? "subTab" : "page"}" data-arg="${id}${tb ? "|" + tb : ""}">${l}${id === "aufm" ? `<b class="bdg" id="wpaufn" title="So viele Projekte brauchen gerade Aufmerksamkeit"${wpAufN() ? "" : " hidden"}>${wpAufN()}</b>` : ""}</button>`).join("")}</div>`;
 function head(){ wsBadge();
  const H = $("#head");
  if(PAGE === "heute"){
@@ -1877,12 +1884,12 @@ function head(){ wsBadge();
   H.innerHTML = `<div class="dhero"><div class="ctile"><em>${DS[d.getDay()].toUpperCase()}</em><b>${d.getDate()}</b><small>${ML[d.getMonth()].slice(0, 3)} · KW ${kw}</small></div>
    <div class="hmid"><div class="gr">${gruss}${vn ? ", " + esc(vn) : ""} <span>· ${DL[d.getDay()]}, ${d.getDate()}. ${ML[d.getMonth()]}</span></div>
     <div class="fl"><em>Fokus</em><span>${focusHTML()}</span><button class="ibtn" data-act="focusEdit" title="Fokus ändern">${ic("pen")}</button></div></div>
-   <div class="hst">${logoHTML()}<div><b>${nT}</b><span>Termine</span></div><div><b>${nTd}</b><span>zu tun</span></div><div><b>${fr}</b><span>Std frei</span></div></div></div>`;
- } else { const LG = (S.app || {}).logo, [t, s] = (HEADS[PAGE] || (() => ["", ""]))(), sb = subsOf(famOf(PAGE)); const pg = PAGES.find(p => p.id === famOf(PAGE)) || {}, pkh = {papierkorb: "trash", einstellungen: "gear", handbuch: "help"}[PAGE] || pg.i; const vt = !sb && VTABS[PAGE] ? VTABS[PAGE]() : null;
+   <div class="hst">${logoHTML()}<div><b>${nT}</b><span>Termine</span></div><div><b>${nTd}</b><span>zu tun</span></div><div><b>${fr}</b><span>Std frei</span></div></div></div>${subRow(SUBS.heute)}`; H.classList.add("has2"); H.classList.remove("has3");
+ } else { const LG = (S.app || {}).logo, [t, s] = (HEADS[PAGE] || (() => ["", ""]))(), sb = subsOf(famOf(PAGE)); const pg = PAGES.find(p => p.id === famOf(PAGE)) || {}, pkh = {papierkorb: "trash", einstellungen: "gear", handbuch: "help"}[PAGE] || pg.i; const vt = VTABS[PAGE] ? VTABS[PAGE]() : null;
   H.innerHTML = `${pkh ? kopfBild(famOf(PAGE), pkh) : ""}<div class="pl2"><b>${esc(t)}</b><span>${esc(s)}</span></div>${logoHTML()}${PAGE !== "handbuch" ? `<button class="ibtn" data-act="help" title="Im Handbuch nachlesen" style="margin-left:${LG ? 0 : "auto"};font-weight:700;font-size:15px;width:28px;height:28px;box-shadow:0 0 0 1px var(--ring);border-radius:50%">?</button>` : ""}`
-   + (sb ? `<div class="subtabs row2" role="tablist">${sb.map(([id, l, tb]) => `<button role="tab" class="${PAGE === id && (!tb || KT.tab === tb) ? "on" : ""}" data-act="${tb ? "subTab" : "page"}" data-arg="${id}${tb ? "|" + tb : ""}">${l}${id === "aufm" ? `<b class="bdg" id="wpaufn" title="So viele Projekte brauchen gerade Aufmerksamkeit"${wpAufN() ? "" : " hidden"}>${wpAufN()}</b>` : ""}</button>`).join("")}</div>`
-     : vt ? `<div class="subtabs row2" role="tablist">${vt.map(([l, act, arg, on]) => `<button role="tab" class="${on ? "on" : ""}" data-act="${act}" data-arg="${arg}">${l}</button>`).join("")}</div>` : "");
-  H.classList.toggle("has2", !!(sb || vt)) }
+   + (sb ? subRow(sb) : "") + (vt ? `<div class="subtabs row2${sb ? " row3" : ""}" role="tablist">${vt.map(([l, act, arg, on]) => `<button role="tab" class="${on ? "on" : ""}" data-act="${act}" data-arg="${arg}">${l}</button>`).join("")}</div>` : "");
+  H.classList.toggle("has2", !!(sb || vt)); H.classList.toggle("has3", !!(sb && vt)) }
+ H.classList.toggle("slim", PAGE === "wp");       /* die Projektseite hat einen eigenen Kopf */
  aktPaint();
  const C = S.calendar || {}, f = C.fetched || C.exported;
  $("#cal").innerHTML = `<span class="dot ${C.none ? "" : C.warning ? "ro" : "gr"}"${C.none ? ' style="background:#b8c2d0"' : ""}></span>${/Outlook/.test(C.source || "") ? "Outlook" : "Kalender"} ${f ? (f.slice(0, 10) === TODAY ? hm(f) : dm(f) + " " + hm(f)) : C.none ? "einrichten" : "–"}`;
@@ -1900,12 +1907,13 @@ function render(){
 }
 /* Zurück/Vor wie im Browser: Maustasten 4/5, Alt+Pfeil links/rechts */
 const NAVH = {back: [], fwd: [], quiet: false, i: 0};
-function navNow(){ return {p: PAGE, wp: (typeof WP !== "undefined" && WP.name) || "", k: kSel, st: typeof stTab !== "undefined" ? stTab : "", kt: typeof KT !== "undefined" ? [KT.tab, KT.sel, KT.osel] : []} }
+function navNow(){ return {p: PAGE, wp: (typeof WP !== "undefined" && WP.name) || "", tb: (typeof WP !== "undefined" && WP.tab) || "", k: kSel, st: typeof stTab !== "undefined" ? stTab : "", kt: typeof KT !== "undefined" ? [KT.tab, KT.sel, KT.osel] : []} }
 function navPush(){ if(NAVH.quiet) return; const n = navNow(), l = NAVH.back[NAVH.back.length - 1];
  if(!l || JSON.stringify(l) !== JSON.stringify(n)){ NAVH.back.push(n); if(NAVH.back.length > 50) NAVH.back.shift(); try { history.pushState({wpi: ++NAVH.i}, "") } catch(e){} } NAVH.fwd = [] }
 function navGo(from, to){ const t = from.pop(); if(!t) return; to.push(navNow()); NAVH.quiet = true;
  try { if(t.st) stTab = t.st; kSel = t.k === undefined ? kSel : t.k;
   if(t.p === "kontakte" && t.kt && t.kt[0]){ const [tab, sel, osel] = t.kt; KT.tab = tab; store.set("kt.tab", tab); if(sel && sel !== KT.sel){ KT.v = null; ktOpen(sel) } if(osel && osel !== KT.osel){ KT.ov = null; ktOrgOpen(osel) } }
+  if(t.p === "wp" && t.tb){ WP.tab = t.tb; WP.at = "" }
   if(t.p === "wp" && t.wp && t.wp !== WP.name){ WP.all = false; WP.menu = false; PAGE === "wp" ? wpOpen(t.wp, true) : go("wp", t.wp) } else go(t.p) } finally { NAVH.quiet = false } }
 const navBack = () => navGo(NAVH.back, NAVH.fwd), navFwd = () => navGo(NAVH.fwd, NAVH.back);
 /* Ein Weg für alles: Die Seitenwechsel stehen auch im Verlauf des Fensters. Die Maustasten lösen in WebView2 oft
@@ -1921,7 +1929,7 @@ document.addEventListener("keydown", e => { if(e.altKey && !e.ctrlKey && (e.key 
 let bSteht = {f: "", k: new Set()};
 function go(p, wp){ if(p === "board" && PAGE !== "board") bSteht.k.clear(); const back = p === "wp" && PAGE !== "wp"; if(back && typeof WP !== "undefined") WP.ord = WP.sbAuto = null; if(p !== PAGE){ navPush(); if(PAGE === "kontakte"){ ktNzKeep(); if(KT.nz) ktNzSave() } if(PAGE === "einstellungen" && SET){ if(ST_OFFEN) toast("Geänderte Einstellungen sind gemerkt, aber noch nicht gespeichert."); stKeep() } }   /* offene Notiz auf der Kontaktkarte wird beim Seitenwechsel gespeichert */
  if(p === "einstellungen" && PAGE !== p) DB.st = null; PAGE = p; store.set("page", p); render(); $("#v-" + p) && ($("#v-" + p).scrollTop = 0);
- if(back && wp && wp !== WP.name) return wpOpen(wp, true);
+ if(back && wp && wp !== WP.name){ if(!NAVH.quiet && !WP.at) WP.tab = "home"; return wpOpen(wp, true) }
  if(back && (WP.v || wp || WP.name)) return wpOpen() }   /* zurück im Schreibtisch: Änderungen aus Board/Woche holen */
 
 /* ================= Heute ================= */
@@ -4040,7 +4048,7 @@ const AUFACT = ({
    (Stand, Als Nächstes, Zuletzt notiert), rechts Menschen und Blinde Flecken, unten der Verlauf, oben die Werkzeuge.
    Dokumente und Notizen öffnen immer im Editor, einem eigenen Fenster (dokOpen).
    Tastenkürzel: Strg+P Projekte, Strg+F Suchen, N Notiz, A Aufgabe, Strg+. neuestes Dokument im Editor. */
-const WP = {name: store.get("wp.name", ""), v: null, list: null, loading: false, ki: [], all: false, menu: false, hin: false, q: "", pq: "", open: {}, sbc: store.get("wp.sbc", false), ff: "",
+const WP = {name: store.get("wp.name", ""), v: null, list: null, loading: false, ki: [], tab: "home", at: "", all: false, menu: false, hin: false, q: "", pq: "", open: {}, ff: "",
  fk: store.get("wp.fk", "z"), tree: store.get("wp.tree", false), sb: ({r: "f"})[store.get("wp.sb", "z")] || store.get("wp.sb", "z"), who: store.get("wp.who", "a"), jobs: store.get("wp.jobs", []), fresh: new Set()};
 const wpCol = n => PAL[[...(n || "?")].reduce((a, ch) => (a * 31 + ch.charCodeAt(0)) >>> 0, 7) % PAL.length];
 const wpIni = n => (n || "?").replace(/^(Stadt|Landkreis|Region|Gemeinde)\s+/i, "").split(/[\s-]+/).filter(Boolean).slice(0, 2).map(w => w[0]).join("").toUpperCase();
@@ -4058,9 +4066,9 @@ async function dokOpen(rel){ if(!rel || kontaktStatt(rel)) return; if(DW_SOLO) r
  try { if(DOKW && !DOKW.closed && DOKW.dokWechsel){ DOKW.focus(); DOKW.dokWechsel(rel); return } } catch(_){}   // ohne Desktop-Hülle (Browser): dasselbe mit einem Browserfenster
  DOKW = window.open("/?dok=" + encodeURIComponent(rel), "wpeditor"); if(!DOKW) toast("Der Browser hat das Editorfenster blockiert. Bitte für work/place neue Fenster erlauben.", "err") }
 
-/* Projektmanagement: eigenes Fenster neben dem Schreibtisch, ohne Desktop-Hülle ein Browserfenster */
+/* Projektmanagement im eigenen Fenster, zum Beispiel auf dem zweiten Bildschirm. Der übliche Weg ist planOpen (web/project-desk.js): als Reiter der Projektseite. */
 let PLANW = null;
-async function planOpen(name, at){ if(!name) return;
+async function planWindow(name, at){ if(!name) return;
  let r = {}; try { r = await API("/api/app", {action: "project_window", arg: name, place: at || ""}) } catch(e){ return fail(e) } if(r.opened) return;
  try { if(PLANW && !PLANW.closed && PLANW.projectOpen){ PLANW.focus(); PLANW.projectOpen(name, at || ""); return } } catch(_){}
  PLANW = window.open("/project?name=" + encodeURIComponent(name) + (at ? "&at=" + encodeURIComponent(at) : ""), "wpproject"); if(!PLANW) toast("Der Browser hat das Fenster blockiert. Bitte für work/place neue Fenster erlauben.", "err") }
@@ -4074,7 +4082,7 @@ window.addEventListener("beforeunload", () => { ktNzKeep(); const z = KT.nz; if(
    zuletzt gewählten Projekt zählt. */
 async function wpOpen(name, still){
  if(!still && name && WP.name && name !== WP.name && PAGE === "wp") navPush();
- if(name !== undefined && name !== WP.name){ WP.name = name; store.set("wp.name", name); WP.ki = []; WP.v = null; WP.err = ""; wpSeq++; WP.ff = ""; WP.hin = false; WP.nxAll = WP.fAll = false; WP.fresh = new Set() }
+ if(name !== undefined && name !== WP.name){ WP.name = name; store.set("wp.name", name); WP.ki = []; WP.v = null; WP.err = ""; wpSeq++; WP.ff = ""; WP.hin = false; WP.nxAll = WP.fAll = WP.fctAll = false; WP.dgAll = {}; WP.fresh = new Set() }
  if(!WP.name){ R.wp(); return }
  const nm = WP.name, my = WP.oseq = (WP.oseq || 0) + 1; WP.loading = true; R.wp(); let v = null, err = "";
  try { v = await API("/api/v2/wp/view", {name: nm}) } catch(e){ err = e.message }
@@ -4093,23 +4101,9 @@ function wpBack(V, o){ const same = o.n === (WP.name || ""); V.dataset.n = WP.na
  V.querySelectorAll("[data-sc]").forEach(e => { if(same || e.dataset.sc === "sb") e.scrollTop = o.sc[e.dataset.sc] || 0 });
  const e = o.id && document.getElementById(o.id); if(e && (same || o.id === "wpsq")){ e.focus({preventScroll: true}); try { if(o.s !== null && o.s !== undefined) e.setSelectionRange(o.s, o.e) } catch(_){} } }
 
-R.wp = () => {
- const V = $("#v-wp"); if(!V) return;
- if(!WP.list){ V.innerHTML = `<div class="wpempty">Lade Projekte …</div>`; wpLoadList().then(() => { if(!WP.list){ V.innerHTML = `<div class="wpempty">Die Projekte konnten nicht geladen werden.<br><button class="hbtn" data-act="nav" data-arg="wp" style="margin-top:10px">Erneut laden</button></div>`; return } if(!WP.name && WP.list) WP.name = (WP.list.recent || [])[0] || ((WP.list.projects || []).find(p => p.group === "active") || {}).name || ""; wpOpen() }); return }
- const keep = wpKeep(V), L = WP.list, v = WP.v && WP.v.name === WP.name ? WP.v : WP.loading ? null : WP.v, cls = `wp${WP.sbc ? " wpsbc" : ""}`, sb = wpSideHTML(L);
- const put = inner => { V.innerHTML = `<div class="${cls}">${sb}<div class="wpm">${inner}</div>${WP.all ? wpAllHTML() : ""}</div>`; wpBind(); wpBack(V, keep) };
- if(!WP.name || (!v && !WP.loading)) return put(`<div class="wpempty"><div><h3>${WP.err ? esc(WP.err) : "Wähle ein Projekt"}</h3><p>Links stehen deine Projekte. Oder lege ein neues an.</p><button class="bigbtn" data-act="wpAll">Alle Projekte zeigen</button> <button class="hbtn" data-act="wpNewProj">Neues Projekt</button></div></div>`);
- if(!v) return put(`<div class="wpempty">Lade ${esc(WP.name)} …</div>`);
- put(`${wpHeadHTML(v)}<div class="wpg" style="${wpColsCss()}">${wpDocsHTML(v)}<div class="wpmr" data-sc="mr"><div class="wpmid">${wpStandHTML(v)}${wpNextHTML(v)}${wpNoteHTML(v)}</div><div class="wprt">${wpPplHTML(v)}${wpLensHTML(v)}</div></div><i class="wprz l" data-rz="l" title="Breite ziehen · Doppelklick: zurücksetzen"></i><i class="wprz r" data-rz="r" title="Breite ziehen · Doppelklick: zurücksetzen"></i></div>${wpTlHTML(v)}${WP.menu ? wpMenuHTML(v) : ""}`) };
-
-/* Kopf: Name, Kunde, Phase und Eckdaten in einer Zeile, darunter die Werkzeuge */
-function wpHeadHTML(v){
- const phases = [...PHASES, "pausiert", "abgeschlossen"], cur = (v.status || "").toLowerCase(), H = wpHints(v);
- return `<div class="wph2"><div class="wph2a"><h1 title="${esc(v.title)}">${esc(v.name)}</h1>${v.kunde ? `<a class="wpkd" data-act="wpKunde" data-arg="${esc(v.kunde)}" title="${esc(v.kunde)}: Organisation öffnen">${esc(v.kunde)}</a>` : `<span class="wpkd none">ohne Kunde</span>`}
-   <label class="wpphs" title="Phase des Projekts. Steuert auch, wo es unter Aufgaben erscheint."><select data-act="wpStatusSel" aria-label="Phase">${phases.some(p => p.toLowerCase() === cur) ? "" : `<option value="">${esc(v.status || "ohne Phase")}</option>`}${phases.map(p => `<option value="${esc(p)}"${p.toLowerCase() === cur ? " selected" : ""}>${esc(p)}</option>`).join("")}</select></label>
-   <button class="wpeck" data-act="wpEck" aria-haspopup="menu" title="Projektnummer, deine Rolle, Kennzeichen und Laufzeit">${v.nr ? `<b>${esc(v.nr)}</b>` : ""}<span>Eckdaten</span>${ic("arrow")}</button><span class="sp"></span>
-   <span class="wphw"><button class="hbtn${WP.hin ? " on" : ""}" data-act="wpHin" title="Was work/place zu diesem Projekt auffällt, und was es im Umfeld gefunden hat">${ic("bell")}Hinweise${H.n ? `<b class="cnt">${H.n}</b>` : ""}</button>${WP.hin ? wpHinHTML(v, H) : ""}</span></div>
-  ${wpRibbonHTML()}</div>` }
+/* Aufbau, Kopf, Überblick, Dokumente und Verlauf der Projektseite stehen in web/project-desk.js */
+R.wp = () => deskRender();
+R.contracts = R.offers = () => contractsRender();
 /* Eckdaten: was man selten ändert, liegt in einem kleinen Menü statt dauerhaft in einer zweiten Zeile */
 function wpEckHTML(v){ const pl = v.plan, fx = v.facts || {}, ro = ROLLE.find(r => r[0] === v.rolle), wahl = (art, cur, L) => `<div class="ph">${L.map(([k, t, h]) => `<button data-act="wpEckSet" data-arg="${art}|${k}" class="${(cur || "") === k ? "on" : ""}" aria-pressed="${(cur || "") === k}" title="${esc(h || t)}">${t}</button>`).join("")}</div>`;
  return `${v.nr ? `<b title="Projektnummer: bleibt fest, auch wenn sich Name oder Kunde ändern">Projekt ${esc(v.nr)}</b>` : ""}
@@ -4125,14 +4119,7 @@ function wpHinHTML(v, H){ const s = v.since, top = H.U.n ? H.U.ev.find(x => x.p)
   ${top ? `<div><b>Im Umfeld: ${esc(top.e ? evD(top.e) + " " + top.e.title : top.n.title)}</b><p>${[H.U.news.length ? H.U.news.length + (H.U.news.length === 1 ? " Meldung" : " Meldungen") : "", H.U.ev.length ? H.U.ev.length + (H.U.ev.length === 1 ? " Veranstaltung" : " Veranstaltungen") : ""].filter(Boolean).join(" und ")} mit Bezug zum Projekt (${esc(top.why)})</p><span><a class="lnk" data-act="wpUmf">Ansehen</a></span></div>` : ""}
   ${neu.length ? `<div><b>Neu seit deinem letzten Besuch (${esc(wpAgo(s.at))})</b><p>${neu.slice(0, 5).map(esc).join(", ")}${neu.length > 5 ? ` und ${neu.length - 5} weitere` : ""}</p></div>` : ""}
   ${H.n || neu.length ? "" : `<div><b>Gerade keine Hinweise</b><p>work/place meldet hier, was leicht untergeht, und passende News und Veranstaltungen.</p></div>`}</div>` }
-function wpRibbonHTML(){
- const b = (act, icon, label, title, cls) => `<button class="rb${cls ? " " + cls : ""}" data-act="${act}" title="${esc(title)}">${ic(icon)}<span>${label}</span></button>`, sep = `<i class="sep"></i>`;
- return `<div class="wprb">${b("wpRec", "mic", WP.recOn ? "Läuft …" : "Einsprechen", "Sag, was passiert ist: Die KI macht daraus Aufgaben, Zusagen und eine Notiz im Projekt.", "rec" + (WP.recOn ? " live" : ""))}${sep}
-  ${b("wpNote", "note", "Notiz", "Eintrag für heute, Gesprächsnotiz oder Notiz anlegen (N)")}${b("wpTaskFocus", "check", "Aufgabe", "Aufgabe hinzufügen (A)")}${b("wpTerNew", "cal", "Termin", "Termin für dieses Projekt anlegen")}${b("wpUpload", "import", "Datei", "Dateien in den Projektordner legen (oder links hineinziehen)")}${b("wpMail", "mail", "E-Mail", "E-Mail-Entwurf an die Projektbeteiligten. work/place sendet nichts selbst.")}${sep}
-  ${b("wpAuftrag", "doc", "Dokument erstellen", "Die KI erstellt eine Präsentation, ein Angebot, ein Konzept … Auch per Sprache. Dateien aus der Liste hierher ziehen gibt sie als Grundlage mit.", "ki")}${b("wpStatusReport", "graph", "Statusbericht", "Die KI schreibt einen Statusbericht im Hintergrund", "ki")}${b("wpProto", "rep", "Protokoll", "Die KI macht aus einer Gesprächsnotiz oder einem Diktat ein Protokoll", "ki")}${b("wpPrep", "spark", "Termin vorbereiten", "Briefing für den nächsten Termin erstellen lassen", "ki")}${b("wpAsk", "help", "Frage stellen", "Die KI beantwortet eine Frage aus den Projektquellen und legt die Antwort als kurzes Papier ab", "ki")}<span class="sp"></span>
-  ${b("wpSearch", "search", "Suchen", "In allen Dateien und Notizen dieses Projekts suchen (Strg+F)")}${b("wpMenu", "dots", "Mehr", "Stand ändern, Favorit, Webadresse, Zeitblock, Projektnotiz …", WP.menu ? "on" : "")}</div>` }
-
-/* Links: eine flache Liste, neueste zuerst. Dateien, Notizen und Abschnitte aus Daily Notes stehen zusammen. */
+/* Dateien, Notizen und Abschnitte aus Daily Notes stehen in einer Liste, neueste zuerst */
 const wpCat = ext => /^(pptx?|odp|key)$/.test(ext) ? "f" : /^(docx?|odt|rtf|pdf|txt)$/.test(ext) ? "t" : /^(md|daily)$/.test(ext) ? "n" : "x";
 const extB = ext => `<b class="ext ${esc(ext)}">${esc(({md: "MD", daily: "TAG", jpeg: "JPG", pptx: "PPT", docx: "DOC", xlsx: "XLS"}[ext] || ext || "?").slice(0, 4).toUpperCase())}</b>`;
 /* alle: im Ordnerbaum heißt der erste Reiter „Alle“ */
@@ -4143,49 +4130,6 @@ function docItem(f, dir, main, neu){ const sub = f.rel.startsWith(dir + "/") ? f
 function wpDocs(v){ const neu = new Set([...(v.since.files || []).map(f => f.rel), ...WP.fresh]);
  const D = {}; (v.secs || []).forEach(s => { D[s.path] = D[s.path] || {rel: s.path, n: wpHead(s.h), ext: "daily", d: s.date, o: "Daily Note", cat: "n", daily: true} });
  return [...v.files.filter(f => !f.dir).map(f => docItem(f, v.dir, v.path, neu.has(f.rel))), ...Object.values(D)].sort((a, b) => String(b.d || "").localeCompare(String(a.d || "")) || a.n.localeCompare(b.n)) }
-function wpDocsHTML(v){
- const q = (WP.ff || "").trim().toLowerCase(), ALL = wpDocs(v), F = ALL.filter(x => (WP.fk === "z" || x.cat === WP.fk) && (!q || (x.n + " " + x.o).toLowerCase().includes(q))), max = WP.fAll || q ? 400 : 30;
- const jobs = WP.jobs.filter(j => j.p === v.name).map(j => `<div class="wpd job"><div class="spin"></div><span><b>${esc(j.out.split("/").pop())}</b><small>Die KI erstellt das Dokument …</small></span></div>`).join("");
- const links = (v.links || []).filter(l => !q || (l.t + " " + l.url).toLowerCase().includes(q)).map(l => `<a class="wpd web" tabindex="0" data-act="wpWeb" data-arg="${esc(l.url)}" title="${esc(l.url)}"><b class="ext web">WEB</b><span><b>${esc(l.t)}</b></span></a>`).join("");
- const by = Object.fromEntries(ALL.map(x => [x.rel, x]));
- const tree = () => v.files.filter(f => { const par = f.rel.split("/").slice(0, -1).join("/"); return (par === v.dir || WP.open[par]) && (f.dir || WP.fk === "z" || (by[f.rel] || {}).cat === WP.fk) }).map(f => f.dir
-   ? `<a class="wpfd" tabindex="0" data-act="wpDir" data-arg="${esc(f.rel)}" style="padding-left:${6 + f.depth * 14}px">${ic("arrow").replace("<svg", `<svg style="transform:rotate(${WP.open[f.rel] ? 90 : 0}deg)"`)}${ic("folder")}<span>${esc(f.name)}</span></a>${WP.open[f.rel] && !v.files.some(x => x.rel.startsWith(f.rel + "/") && (x.dir || WP.fk === "z" || (by[x.rel] || {}).cat === WP.fk)) ? `<p class="mute small" style="padding:2px 0 4px ${28 + f.depth * 14}px">${WP.fk === "z" ? "Leer" : "Nichts dieser Art"}</p>` : ""}`
-   : `<div style="padding-left:${f.depth * 14}px">${docRow(Object.assign({}, by[f.rel], {o: ""}), "wpDoc", false, "wpDocM")}</div>`).join("");
- const list = F.slice(0, max).map(x => docRow(x, "wpDoc", false, x.daily ? "" : "wpDocM")).join("") + (F.length > max ? `<button class="wpall2" data-act="wpFAll">Alle ${F.length} zeigen</button>` : "");
- return `<section class="wpc wpl"><h2>Dateien und Notizen${v.is_dir ? `<button class="ibtn" data-act="wpDirOpen" title="Projektordner öffnen">${ic("folder")}</button>` : ""}</h2>
-  <input class="wpin" id="wpff" placeholder="In diesem Projekt suchen" title="Findet Namen sofort. Eingabetaste sucht auch im Text der Dateien." autocomplete="off" value="${esc(WP.ff || "")}">${docSeg(WP.fk, "wpFk", WP.tree)}
-  <div class="wpdl" id="wpdl" data-sc="dl">${jobs}${WP.tree && !q ? tree() : list}${(WP.tree && !q ? v.files.length : F.length) || jobs ? "" : `<p class="mute small">${q ? `Kein Name passt. <a class="lnk" data-act="wpSearchTxt">Im Text der Dateien suchen</a>` : WP.fk === "z" ? "Der Projektordner ist leer." : "Hier gibt es noch nichts."}</p>`}${links ? `<h6>Webadressen</h6>${links}` : ""}</div>
-  ${v.is_dir ? `<div class="wpdrop" data-updir="${esc(v.dir)}" data-upname="${esc(v.name)}">Dateien hierher ziehen</div>` : ""}<a class="lnk small wptree" data-act="wpTree">${WP.tree ? "Neueste zuerst zeigen" : "Nach Ordnern zeigen"}</a></section>` }
-
-/* Mitte: Stand, Als Nächstes, Zuletzt notiert. „Stand“ (ab 2.1.16) zeigt Ziel und Kernbotschaft zusammen mit dem Fortschritt aus dem
-   Projektmanagement. Bearbeitet wird der Plan im eigenen Fenster, hier steht, was gerade zählt. */
-function wpStandHTML(v){ const p = v.pin || {}, has = p.ziel || p.kern || p.notiz, P = v.plan, planned = P && P.exists && (P.packages || P.milestones.length || P.goals);
- return `<section class="wpc" id="wppl"><h2>${ic("info")}Stand<button class="hbtn g" data-act="wpPin" title="Ziel, Kernbotschaft und aktuellen Stand ändern">${ic("pen")}Ändern</button>${P ? `<button class="hbtn g" data-act="planOpen" data-arg="" title="Arbeitspakete, Meilensteine, Zeitplan und Ziele im eigenen Fenster">${ic("board")}${planned ? "Projektmanagement" : "Projekt planen"}</button><button class="hbtn g" data-act="planOpen" data-arg="picture" title="Das Projekt als Linienplan, Matrix, Netzwerk und Relief, auch zum Vorzeigen">${ic("map")}Projektbild</button>` : ""}</h2>${p.notiz ? `<p class="wpstx">${esc(p.notiz).replace(/\n/g, "<br>")}</p>` : ""}
-  ${has ? `<div class="wpzk"><div><small>Ziel</small>${esc(p.ziel || "noch offen")}</div><div><small>Kernbotschaft</small>${esc(p.kern || "noch offen")}</div></div>` : `<p class="mute">Ziel, Kernbotschaft und aktueller Stand sind noch leer. <a class="lnk" data-act="wpPin">Einsprechen oder eintragen</a></p>`}${P ? wpPlanHTML(P, planned) : ""}</section>` }
-function wpPlanHTML(p, planned){ const sug = p.suggestions ? `<p class="wppls"><b>${p.suggestions === 1 ? "1 Vorschlag wartet" : p.suggestions + " Vorschläge warten"}</b><button class="hbtn" data-act="planOpen" data-arg="suggestions">Ansehen</button></p>` : ""; if(!planned) return sug;
- const n = p.next, late = n && n.due_on && n.due_on < TODAY, A = p.current.filter(a => a.status === "active"), L = A.length ? A : p.current.slice(0, 1), c = p.checks.filter(x => x.kind !== "days" && x.kind !== "done_when" && x.kind !== "measure")[0];
- return `${sug}<div class="wpplk"><div><small>${p.packages ? `${p.done} von ${p.packages} Paketen fertig` : "Noch keine Arbeitspakete"}</small><div class="wpplp" role="progressbar" aria-valuenow="${p.share}" aria-valuemin="0" aria-valuemax="100" aria-label="Fortschritt"><i style="width:${p.share}%"></i></div></div><div><small>${n ? "Nächster Meilenstein" : p.milestones.length ? "Alle Meilensteine erreicht" : "Noch kein Meilenstein"}</small>${n ? `<a class="lnk" data-act="planOpen" data-arg="${esc(n.id)}" data-noi18n>${esc(n.name)}</a>${n.due_on ? ` <span class="${late ? "over" : ""}">${esc(dm(n.due_on))}</span>` : ""}` : ""}</div></div>
-  ${L.map(a => `<div class="wpplr"><small>${a.status === "active" ? "In Arbeit" : "Als Nächstes"}</small><a class="lnk" data-act="planOpen" data-arg="${esc(a.id)}" data-noi18n>${a.number}. ${esc(a.name)}</a><span>${[a.responsible ? `<span data-noi18n>${esc(a.responsible)}</span>` : "", a.ends_on ? `bis ${esc(dm(a.ends_on))}` : ""].filter(Boolean).join(" · ")}</span></div>`).join("")}
-  ${p.offer ? `<div class="wpplr"><small>Angebot</small><a class="lnk" data-act="planOpen" data-arg="versions" data-noi18n>${esc(p.offer.number)}</a><span>${{draft: "festgehalten", sent: "verschickt", accepted: "angenommen"}[p.offer.status] || ""}${p.offer.status === "sent" && p.offer.valid_until ? ` · gültig bis ${esc(dm(p.offer.valid_until))}` : ""}</span></div>` : ""}${p.decision ? `<div class="wpplr"><small>Nächste Entscheidung</small><a class="lnk" data-act="planOpen" data-arg="${esc(p.decision.id)}" data-noi18n>${esc(p.decision.text)}</a><span>${[p.decision.due_on ? `bis ${esc(dm(p.decision.due_on))}` : "", p.decision.owner ? `<span data-noi18n>${esc(p.decision.owner)}</span>` : ""].filter(Boolean).join(" · ")}</span></div>` : ""}
-  ${c ? `<p class="wpplc">${esc(c.text)}</p>` : ""}` }
-/* Termine, Aufgaben und Zusagen in einer Liste nach Datum. who: „i“ = ich bin am Zug, „n“ = andere. */
-function wpNext(v){ const t = [], P = v.plan || {}, pk = (P.meetings || {});
- (P.milestones || []).filter(m => m.due_on && !m.reached_on).slice(0, 3).forEach(m => t.push({k: "meilenstein", tag: "Meilenstein", who: "i", d: m.due_on, over: m.due_on < TODAY, t: m.name, s: "aus dem Projektmanagement", dt: "am " + dm(m.due_on), o: m, b: ["planOpen", m.id, "Ansehen"]}));
- (P.deadlines || []).slice().sort((a, b) => a.ends_on.localeCompare(b.ends_on)).slice(0, 4).forEach(a => t.push({k: "paket", tag: "Paket", who: a.responsible && a.responsible !== ((S && S.app) || {}).user_name ? "n" : "i", d: a.ends_on, over: a.ends_on < TODAY, t: a.name, s: a.responsible ? "zuständig: " + a.responsible : "", dt: "bis " + dm(a.ends_on), o: a, b: ["planOpen", a.id, "Ansehen"]}));
- (v.events || []).slice(0, 4).forEach((e, i) => t.push({k: "termin", tag: "Termin", who: "i", d: e.start, t: e.title, s: [pk[e.key] ? "Paket: " + pk[e.key] : "", (e.persons || []).length ? "mit " + e.persons.map(p => p.name || p).join(", ") : e.loc || ""].filter(Boolean).join(" · "), dt: `${DS[d0(e.start).getDay()]} ${dm(e.start)}, ${hm(e.start)}`, o: e,
-  b: e.prep_path ? ["wpDoc", e.prep_path, "Briefing lesen"] : i || e.prep ? ["weekEv", e.key, "Termin öffnen"] : ["prep", e.key, "Termin vorbereiten"]}));
- (v.todos || []).forEach(x => { const d = x.due || x.sched || ""; t.push({k: "aufgabe", tag: "Aufgabe", who: "i", d, over: !!x.due && x.due < TODAY, t: x.text, s: [(v.plan && v.plan.tasks || {})[x.tid] ? "Paket: " + v.plan.tasks[x.tid] + (v.plan.parents[x.tid] ? " › " + v.plan.parents[x.tid] : "") : "", x.source && x.source !== "Hauptnotiz" ? x.source : ""].filter(Boolean).join(" · "), dt: x.due ? "bis " + dm(x.due) + (x.sched ? ", geplant " + dm(x.sched) : "") : x.sched ? "geplant " + dm(x.sched) : "", o: x, b: ["wpTdone", x.id, "Erledigt"]}) });
- (v.zus || []).forEach((z, i) => t.push({k: "zusage", tag: z.mine ? "Deine Zusage" : "Zusage an dich", who: z.mine ? "i" : "n", d: z.due || "", over: !!z.due && z.due < TODAY, t: z.text, s: (z.mine ? "an " : "von ") + z.person, dt: z.due ? "bis " + dm(z.due) : "", o: z, zi: i, b: z.mine ? ["wpZdone", i, "Erledigt"] : ["wpZask", i, "Nachfragen"]}));
- ((S && S.slots) || []).filter(x => x.projekt === v.name && x.date >= TODAY).slice(0, 4).forEach(x => t.push({k: "block", tag: "Zeitblock", who: "i", d: x.date + "T" + x.start, t: x.title.split(" · ").slice(1).join(" · ") || "Zeit für dieses Projekt", s: "nur in work/place, nicht in Outlook", dt: `${DS[d0(x.date).getDay()]} ${dm(x.date)}, ${x.start} bis ${x.end}`, o: x, b: ["slotAsk", x.id, "Ansehen"]}));
- return t.sort((a, b) => (a.d || "9").localeCompare(b.d || "9")) }
-function wpNextHTML(v){ const A = wpNext(v); WP.nx = A; const L = A.filter(x => WP.who === "a" || x.who === WP.who), max = WP.nxAll || (WP.neuT && L.findIndex(x => x.k === "aufgabe" && x.t.includes(WP.neuT)) >= 8) ? 200 : 8; if(WP.neuT && WP.neuS){ WP.neuS = 0; setTimeout(() => { const n = $("#wpnx .nxr.neu"); if(n) n.scrollIntoView({block: "nearest"}) }, 60) }
- return `<section class="wpc" id="wpnx"><h2>${ic("check")}Als Nächstes<div class="wpseg">${[["a", "Alles"], ["i", "Ich"], ["n", "Andere"]].map(([k, t]) => `<button class="${WP.who === k ? "on" : ""}" data-act="wpWho" data-arg="${k}">${t}</button>`).join("")}</div></h2>
-  <div class="nxl">${L.slice(0, max).map(x => `<div class="nxr${WP.neuT && x.k === "aufgabe" && x.t.includes(WP.neuT) ? " neu" : ""}"><span class="tg ${x.k}">${x.tag}</span><span class="tx"><b>${esc(x.t)}</b>${x.k === "aufgabe" && AUF_TASK.test(x.t) ? `<button class="act lite aufb" data-act="wpAuftragTask" data-arg="${esc(x.t)}" title="Die KI erstellt das jetzt im Hintergrund. Du siehst vorher Format, Vorlage und Wissen.">${ic("spark")}Auftrag starten</button>` : ""}${x.s ? `<small>${esc(x.s)}</small>` : ""}</span><span class="dt${x.over ? " over" : ""}">${esc(x.dt)}</span><button class="hbtn na" data-act="${x.b[0]}" data-arg="${esc(String(x.b[1]))}">${x.b[2]}</button><button class="ibtn" data-act="wpNxM" data-arg="${A.indexOf(x)}" title="Mehr">⋯</button></div>`).join("") || `<p class="mute">${WP.who === "n" ? "Niemand schuldet dir gerade etwas." : "Kein Termin, keine Aufgabe, keine Zusage offen."}</p>`}
-  ${L.length > max ? `<button class="wpall2" data-act="wpNxAll">Alle ${L.length} zeigen</button>` : ""}</div>
-  <div class="wpadd"><input class="wpin" id="wptin" placeholder="Neue Aufgabe" autocomplete="off"><input class="wpin" id="wptdue" type="date" title="Frist (freiwillig)" aria-label="Frist"><button class="hbtn" data-act="wpTadd" title="Aufgabe anlegen (Eingabetaste)">${ic("plus")}Anlegen</button></div></section>` }
-function wpNoteHTML(v){ const L = [...(v.secs || []).map(s => ({rel: s.path, d: s.date, l: "Daily Note", t: (s.p || []).slice(-2).join(" ") || wpHead(s.h)})), ...(v.notes || []).filter(n => n.kind === "gespraech").map(n => ({rel: n.rel, d: n.date, l: "Gespräch", t: n.title})), ...(v.vereinbart || []).slice(0, 2).map(x => ({d: x.d, l: "Abgestimmt", t: x.t}))].sort((a, b) => String(b.d || "").localeCompare(String(a.d || "")));
- return `<section class="wpc"><h2>${ic("note")}Zuletzt notiert${L.length ? `<button class="hbtn g" data-act="wpFk" data-arg="n">Alle Notizen</button>` : ""}</h2>${L.slice(0, 4).map(x => `<div class="ntr"${x.rel ? ` data-act="wpDoc" data-arg="${esc(x.rel)}" title="Im Editor öffnen"` : ""}><span>${x.l} ${esc(dm(x.d))}</span><p>${esc(x.t.length > 260 ? x.t.slice(0, 258) + "…" : x.t)}</p></div>`).join("") || '<p class="mute">Noch nichts notiert. „Einsprechen“ oben hält fest, was passiert ist.</p>'}</section>` }
-
 /* Rechts: Menschen, je Zeile ein Name. Alles Weitere liegt im Menü ⋯ */
 function wpPplHTML(v){ const pp = v.people, own = v.kunde_art === "intern", W = WP.wide || {};
  const grp = [["beteiligt", ""], ["projekt", ""], ["kunde", own ? "Weitere in der eigenen Organisation" : "Weitere bei " + (v.kunde || "der Organisation")], ["vorschlag", "Vorschläge aus Notizen"]];
@@ -4196,15 +4140,6 @@ function wpPplHTML(v){ const pp = v.people, own = v.kunde_art === "intern", W = 
 const TL_K = {daily: ["note", "Daily Note"], gespraech: ["talk", "Gespräch"], termin: ["cal", "Termin"], artefakt: ["pen", "Notiz"], erledigt: ["check", "Erledigt"], frist: ["flag", "Frist"], datei: ["doc", "Datei"], meilenstein: ["flag", "Meilenstein"]};
 const TL_EXT = {pptx: ["PPT", "#c2410c"], ppt: ["PPT", "#c2410c"], odp: ["ODP", "#c2410c"], key: ["KEY", "#c2410c"], docx: ["DOC", "#1d4ed8"], doc: ["DOC", "#1d4ed8"], odt: ["ODT", "#1d4ed8"], xlsx: ["XLS", "#15803d"], xls: ["XLS", "#15803d"], csv: ["CSV", "#15803d"], pdf: ["PDF", "#b91c1c"], png: ["PNG", "#7c3aed"], jpg: ["JPG", "#7c3aed"], jpeg: ["JPG", "#7c3aed"], svg: ["SVG", "#7c3aed"], html: ["WEB", "#0e7490"], htm: ["WEB", "#0e7490"], zip: ["ZIP", "#475569"]};
 const tlDoc = ext => TL_EXT[ext] || [(ext || "?").slice(0, 3).toUpperCase(), "#475569"];
-function wpTlHTML(v){ const by = {}, at = ((v.since || {}).at || "").slice(0, 10); (v.timeline || []).forEach(t => { if(t.d) (by[t.d] = by[t.d] || []).push(t) }); if(!Object.keys(by).length) return ""; by[TODAY] = by[TODAY] || [];
- const item = t => { const over = t.k === "frist" && t.d < TODAY, ext = t.k === "datei" ? (String(t.rel || t.t).match(/\.([a-z0-9]+)$/i) || ["", ""])[1].toLowerCase() : "", K = TL_K[t.k] || TL_K.artefakt;
-  const tip = `${over ? "Frist überschritten" : t.k === "meilenstein" && t.done ? "Meilenstein erreicht" : K[1]} · ${dm(t.d)} · ${t.t.slice(0, 110)}`, neu = at && t.d > at && t.d <= TODAY && t.k !== "frist" && t.k !== "meilenstein";
-  return `<button class="tli ${t.k === "datei" ? "doc" : t.k}${over || (t.k === "meilenstein" && !t.done && t.d < TODAY) ? " over" : ""}${t.done ? " done" : ""}"${t.k === "datei" ? ` style="--tc:${tlDoc(ext)[1]}"` : ""} data-tip="${esc(tip)}" aria-label="${esc(tip)}" ${t.k === "meilenstein" ? `data-act="planOpen" data-arg="${esc(t.id)}"` : t.rel ? `data-act="wpDoc" data-arg="${esc(t.rel)}"` : t.key ? `data-act="weekEv" data-arg="${esc(t.key)}"` : ""}>${t.k === "datei" ? esc(tlDoc(ext)[0]) : ic(K[0])}${neu ? '<i class="nw"></i>' : ""}</button>` };
- const day = d => { const L = by[d], all = (WP.tlx || {})[v.name + d], show = all || L.length < 5 ? L : L.slice(0, 3); return `<div class="tld l${Math.min(4, Math.ceil(L.length / 2))}${d === TODAY ? " now" : d > TODAY ? " fut" : ""}"><div>${show.map(item).join("")}${show.length < L.length ? `<button class="tlm" data-act="wpTlMore" data-arg="${d}" data-tip="Alle ${L.length} Einträge vom ${dm(d)} zeigen">+${L.length - show.length}</button>` : ""}</div><small>${d === TODAY ? "Heute" : esc(dm(d))}</small></div>` };
- return `<div class="wptl"><span class="wptlh" data-tip="Links früher, rechts was kommt. Je dunkler ein Tag, desto mehr ist passiert. Blau Daily Note, lila Gespräch, petrol Notiz, Kreis mit Kalender Termin, grüner Haken erledigte Aufgabe, oranger Kreis Frist (rot: überschritten), dunkles Quadrat mit Fahne Meilenstein (grün: erreicht), Blätter Dokumente mit Dateityp. Gelber Punkt: neu seit deinem letzten Besuch. Klick öffnet.">Verlauf<small>dunkler = aktiver</small></span><div class="wptls" id="wptls">${Object.keys(by).sort().map(day).join("")}</div><button class="hbtn wpwegb" data-act="wpWeg" title="Das Projekt als Weg durch eine Landschaft: vom ersten Eintrag bis heute, mit Team, Dokumenten und Entscheidungen">${ic("hour")}Projektweg</button></div>` }
-/* Beim Öffnen steht „Heute“ im Blick, danach bleibt die Stelle, an die gescrollt wurde. Das Mausrad scrollt seitlich. */
-function wpTlBind(){ const el = $("#wptls"); if(!el) return; const n = (WP.v || {}).name; if((WP.tls || {}).n === n) el.scrollLeft = WP.tls.x; else { const h = el.querySelector(".tld.now"); if(h) el.scrollLeft = h.offsetLeft - el.offsetLeft - el.clientWidth * .75; if(el.clientWidth) WP.tls = {n, x: el.scrollLeft} }
- el.onscroll = () => { WP.tls = {n, x: el.scrollLeft} }; el.addEventListener("wheel", e => { if(Math.abs(e.deltaY) > Math.abs(e.deltaX) && el.scrollWidth > el.clientWidth){ e.preventDefault(); el.scrollLeft += e.deltaY } }, {passive: false}) }
 /* Linse im Schreibtisch: dieselbe Lesart wie im Radar (Rolle aus der Funktion), klein für das offene Projekt */
 function wpLensHTML(v){ if(!v || !v.people) return "";
  const ppl = v.people.filter(p => p.src !== "vorschlag"), now = Date.now(), age = p => p.letzter ? Math.round((now - new Date(p.letzter)) / 864e5) : 999;
@@ -4219,27 +4154,8 @@ function wpLensHTML(v){ if(!v || !v.people) return "";
  const li = a => a.map(x => `<b>${esc(x)}</b>`).join(", ");
  return `<section class="wpc wplens"><h2>${ic("radar")}Blinde Flecken<button class="hbtn g" data-act="wpLensRad" data-arg="${esc(v.name)}" title="Rollen in allen Projekten vergleichen">Vergleichen</button></h2><div class="wplg2"><svg viewBox="0 0 120 120" role="img" aria-label="${okN} von ${ROLESD.length} Rollen besetzt">${out.join("")}</svg>
   <p>${!ppl.length ? "Noch niemand am Projekt. Sobald Menschen mit Funktion zugeordnet sind, steht hier, welche Rolle fehlt." : miss.length || rest.length ? [miss.length ? `Noch niemand bekannt für ${li(miss)}.` : "", rest.length ? `Kontakt ruht seit über 4 Monaten: ${li(rest)}.` : ""].filter(Boolean).join(" ") : "Alle Rollen sind besetzt, der Kontakt ist frisch."}</p></div></section>` }
-/* Spaltenbreiten im Schreibtisch: per Griff ziehen, pro Rechner gemerkt */
-function wpColsDef(){ return innerWidth <= 1500 ? {l: 236, r: 254} : {l: 272, r: 288} }
-function wpCols(){ const d = wpColsDef(), c = store.get("wp.cols2", null) || {}; let l = c.l || d.l, r = c.r || d.r;
- /* gespeicherte Breiten an das aktuelle Fenster anpassen: die Mitte behält immer mindestens 360 px */
- const g = $(".wpg"), avail = (g ? g.clientWidth - 64 : innerWidth - 520) - 360;
- const W = g ? g.clientWidth : innerWidth - 456; if(W <= 900) return {l: Math.max(190, Math.min(l, W - 384)), r};
- if(l + r > avail){ const k = Math.max(avail, 340) / (l + r); l = Math.max(150, Math.round(l * k)); r = Math.max(190, Math.round(r * k)) }
- return {l, r} }
-function wpColsCss(){ const c = wpCols(); return `--wl:${c.l}px;--wr:${c.r}px` }
-function wpRzBind(){
- const g = $(".wpg"); if(!g) return;
- g.querySelectorAll(".wprz").forEach(h => {
-  h.ondblclick = () => { store.set("wp.cols2", null); g.setAttribute("style", wpColsCss()) };
-  h.onmousedown = e => { e.preventDefault(); const side = h.dataset.rz, c = wpCols(), x0 = e.clientX, w0 = c[side], gw = g.clientWidth;
-   h.classList.add("on"); document.body.style.cursor = "col-resize";
-   const mv = ev => { const dx = ev.clientX - x0, other = side === "l" ? c.r : c.l; let w = side === "l" ? w0 + dx : w0 - dx;
-    w = Math.max(170, Math.min(w, 560, gw - other - 360)); c[side] = Math.round(w); g.style.setProperty(side === "l" ? "--wl" : "--wr", c[side] + "px") };
-   const up = () => { removeEventListener("mousemove", mv); removeEventListener("mouseup", up); h.classList.remove("on"); document.body.style.cursor = ""; store.set("wp.cols2", c) };
-   addEventListener("mousemove", mv); addEventListener("mouseup", up) } }) }
 function wpBind(){
- wpRzBind(); wpTlBind();
+ deskBind();
  const ti = $("#wptin"), du = $("#wptdue"), add = e => { if(e.key === "Enter" && ti.value.trim() && !ti.dataset.busy){ ti.dataset.busy = 1; Promise.resolve(WPACT.wpTadd()).finally(() => delete ti.dataset.busy) } }; if(ti){ ti.onkeydown = add; du.onkeydown = add }
  const dl = $("#wpdl"); if(dl) dl.onkeydown = e => { const a = e.target.closest("a[data-act]"); if(a && (e.key === "Enter" || e.key === " ")){ e.preventDefault(); a.click() } };
  $$("#wpdl a[data-rel]").forEach(a => { a.draggable = true; a.ondragstart = e => e.dataTransfer.setData("text/rel", a.dataset.rel) });
@@ -4249,18 +4165,17 @@ function wpBind(){
  live("#wpff", x => WP.ff = x); live("#wpsq", x => WP.pq = x);
  const ff = $("#wpff"); if(ff) ff.addEventListener("keydown", e => { if(e.key === "Enter" && ff.value.trim().length > 1) WPACT.wpSearchTxt(); if(e.key === "Escape" && WP.ff){ WP.ff = ""; ff.value = ""; R.wp() } });
  const sq = $("#wpsq"); if(sq) sq.addEventListener("keydown", e => { if(e.key === "Enter"){ const a = $(".wpsb .sc a[data-act=wpGo]"); if(a){ WP.pq = ""; sq.value = ""; WPACT.wpGo(a.dataset.arg) } } if(e.key === "Escape" && WP.pq){ WP.pq = ""; sq.value = ""; R.wp() } });
- if(WP.menu) wpMenuPos();
- const st = $(".wpall input"); if(st){ st.focus(); st.setSelectionRange(st.value.length, st.value.length); st.oninput = () => { WP.q = st.value; const p = st.selectionStart; R.wp(); const e2 = $(".wpall input"); if(e2){ e2.focus(); e2.setSelectionRange(p, p) } } } }
+ if(WP.menu) wpMenuPos(); }
 const wpAmpel = d => { const n = Math.round((d0(d) - d0(TODAY)) / 864e5); return n < 3 ? "rot" : n <= 7 ? "gelb" : "gruen" };
 const wpF = k => (store.get("wp.fold", {}) || {})[k] ? " fold" : "";
 const wpWeeks = iso => { const w = Math.floor((d0(TODAY) - d0(iso)) / (7 * 864e5)); return w >= 2 ? ` (${w} Wochen)` : "" };
-/* Seitenleiste: oben der Blick über alle Projekte, darunter eine Liste, umschaltbar nach Favoriten, Kunde oder Zuletzt */
+/* „Alle Projekte“: Liste über der Seite, umschaltbar nach Favoriten, Kunde oder Zuletzt */
 function wpAufN(){ if(typeof AN === "undefined" || !AN){ if(!WP.anAsk && typeof S !== "undefined" && S && (S.app || {}).workplace){ WP.anAsk = 1; setTimeout(() => anLoad().catch(() => {}), 1500) } return 0 } if(AN.err) return 0; const A = aufmSig(); return A ? A.rows.length : 0 }
 function wpSideHTML(L){
  const P = L.projects || [], pj = n => P.find(p => p.name === n), pinned = (L.pinned || []).filter(pj), q = (WP.pq || "").trim().toLowerCase();
  WP.opened = (WP.opened || store.get("wp.opened", [])).filter(pj);
  const stern = p => { const f = pinned.includes(p.name), t = f ? "Favorit entfernen" : "Als Favorit markieren"; return `<i class="x st${f ? " an" : ""}" role="button" aria-label="${t}" data-act="wpPinP" data-arg="${esc(p.name)}" title="${t}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8L3.6 9.7l5.8-.8z"/></svg></i>` };
- const it = p => `<a class="${p.name === WP.name ? "on" : ""}${p.group === "done" ? " wpdn" : ""}" data-act="wpGo" data-arg="${esc(p.name)}" title="${esc(p.name)}${p.kunde ? " · " + esc(p.kunde) : ""}${p.rolle ? " · " + esc((ROLLE.find(r => r[0] === p.rolle) || [, ""])[1]) : ""}"><span class="av" style="background:${wpCol(p.kunde || p.name)}">${esc(wpIni(p.name))}</span><span class="n">${esc(p.name)}</span>${p.label ? `<b class="wplab ${p.label}">${esc(p.label)}</b>` : ""}<i class="x mm" data-act="wpPM" data-arg="${esc(p.name)}" title="Projekt verwalten: Phase, Archiv, Papierkorb">⋯</i>${stern(p)}</a>`;
+ const it = p => `<a tabindex="0" class="${p.name === WP.name ? "on" : ""}${p.group === "done" ? " wpdn" : ""}" data-act="wpGo" data-arg="${esc(p.name)}" title="${esc(p.name)}${p.kunde ? " · " + esc(p.kunde) : ""}${p.rolle ? " · " + esc((ROLLE.find(r => r[0] === p.rolle) || [, ""])[1]) : ""}"><span class="av" style="background:${wpCol(p.kunde || p.name)}">${esc(wpIni(p.name))}</span><span class="n">${esc(p.name)}</span>${p.label ? `<b class="wplab ${p.label}">${esc(p.label)}</b>` : ""}<i class="x mm" data-act="wpPM" data-arg="${esc(p.name)}" title="Projekt verwalten: Phase, Archiv, Papierkorb">⋯</i>${stern(p)}</a>`;
  const az = (a, b) => a.name.localeCompare(b.name), act = P.filter(p => p.group !== "done"), arch = P.filter(p => p.group === "done").sort(az), rec = [...new Set([...WP.opened, ...(L.recent || [])])];
  const rank = p => p.rolle === "experte" ? 900 : rec.includes(p.name) ? 100 + rec.indexOf(p.name) : 500;
  let body = "";
@@ -4269,18 +4184,18 @@ function wpSideHTML(L){
   return ks.map(k => { const on = so[k] !== undefined ? so[k] : auto.has(WP.sb + k); return `<div class="k${on ? " on" : ""}"><a class="kh" data-act="wpSbK" data-arg="${esc(k)}|${on ? 0 : 1}">${ic("arrow")}<span class="n">${esc(k)}</span><em>${by[k].length}</em></a>${on ? by[k].sort(az).map(it).join("") : ""}</div>` }).join("") };
  if(q){ const H = P.filter(p => q.split(/\s+/).every(w => (p.name + " " + (p.kunde || "")).toLowerCase().includes(w))).sort((a, b) => (a.group === "done") - (b.group === "done") || rank(a) - rank(b) || az(a, b)); body = H.map(it).join("") || '<p class="mute small">Kein Projekt gefunden.</p>' }
  else if(WP.sb === "f") body = pinned.map(pj).sort(az).map(it).join("") || `<p class="mute small wpfl">Noch keine Favoriten. Klicke unter „Kunde“ oder „Zuletzt“ auf den Stern neben einem Projekt.</p>`;
- else if(WP.sb === "k" && !WP.sbc) body = grp(p => p.kunde || "Ohne Kunde", (a, b) => a.localeCompare(b));
+ else if(WP.sb === "k") body = grp(p => p.kunde || "Ohne Kunde", (a, b) => a.localeCompare(b));
  else {   /* Reihenfolge nur beim Öffnen der Seite neu bilden: Ein Klick in der Liste wählt aus und verschiebt nichts. Neue und von anderswo geöffnete Projekte kommen nach oben. */
   const neu = act.slice().sort((a, b) => rank(a) - rank(b) || (b.mtime || "").localeCompare(a.mtime || "") || az(a, b)).map(p => p.name), n = 12;
   if(!WP.ord) WP.ord = neu;
   WP.ord = [...neu.filter(x => !WP.ord.includes(x)), ...WP.ord.filter(x => pj(x))]; const da = () => WP.ord.filter(x => neu.includes(x)).slice(0, n);
   if(neu.includes(WP.name) && !da().includes(WP.name)) WP.ord = [WP.name, ...WP.ord.filter(x => x !== WP.name)];
-  body = da().map(pj).map(it).join("") + (neu.length > n ? `<button class="wpall2" data-act="wpAll">Alle ${act.length} zeigen</button>` : "") }
- return `<aside class="wpsb"><div class="hd"><b>Projekte</b><button class="ibtn" data-act="wpNewProj" title="Neues Projekt">${ic("plus")}</button></div>
-  <div class="fl"><input id="wpsq" class="wpin" placeholder="Projekt oder Kunde suchen" title="Eingabetaste öffnet den ersten Treffer. Strg+P zeigt alle Projekte." autocomplete="off" value="${esc(WP.pq || "")}"><div class="wpseg">${[["f", "Favoriten"], ["k", "Kunde"], ["z", "Zuletzt"]].map(([k, t]) => `<button class="${WP.sb === k ? "on" : ""}" data-act="wpSb" data-arg="${k}">${t}</button>`).join("")}</div></div>
+  body = (WP.sbAll ? WP.ord.filter(x => neu.includes(x)) : da()).map(pj).map(it).join("") + (neu.length > n && !WP.sbAll ? `<button class="wpall2" data-act="wpSbAll">Alle ${act.length} zeigen</button>` : "") }
+ return `<aside class="wpsb" role="dialog" aria-label="Alle Projekte" data-act="wpNoop"><div class="hd"><b>Alle Projekte</b><button class="ibtn" data-act="wpAllClose" title="Schließen (Esc)" aria-label="Schließen">✕</button></div>
+  <div class="fl"><input id="wpsq" class="wpin" placeholder="Projekt oder Kunde suchen" title="Eingabetaste öffnet den ersten Treffer" autocomplete="off" value="${esc(WP.pq || "")}"><div class="wpseg">${[["f", "Favoriten"], ["k", "Kunde"], ["z", "Zuletzt"]].map(([k, t]) => `<button class="${WP.sb === k ? "on" : ""}" data-act="wpSb" data-arg="${k}">${t}</button>`).join("")}</div></div>
   <div class="sc" data-sc="sb">${body}${arch.length && !q && WP.sb !== "f" ? `<div class="k${WP.sbArch ? " on" : ""}"><a class="kh" data-act="wpSbArch" title="Abgeschlossene Projekte">${ic("arrow")}<span class="n">Archiv</span><em>${arch.length}</em></a>${WP.sbArch ? arch.map(it).join("") : ""}</div>` : ""}</div>
-  <div class="ft"><button class="hbtn" data-act="wpNewProj">${ic("plus")}Neues Projekt</button><button class="ibtn" data-act="wpSbc" title="${WP.sbc ? "Leiste ausklappen" : "Leiste einklappen"}">${ic("arrow").replace("<svg", `<svg style="transform:rotate(${WP.sbc ? 0 : 180}deg)"`)}</button></div></aside>` }
-function wpMenuPos(){ const m = $(".wpmenu"), b = $('.wprb [data-act="wpMenu"]'), w = $(".wp .wpm"); if(!m || !b || !w) return; const rb = b.getBoundingClientRect(), rw = w.getBoundingClientRect();
+  <div class="ft"><button class="hbtn" data-act="wpNewProj">${ic("plus")}Neues Projekt</button><button class="hbtn" data-act="wpNewKunde">${ic("plus")}Neuer Kunde</button></div></aside>` }
+function wpMenuPos(){ const m = $(".wpmenu"), b = $('.wph2a [data-act="wpMenu"]'), w = $(".wp .wpm"); if(!m || !b || !w) return; const rb = b.getBoundingClientRect(), rw = w.getBoundingClientRect();
  m.style.top = (rb.bottom - rw.top + 4) + "px"; m.style.left = Math.max(8, Math.min(rb.left - rw.left, rw.width - m.offsetWidth - 8)) + "px"; m.style.right = "auto" }
 /* Kleines Menü neben einem Knopf, schließt beim nächsten Klick */
 function wpPopup(el, html){ if(window.event) window.event.stopPropagation(); document.querySelectorAll(".wppm").forEach(x => x.remove());
@@ -4757,14 +4672,6 @@ window.addEventListener("keydown", e => { if(!DW_SOLO) return;
 let dwPrRz = 0; window.addEventListener("resize", () => { if(!PR.i || PR.aus) return; clearTimeout(dwPrRz); dwPrRz = setTimeout(() => { if(PR.i && !PR.aus) dwPrZeig() }, 250) });
 if(DW_SOLO){ window.addEventListener("blur", () => dwSaveNow()); window.addEventListener("focus", () => dwFrisch()); document.addEventListener("visibilitychange", () => { if(document.hidden) dwSaveNow(); else dwFrisch() }); window.addEventListener("beforeunload", e => { if(dwDirty()){ dwSaveNow(); e.preventDefault(); e.returnValue = "" } }) }
 if(DW_SOLO){ document.documentElement.classList.add("dwsolo"); (function wait(){ if(typeof S !== "undefined" && S) dokWechsel(DW_SOLO); else setTimeout(wait, 200) })() }
-function wpAllHTML(){
- const L = (WP.list || {}).projects || [], q = (WP.q || "").toLowerCase(), hit = L.filter(p => !q || (p.name + " " + p.kunde).toLowerCase().includes(q));
- const by = {}; hit.forEach(p => (by[p.kunde || "Ohne Kunde"] = by[p.kunde || "Ohne Kunde"] || []).push(p));
- const W0 = WP.list || {}, rec = q ? [] : [...new Set([...(W0.pinned || []), ...(W0.recent || [])])].filter(n => L.some(p => p.name === n)).slice(0, 8);
- return `<div class="wpall" data-act="wpAllClose"><div class="box" data-act="wpNoop"><input placeholder="Projekt oder Kunde suchen …" value="${esc(WP.q || "")}">
-  <div style="display:flex;gap:8px;margin-bottom:6px"><button class="hbtn" data-act="wpNewProj">+ Neues Projekt</button><button class="hbtn" data-act="wpNewKunde">+ Neuer Kunde</button><button class="hbtn" data-act="page" data-arg="board">Aufgaben (Ideen, Anfragen, Angebote)</button></div>
-  ${rec.length ? `<div class="grp">Zuletzt geöffnet</div><div class="wprec">${rec.map(n => { const p = L.find(x => x.name === n) || {}; return `<button data-act="wpGo" data-arg="${esc(n)}" class="${n === WP.name ? "on" : ""}"><span class="av" style="background:${wpCol(p.kunde || n)}">${esc(wpIni(n))}</span>${esc(n)}</button>` }).join("")}</div>` : ""}
-  ${Object.keys(by).sort((a, b) => a.localeCompare(b)).map(k => `<div class="grp">${esc(k)}${k !== "Ohne Kunde" ? `<button class="act lite" data-act="wpNewProj" data-arg="${esc(k)}">+ Projekt</button>` : ""}</div>${by[k].sort((a, b) => (a.group === "done") - (b.group === "done") || (b.mtime || "").localeCompare(a.mtime || "")).map(p => `<div class="it" data-act="wpGo" data-arg="${esc(p.name)}"><span class="av" style="background:${wpCol(p.kunde || p.name)};opacity:${p.group === "done" ? .45 : 1}">${esc(wpIni(p.name))}</span><div><b>${esc(p.name)}</b><small>${esc(p.status || "")} · ${p.open} offen${p.next ? " · Termin " + esc(dm(p.next.start)) : ""} · zuletzt ${esc(wpAgo(p.mtime))}</small></div><button class="act lite${(W0.pinned || []).includes(p.name) ? " on" : ""}" data-act="wpPinP" data-arg="${esc(p.name)}" title="${(W0.pinned || []).includes(p.name) ? "Nicht mehr anheften" : "Links anheften"}">${ic("pin")}</button></div>`).join("")}`).join("") || '<p class="mute">Nichts gefunden.</p>'}</div></div>` }
 function wpMenuHTML(v){
  const pinned = ((WP.list || {}).pinned || []).includes(v.name);
  return `<div class="wpmenu">
@@ -4772,7 +4679,7 @@ function wpMenuHTML(v){
   <a data-act="wpPinP" data-arg="${esc(v.name)}">${ic("pin")}${pinned ? "Favorit entfernen" : "Als Favorit markieren"}</a>
   <a data-act="wpLinkAdd">${ic("link")}Webadresse speichern</a>
   <a data-act="wpSlot">${ic("clock")}Zeitblock einplanen</a>
-  <a data-act="wpWeg">${ic("hour")}Projektweg ansehen</a>${v.plan ? `<a data-act="planOpen">${ic("board")}Projektmanagement öffnen</a>` : ""}<hr>
+  <a data-act="wpWeg">${ic("hour")}Projektweg ansehen</a>${v.plan ? `<a data-act="deskWindow">${ic("board")}Plan im eigenen Fenster öffnen</a>` : ""}<hr>
   <a data-act="wpPath" data-arg="${esc(v.path)}">${ic("doc")}Projektnotiz öffnen</a>${v.kunde ? `<a data-act="wpKunde" data-arg="${esc(v.kunde)}">${ic("people")}Zur Organisation</a>` : ""}
   ${(S.app || {}).obsidian ? `<a data-act="wpObs">${ic("open")}In Obsidian öffnen</a>` : ""}
   ${v.group !== "done" ? `<a data-act="wpStatus" data-arg="abgeschlossen">${ic("arch")}Projekt abschließen</a>` : ""}<hr>
@@ -4809,18 +4716,17 @@ const kuPeople = (kunde, fn) => { const k = (S.kunden || []).find(x => x.name ==
 const WPACT = {
  pipePhase: async a => { const [name, ph] = a.split("|"); wpPatchPhase(name, ph); toast(name + ": " + ph); if(PAGE === "pipeline" && R.pipeline) R.pipeline(); return bgDo(() => API("/api/v2/wp/act", {op: "project_status", project: name, status: ph}), () => softReload()) },
  wpGo: a => { WP.all = false; WP.menu = false; WP.pq = ""; const q = $("#wpsq"); if(q) q.value = ""; return PAGE !== "wp" ? go("wp", a) : wpOpen(a) },
- wpAll: () => { WP.all = true; WP.q = ""; WP.menu = false; return wpLoadList().then(R.wp) },
- wpAllClose: () => { WP.all = false; R.wp() },
+ wpAll: () => { if(PAGE !== "wp") go("wp"); WP.all = true; WP.pq = ""; WP.sbAll = false; WP.ord = null; WP.menu = WP.hin = false; R.wp(); const f = () => { const q = $("#wpsq"); if(q) q.focus() }; f(); return wpLoadList().then(() => { R.wp(); f() }) },
+ wpAllClose: () => { WP.all = false; R.wp(); const b = $(".wpswt"); if(b) b.focus({preventScroll: true}) },
  wpNoop: () => {},
  wpFk: a => { WP.fk = a; WP.fAll = false; store.set("wp.fk", a); R.wp() },
  wpFAll: () => { WP.fAll = true; R.wp() },
- wpTree: () => { WP.tree = !WP.tree; store.set("wp.tree", WP.tree); R.wp() },
  wpSb: a => { WP.sb = a; WP.ord = null; WP.sbAuto = null; store.set("wp.sb", a); R.wp() },
  wpWho: a => { WP.who = a; store.set("wp.who", a); R.wp() },
  wpNxAll: () => { WP.nxAll = true; R.wp() },
  wpHin: () => { WP.hin = !WP.hin; R.wp() },
- wpDir: a => { WP.open[a] = !WP.open[a]; R.wp() },
- planOpen: a => { WP.hin = false; WP.menu = false; return planOpen(WP.v.name, a) }, planDay: a => { const i = a.lastIndexOf("|"); return planOpen(a.slice(0, i), a.slice(i + 1)) }, planFor: a => planOpen(a, "suggestions"),
+ wpDir: a => { const c = ((WP.v.plan || {}).contracts || []).some(x => x.folder === a); WP.open[a] = !(WP.open[a] != null ? WP.open[a] : c); R.wp() },
+ planOpen: a => planOpen(WP.v.name, a), planDay: a => { const i = a.lastIndexOf("|"); return planOpen(a.slice(0, i), a.slice(i + 1)) }, planFor: a => planOpen(a, "suggestions"),
  wpDoc: a => dokOpen(a),
  wpDocM: (a, el) => wpPopup(el, `<b>${esc(a.split("/").pop())}</b><a data-act="wpDoc" data-arg="${esc(a)}">${ic("pen")}Im Editor öffnen</a><a data-act="wpExt" data-arg="${esc(a)}">${ic("open")}Im Programm öffnen</a><a data-act="wpShow" data-arg="${esc(a)}">${ic("folder")}Im Ordner zeigen</a><a data-act="wpKiAdd" data-arg="${esc(a)}">${ic("spark")}Dokument daraus erstellen</a><hr><a class="dan" data-act="wpTrash" data-arg="${esc(a)}">${ic("trash")}In den Papierkorb …</a>`),
  wpShow: a => API("/api/v2/office/zeigen", {path: a}).catch(fail),
@@ -4851,15 +4757,15 @@ const WPACT = {
  wpTrashProj: () => { WP.menu = false; dlg(`<h3>Projekt „${esc(WP.v.name)}“ löschen?</h3><p>Der ganze Projektordner mit allen Dateien wandert in den Papierkorb. Nichts geht verloren, „Zurücknehmen“ im Papierkorb stellt ihn wieder her.</p><p class="mute small">Willst du es nur abschließen? Dann nimm im Menü „Projekt abschließen“.</p><div class="bb"><button class="hbtn" data-act="dlgClose">Abbrechen</button><button class="bigbtn" data-act="wpTrashProjGo" data-arg="${esc(WP.v.name)}">Ja, in den Papierkorb</button></div>`) },
  wpTrashProjGo: async a => { dlgClose(); const v = {name: a}; try { const r = await API("/api/v2/wp/act", {op: "project_delete", project: v.name}); r.id ? undoToast("Projekt liegt im Papierkorb.", async () => { await API("/api/v3/kern/do", {op: "restore", typ: "projekt", id: r.id}); wpSyncLater() }) : toast("Projekt liegt im Papierkorb."); if(WP.name === v.name){ WP.name = ""; WP.v = null; store.set("wp.name", "") } if(WP.list) WP.list.projects = (WP.list.projects || []).filter(p => p.name !== v.name); R.wp(); wpSyncLater() } catch(e){ fail(e) } },
  newsKunde: a => { if(!(S.app || {}).workplace || (S.newsOrgs || []).includes(a)) return WPACT.wpKunde(a); toast(`„${a}“ fehlt noch in deinen Kontakten. Trag das Kürzel bei der Organisation ein, dann führt der Klick direkt dorthin.`) },
- wpTlMore: d => { WP.tlx = Object.assign({}, WP.tlx, {[WP.v.name + d]: 1}); R.wp() },
+ wpTlMore: (d, el) => deskDayPop(el.closest(".tld")),
  wpKunde: a => { WP.menu = false; if((S.app || {}).workplace){ if(PAGE === "kontakte") navPush(); KT.tab = "o"; store.set("kt.tab", "o"); KT.ov = null; ktOrgOpen(a); return go("kontakte") } navPush(); kSel = a; go("kunden") },
  wpStatus: a => { WP.menu = false; const n = WP.v.name; wpPatchPhase(n, a); return wpDo({op: "project_status", project: n, status: a}, "Status: " + a, null, () => {}) },
  wpPinP: (a, el) => { const on = ((WP.list || {}).pinned || []).includes(a); WP.menu = false; if(WP.list){ const pl = (WP.list.pinned || []).filter(x => x !== a); if(!on) pl.push(a); WP.list.pinned = pl } wpSeq++; R.wp(); toast(on ? "Kein Favorit mehr." : "Als Favorit markiert."); return API("/api/v2/wp/act", {op: "pin_project", project: a, off: on}).then(() => wpSyncLater()).catch(e => { fail(e); wpSyncLater() }) },
  wpPin: () => { WP.menu = false; const p = WP.v.pin; dlg(`<h3>Stand von ${esc(WP.v.name)}</h3><p class="mute small">Steht oben in der Projektnotiz im Abschnitt „Pinnwand“.</p><div class="qform"><label style="grid-column:span 2"><span class="micl">Aktueller Stand ${micBtn("pn")}</span><textarea id="pn" rows="4" placeholder="Wo steht das Projekt gerade? Zwei, drei Sätze reichen.">${esc(p.notiz)}</textarea></label><label style="grid-column:span 2">Ziel<input id="pz" value="${esc(p.ziel)}" placeholder="Woran merkst du, dass das Projekt gelungen ist?"></label><label style="grid-column:span 2">Kernbotschaft<input id="pk" value="${esc(p.kern)}" placeholder="Der eine Satz für den Kunden"></label></div><div class="bb"><button class="hbtn" data-act="dlgClose">Abbrechen</button><button class="bigbtn" data-act="wpPinSave">Speichern</button></div>`) },
  wpPinSave: async () => { const b = {op: "pin", project: WP.v.name, ziel: $("#pz").value, kern: $("#pk").value, notiz: $("#pn").value}; dlgClose(); await wpDo(b, "Stand gespeichert.", null, v => { v.pin = {ziel: b.ziel.trim(), kern: b.kern.trim(), notiz: b.notiz.trim()} }) },
- wpTaskFocus: () => { const i = $("#wptin"); if(i){ i.scrollIntoView({block: "nearest"}); i.focus() } },
+ wpTaskFocus: () => { if(deskTab(WP.v) !== "home"){ WP.tab = "home"; R.wp() } const i = $("#wptin"); if(i){ i.scrollIntoView({block: "nearest"}); i.focus() } },
  wpTadd: async () => { const i = $("#wptin"), due = $("#wptdue").value, text = i.value.trim(); if(!text) return i.focus(); i.value = ""; $("#wptdue").value = ""; WP.neuT = text; WP.neuS = 1; clearTimeout(WP.neuU); WP.neuU = setTimeout(() => { WP.neuT = ""; $$(".nxr.neu").forEach(x => x.classList.remove("neu")) }, 6000);
-  const r = await wpDo({op: "task_add", project: WP.v.name, text, due}, "Aufgabe angelegt.", null, v => { if(Array.isArray(v.todos)) v.todos.unshift({id: "neu" + Date.now(), text, due, source: "Hauptnotiz"}) });
+  const strand = ($("#wptst") || {}).value || "", opt = v => { if(Array.isArray(v.todos)) v.todos.unshift({id: "neu" + Date.now(), text, due, strand, source: "Hauptnotiz"}) }; let r; if(strand){ opt(WP.v); wpSeq++; deskFold(strand); WP.stf[strand] = true; R.wp(); r = await deskDo("task_add", {text, due, strand}, ""); toast(r ? "Aufgabe angelegt." : "") } else r = await wpDo({op: "task_add", project: WP.v.name, text, due}, "Aufgabe angelegt.", null, opt);
   if(!r){ const j = $("#wptin"); if(j && !j.value){ j.value = text; $("#wptdue").value = due } } },
  wpTdone: async (a, el) => { if(String(a).startsWith("neu")) return toast("Die Aufgabe wird gerade gespeichert. Gleich noch einmal."); const t = wpTodo(a); if(!t){ toast("Die Liste hat sich gerade geändert. Bitte noch einmal klicken."); return wpSyncLater() } el.classList.add("on"); try { await todoUndoable(t, "done", "Erledigt.", () => wpSyncLater()); API("/api/v2/kanban", {done: [kbKey(t)]}).catch(() => {}); if(WP.v) WP.v.todos = WP.v.todos.filter(x => x !== t); R.wp(); wpSyncLater() } catch(e){ fail(e) } },
  wpTmove: async a => { const t = wpTodo(a); if(!t) return; if(String(t.id).startsWith("neu")) return toast("Einen Moment, die Aufgabe wird noch gespeichert."); const keep = WP.v.todos; WP.v.todos = keep.filter(x => x !== t); wpSeq++; R.wp(); try { await todoUndoable(t, "tomorrow", "Auf morgen gelegt.", () => wpSyncLater()); wpSyncLater() } catch(e){ WP.v.todos = keep; R.wp(); fail(e) } },
@@ -4912,6 +4818,7 @@ const WPACT = {
   return wpDo({op: "person_remove", kunde: WP.v.kunde, name: n, project: proj}, proj ? n + " ist nicht mehr am Projekt beteiligt." : n + " ist nicht mehr zugeordnet.", null, wpPeople(L => L.filter(x => x.name !== n || (proj && x.src !== "beteiligt" && x.src !== "projekt")))) },
  wpPDelGo: a => { dlgClose(); return wpDo({op: "person_remove", kunde: WP.v.kunde, name: a, project: ""}, a + " ist hier nicht mehr zugeordnet.", null, wpPeople(L => L.filter(x => !(x.name === a && x.src === "kunde")))) }
 };
+Object.assign(WPACT, DESKACT, CTACT);
 const wpRx = q => new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "ig");
 Object.assign(WPACT, {
  wpEck: (a, el) => { if(document.querySelector(".wppm.wpeckm")) return; wpPopup(el, wpEckHTML(WP.v)); const m = document.querySelector(".wppm"), r = el.getBoundingClientRect(); m.classList.add("wpeckm"); m.style.left = Math.max(8, Math.min(r.left, innerWidth - m.offsetWidth - 8)) + "px"; m.style.top = Math.max(8, Math.min(r.bottom + 6, innerHeight - m.offsetHeight - 10)) + "px" },
@@ -4920,7 +4827,6 @@ Object.assign(WPACT, {
  wpStatusSel: (a, el) => { if(el && el.value){ const n = WP.v.name; wpPatchPhase(n, el.value); return wpDo({op: "project_status", project: n, status: el.value}, "Phase: " + el.value, null, () => {}) } },
  wpSigX: a => { const [k, t] = a.split("|"); store.set("wp.sigx." + WP.v.name + "." + k, t); R.wp() },
  wpSbK: a => { const [k, on] = a.split("|"), so = WP.sbOpen || {}; so[k] = on === "1"; WP.sbOpen = so; store.set("wp.sbopen", so); R.wp() },
- wpSbc: () => { WP.sbc = !WP.sbc; store.set("wp.sbc", WP.sbc); R.wp() },
  wpLensRad: a => { RAD.more = "lwheel"; RAD.lp = a; store.set("radlp", a); go("pstat") },
  wpSbArch: () => { WP.sbArch = !WP.sbArch; R.wp() },
  wpPM: (a, el) => { const P = ((WP.list || {}).projects || []).find(p => p.name === a) || {}, pinned = ((WP.list || {}).pinned || []).includes(a), cur = (P.status || "").toLowerCase();
@@ -4946,7 +4852,7 @@ Object.assign(WPACT, {
   dlg(`<h3>Protokoll erstellen</h3><p class="mute small">Die KI macht aus der Notiz oder dem Diktat ein sauberes Protokoll (Teilnehmende, Ergebnisse, Aufgaben mit Zuständigkeit) und legt es im Projektordner ab. Die Quelle bleibt unverändert.</p><div class="qform"><label style="grid-column:span 2">Quelle<select id="wppq">${src.map(([r, t]) => `<option value="${esc(r)}"${r === cur ? " selected" : ""}>${esc(t)}</option>`).join("")}</select></label></div><div class="bb"><button class="hbtn" data-act="dlgClose">Abbrechen</button><button class="bigbtn" data-act="wpProtoGo">Protokoll erstellen</button></div>`) },
  wpProtoGo: async () => { const rel = $("#wppq").value, lab = $("#wppq").selectedOptions[0].textContent; dlgClose();
   await wpKi("protokoll", "Protokoll " + lab.replace(/^[^:]+:\s*/, "").slice(0, 50), "Erstelle aus der Quelle " + rel + " ein Protokoll: Anlass und Datum, Teilnehmende, besprochene Punkte, Ergebnisse und Entscheidungen, Aufgaben mit Zuständigkeit und Frist. Nur was in der Quelle steht, nichts erfinden.", [rel]) },
- wpPrep: () => { const nx = WP.v.events[0]; if(!nx) return toast("Kein Termin für dieses Projekt geplant."); if(nx.prep) return toast("Für den nächsten Termin gibt es schon ein Briefing. Es steht unter „Als Nächstes“."); return ACT.prep(nx.key, {dataset: {}}) },
+ wpPrep: () => { const nx = WP.v.events[0]; if(!nx) return toast("Kein Termin für dieses Projekt geplant."); if(nx.prep) return toast("Für den nächsten Termin gibt es schon ein Briefing. Es steht unter „Offene Punkte“."); return ACT.prep(nx.key, {dataset: {}}) },
  wpAsk: () => { dlg(`<h3>Frage zum Projekt</h3><p class="mute small">Die KI liest die Projektquellen und legt die Antwort als kurzes Papier im Projektordner ab.</p><div class="qform"><label style="grid-column:span 2"><span class="micl">Frage ${micBtn("wpaq")}</span><textarea id="wpaq" rows="3" placeholder="z. B. Was haben wir mit dem Kunden zur Finanzierung vereinbart?"></textarea></label></div><div class="bb"><button class="hbtn" data-act="dlgClose">Abbrechen</button><button class="bigbtn" data-act="wpAskGo">Fragen</button></div>`); $("#wpaq").focus() },
  wpAskGo: async () => { const q = $("#wpaq").value.trim(); if(!q) return toast("Bitte eine Frage eingeben."); dlgClose();
   await wpKi("memo", "Antwort " + q.slice(0, 50), "Beantworte diese Frage zum Projekt knapp und belegt aus den Projektquellen. Nenne zu jeder Aussage die Quelle. Wenn die Quellen keine Antwort geben, sag das.\n\nFrage: " + q, [], true) },
@@ -5024,13 +4930,24 @@ const PF_ART = {db: ["Datenbankdatei", "Die Datei selbst hat einen Fehler. Unter
  kern: ["Nicht in der Datenbank", "Diese Dateien stehen noch nicht in der Datenbank. „Übernehmen“ trägt sie ein (die ursprüngliche Datei kommt in den Papierkorb)."],
  hand: ["Spiegel von Hand geändert", "Dateien, die die App aus der Datenbank schreibt, wurden direkt geändert. Die Datenbank gilt, die geänderte Fassung liegt im Papierkorb."],
  datum: ["Datum unlesbar", "Das Datum in dieser Datei versteht work/place nicht. Erlaubt ist JJJJ-MM-TT, auch mit Uhrzeit."],
+ uneins: ["Aufgabe: Notiz und Datenbank uneins", "Die Zeile in der Notiz und der Datensatz sagen Verschiedenes. Ein Klick entscheidet, was gilt. Beides steht danach im Protokoll."],
+ verweis: ["Verknüpfung auf Gelöschtes", "Ein Eintrag im Projektplan verweist auf etwas, das gelöscht ist oder zu einem anderen Projekt gehört. „Verknüpfung lösen“ ändert nur den Verweis, der Eintrag bleibt."],
+ team: ["Vielleicht dieselbe Person im Team", "Zwei sehr ähnliche Namen im selben Projekt. Unter „Bearbeiten“ lassen sich beide Kontakte zusammenführen."],
+ strang: ["Vielleicht derselbe Strang", "Zwei Stränge im selben Projekt heißen fast gleich. Beim Zusammenlegen bleiben Pakete, Aufgaben und Protokoll erhalten."],
+ buchung: ["Aufwand und Beträge", "Gebuchter Aufwand passt nicht zu Paket, Satz oder Rechnung."],
+ stand: ["Stand widerspricht sich", "Ein Paket oder Meilenstein gilt als fertig, darunter ist aber noch etwas offen."],
+ export: ["Projektplan im Ordner veraltet", "Die lesbare Kopie des Projektplans im Projektordner ist älter als die Datenbank. „Neu schreiben“ gleicht sie an."],
  ort: ["Falscher Ordner", "Projektordner und Kunde passen nicht zusammen."], typ: ["Typ fehlt", "Die Datei sagt nicht, was sie ist (typ: im Frontmatter)."], phase: ["Unbekannte Phase", "Erlaubt sind Idee, Gespräch, Angebot, Beauftragt, pausiert, abgeschlossen."]};
-const PF_ORD = ["db", "ids", "weg", "entfallen", "leer", "doppelt", "ohne"];
+const PF_ORD = ["db", "uneins", "ids", "weg", "verweis", "entfallen", "leer", "doppelt", "ohne"];
 async function pfLoad(){ PF.t = Date.now(); try { PF.d = await API("/api/v3/pruefung", {}); if(DB.st && DB.st.check && PF.d.issues) DB.st.check = {zeit: PF.d.zeit, funde: PF.d.issues.length, beschaedigt: !!PF.d.beschaedigt} } catch(e){ PF.d = {err: e.message} } PF.busy = 0; const n = $("#dbpn"), z = $("#dbck"); if(z && PF.d.zeit) z.textContent = dbCk(PF.d); if(n && PF.d.issues) n.textContent = PF.d.issues.length || ""; R.pruef() }
+const PF_FIX = {release: "Verknüpfung lösen", clear_links: "Verknüpfungen lösen", minutes: "Angleichen", strand: "Zusammenlegen", export: "Neu schreiben"};
 const pfTun = i => { const t = i.tun || {}, J = x => esc(JSON.stringify(x));
  return t.op === "verweis" ? t.ziele.map(z => `<button class="act" data-act="pfErsatz" data-arg="${J([i.rel, i.target, z])}" title="Verweis in dieser Notiz umstellen">${ic("link")}${esc(z)}</button>`).join("")
   : t.op === "eintrag" ? `<button class="act" data-act="dbOpen" data-arg="${esc(t.typ + "|" + (t.id || t.name))}">Bearbeiten</button>`
   : t.op === "aufraeumen" ? `<button class="act" data-act="aufrOpen">Ansehen</button>` : t.op === "aufgabe_weg" ? `<button class="act" data-act="pfWeg" data-arg="${esc(t.id)}">Austragen</button>`
+  : t.op === "task_conflict" ? `<button class="act" data-act="pfFix" data-arg="${J({op: t.op, id: t.id, keep: "note"})}">Notiz gilt</button><button class="act" data-act="pfFix" data-arg="${J({op: t.op, id: t.id, keep: "database"})}">Datenbank gilt</button>`
+  : t.op === "project" ? `<button class="act" data-act="pfProject" data-arg="${esc(t.name + "|" + t.page)}">Im Projekt ansehen</button>`
+  : PF_FIX[t.op] ? `<button class="act" data-act="pfFix" data-arg="${J(t)}">${PF_FIX[t.op]}</button>`
   : t.op === "sicherung" ? `<button class="act" data-act="stTab" data-arg="sicher">Zur Sicherung</button>` : "" };
 R.pruef = () => { const V = $("#v-pruef"); if(!V) return;
  if(!PF.d || Date.now() - (PF.t || 0) > 30000){ if(!PF.d) V.innerHTML = '<div class="empty">Prüfe die Daten …</div>'; if(!PF.busy){ PF.busy = 1; pfLoad() } if(!PF.d) return }
@@ -5039,13 +4956,17 @@ R.pruef = () => { const V = $("#v-pruef"); if(!V) return;
  const by = {}; D.issues.forEach(i => (by[i.art] = by[i.art] || []).push(i));
  const rang = a => { const n = PF_ORD.indexOf(a); return n < 0 ? 99 : n }, arts = Object.keys(by).sort((a, b) => rang(a) - rang(b) || by[b].length - by[a].length), sh = PF.f === "alle" || !by[PF.f] ? arts : [PF.f];
  const kopf = a => a === "kern" ? `<button class="act" data-act="pfAdopt">Alle übernehmen</button>` : a === "hand" ? `<button class="act lite" data-act="pfClear" title="Diese Hinweise als gelesen ablegen">Hinweise leeren</button>` : a === "weg" && by[a].length > 1 ? `<button class="act" data-act="pfWeg" data-arg="*">Alle austragen</button>` : "";
+ const um = (D.summary || {}).umstellung;
  V.innerHTML = `<div class="pfg">
+  ${um && um.contracts + um.strands + um.entries ? `<p class="mute small" id="pfum">Projektdaten am ${esc(dm(um.on.slice(0, 10)))} auf die Fassung 2.2.0 umgestellt: ${um.contracts} ${um.contracts === 1 ? "Auftrag" : "Aufträge"}, ${um.strands} ${um.strands === 1 ? "Strang" : "Stränge"}, ${um.entries} ${um.entries === 1 ? "Buchung" : "Buchungen"}. Die Datenbank von vorher liegt unverändert unter System/kern vor 2.2.0.db.</p>` : ""}
   ${D.issues.length ? (arts.length > 1 ? `<div class="subtabs" style="margin:0 0 12px;flex-wrap:wrap;width:fit-content"><button class="${sh.length > 1 ? "on" : ""}" data-act="pfF" data-arg="alle">Alle</button>${arts.map(a => `<button class="${sh.length === 1 && sh[0] === a ? "on" : ""}" data-act="pfF" data-arg="${a}">${esc((PF_ART[a] || [a])[0])} · ${by[a].length}</button>`).join("")}</div>` : "") : `<div class="card" style="margin-bottom:14px">✓ Alles eindeutig. Jede Aufgabe steht einmal da, jede Person hat eine Organisation, jedes Projekt einen Kunden, alle Verweise führen irgendwohin.</div>`}
   ${sh.map(a => `<section class="pfa"><h4>${esc((PF_ART[a] || [a])[0])} <small>${by[a].length}</small><span style="flex:1"></span>${kopf(a)}</h4><p class="mute small">${esc((PF_ART[a] || ["", ""])[1])}</p>${by[a].slice(0, 60).map(i => `<div class="pfi"><span>${esc(i.text)}${i.rel ? `<small>${esc(i.rel)}${i.line !== null && i.line !== undefined ? " · Zeile " + (i.line + 1) : ""}</small>` : ""}</span>${pfTun(i)}${a === "name" ? `<button class="act" data-act="pfLink" data-arg="${esc(JSON.stringify([i.rel, i.line, i.target]))}">Verweis setzen</button>` : ""}${i.rel ? `<button class="act lite" data-act="path" data-arg="${esc(i.rel)}">Öffnen</button>` : ""}</div>`).join("")}${by[a].length > 60 ? `<p class="mute small">${by[a].length - 60} weitere, sie erscheinen, wenn die ersten erledigt sind.</p>` : ""}</section>`).join("")}</div>` };
 const pfNeu = () => { PF.d = null; R.pruef() };
 Object.assign(WPACT, {
  pfF: a => { PF.f = a; R.pruef() },
  pfNow: () => pfNeu(),
+ pfFix: async a => { try { await API("/api/v3/check/fix", JSON.parse(a)); toast("Behoben. Der Schritt steht im Protokoll."); pfNeu() } catch(e){ fail(e); pfNeu() } },
+ pfProject: a => { const [n, at] = a.split("|"); planOpen(n, at) },
  pfAdopt: async () => { try { const r = await API("/api/v3/kern/adopt", {}); const sum = Object.entries(r.angelegt).filter(x => x[1]).map(x => TYPN(x[1], x[0])).join(", ") || "nichts Neues";
   const more = [...r.fehler.map(x => ["Nicht übernommen", x]), ...r.hinweise.map(x => ["Hinweis", x])];
   if(more.length) dlg(`<h3>Übernommen: ${esc(sum)}</h3><div style="max-height:50vh;overflow:auto">${more.map(([k, x]) => `<p><b>${esc(k)}</b> · ${esc(x.datei)}<br><span class="mute">${esc(x.text)}</span></p>`).join("")}</div><div class="bb"><button class="bigbtn" data-act="dlgClose">Verstanden</button></div>`);
@@ -6750,7 +6671,7 @@ const RG = {n: -1, tm: 0};
 const rgMorgen = () => !(S.todays || []).some(e => e.start === S.app.beispiel.termin);
 const RGS = [
  {p: "heute", z: ".hg>.pnl", t: "Dein Tag auf einen Blick", s: () => rgMorgen() ? "Links stehen deine Termine und die freien Zeiten dazwischen, rechts die Aufgaben mit Frist. In diesem Beispiel berätst du erfundene Firmen. Der nächste Termin ist am kommenden Arbeitstag um zehn." : "Links stehen deine Termine und die freien Zeiten dazwischen, rechts die Aufgaben mit Frist. In diesem Beispiel berätst du erfundene Firmen, und heute steht noch eine Abstimmung an."},
- {p: () => rgMorgen() ? "projekt" : "heute", z: () => rgMorgen() ? "#v-wp" : ".hg>div:nth-child(2)", t: "Vorbereitet in den Termin", s: () => rgMorgen() ? "Bei „Als Nächstes“ steht der Termin. „Briefing lesen“ zeigt Ziel, Gesprächspunkte und offene Zusagen. Diese Vorbereitung schreibt die KI aus deinen Notizen. Hier liegt eine fertige als Beispiel." : "Ziel, Gesprächspunkte und offene Zusagen liegen bereit. Diese Vorbereitung schreibt die KI aus deinen Notizen. Hier liegt eine fertige als Beispiel."},
+ {p: () => rgMorgen() ? "projekt" : "heute", z: () => rgMorgen() ? "#v-wp" : ".hg>div:nth-child(2)", t: "Vorbereitet in den Termin", s: () => rgMorgen() ? "Unter „Offene Punkte“ steht der Termin. „Briefing lesen“ zeigt Ziel, Gesprächspunkte und offene Zusagen. Diese Vorbereitung schreibt die KI aus deinen Notizen. Hier liegt eine fertige als Beispiel." : "Ziel, Gesprächspunkte und offene Zusagen liegen bereit. Diese Vorbereitung schreibt die KI aus deinen Notizen. Hier liegt eine fertige als Beispiel."},
  {p: "heute", z: '.hdr [data-act="diktat"]', t: "Einsprechen statt tippen", s: () => "Nach einem Gespräch genügt eine Minute Sprechen. Probier es aus: Sag zum Beispiel „Anna Weber wünscht die Vorlage bis Freitag“. Beim ersten Mal lädt work/place einmalig die Spracherkennung, rund 500 MB. Danach bleibt jede Aufnahme auf deinem Rechner.", k: [["rgDiktat", "Satz einsprechen", "mic"], ["rgSatz", "Ohne Mikrofon zeigen", ""]]},
  {p: "eingang", z: "#v-eingang", t: "Alles landet in der Inbox", s: () => "Gedanken, Sprachnotizen und Dateien sammeln sich hier. „Aufräumen“ ordnet sie den Projekten zu, sobald die KI verbunden ist. Jede Ablage lässt sich zurücknehmen."},
  {p: "projekt", z: "#v-wp", t: "Ein Schreibtisch für jedes Projekt", s: () => "Stand, nächste Schritte, Dateien und Menschen an einem Ort. Der rote Knopf „Einsprechen“ legt eine Notiz direkt in diesem Projekt ab."},
@@ -6794,8 +6715,8 @@ Object.assign(ACT, {
 /* Reihenfolge und Überschriften im Handbuch, auch für die Website (website/bauen.py liest beides) */
 const HB_GRP = [
  ["auto", "Einstieg", ["start", "arbeitsweise", "ki", "automatik", "lernen", "updates"]],
- ["day", "Tag", ["heute", "vorbereitung", "einsprechen", "suche", "eingang", "spick", "unterwegs", "playful", "zeitreise", "spiel"]],
- ["work", "Arbeit", ["wp", "projektplan", "projektangebot", "projektbild", "projektweg", "aufm", "pstat", "werk", "dokfenster", "praesentation", "board", "woche", "pipeline", "beitraege"]],
+ ["day", "Tag", ["heute", "board", "pipeline", "vorbereitung", "einsprechen", "suche", "eingang", "spick", "unterwegs", "playful", "zeitreise", "spiel"]],
+ ["work", "Arbeit", ["wp", "projektplan", "contracts", "projektangebot", "projektbild", "projektweg", "aufm", "pstat", "werk", "dokfenster", "praesentation", "woche", "beitraege"]],
  ["look", "Nachschlagen", ["kunden", "kmap", "tage", "events", "news"]],
  ["analysis", "Analyse", ["themen", "radar", "bilanz", "netz"]],
  ["settings", "Einstellungen", ["einstellungen", "st-allg", "st-profil", "st-look", "st-energie", "st-ordner", "datenbank", "st-vorl", "st-sicher", "st-handy", "st-quellen", "st-kanaele", "st-kal", "st-vorb", "st-erin", "st-spick", "st-claude", "st-leser", "st-ueber", "st-dev"]],
@@ -6952,16 +6873,17 @@ const HB = [
    "Der Knopf mit dem Blatt oben rechts oder die Taste T zeigt sofort ein Textdokument und stoppt jeden Ton. „Weiterarbeiten“ im Menüband des Dokuments oder Esc führt zurück ins angehaltene Spiel.", "In der Zeitreise startest du das Spiel auch per Sprache, zum Beispiel „Spiel starten, schwer, Nachtlicht“."], v: "Das Spiel liest nur. Dein Spielstand liegt auf diesem Rechner."},
  {id: "eingang", t: "Inbox", i: "inbox", img: "eingang", w: "Alles, was noch nicht einsortiert ist: Sprachnotizen, Brain Dump und Dateien. Dateien und Ordner kannst du direkt hineinziehen, „Aufräumen“ sortiert alles ein.",
   s: ["„Aufräumen“ liest jede Datei einmal: Dokumente, Tabellen, Präsentationen, PDF, Notizen und Bilder. Die KI schreibt Notizen dazu und sagt, zu welchem Projekt sie gehört. work/place legt die Datei im Projekt unter „Dokumente“ ab und prüft danach im Ordner nach, ob sie dort liegt.", "Die Notizen stehen in der Projektnotiz unter „Aus der Inbox“ und kurz in der Daily Note. Gehört eine Datei zu keinem Projekt, stehen sie ganz in der Daily Note.", "Ist sich die KI nicht sicher, erscheint oben „Braucht deine Entscheidung“: je Datei ein Vorschlag mit Begründung. Du änderst Ziel und Notizen, sprichst bei Bedarf ein, was noch damit geschehen soll, und klickst auf „Übernehmen“. „Alle Vorschläge übernehmen“ legt alles auf einmal ab.", "Per Sprache geht es genauso: „Alles übernehmen“ oder „Die erste nach Projekt …“.", "„Letzte Läufe“ zeigt, was wohin ging. „Rückgängig“ holt eine Datei zurück in die Inbox und nimmt die Einträge in den Notizen wieder heraus."], v: "Gelöscht und überschrieben wird nichts. Ist eine Datei noch in einem anderen Programm geöffnet, bleibt sie in der Inbox, und work/place sagt es. „Ganzes Protokoll öffnen“ zeigt alle KI-Läufe, die Datei heißt „Protokoll Routinen“ und liegt im Ordner Briefings."},
- {id: "wp", t: "Projekte", i: "pres", img: "projekte", w: "Jedes Projekt ist ein Schreibtisch. Alles, was du zum Arbeiten an einem Projekt brauchst, steht auf einer Seite, jede Information an genau einem Ort.",
-  s: ["Oben wechselst du zwischen Schreibtisch, Projektstatus, Aufmerksamkeit und Dokument erstellen, die Zahl an „Aufmerksamkeit“ zeigt, wie viele Projekte gerade haken. Links stehen deine Projekte, umschaltbar nach Favoriten, Kunde oder Zuletzt, mit Suche und „Neues Projekt“. Der Stern neben einem Projekt macht es zum Favoriten. Strg+P zeigt alle Projekte auf einmal.",
+ {id: "wp", t: "Projekte", i: "pres", img: "projekte", w: "Jedes Projekt hat eine Seite mit sechs Reitern: Überblick, Dokumente, Planung, Management, Evaluation und Auftrag. Jede Information steht an genau einem Ort.",
+  s: ["Oben wechselst du zwischen Schreibtisch, Projektstatus, Aufmerksamkeit und Dokument erstellen, die Zahl an „Aufmerksamkeit“ zeigt, wie viele Projekte gerade haken. Ein Klick auf den Projektnamen öffnet die Liste aller Projekte, umschaltbar nach Favoriten, Kunde oder Zuletzt, mit Suche und „Neues Projekt“. Strg+P öffnet sie von überall. Der Stern macht ein Projekt zum Favoriten.",
    "Im Kopf stehen Projekt, Kunde und Phase. „Eckdaten“ öffnet Projektnummer, deine Rolle, Kennzeichen und Laufzeit. Wer beteiligt ist, steht rechts unter „Menschen“. „Hinweise“ sammelt, was neu ist, was hakt und was im Umfeld passiert.",
    "Deine Rolle steuert, wie oft sich work/place meldet. Projektleitung: alle Hinweise. Mitarbeit: nur deine eigenen Aufgaben, Zusagen und Termine. Expertise auf Abruf: Das Projekt gilt nie als vernachlässigt und meldet sich nur bei Terminen und direkten Aufgaben.",
-   "Die Werkzeugleiste: links „Einsprechen“ (die KI macht daraus Aufgaben, Zusagen und eine Notiz), daneben Notiz, Aufgabe, Termin, Datei und E-Mail. Violett sind die Aufträge an die KI: Dokument erstellen, Statusbericht, Protokoll, Termin vorbereiten, Frage stellen.",
-   "„Dateien und Notizen“ ist eine Liste, das Neueste steht oben, mit Suche und Filter für Folien, Texte und Notizen. „Nach Ordnern zeigen“ wechselt zur Ordneransicht. Dateien ziehst du einfach auf die Seite, sie landen unter Dokumente. Ein fertiges KI-Dokument erscheint von selbst oben mit „neu“.",
+   "Unter den Reitern liegt die Werkzeugleiste: links „Einsprechen“ (die KI macht daraus Aufgaben, Zusagen und eine Notiz), daneben Notiz, Offener Punkt, Termin und E-Mail. Violett sind die Aufträge an die KI: Termin vorbereiten, Statusbericht, Frage stellen, unter „Dokumente“ auch Dokument erstellen und Protokoll.",
+   "Der Reiter „Dokumente“ zeigt oben, was zuletzt bearbeitet wurde, darunter die Dateien je Ordner. „Ordner“ wechselt zur Ordneransicht zum Aufklappen. Der Pfeil neben einem Ordner zeigt ihn im Explorer oder Finder. Suche und Filter für Folien, Texte und Notizen stehen darüber. Dateien ziehst du einfach auf die Seite, sie landen unter Dokumente.",
    "Ein Klick auf ein Dokument oder eine Notiz öffnet immer den Editor in einem eigenen Fenster. Die Projektseite bleibt dabei stehen.",
-   "In der Mitte: Stand mit Ziel und Kernbotschaft, „Als Nächstes“ mit Terminen, Aufgaben und Zusagen in einer Liste nach Datum (Alles, Ich oder Andere) und „Zuletzt notiert“. Die Punkte ⋯ an jeder Zeile bieten zum Beispiel Ändern, Auf morgen, Zeitblock einplanen und In den Papierkorb.",
-   "Rechts die Menschen im Projekt. Ein Klick auf den Namen oder ⋯ › „Bearbeiten“ öffnet den Kontakt mit allen Feldern: Name, Organisation, Funktion, E-Mail, Telefon und Notiz. Nach dem Speichern bleibst du im Projekt. „Blinde Flecken“ zeigt, welche Rolle noch niemand besetzt und wo der Kontakt ruht.", "„Mehrere zuordnen“ unter „Menschen“ öffnet alle Beteiligten auf einmal. Hier ordnest du beliebig viele Personen zu, per Klick, Sprache oder eingefügter Namensliste, und nimmst andere heraus.",
-   "Unten der Verlauf: Je dunkler ein Tag, desto mehr ist passiert. Farbige Kürzel zeigen Dokumente, Piktogramme stehen für Daily Notes, Gespräche, Termine, erledigte Aufgaben und Fristen, ein gelber Punkt steht für neu. Mausrad blättert, ein Klick öffnet.",
+   "Der Überblick beginnt mit der „Lage“: Ziel und Kernbotschaft, der aktuelle Stand und „Was jetzt gilt“, also Entscheidungen, Rahmen, Zuständigkeiten und offene Fragen. Frühere Stände bleiben mit Datum erhalten.",
+   "„Stränge und offene Punkte“ sammelt Termine, Aufgaben, Pakete, Meilensteine und Zusagen. Ein Strang ist ein eigener Faden im Projekt, zum Beispiel Beteiligung oder Technik, mit deiner Rolle (Verantwortung, Beratung, Beobachtung) und seinem Fortschritt. Er kann pausieren, wenn gerade nichts ansteht. Ohne Stränge ist es eine einfache Liste nach Datum. „Ich“ und „Andere“ filtern, wer am Zug ist.",
+   "Rechts stehen der Auftrag mit seinem Schritt und der nächsten Frist, darunter die Menschen im Projekt. Ein Klick auf den Namen oder ⋯ › „Bearbeiten“ öffnet den Kontakt mit allen Feldern. Nach dem Speichern bleibst du im Projekt. „Blinde Flecken“ zeigt, welche Rolle noch niemand besetzt und wo der Kontakt ruht.", "„Mehrere zuordnen“ unter „Menschen“ öffnet alle Beteiligten auf einmal. Hier ordnest du beliebig viele Personen zu, per Klick, Sprache oder eingefügter Namensliste, und nimmst andere heraus.",
+   "Unten der Verlauf: Je dunkler ein Tag, desto mehr ist passiert. Farbige Kürzel zeigen Dokumente, Piktogramme stehen für Daily Notes, Gespräche, Termine, erledigte Aufgaben und Fristen, ein gelber Punkt steht für neu. Fährst du über einen Tag, siehst du alle Einträge. Mausrad blättert, ein Klick öffnet.",
    "„Mehr“ rechts in der Leiste: Stand ändern, als Favorit markieren, Webadresse, Zeitblock einplanen, Projekt abschließen oder in den Papierkorb legen. „Zeitblock einplanen“ zeigt den Monat und die freien Zeiten des Tages."],
   v: "Alles steht weiter als Markdown im Projektordner. Löschen heißt: Die Datei wandert in den Papierkorb und lässt sich dort mit „Zurücknehmen“ wiederherstellen. Vor jeder Änderung an einer Notiz liegt eine Kopie im Papierkorb. Ein Zeitblock steht nur in work/place, nicht in Outlook."},
  {id: "werk", t: "Dokument erstellen", i: "pres", w: "Hier baut die KI Präsentationen, Konzepte, Angebote, Briefe und Protokolle aus deinen Notizen.",
@@ -7014,32 +6936,42 @@ const HB = [
    "Gestreifte Felder sind Vorschläge für freie Zeit. „Einplanen“ trägt sie in work/place ein, nicht in Outlook.",
    "Reichweite: Du blätterst bis zu drei Wochen zurück und zwölf Wochen voraus. Termine am Wochenende stehen als Zeile über dem Raster.",
    "Deine Energiekurve steht neben den Uhrzeiten, wenn du sie unter Einstellungen › Energie & Rhythmus einträgst."], v: "Eingeplante Blöcke liegen nur in work/place."},
- {id: "projektplan", t: "Projektmanagement", i: "board", img: "projektplan", w: "Arbeitspakete, Meilensteine, Ziele, Zeitplan und Zuständige eines Projekts in einem eigenen Fenster. Der Zugang ist der Knopf „Projektmanagement“ in der Kachel „Stand“ auf dem Schreibtisch des Projekts.",
+ {id: "projektplan", t: "Projektmanagement", i: "board", img: "projektplan", w: "Arbeitspakete, Meilensteine, Ziele, Zeitplan, Team, Board und Stränge eines Projekts. Sie stehen in den Reitern „Planung“ und „Management“ der Projektseite.",
   s: ["Drei Wege führen in denselben Plan: das Projekt erzählen, eine Unterlage auswerten oder das erste Paket selbst anlegen. Alle Felder sind freiwillig, ein Name genügt für den Anfang.",
-   "„Einsprechen“ macht aus deiner Beschreibung Vorschläge für Pakete, Meilensteine und Ziele. Nennst du Aufgaben, schlägt die KI sie mit ihren Unteraufgaben im passenden Paket vor. Auch Änderungen gehen so, zum Beispiel „Die Interviews sind fertig“. Bei vorhandenen Einträgen steht der bisherige Wert daneben. Im Plan ändert sich erst etwas, wenn du „Übernehmen“ klickst.",
+   "„Plan einsprechen“ macht aus deiner Beschreibung Vorschläge für Pakete, Meilensteine und Ziele. Nennst du Aufgaben, schlägt die KI sie mit ihren Unteraufgaben im passenden Paket vor. Auch Änderungen gehen so, zum Beispiel „Die Interviews sind fertig“. Bei vorhandenen Einträgen steht der bisherige Wert daneben. Im Plan ändert sich erst etwas, wenn du „Übernehmen“ klickst.",
    "„Unterlage auswerten“ legt ein Angebot, einen Auftrag oder ein Protokoll in die Inbox. Die KI liest die Datei dort, legt sie im Projekt ab und schlägt vor, was in den Plan gehört. Jeder Vorschlag nennt die Datei, aus der er stammt.",
-   "Der Abschnitt „Planung“ hält fest, was vereinbart ist: Auftrag, Ziele mit Messgrößen, Arbeitspakete, Zeitplan und Team. Jede Eingabe wird sofort gespeichert. Im Zeitplan verschiebst du Balken mit der Maus oder mit den Pfeiltasten.",
-   "Der Abschnitt „Projektmanagement“ zeigt, wo das Projekt steht. Hier hakst du Pakete und Aufgaben ab. Sind alle Pakete eines Meilensteins fertig, gilt er als erreicht. work/place nennt Termine, die nicht zusammenpassen, und bietet die Korrektur an.",
+   "„Planung“ hält fest, was vereinbart ist: Umfang, Ziele mit Messgrößen, Arbeitspakete, Zeitplan und Team. Jede Eingabe wird sofort gespeichert. Im Zeitplan verschiebst du Balken mit der Maus oder mit den Pfeiltasten.",
+   "„Management“ zeigt, wo das Projekt steht. Hier hakst du Pakete und Aufgaben ab. Sind alle Pakete eines Meilensteins fertig, gilt er als erreicht. work/place nennt Termine, die nicht zusammenpassen, und bietet die Korrektur an.",
+   "„Board“ zeigt die Arbeitspakete oder die Aufgaben als Karten in Spalten: Offen, In Arbeit, Wartet, Fertig, bei Paketen dazu Freigegeben. Du ziehst eine Karte oder verschiebst sie mit Umschalt und Pfeiltaste. In der Karte stehen Zuständige, Datum, Priorität, Strang und die Kriterien, an denen du erkennst, dass etwas fertig ist. Eine Aufgabe auf „Fertig“ bekommt ihren Haken in der Notiz.",
+   "„Stränge“ ordnet Pakete und Aufgaben den Fäden des Projekts zu. Zwei Stränge lassen sich zusammenlegen, ohne dass etwas verloren geht. Darunter stehen die Festlegungen, die gerade gelten.",
+   "Unter „Team“ stellst du die Beteiligten frei zusammen: eigene Leute, Partner und Personen beim Kunden, je mit Rolle im Projekt. Alle kommen aus den Kontakten. Bei einem neuen Namen fragt work/place nach, falls es schon eine sehr ähnliche Person gibt.",
    "Aufgaben gibt es weiterhin nur einmal. Eine Aufgabe im Paket ist dieselbe wie auf dem Schreibtisch, im Board und in der Projektnotiz. Unter jeder Aufgabe lassen sich Unteraufgaben anlegen. Auf dem Schreibtisch stehen das Paket und die übergeordnete Aufgabe dabei.",
-   "Termine des Projekts ordnest du unter „Pakete und Aufgaben“ einem Paket zu. Sie bleiben im Kalender. Meilensteine stehen im Kalender mit einer Raute, offene Meilensteine und Paketfristen auch unter „Als Nächstes“.",
+   "Termine des Projekts ordnest du unter „Pakete und Aufgaben“ einem Paket zu. Sie bleiben im Kalender. Meilensteine stehen im Kalender mit einer Raute, offene Meilensteine und Paketfristen auch auf dem Überblick unter „Stränge und offene Punkte“.",
    "Statusbericht, Angebot, Konzept und Terminvorbereitung lesen den Plan mit. Im Statusbericht stehen Fortschritt, nächster Meilenstein, Abweichungen und Messwerte. Personentage, verfügbare Tage und Annahmen gibt work/place dafür nicht weiter, weil solche Berichte oft an Kunden gehen.",
    "Personen kommen aus den Kontakten. Wer für ein Paket zuständig ist, gehört automatisch zu den Menschen des Projekts. Einen neuen Namen legt work/place nach deiner Bestätigung als Kontakt an.",
-   "Das Ziel des Projekts ist derselbe Satz wie auf der Pinnwand des Schreibtischs. Änderst du ihn an einer Stelle, ändert er sich an der anderen.",
-   "„Rückgängig“ nimmt die letzte Änderung zurück, auch das Löschen und das Übernehmen mehrerer Vorschläge."], v: "Alle Angaben stehen in der Datenbank. work/place schreibt sie nach jeder Änderung als „Projektplan <Projekt>.md“ in den Projektordner, damit du und die KI sie lesen können. Geändert wird der Plan nur im Fenster."},
- {id: "projektangebot", t: "Angebot, Logbuch und Evaluation", i: "doc", img: "projektangebot", w: "Preis, Angebot, Aufwand, Risiken, Messwerte und Abschlussbericht eines Projekts. Alles entsteht aus denselben Arbeitspaketen und steht im Fenster „Projektmanagement“.",
+   "Das Ziel des Projekts ist derselbe Satz wie in der „Lage“ auf dem Überblick. Änderst du ihn an einer Stelle, ändert er sich an der anderen. „Eigenes Fenster“ öffnet den Plan zusätzlich in einem Fenster, zum Beispiel für den zweiten Bildschirm.",
+   "„Rückgängig“ nimmt die letzte Änderung zurück, auch das Löschen und das Übernehmen mehrerer Vorschläge."], v: "Alle Angaben stehen in der Datenbank. work/place schreibt sie nach jeder Änderung als „Projektplan <Projekt>.md“ in den Projektordner, damit du und die KI sie lesen können. Geändert wird der Plan nur in work/place. Unter Einstellungen › Datenbank › Prüfung meldet work/place, wenn Verknüpfungen, Buchungen oder Stände nicht zusammenpassen, und bietet die Korrektur per Klick an."},
+ {id: "projektangebot", t: "Angebot, Logbuch und Evaluation", i: "doc", img: "projektangebot", w: "Preis, Angebot, Aufwand, Risiken, Messwerte und Abschlussbericht eines Projekts. Alles entsteht aus denselben Arbeitspaketen: Kalkulation und Angebot im Reiter „Auftrag“, Aufwand und Logbuch unter „Management“, Messwerte und Bericht unter „Evaluation“.",
   s: ["„Kalkulation“ rechnet den Preis aus den Tagen der Arbeitspakete, dem Tagessatz und den Sachkosten. Optionale Pakete stehen im Angebot, zählen aber nicht zur Summe. Das Budget des Kunden ist ein eigenes Feld, damit es nicht mit deinem Honorar verwechselt wird.",
    "„Angebot“ zeigt das fertige Dokument, wie es verschickt wird. Fehlt eine Angabe, steht sie darüber, ein Klick führt in das leere Feld. „Fassung festhalten“ speichert den Stand als Word-Datei im Ordner „Dokumente“, auf Wunsch in deiner Vorlage. Eine festgehaltene Fassung ändert sich nicht mehr.",
    "Setzt du eine Fassung auf „Angenommen“, vergleicht work/place den Plan mit dem Vereinbarten und meldet Abweichungen.",
    "„Aufwand“ stellt geleistete, noch nötige und vereinbarte Tage gegenüber. Ein gesprochener Satz genügt, zum Beispiel: „Gestern ein halber Tag für die Interviews.“ Aus den Einträgen eines Zeitraums entsteht ein Leistungsnachweis als Word-Datei.",
    "„Logbuch“ sammelt Risiken, Entscheidungen, Änderungen und offene Fragen. Aus einer Änderung wird ein Änderungsantrag als Word-Datei und nach der Bestätigung ein Arbeitspaket. „Nach Lücken suchen lassen“ fragt die KI, was im Plan fehlt. Ihre Vorschläge übernimmst du einzeln.",
    "„Messwerte“ zeigt zu jedem Ziel den Verlauf vom Ausgangswert bis heute. „Auswertung“ stellt vier Fragen zum Ergebnis, daneben steht, was der Plan schon weiß. „Entwurf vorschlagen lassen“ bereitet Antworten vor.",
-   "„Erfahrungen“ hält fest, was beim nächsten Projekt helfen würde. Sie bleiben intern, solange du sie nicht mit einem Haken in den Bericht aufnimmst. „Abschlussbericht“ fasst Ziele, Messwerte, Ergebnisse, Entscheidungen und Auswertung zusammen, auch als Word-Datei."], v: "Honorar, Tagessatz und Aufwand stehen nur im Angebot, im Leistungsnachweis und in deinem eigenen Projektplan. Im Statusbericht, im Abschlussbericht und im Projektbild kommen sie nicht vor. Die Hinweise zum Vertrag ersetzen keine Rechtsberatung."},
- {id: "projektbild", t: "Projektbild", i: "map", img: "projektbild", w: "Ein Projekt als vier sachliche Bilder, für dich und zum Vorzeigen. Der Knopf „Projektbild“ steht in der Kachel „Stand“ auf dem Schreibtisch und oben im Projektmanagement.",
+   "„Erfahrungen“ hält fest, was beim nächsten Projekt helfen würde. Sie bleiben intern, solange du sie nicht mit einem Haken in den Bericht aufnimmst. „Abschlussbericht“ fasst Ziele, Messwerte, Ergebnisse, Entscheidungen und Auswertung zusammen, auch als Word-Datei."], v: "Honorar, Tagessatz und Aufwand stehen nur im Angebot, im Leistungsnachweis und in deinem eigenen Projektplan. Im Statusbericht, im Abschlussbericht und in den Ansichten kommen sie nicht vor. Die Hinweise zum Vertrag ersetzen keine Rechtsberatung."},
+ {id: "projektbild", t: "Evaluation › Ansichten", i: "map", img: "projektbild", w: "Ein Projekt als vier sachliche Bilder, für dich und zum Vorzeigen. Sie stehen im Projekt unter „Evaluation“ › „Ansichten“.",
   s: ["„Linienplan“: Jeder Arbeitsstrang ist eine Linie. Wo Linien sich treffen, liegt ein gemeinsamer Meilenstein. Rechts von „Heute“ stehen geplante Meilensteine, ihre Verschiebung und die Ziele, darunter die nächste Entscheidung.", "„Matrix“: Welche Ebene ist bei welchem Thema eingebunden, und wo fehlt sie? Ein Klick auf eine Zahl zeigt die Einträge dahinter.",
    "„Netzwerk“: Wer stand mit wem in einem Eintrag, und was kam dabei heraus? In der Arbeitsansicht zeigen Muster, ohne wen das Netz zerfällt und wer lange nicht vorkam.", "„Relief“: Je höher der Berg, desto mehr ist in dieser Zeit notiert. Beim Überfahren zeigt eine Nadel ihren Inhalt, Ziehen dreht das Bild.",
    "„Verlauf abspielen“ zeigt, wie das Projekt entstanden ist. Die Dauer stellst du zwischen 5 und 60 Sekunden ein. „Legende“ erklärt jedes Zeichen und nennt, was das Bild nicht zeigt. Unter „Ebenen“ blendest du Arten von Einträgen ein und aus.",
    "Arbeitsstränge legst du am Arbeitspaket fest, höchstens fünf erscheinen im Bild. Gespräche, Notizen und Dokumente ordnet work/place über die Wörter der Pakete zu. Stimmt etwas nicht, klickst du den Eintrag an und wählst den richtigen Strang.",
    "„Präsentation“ ist für Kunden und Gremien: Rollen statt Namen, keine vertraulichen Einträge, keine Muster. Offene Fragen und Risiken aus dem Logbuch erscheinen dort nur, wenn du sie einzeln freigibst. Einzelne Einträge blendest du mit dem Haken „In der Präsentation zeigen“ aus."], v: "Das Bild zeigt nur, was notiert ist. Geschätzt wird nichts, und fehlt eine Angabe, fehlt auch das Element. Sieh dir die Präsentation vor einem Termin selbst an, weil Überschriften aus deinen Notizen übernommen werden."},
+ {id: "contracts", t: "Aufträge", i: "file", img: "contracts", w: "Was beauftragt und angeboten ist, über alle Projekte und je Projekt im Reiter „Auftrag“. Beide Seiten zeigen dieselben Datensätze.",
+  s: ["Der Menüpunkt „Aufträge“ steht links unter „Arbeit“. Die Übersicht nennt laufende Aufträge, Auftragswert, wartende Angebote und überschrittene Fristen. Darunter stehen alle Aufträge mit Schritt, Summe und nächster Frist. Ein Klick führt in das Projekt.",
+   "„Angebote“ zeigt, welche Fassungen verschickt sind, welche auf Antwort warten und welche angenommen wurden.",
+   "Im Projekt steht unter „Stand und Unterlagen“, auf welchem der sieben Schritte ein Auftrag steht: Vergabe, Angebot, Beauftragung, Leistung, Abnahme, Rechnung, Abschluss. Ein Klick setzt den Schritt.",
+   "Die Unterlagen liegen in einem normalen Ordner im Projekt, zum Beispiel „Auftrag“. Du wählst einen vorhandenen Ordner oder lässt einen anlegen. Die Seite zeigt die Dateien aus diesem Ordner und seinen Unterordnern. Neue Dateien ziehst du hinein.",
+   "Fristen wie „Abgabe des Angebots“ oder „Schlussbericht“ trägst du mit Datum ein. Sie erscheinen auf dem Überblick, in der Übersicht aller Aufträge und werden rot, wenn sie überschritten sind.",
+   "Zu einem Projekt kann es mehrere Aufträge geben, bei einem Rahmenvertrag auch einzelne Abrufe darunter."], v: "Rechnungen, Nachweise und das Buchen in Stunden folgen in einer späteren Fassung. Angaben aus älteren Fassungen (Vertragsart, Tagessatz, Obergrenze) stehen unverändert im Auftrag."},
  {id: "projektweg", t: "Projektweg", i: "pin", img: "projektweg", w: "Ein einzelnes Projekt als Weg durch eine Landschaft, vom ersten Eintrag bis heute. Der Knopf steht auf der Projektseite in der Verlaufsleiste und im Menü ⋯.",
   s: ["Ein durchgehender Weg: erst durch die Landschaft an den Stationen entlang, im letzten Drittel den Berg hinauf bis zum Gipfel. Der Gipfel ist heute, bei kurzen wie bei langen Projekten. Der Weg läuft von selbst los und beginnt immer am Anfang.",
    "Stationen mit Schild sind reihum die wichtigsten Einträge jeder Art: Anfang, Entscheidungen, wichtige Momente, neue Menschen, Dokumente, Gespräche und Pausen. Alles Übrige steht als kleines Zeichen ohne Schild am Weg. Ein Klick sagt, was es ist.",
@@ -7049,9 +6981,9 @@ const HB = [
    "Ein Klick auf ein Bild stellt eine Frage dazu. „Gedanke“, „Der andere Weg“, „Ableger setzen“, „Wieder aufwecken“ und „Fernrohr“ stehen im Kapitel „Spielerisch weiterdenken“.",
    "An einer Entscheidung ändert der Weg seine Richtung. Steht in der Entscheidung ein „statt“, zum Beispiel „Pilot mit drei Bereichen statt mit allen“, zeigt eine Abzweigung den nicht gegangenen Weg.",
    "Oben wählst du den Zeitraum: ganzes Projekt, letztes Jahr, drei Monate oder vier Wochen. „Weg abspielen“ läuft den Weg ab."], v: "Entscheidungen und andere Momente kommen aus Daily Notes, Gesprächen und dem Logbuch des Projekts, Menschen aus Gesprächen und Notizen. Ein Weg entsteht ab drei Einträgen mit Datum."},
- {id: "board", t: "Aufgaben", i: "board", img: "board", w: "Ein Board für alles: links Ideen und Anfragen, rechts deine Aufgaben in eigenen Spalten, oben die Zahlen (offen, erledigt diese Woche, überfällig, Durchlaufzeit, je Kunde).",
+ {id: "board", t: "Heute › Offene Punkte", i: "board", img: "board", w: "Alle offenen Aufgaben über alle Projekte. Du findest sie auf „Heute“ im Reiter „Offene Punkte“. Links stehen Ideen und Anfragen, rechts deine Aufgaben in eigenen Spalten, oben die Zahlen (offen, erledigt diese Woche, überfällig, Durchlaufzeit, je Kunde).",
   s: ["Karten ziehen oder mehrere auswählen und verschieben. Auf „Erledigt“ ziehen hakt die Aufgabe ab.", "Oben nach Kunde filtern, nach Kunde oder Projekt gruppieren. „Nach Datum“ zeigt die Spalten aus Frist und Plan-Datum.", "„Als beauftragt“ auf einer Anfrage macht daraus ein laufendes Projekt.", "Gestrichelte Karten sind Vorschläge von der KI. Sie werden erst mit „Annehmen“ zur Aufgabe.", "Mehrere Aufgaben auf einmal: Karten anhaken oder „alle wählen“ über der Spalte, dann eine Spalte, „Abhaken“ oder „Ins Archiv“ klicken.", "Bevor work/place dabei Notizen ändert, legt es eine Kopie in den Papierkorb.", "Offene Aufgaben ohne Datum aus älteren Daily Notes (Standard: älter als 21 Tage) stehen nicht auf dem Board. Eine Zeile darüber nennt ihre Zahl, „Alle Aufgaben ansehen“ öffnet die vollständige Liste in der Datenbank."], v: "Die Spalte einer Karte steht in den Einstellungen und in der Datenbank von work/place, die Aufgabe im Vault bleibt unverändert. „Ins Archiv“ setzt den Tag #archiv an die Zeile."},
- {id: "pipeline", t: "Pipeline", i: "funnel", img: "pipeline", w: "Listenansicht für alles, was noch kein laufendes Projekt ist. Im Alltag stehen Ideen und Anfragen links im Aufgaben-Board.",
+ {id: "pipeline", t: "Pipeline", i: "funnel", img: "pipeline", w: "Listenansicht für alles, was noch kein laufendes Projekt ist, auf „Heute“ im Reiter „Pipeline“. Ideen und Anfragen stehen auch links auf dem Board unter „Offene Punkte“.",
   s: ["Ein Klick auf eine Phase in der Karte setzt sie. „Beauftragt“ macht daraus ein laufendes Projekt unter Projekte.", "„Schreibtisch“ zeigt die Karte als Projekt."], v: "status: Idee, Gespräch, Angebot oder Beauftragt im Frontmatter."},
  {id: "kunden", t: "Kontakte", i: "people", img: "kunden", w: "Im work/place-Ordner heißt der Menüpunkt Kontakte, mit den Reitern Kunden, Personen, Organisationen, Landkarte und Zu ergänzen. Jede Person gibt es genau einmal. Sie kann zu mehreren Kunden und Organisationen gehören, mit einer eigenen Funktion je Organisation.", s: ["Links die Liste, rechts die Karte. Die Liste ist von A bis Z sortiert, Personen nach Nachname. Darüber stehen Suche und Filter: Bundesland, letzter Kontakt und Beziehung, bei Kunden die Ampel.", "„Gruppieren“ ordnet die Liste nach Buchstabe, Organisation bzw. Beziehung, Bundesland oder letztem Kontakt. Ein Klick auf eine Gruppe klappt sie auf und zu, „Alle zuklappen“ schließt alle. Die Buchstaben am Rand springen zum Anfangsbuchstaben. work/place merkt sich deine Einstellung.", "„Einsprechen“ oben links hält eine Notiz zur gewählten Person oder Organisation fest. Sie steht danach auf der Karte und in der Daily Note.", "„Bearbeiten“ öffnet alle Angaben: Name, Organisationen mit Funktion, E-Mail, Telefon, weitere Namen, Status und Notiz. Bei einem neuen Namen bleibt der alte unter „Auch bekannt als“ stehen, damit frühere Verweise weiter stimmen.", "Eine Person gehört zu mehreren Organisationen: „+ Organisation“ auf der Karte oder „+ weitere Organisation“ im Dialog. Die Hauptorganisation steht in Listen vorn.", "Wo du eine Person oder Organisation einträgst, kommen Vorschläge ab dem ersten Buchstaben, auch im Projekt und beim Kunden. Pfeiltasten und Enter wählen aus. Ist der Name neu, legst du ihn dort gleich an.", "Die Notiz auf der Karte änderst du mit einem Klick darauf, auch per Sprache. Wechselst du die Karte, speichert work/place die angefangene Notiz.", "Unter „Der Faden“ stehen Knöpfe für den nächsten Schritt: kurz einsprechen (landet in der Daily Note, die KI ordnet es ein), Wiedervorlage morgen, in einer Woche oder in einem Monat (bis dahin keine Warnung, dazu eine Aufgabe mit Frist), der Kundenstatus und die Phase der laufenden Projekte.", "Kundenstatus: Aktiv warnt normal, Nebenprojekt erinnert weiter, wird aber nie rot, Ruht und Ehemalig warnen gar nicht.", "„Zu ergänzen“ zeigt je Person immer dieselben drei Felder: Organisation, Funktion, E-Mail. Bei Organisationen sind es Beziehung, Kürzel und Ort. Farbig hinterlegt ist, was work/place vorschlägt, darunter steht die Quelle. Du änderst den Vorschlag im Feld, übernimmst ihn mit „Übernehmen“ oder verwirfst ihn mit ✕. Gespeichert wird erst, was du übernimmst.", "Einsprechen auf „Zu ergänzen“: „Alex Beispiel ist Leitung IT bei Stadt Musterstadt“, „Alex Beispiel übernehmen“, „alle übernehmen außer Musterstadt“ oder „Alex Beispiel verwerfen“.", "Beteiligte je Projekt: Der Filter „Beteiligte je Projekt“ auf „Zu ergänzen“ zeigt alle laufenden Projekte. Ordne beliebig viele Personen zu: ins Feld klicken und aus der Liste wählen, den Anfang des Namens tippen oder eine Namensliste einfügen, etwa aus dem Verteiler einer E-Mail. Darunter schlägt work/place Personen vor, die in Terminen oder Notizen des Projekts vorkommen oder zum Kunden gehören. ✕ nimmt jemanden aus dem Projekt, der Kontakt bleibt.", "Beteiligte einsprechen: am Projekt „Alex Beispiel, Kim Muster und Eva Probe“ oder oben „Füge Alex Beispiel und Kim Muster zur Datenplattform hinzu“. Ein Nachname allein genügt, wenn er eindeutig ist. Unbekannte Namen sind als „neu“ markiert und werden erst mit „Speichern“ als Kontakt angelegt.", "„KI prüft im Internet …“ prüft Einträge mit Lücken oder alle vorhandenen: Fehlt etwas, stimmt die Funktion noch, ist etwas falsch geschrieben? Weicht ein Fund von deiner Angabe ab, stehen beide Werte da, und du entscheidest einzeln. Zusätzlich prüft die KI jeden Tag einige Kontakte von selbst.", "Die KI liest nur öffentlich zugängliche Internetseiten, keine anderen Datenbanken und keine Netzwerke mit Anmeldung. Zu manchen Personen ist nichts veröffentlicht, dann bleibt das Feld leer.", "Das Kürzel einer Organisation ist freiwillig. Es ist die kurze Form, die du im Alltag benutzt, zum Beispiel „LK Beispiel“. Daran erkennt work/place die Organisation in Schlagwörtern deiner Notizen, in den News-Quellen und in der Suche.", "Steht eine Person doppelt da, etwa nach einem Hörfehler beim Diktat, führst du beide zusammen: unter „Vielleicht dieselbe Person“ oder im Kontakt über „Ist dieselbe Person wie …“. Projekte, Termine und Aufgaben wandern mit. Die falsche Schreibweise führt danach zur richtigen Person. Rückgängig geht sofort oder im Protokoll der Datenbank.", "Beim Durchgehen roter Kunden springt „Nächster Kunde“ weiter. „Fertig“ nimmt den Hinweis für heute aus der Statusanzeige."], v: "Kontakte stehen in der Datenbank von work/place und werden hier bearbeitet. Die Dateien unter Personen und Organisationen sind der Export zum Lesen und Verlinken. Ergänzt du dort Text unter dem Hinweis, übernimmt work/place ihn in die Notiz. Vor der Umstellung auf diese Fassung legt work/place eine Kopie der Datenbank im Ordner System ab."},
  {id: "tage", t: "Daily Notes", i: "book", img: "tage", w: "Deine Tagesnotizen nach Woche, Monat oder Jahr.", s: ["Woche, Monat oder Jahr oben umschalten, mit den Pfeilen blättern.",
@@ -7352,7 +7284,7 @@ Object.assign(ACT, {
  hbSel: a => { hbSel = a; store.set("hb", a); R.handbuch(); $("#v-handbuch").scrollTop = 0; stFokus("#v-handbuch") },
  hbSt: a => { stTab = a; store.set("sttab", a); go("einstellungen") },
  hbZoom: a => dlg(`<style>#dlg{width:auto;max-width:92vw}</style><img src="/handbuch/${a}.jpg" style="max-width:min(1100px,86vw);max-height:78vh;border-radius:10px;display:block" alt=""><div class="bb"><button class="bigbtn" data-act="dlgClose">Schließen</button></div>`),
- help: () => { const m = {kontakte: "kunden", snetz: "beitraege", tage: "tage", papierkorb: "papierkorb", einstellungen: (HB.find(x => x.st === stTab) || {id: "einstellungen"}).id}; hbSel = PAGE !== "einstellungen" && HB.some(x => x.id === PAGE) ? PAGE : (m[PAGE] || "heute"); store.set("hb", hbSel); go("handbuch") } });
+ help: () => { const m = {offers: "contracts", kontakte: "kunden", snetz: "beitraege", tage: "tage", papierkorb: "papierkorb", einstellungen: (HB.find(x => x.st === stTab) || {id: "einstellungen"}).id}; hbSel = PAGE !== "einstellungen" && HB.some(x => x.id === PAGE) ? PAGE : (m[PAGE] || "heute"); store.set("hb", hbSel); go("handbuch") } });
 
 /* ================= Aufrufe von außen (Taskleiste, Spickzettel, Kurzbefehle) ================= */
 function nav(a){ a = String(a || "");

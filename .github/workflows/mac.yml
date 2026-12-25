@@ -59,6 +59,7 @@ jobs:
       - name: Inbox mit echten Dateien
         run: |
           python3 -m pip install -q --disable-pip-version-check numpy Pillow pypdfium2 cryptography segno python-pptx python-docx
+          python3 werkzeuge/tests/modeltest.py
           python3 werkzeuge/tests/teststand.py /tmp/inbox --port 8802 >/tmp/inbox.log 2>&1 &
           for i in $(seq 1 60); do curl -s -m 2 http://127.0.0.1:8802/ >/dev/null && break; sleep 2; done
           python3 werkzeuge/tests/inboxlauf.py http://127.0.0.1:8802 /tmp/inbox || { tail -n 40 /tmp/inbox.log; exit 1; }

@@ -45,6 +45,7 @@ import uuid
 from pathlib import Path
 
 import project_plan
+import project_schema
 
 DB_REL = "System/kern.db"
 TYPES = ("organisation", "person", "projekt", "termin")
@@ -107,6 +108,8 @@ SPALTEN_NEU = {
     "aufgabe": [("frist", "TEXT NOT NULL DEFAULT ''"), ("geplant", "TEXT NOT NULL DEFAULT ''"), ("projekt_id", "TEXT"), ("person_id", "TEXT"),
                 ("spalte", "TEXT NOT NULL DEFAULT ''")],
     "landmark": [("reason", "TEXT NOT NULL DEFAULT ''")]} | project_plan.NEW_COLUMNS
+for _t, _neu in project_schema.NEW_COLUMNS.items():        # Projekte und Aufträge (ab 2.2.0)
+    SPALTEN_NEU[_t] = SPALTEN_NEU.get(_t, []) + _neu
 # Was bei einem Kalendertermin der Kalender vorgibt. In work/place änderbar sind Projekt, Teilnehmende und Notiz.
 KAL_FELDER = ("titel", "beginn", "ende", "ort", "kalender_id")
 KAL_NEBEN = KAL_FELDER + ("kal_key", "frueher", "entfallen", "quelle")
@@ -152,7 +155,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS u_org_name ON organisation(name COLLATE NOCASE
 CREATE UNIQUE INDEX IF NOT EXISTS u_per_name ON person(name COLLATE NOCASE) WHERE geloescht IS NULL;
 CREATE UNIQUE INDEX IF NOT EXISTS u_prj_name ON projekt(name COLLATE NOCASE) WHERE geloescht IS NULL;
 CREATE UNIQUE INDEX IF NOT EXISTS u_ter_kal ON termin(kalender_id) WHERE geloescht IS NULL AND kalender_id IS NOT NULL AND kalender_id <> '';
-""" + project_plan.SCHEMA      # Projektmanagement (ab 2.1.16)
+""" + project_plan.SCHEMA + project_schema.SCHEMA      # Projektmanagement (ab 2.1.16), Stränge und Aufträge (ab 2.2.0)
 
 BAD = re.compile(r'[\\/:*?"<>|#^\[\];\r\n]')
 EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
@@ -245,7 +248,7 @@ class Kern:
 
     def _vor_umstellung(self, p):
         """Vor einer Umstellung einmal eine Kopie der Datenbank ablegen: 2.0.89 (mehrere Organisationen je Person) und
-        2.0.91 (Aufgaben und Kalendertermine) 2.1.16 (Projektmanagement) und 2.1.17 (Angebot). Tabellen und Spalten kommen nur dazu, vorhandene Angaben bleiben."""
+        2.0.91 (Aufgaben und Kalendertermine) 2.1.16 (Projektmanagement), 2.1.17 (Angebot) und 2.2.0 (Stränge und Aufträge). Tabellen und Spalten kommen nur dazu, vorhandene Angaben bleiben."""
         if p == ":memory:":
             return
         with _lock:
@@ -260,6 +263,8 @@ class Kern:
                 ziel = Path(p).with_name("kern vor 2.1.16.db")
             elif "offer_number" not in {x[1] for x in self.db.execute("PRAGMA table_info(project_plan)")}:
                 ziel = Path(p).with_name("kern vor 2.1.17.db")
+            elif "contract" not in da:
+                ziel = Path(p).with_name("kern vor 2.2.0.db")
             else:
                 return
             if ziel.exists():
@@ -279,6 +284,8 @@ class Kern:
             for name, art in neu:
                 if name not in da:
                     self.db.execute("ALTER TABLE %s ADD COLUMN %s %s" % (t, name, art))
+        self.db.executescript(project_schema.AFTER)
+        project_schema.migrate(self)
         for t in TYPES:
             cols = [r[1] for r in self.db.execute("PRAGMA table_info(%s)" % t)]
             if "nr" not in cols:
@@ -327,7 +334,8 @@ class Kern:
 
     def task_sync(self, found, klaeren=None):
         """found: [{tid, path, text, done, frist, geplant, projekt_id, person_id, spalte}] aus allen Notizen. Bringt das
-        Verzeichnis auf den Stand der Notizen und meldet Auffälliges. klaeren(zeile) sagt zu einer offenen Aufgabe, deren
+        Verzeichnis auf den Stand der Notizen und meldet Auffälliges. Bei Aufgaben eines Projekts führt die Datenbank: Was sich in
+        der Notiz geändert hat, wird übernommen, was auf beiden Seiten anders ist, meldet „uneins“ (project_schema.merge_task). klaeren(zeile) sagt zu einer offenen Aufgabe, deren
         Zeile fehlt, was mit ihr geschah („archiviert“, „ersetzt“, „gelöscht“) oder None, wenn das unklar ist."""
         t, seen, doppelt, fremd, unvollst = now(), {}, [], [], False
         for f in found:
@@ -346,11 +354,15 @@ class Kern:
                 st, o = "erledigt" if f["done"] else "offen", alt.get(nr)
                 neu = {"pfad": f["path"], "text": f["text"][:300], "status": st}
                 neu.update({k: f[k] or ("" if k not in ("projekt_id", "person_id") else None) for k in felder[3:] if k in f})
+                spalte_neu = o is not None and "spalte" in neu and neu["spalte"] != o["spalte"]
+                neu.update(project_schema.merge_task(o, {"text": neu["text"], "frist": neu.get("frist", (o or {}).get("frist") or ""), "status": st}, bool(neu.get("projekt_id") or (o or {}).get("projekt_id"))))
+                if spalte_neu and o["state"] in ("open", "active", "waiting"):
+                    neu["state"] = ""       # in der Liste aller Aufgaben verschoben: Diese Spalte zählt dann auch im Projekt
                 if o is None:       # von Hand geschrieben: aufnehmen, Nummer gilt ab jetzt als vergeben
                     neu.update(nr=nr, erstellt=t, gesehen=t, erledigt=t if f["done"] else None)
                     self.db.execute("INSERT INTO aufgabe (%s) VALUES (%s)" % (", ".join(neu), ", ".join("?" * len(neu))), list(neu.values()))
                 elif any(o[k] != v for k, v in neu.items()):
-                    neu.update(gesehen=t, erledigt=(o["erledigt"] or t) if f["done"] else None)
+                    neu.update(gesehen=t, erledigt=(o["erledigt"] or t) if neu["status"] == "erledigt" else None)
                     self.db.execute("UPDATE aufgabe SET %s WHERE nr = ?" % ", ".join("%s = ?" % k for k in neu), list(neu.values()) + [nr])
             offen = [x for x in alt.values() if x["status"] == "offen"]
             weg = [x for x in offen if "A-%d" % x["nr"] not in seen]
@@ -365,8 +377,9 @@ class Kern:
             if hi > (int(m[0]) if m and str(m[0]).isdigit() else 0):
                 self.db.execute("INSERT OR REPLACE INTO meta (k, v) VALUES ('nr_aufgabe', ?)", (str(hi),))
         gone = [dict(x) for x in self.db.execute("SELECT nr, pfad, text FROM aufgabe WHERE status = 'fehlt' ORDER BY nr")]
+        uneins = [dict(x, note=json.loads(x["conflict"])) for x in self.db.execute("SELECT * FROM aufgabe WHERE conflict IS NOT NULL AND status IN ('offen','erledigt') ORDER BY nr")]
         n = self.db.execute("SELECT status, count(*) FROM aufgabe GROUP BY status").fetchall()
-        return {"doppelt": doppelt, "fehlt": gone, "fremd": fremd, "zahlen": {r[0]: r[1] for r in n}, "unvollstaendig": unvollst}
+        return {"doppelt": doppelt, "uneins": uneins, "fehlt": gone, "fremd": fremd, "zahlen": {r[0]: r[1] for r in n}, "unvollstaendig": unvollst}
 
     def aufgaben(self, alle=False):
         """Aufgaben mit Namen statt IDs, offene nach Frist. alle=True zeigt auch erledigte, archivierte und gelöschte."""
@@ -393,7 +406,9 @@ class Kern:
         r = self.aufgabe(tid)
         if not r:
             raise KernFehler("Aufgabe nicht gefunden: %s" % tid)
-        erlaubt = {k: v for k, v in werte.items() if k in ("status", "spalte", "frist", "geplant", "projekt_id", "person_id", "text", "pfad")}
+        erlaubt = {k: v for k, v in werte.items() if k in ("status", "spalte", "frist", "geplant", "projekt_id", "person_id", "text", "pfad", "conflict")}
+        if "spalte" in erlaubt and r["state"] in ("open", "active", "waiting"):
+            erlaubt["state"] = ""           # siehe task_sync
         self.db.execute("UPDATE aufgabe SET %s WHERE nr = ?" % ", ".join("%s = ?" % k for k in erlaubt), list(erlaubt.values()) + [r["nr"]])
 
     # ------------------------------------------------------------------ Kalender

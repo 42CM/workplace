@@ -55,6 +55,15 @@ The rule covers names only. Interface texts are still needed in German and Engli
 | `journey`, `plan_marks` | the project plan as the interactive views need it | goals, milestones and packages for project trail, telescope, time travel and game |
 | `package_task.parent_nr`, `package_meeting` | subtask (UI: „Unteraufgabe“), meeting („Termin“) | a task below another task of the same package; an appointment that belongs to a package |
 | `overview`, `report` in `project_plan.py` | overview, report | progress of all projects for status page and calendar; facts of one plan for documents |
+| `project_schema.py` | tables of the project data and the step from 2.1 to 2.2 | creates tables and columns, moves contracts, strands and minutes once |
+| `contract`, `contracts.py`, `web/contracts.js` | contract (UI: „Auftrag“, menu item „Aufträge“) | agreement with a client: step, term, folder, deadlines; the name in the interface is `PAGE_NAMES` |
+| `step` of a contract | award (UI: „Vergabe“), offer, order („Beauftragung“), delivery („Leistung“), acceptance („Abnahme“), invoice, closing | the seven steps of a contract |
+| `strands.py`, `strand` | strand (UI: „Strang“) | a thread within a project with role, status, packages and tasks |
+| `valid_fact` | agreement (UI: „Was jetzt gilt“, „Festlegung“) | decision, terms, responsibility or open question that applies right now |
+| `board.py`, `web/project-board.js` | board (UI: „Board“) | packages or tasks as cards in columns |
+| `consistency.py` | consistency check (UI: „Prüfung“) | finds references, sums and statuses that do not match, and repairs them after a click |
+| `project_metrics.py` | figures of a project | progress and planned progress from the work packages |
+| `web/project-desk.*` | project page (UI: „Schreibtisch“) | the page of one project with its tabs |
 | `goal`, `indicator`, `measurement` | goal (UI: „Ziel“), indicator („Messgröße“), measurement („Messwert“) | what should be achieved, how it is measured, and the measured values |
 | `baseline`, `target`, `planned_days` | baseline (UI: „Ausgangswert“), target („Zielwert“), person-days („Personentage“) | fields of indicator and work package |
 | `objective` | goal of the project (UI: „Ziel des Projekts“) | the one sentence shared by the plan and the pin board |
@@ -65,8 +74,8 @@ The rule covers names only. Interface texts are still needed in German and Engli
 | `log_entry` | log entry (UI: „Logbuch“) | risk, decision, change or open question |
 | `evaluation`, `lesson` | assessment (UI: „Auswertung“), lessons learned („Erfahrungen“) | four questions about the result; internal notes for the next project |
 | `project_reports.py`, `word_file.py` | reports, Word file | text of change request and final report; writes Word files, also into an own template |
-| `project_picture.py`, `web/project-picture.*` | project picture (UI: „Projektbild“) | line map, matrix, network and relief of one project |
-| `strand`, `picture_entry` | workstream (UI: „Arbeitsstrang“) | packages with the same name form one line; own choice of strand for an entry, or kept out of the presentation |
+| `project_picture.py`, `web/project-picture.*` | project views (UI: „Evaluation › Ansichten“) | line map, matrix, network and relief of one project |
+| `picture_entry` | workstream (UI: „Arbeitsstrang“) | packages with the same name form one line; own choice of strand for an entry, or kept out of the presentation |
 | `suggestion` | suggestion (UI: „Vorschlag“) | proposed entry of the plan, stored but without effect until accepted |
 | `web/game-objects.js` | game objects | pictures of the moments for each design set of the game |
 | `web/spiel.js` | game | the game inside the time travel view |

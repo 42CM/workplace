@@ -896,7 +896,7 @@ def _():
     x = next(s for s in v["suggestions"] if s["target_table"] == "work_package")
     plan("accept", ids=[x["id"]]); v = plan("reject", ids=[s["id"] for s in v["suggestions"] if s["id"] != x["id"]])
     ist("übernommen und verworfen", [len(v["packages"]), len(v["suggestions"])], [2, 0])
-    # Angebot, Aufwand, Logbuch, Auswertung und Projektbild
+    # Angebot, Aufwand, Logbuch, Auswertung und Ansichten
     plan("save", table="project_plan", data={"day_rate_cents": 90000}); f = plan("offer_fix")["new"]
     ist("Fassung als Word im Projektordner", (V / f["file"]).is_file(), True)
     ist("Stand der Fassung", [plan("offer_status", id=f["id"], status="sent") and None, plan("view")["versions"][0]["status"]], [None, "sent"])
@@ -909,10 +909,16 @@ def _():
     plan("save", table="evaluation", data={"kind": "interim", "goal_answer": "Antwort Probe"}); ist("Auswertung in der Datei", steht("Antwort Probe"), True)
     ist("Bericht als Word", (V / plan("report_word")["new"]["file"]).is_file(), True)
     plan("save", table="work_package", id=pid, data={"strand": "Strang Probe"})
-    ist("Projektbild kennt den Strang", "Strang Probe" in [x[1] for x in post("/api/v3/picture", project=p)["lanes"]], True)
+    ist("Ansichten kennen den Strang", "Strang Probe" in [x[1] for x in post("/api/v3/picture", project=p)["lanes"]], True)
     plan("strand", entry="probe", strand="Strang Probe", hidden=True)
     do("save", typ="person", id=zeile("person", "Paula Probe")["id"], data={"name": "Paula Probe-Neu"})
     ist("umbenannte Person", [plan("view")["packages"][0]["responsible"], steht("[[Paula Probe-Neu]]")], ["Paula Probe-Neu", True])
+    # Einstellungen › Datenbank › Prüfung: doppelter Strang wird gemeldet und mit einem Klick zusammengelegt
+    plan("save", table="strand", data={"name": "Strang Proben"})
+    funde_strang = lambda: [i for i in post("/api/v3/pruefung")["issues"] if i["art"] == "strang" and "Strang Proben" in i["text"]]
+    f = funde_strang(); ist("Prüfung nennt den doppelten Strang", len(f), 1)
+    post("/api/v3/check/fix", **f[0]["tun"]); ui(True)
+    ist("zusammengelegt", [len(funde_strang()), len([x for x in plan("view")["strands"] if x["name"].startswith("Strang Probe")])], [0, 1])
 
 
 @fall("Inbox: Brain Dump, News merken, Zeile wird Aufgabe, Daily Note oder verworfen")

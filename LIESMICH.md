@@ -30,6 +30,21 @@ Eng begrenzt und mit Sicherungskopie: Aufgaben abhaken, verschieben oder ins Arc
 
 work/place ist kostenlos und wird ohne Gewähr bereitgestellt. Es gibt keinen Support. Die Nutzung geschieht auf eigene Verantwortung. Soweit gesetzlich zulässig, haftet der Herausgeber nicht für Schäden oder Datenverluste. Bitte sichere deine Daten selbst. Mehr unter „Rechtliche Hinweise“. Lizenz: EUPL-1.2 (Datei LICENSE). Die ausführliche Fassung steht in der README und im Handbuch.
 
+## Neu in 2.2.0
+
+Die Projektseite ist neu aufgebaut. Alles zu einem Projekt steht auf einer Seite mit sechs Reitern: Überblick, Dokumente, Planung, Management, Evaluation und Auftrag.
+
+- **Überblick:** Oben die Lage mit Ziel, Stand und den Entscheidungen, die gerade gelten. Darunter alle offenen Punkte, auf Wunsch nach Strängen geordnet. Ein Strang ist ein eigener Faden im Projekt mit deiner Rolle und seinem Fortschritt.
+- **Aufträge:** Ein neuer Menüpunkt zeigt alle Aufträge und Angebote mit Schritt, Summe und Fristen. Im Projekt zeigt der Reiter „Auftrag“ die Dateien aus dem Ordner mit den Unterlagen.
+- **Board je Projekt:** Arbeitspakete und Aufgaben als Karten in Spalten von „Offen“ bis „Fertig“, mit Kriterien, Zuständigen, Datum und Priorität. Derselbe Stand steht im Plan und als Haken in der Notiz.
+- **Team:** Frei zusammenstellbar aus den Kontakten: eigene Leute, Partner und Personen beim Kunden. Bei sehr ähnlichen Namen fragt work/place nach.
+- **Offene Punkte:** Die Aufgaben aller Projekte und die Pipeline stehen jetzt auf „Heute“ in eigenen Reitern. Der Menüpunkt „Aufgaben“ entfällt.
+- **Prüfung:** Einstellungen › Datenbank › Prüfung findet Verknüpfungen auf Gelöschtes, doppelte Stränge, unpassende Buchungen und Widersprüche im Stand. Die meisten Funde behebt ein Klick.
+- **Sicherung vor der Umstellung:** Beim ersten Start legt work/place eine Kopie der Datenbank ab (`System/kern vor 2.2.0.db`). Vorhandene Pläne, Angebote, Buchungen und Dateien bleiben erhalten. Fassung 2.1.20 kann die umgestellte Datenbank weiter lesen.
+- **Zurück auf 2.1.20:** work/place beenden und `Installieren.cmd` (macOS: `Installieren (Mac).command`) aus dem Paket von 2.1.20 starten, Deinstallieren ist nicht nötig. Deine Daten bleiben, auch was seit der Umstellung dazugekommen ist. Soll alles auf den Stand davor, zusätzlich im Ordner `System` die Dateien `kern.db`, `kern.db-wal` und `kern.db-shm` beiseitelegen und `kern vor 2.2.0.db` in `kern.db` umbenennen.
+- **Umbenannt:** Die vier Bilder aus „Projektbild“ stehen jetzt unter „Evaluation“ › „Ansichten“.
+- **Noch nicht enthalten:** Buchen in Stunden, Rechnungen, Nachweise, Gantt und Netzplan folgen in späteren Fassungen.
+
 ## Neu in 2.1.20
 
 „Nach Update suchen“ meldete auf manchen Rechnern „GitHub ist gerade nicht erreichbar“, obwohl das Internet ging. Das ist behoben.
