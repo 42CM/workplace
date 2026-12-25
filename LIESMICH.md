@@ -32,11 +32,13 @@ work/place ist kostenlos und wird ohne Gewähr bereitgestellt. Es gibt keinen Su
 
 ## Neu in 2.1.18
 
-Updates kommen jetzt ohne Einstellung von GitHub.
+Updates kommen jetzt ohne Einstellung von GitHub, und work/place sieht selbst nach, ob es eine neue Fassung gibt.
 
 - **Nach Update suchen:** work/place fragt GitHub nach der neuesten Fassung, lädt sie, prüft sie auf Vollständigkeit und spielt sie ein. Bisher musste zuerst ein Ordner als Update-Quelle eingetragen sein.
 - **Eigener Ordner bleibt möglich:** Er hat Vorrang, wenn dort eine neuere Fassung liegt. Sonst fragt work/place GitHub, auch wenn es den Ordner nicht mehr gibt.
-- **Nur auf Wunsch:** Von selbst fragt work/place nicht nach. Angaben über dich oder deine Notizen gehen nicht an GitHub, nur die IP-Adresse ist wie bei jedem Abruf sichtbar.
+- **Automatisch nachsehen:** täglich, wöchentlich oder monatlich, einstellbar unter Einstellungen › Über & Update, auch ganz abschaltbar. Ab Werk täglich.
+- **Hinweis statt Überraschung:** Eine neue Fassung steht oben rechts unter „Braucht dich“ und kommt einmal als Mitteilung, nicht während einer Besprechung. Installiert wird erst nach deinem Klick.
+- **Datenschutz:** Angaben über dich oder deine Notizen gehen nicht an GitHub, nur die IP-Adresse ist wie bei jedem Abruf sichtbar.
 - **Klare Meldung:** Ist GitHub nicht erreichbar oder das Paket beschädigt, sagt work/place das und ändert nichts.
 - **Einmal von Hand:** Fassungen vor 2.1.18 ohne Update-Quelle kennen den neuen Weg noch nicht. Dort das neue Paket einmal herunterladen, entpacken und „Installieren.cmd“ starten (Mac: „Installieren (Mac).command“). Einstellungen und Daten bleiben.
 

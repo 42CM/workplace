@@ -2353,6 +2353,33 @@ class GithubUpdate(unittest.TestCase):
             u = server.update_check()
             self.assertEqual((u["newer"], u["error"]), (False, text))
 
+    def test_automatic_search(self):
+        st, told = {}, []
+        app = {"update_source": "", "update_every": "weekly"}
+        cfg, day = {"app": app}, dt.datetime(2026, 12, 18, 9, 0)
+        for p in (mock.patch.object(server, "state_get", lambda: st), mock.patch.object(server, "state_update", lambda f: f(st)),
+                  mock.patch.object(server, "ui_refresh_soon", lambda: None),
+                  mock.patch.object(server, "push_msg", lambda *a, **k: told.append(a)),
+                  mock.patch.dict(server._update_try, at=0.0, busy=False)):
+            p.start()
+            self.addCleanup(p.stop)
+        self.error = TimeoutError()
+        server.update_look(day)
+        self.assertEqual((st, server.update_due(cfg, day)), ({}, True))        # ohne Netz still, später erneut
+        self.error = None
+        server.update_look(day)
+        self.assertEqual(server.update_waiting(cfg), "99.0.0")
+        meeting = {"todays": [{"kind": "prep", "start": "2026-12-18T08:30", "end": "2026-12-18T09:30"}]}
+        server.tick_update(cfg, meeting, day)
+        self.assertEqual(told, [])
+        for _ in range(2):
+            server.tick_update(cfg, {}, day)
+        self.assertEqual([t[2] for t in told], ["update"])                     # genau einmal gemeldet
+        for n, every, due in ((6, "weekly", False), (7, "weekly", True), (1, "daily", True), (29, "monthly", False), (30, "monthly", True), (99, "off", False)):
+            app["update_every"] = every
+            self.assertEqual(server.update_due(cfg, day + dt.timedelta(days=n)), due, every)
+        self.assertEqual(server.update_waiting(cfg), "")                       # ausgeschaltet: kein Hinweis
+
     def test_damaged_package(self):
         rel, good = gu.latest(), self.data
         for self.data in (good[:-5], good + b"x", bytes([good[0] ^ 1]) + good[1:]):

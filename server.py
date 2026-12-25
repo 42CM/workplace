@@ -117,7 +117,9 @@ APP_DEFAULTS = {
     "remind_warten_on": True, "remind_evening_on": True, "quiet_in_meetings": True,
     "prep_auto": True, "prep_evening": "17:30", "prep_from": "06:30", "prep_until": "21:00",
     "whisper_model": "small", "claude_target": "cowork", "hotkeys_on": True,
-    "update_source": "", "routines": {},
+    "update_source": "",
+    "update_every": "daily",    # wie oft work/place selbst nach einer neuen Fassung sieht: daily, weekly, monthly oder off. Installiert wird nur auf Klick
+    "routines": {},
     # Profil und Gewohnheiten (bei der Einrichtung gesetzt)
     "user_name": "", "user_role": "",
     "doc_hint_pptx": "Nimm Folien und Gestaltung aus meinen Vorlagen im Vault, falls vorhanden.",
@@ -2509,6 +2511,8 @@ def ampel():
     if _ui["error"] and data:
         red.append({"text": "Ansicht nicht aktuell, der Vault konnte zuletzt nicht gelesen werden: " + _ui["error"][:140],
                     "action": "", "label": ""})
+    if update_waiting(cfg):
+        yellow.append({"text": "Fassung %s von work/place liegt bereit." % update_waiting(cfg), "action": "update", "label": "Ansehen"})
     st = state_get()
     if st.get("last_fail") and st["last_fail"].get("at", "") >= (now - dt.timedelta(hours=24)).isoformat():
         red.append({"text": "Routine gescheitert: " + st["last_fail"].get("text", "")[:120], "action": "", "label": ""})
@@ -6831,6 +6835,54 @@ def tick_vorschlaege(cfg, now):
             traceback.print_exc()
 
 
+UPDATE_DAYS = {"daily": 1, "weekly": 7, "monthly": 30}
+_update_try = {"at": 0.0, "busy": False}
+
+
+def update_due(cfg, now):
+    """Ist die nächste selbsttätige Suche nach einer neuen Fassung fällig?"""
+    days = UPDATE_DAYS.get(cfg["app"].get("update_every"))
+    if not days or _update_try["busy"] or time.time() - _update_try["at"] < 3600:      # nach einem Fehler erst in einer Stunde wieder
+        return False
+    try:
+        last = dt.date.fromisoformat(str((state_get().get("update_auto") or {}).get("day")))
+    except ValueError:
+        return True
+    return abs((now.date() - last).days) >= days
+
+
+def update_look(now):
+    """Sieht nach und merkt sich das Ergebnis. Ohne Netz bleibt es still, dann versucht work/place es später noch einmal."""
+    try:
+        u = update_check()
+        if u.get("error"):
+            return
+        state_update(lambda s: s.__setitem__("update_auto", dict(s.get("update_auto") or {}, day=now.date().isoformat(), version=u["available"])))
+        ui_refresh_soon()
+    except Exception:
+        traceback.print_exc()
+    finally:
+        _update_try["busy"] = False
+
+
+def update_waiting(cfg):
+    """Nummer der neueren Fassung, die die selbsttätige Suche gefunden hat, sonst ''."""
+    v = (state_get().get("update_auto") or {}).get("version")
+    return v if v and cfg["app"].get("update_every") in UPDATE_DAYS and version_key(v) > version_key(VERSION) else ""
+
+
+def tick_update(cfg, data, now):
+    """Nach dem eingestellten Abstand nachsehen. Eine neue Fassung wird einmal gemeldet, nie von selbst installiert."""
+    if update_due(cfg, now):
+        _update_try.update(at=time.time(), busy=True)
+        threading.Thread(target=update_look, args=(now,), daemon=True).start()
+        return
+    v = update_waiting(cfg)
+    if v and (state_get().get("update_auto") or {}).get("told") != v and not in_meeting(data, now):
+        state_update(lambda s: s["update_auto"].__setitem__("told", v))
+        push_msg("Update verfügbar", "Fassung %s liegt bereit. Installiert wird sie erst nach deinem Klick." % v, "update")
+
+
 def scheduler():
     ki_token_apply()
     time.sleep(8)
@@ -6852,6 +6904,7 @@ def scheduler():
                          lambda: not cfg.get("beispiel") and backup_due(cfg, now) and backup_start(cfg),
                          lambda: tick_mobil(cfg, data, now),
                          lambda: tick_vorschlaege(cfg, now),
+                         lambda: tick_update(cfg, data, now),
                          lambda: HOOKS["status_changed"](ampel())):
                 try:
                     step()

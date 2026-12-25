@@ -48,13 +48,13 @@ DATEN = {
    ("p", "Oben rechts in work/place zeigt die Statusanzeige jederzeit, welcher KI-Auftrag gerade läuft. Automatische Aufträge (Routinen) kannst du in den Einstellungen einzeln abschalten."),
 
    ("h2", "Weitere Verbindungen ins Internet", "netz"),
-   ("p", "Außer der KI baut work/place nur Verbindungen auf, die du selbst einrichtest:"),
+   ("p", "Außer der KI und der Suche nach Updates baut work/place nur Verbindungen auf, die du selbst einrichtest:"),
    ("ul", [("Kalender", "Der Kalender-Link, den du hinterlegst, wird regelmäßig abgerufen."),
            ("News und Events", "Die Quellen, die du in den Einstellungen einträgst oder als Vorschlag bestätigst. Lässt du Quellen vorschlagen, sucht die KI im Internet, und work/place ruft jede vorgeschlagene Adresse einmal zum Testen ab. Die Suche in Google News ist ab Werk aus. Schaltest du sie für ein Arbeitsfeld ein, gehen dessen Suchbegriffe und auf Wunsch die größten Orte deiner Region an Google, aber nichts aus deinen Notizen."),
            ("Firmendaten ergänzen", "Eine Websuche über die KI, abschaltbar in den Einstellungen."),
            ("Netzwerke für Beiträge", "Nur, wenn du einen Kanal ausdrücklich verbindest."),
            ("Handy-App", "Verschlüsselte Pakete über deine eigene Webadresse, siehe unten."),
-           ("Updates", "Wählst du „Nach Update suchen“, fragt work/place GitHub nach der neuesten Fassung und lädt sie von dort. Von selbst fragt es nicht nach. Angaben über dich oder deine Notizen werden nicht übertragen; wie bei jedem Abruf sieht GitHub deine IP-Adresse.")]),
+           ("Updates", "work/place fragt GitHub nach der neuesten Fassung, ab Werk einmal am Tag. Du kannst das auf wöchentlich oder monatlich stellen oder ausschalten. Geladen und installiert wird nur nach deinem Klick. Angaben über dich oder deine Notizen werden nicht übertragen; wie bei jedem Abruf sieht GitHub deine IP-Adresse.")]),
 
    ("h2", "Die Handy-App: verschlüsselt über deine eigene Webadresse", "handy"),
    ("p", "Die Handy-App ist eine Web-App. Sie liegt auf deinem eigenen Webspace, zum Beispiel unter einer Unteradresse deiner Domain. Dein Rechner und dein Handy tauschen dort Pakete aus wie über einen Briefkasten. Lesen können sie nur die beiden."),
@@ -112,13 +112,13 @@ DATEN = {
    ("p", "The status display at the top right of work/place shows at all times which AI task is running. You can switch off automatic tasks (routines) one by one in the settings."),
 
    ("h2", "Other connections to the internet", "netz"),
-   ("p", "Apart from the AI, work/place only opens connections you set up yourself:"),
+   ("p", "Apart from the AI and the search for updates, work/place only opens connections you set up yourself:"),
    ("ul", [("Calendar", "The calendar link you enter is fetched regularly."),
            ("News and events", "The sources you enter in the settings or confirm as a suggestion. If you ask for suggestions, the AI searches the web and work/place opens each suggested address once to test it. The Google News search is off by default. If you switch it on for a field of work, its search terms and, if you wish, the largest places in your region go to Google, but nothing from your notes."),
            ("Completing company details", "A web search via the AI, can be switched off in the settings."),
            ("Networks for posts", "Only if you explicitly connect a channel."),
            ("Phone app", "Encrypted packages via your own web address, see below."),
-           ("Updates", "If you choose “Check for update”, work/place asks GitHub for the latest version and downloads it from there. It never asks by itself. Nothing about you or your notes is sent; as with any web request, GitHub sees your IP address.")]),
+           ("Updates", "work/place asks GitHub for the latest version, once a day by default. You can switch this to weekly or monthly or turn it off. It is only downloaded and installed after your click. Nothing about you or your notes is sent; as with any web request, GitHub sees your IP address.")]),
 
    ("h2", "The phone app: encrypted via your own web address", "handy"),
    ("p", "The phone app is a web app. It lives on your own web space, for example under a subdomain of your domain. Your computer and your phone exchange packages there as if through a letterbox. Only the two of them can read them."),

@@ -44,7 +44,7 @@ What runs automatically, when, and from which source is listed in [docs/automati
 
 - Notes, database and settings stay on your computer. work/place has no account, no server and no usage statistics.
 - **AI tasks send content to Anthropic in the USA.** That includes the task and the notes Claude reads for it, personal data among them. It also applies to automatic routines, which you can switch off one by one. Your contract and account settings determine what Anthropic may do with the data.
-- You set up the other connections yourself: calendar link, news sources, connected social media channels, phone app. work/place queries OpenStreetMap for the locations of organisations. When you choose “Check for update”, it asks GitHub for the latest version. It downloads a speech model once, at the first dictation.
+- You set up the other connections yourself: calendar link, news sources, connected social media channels, phone app. work/place queries OpenStreetMap for the locations of organisations. By default it asks GitHub for the latest version once a day (adjustable, or off, under Settings › About & update). It downloads a speech model once, at the first dictation.
 
 ## Requirements
 
@@ -102,7 +102,7 @@ The program runs only on your computer (`http://127.0.0.1:8765`). work/place wri
 
 ## Update and remove
 
-- **Update:** right-click the icon next to the clock (Mac: in the menu bar) and choose “Check for update”. work/place gets the latest version from GitHub. Or download and unpack it yourself and run `Installieren.cmd` (Mac: `install.sh`) again. Only the program is replaced. Settings and data stay.
+- **Update:** right-click the icon next to the clock (Mac: in the menu bar) and choose “Check for update”. work/place gets the latest version from GitHub. By default it also looks once a day and tells you about a new version. It is only installed after your click. Or download and unpack it yourself and run `Installieren.cmd` (Mac: `install.sh`) again. Only the program is replaced. Settings and data stay.
 - **Remove (Windows):** `Deinstallieren.cmd` removes the program and shortcuts. Your data stays unless you explicitly agree to delete it.
 
 ## Documentation

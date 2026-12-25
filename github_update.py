@@ -1,6 +1,7 @@
 """Neue Fassungen von GitHub holen (ab 2.1.18). Das ist die Update-Quelle ab Werk.
 
-Abgefragt wird nur, wenn jemand „Nach Update suchen“ wählt. An GitHub geht dabei nur die Anfrage selbst (und wie bei jedem Abruf die IP-Adresse).
+Abgefragt wird im eingestellten Abstand (Einstellung update_every) und wenn jemand „Nach Update suchen“ wählt.
+Geladen und eingespielt wird nur auf Klick. An GitHub geht dabei nur die Anfrage selbst (und wie bei jedem Abruf die IP-Adresse).
 Geladen wird ausschließlich das Paket der neuesten veröffentlichten Fassung aus dem Repository von work/place, über https.
 Vor dem Einspielen prüft work/place Größe, Prüfsumme und Nummer der Fassung.
 """

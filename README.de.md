@@ -44,7 +44,7 @@ Was automatisch läuft, wann und aus welcher Quelle, steht in [docs/automatik.md
 
 - Notizen, Datenbank und Einstellungen liegen auf deinem Rechner. Es gibt kein Konto und keinen Server von work/place und keine Nutzungsstatistik.
 - **Bei KI-Aufträgen gehen Inhalte an Anthropic in den USA.** Dazu gehören der Auftrag und die Notizen, die Claude dafür liest, auch personenbezogene Angaben. Das gilt auch für automatische Routinen, die sich einzeln abschalten lassen. Was Anthropic mit den Daten tun darf, regeln dein Vertrag und deine Kontoeinstellungen.
-- Weitere Verbindungen richtest du selbst ein: Kalender-Link, News-Quellen, verbundene Social-Media-Kanäle, Handy-App. Für Ortsnamen von Organisationen fragt work/place OpenStreetMap ab. Wählst du „Nach Update suchen“, fragt es GitHub nach der neuesten Fassung. Beim ersten Diktat lädt es einmalig ein Sprachmodell.
+- Weitere Verbindungen richtest du selbst ein: Kalender-Link, News-Quellen, verbundene Social-Media-Kanäle, Handy-App. Für Ortsnamen von Organisationen fragt work/place OpenStreetMap ab. Ab Werk fragt es einmal am Tag GitHub nach der neuesten Fassung (einstellbar oder abschaltbar unter Einstellungen › Über & Update). Beim ersten Diktat lädt es einmalig ein Sprachmodell.
 
 ## Sprache
 
@@ -114,7 +114,7 @@ Das Programm läuft nur auf deinem Rechner (`http://127.0.0.1:8765`). Was bei KI
 
 ## Aktualisieren
 
-Rechtsklick auf das Symbol neben der Uhr (Mac: in der Menüleiste) und **„Nach Update suchen“** wählen. work/place holt die neueste Fassung von GitHub und startet neu. Ersetzt wird nur das Programm, deine Einstellungen und Daten bleiben. Von Hand geht es auch: neue Fassung als ZIP herunterladen, entpacken und wieder **`Installieren.cmd`** starten. Wer Fassungen aus einem eigenen Ordner holen möchte, trägt ihn unter **Einstellungen › Über & Update › Eigener Update-Ordner** ein.
+Rechtsklick auf das Symbol neben der Uhr (Mac: in der Menüleiste) und **„Nach Update suchen“** wählen. work/place holt die neueste Fassung von GitHub und startet neu. Ab Werk sieht es täglich selbst nach und meldet eine neue Fassung, installiert wird erst nach deinem Klick. Ersetzt wird nur das Programm, deine Einstellungen und Daten bleiben. Von Hand geht es auch: neue Fassung als ZIP herunterladen, entpacken und wieder **`Installieren.cmd`** starten. Wer Fassungen aus einem eigenen Ordner holen möchte, trägt ihn unter **Einstellungen › Über & Update › Eigener Update-Ordner** ein.
 
 ## Entfernen
 
