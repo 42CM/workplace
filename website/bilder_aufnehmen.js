@@ -4,7 +4,7 @@
 
    Vorher den Beispiel-Workplace mit --daten anlegen und server.py darauf starten (BRIEFING_DATA). Die Uhr des Servers steht
    dabei über libfaketime auf Freitag, 18.12.2026, 10:25 Uhr (FAKETIME="@2026-12-18 10:25:30"), damit Termin und Vorbereitung passen.
-   Die Handy-Bilder kommen aus handy_bilder.js. */
+   Die Handy-Bilder kommen aus handy_bilder.js, Zeitreise, Projektweg und Spiel samt Schleifen aus record_loops.js. */
 const {chromium} = require("playwright"), path = require("path"), fs = require("fs");
 const [URL_, L, ZIEL, NUR] = process.argv.slice(2);
 if(!URL_ || !L || !ZIEL){ console.error("Aufruf: node bilder_aufnehmen.js <adresse> <de|en> <zielordner> [namen]"); process.exit(2) }
@@ -31,8 +31,7 @@ const B = {
   /* Kontakte › Zu ergänzen: zwei Personen mit Vorschlägen der KI (der Ersatz für die KI liefert erfundene Funde) */
   vorschlag: ["", async () => { KT.tab = "l"; GAP.f = "alle"; go("kontakte"); await new Promise(r => setTimeout(r, 2500)); const i = [...document.querySelectorAll('.gapr[data-typ="person"]')].slice(0, 2).map(z => z.dataset.id); await API("/api/v2/stamm", {nur: i});
     for(let n = 0; n < 40 && !document.querySelector(".gapr .vor"); n++){ await new Promise(r => setTimeout(r, 1000)); ACT.gapReload() } }],
-  bilanz: ["bilanz"], zeitreise: ["heute", () => zeitreise({art: "reise"})], projektweg: ["", async () => { await WPACT.wpGo("Datenplattform"); zeitreise({art: "weg", name: "Datenplattform"}) }],
-  spiel: ["heute", () => zeitreise({art: "reise"})], playful: ["heute", () => zeitreise({art: "reise"})], aufstieg: ["heute", () => zeitreise({art: "reise"})],
+  bilanz: ["bilanz"],
   handbuch: ["handbuch", () => ACT.hbSel("heute")], status: ["heute", () => ACT.status()],
   wp: ["", () => WPACT.wpGo("Datenplattform")], werk: ["werk", t => { const b = document.querySelector("#wk_brief"); b.value = t; b.dispatchEvent(new Event("input", {bubbles: true}));
     const k = document.querySelector("#wk_kunde"); k.value = "Muster Logistik GmbH"; k.dispatchEvent(new Event("change", {bubbles: true})) },
@@ -44,6 +43,15 @@ const BEREIT = {claude: async () => { await ACT.kiCheck(); for(let n = 0; n < 30
 for(const t of REITER) B["st-" + t] = set(t);
 /* Erster Start: das Beispiel für neue Nutzer (beispiel.py) mit Station 2 des Rundgangs. Es entsteht im Benutzerordner des Servers, danach geht es zurück in den Beispiel-Workplace. */
 B.start = ["", async () => { await API("/api/v2/setup/beispiel", {}); store.set("rg", 1) }];
+/* Füllt die Planung des Projekts „Strategie 2030“ mit erfundenen Angaben und hält das Angebot fest. Liefert den Pfad der Word-Datei. */
+const offer = async () => { const call = x => API("/api/v3/plan", {project: name, ...x}), save = async (table, data, id) => (await call({op: "save", table, data, id})).new, v = await call({op: "view"}), fixed = v.versions.find(x => x.kind === "offer"); if(fixed) return fixed.file_path; const team = v.people.map(x => x.name);
+  await save("project_plan", {day_rate_cents: 95000, vat_percent: 19, offer_valid_until: "2027-01-31", contact_id: team[0] || null, offer_template: (v.templates.find(t => /Beratungshaus.*Angebot/.test(t.name)) || {}).rel || "",
+    background: "Die vier Werke planen bisher getrennt. Ziele, Kennzahlen und Zeitpläne lassen sich nur mit hohem Aufwand vergleichen.", objective: "Bis zum Sommer 2027 liegt eine gemeinsame Strategie vor, die alle vier Werke tragen und an sechs Kennzahlen messen.",
+    client_input: "Zwei Ansprechpersonen je Werk, Räume für die Werkstätten, vorhandene Planungsunterlagen", out_of_scope: "Druck und Gestaltung des Abschlussberichts"});
+  const m = []; for(const [n, d] of [["Ausgangslage bestätigt", "2027-02-12"], ["Ziele beschlossen", "2027-04-30"], ["Strategie freigegeben", "2027-06-18"]]) m.push(await save("milestone", {name: n, due_on: d}));
+  for(const [n, i, a, b, d, r, w] of [["Bestandsaufnahme in vier Werken", 0, "2027-01-18", "2027-02-12", 6, "Bericht mit Stärken, Lücken und Kennzahlen je Werk", "Alle vier Werke haben ihren Abschnitt bestätigt"], ["Drei Zielwerkstätten", 1, "2027-02-22", "2027-04-16", 9, "Zielbild mit sechs messbaren Zielen", "Der Vorstand hat die Ziele beschlossen"],
+    ["Fahrplan und Kennzahlen", 2, "2027-04-19", "2027-05-28", 7, "Fahrplan bis 2030 mit Zuständigkeiten und Budget", "Jede Maßnahme hat eine verantwortliche Person"], ["Abschluss und Übergabe", 2, "2027-05-31", "2027-06-18", 3, "Strategiepapier und Vorlage für den Vorstand", "Die Strategie ist freigegeben"]]) await save("work_package", {name: n, milestone_id: m[i], starts_on: a, ends_on: b, planned_days: d, result: r, done_when: w});
+  await call({op: "offer_fix"}); return (await call({op: "view"})).versions.find(x => x.kind === "offer").file_path };
 const SETS = ["klassisch", "siebdruck", "natur", "weltraum", "bunt", "sanft", "pixel", "nuechtern"];
 fs.mkdirSync(ZIEL, {recursive: true});
 (async () => {
@@ -54,22 +62,18 @@ fs.mkdirSync(ZIEL, {recursive: true});
   const foto = async (p, n) => { await p.evaluate(() => { document.activeElement && document.activeElement.blur(); document.querySelector("#toast") && (document.querySelector("#toast").innerHTML = "") }); await p.mouse.move(1, 899);
     await p.waitForTimeout(250); await p.screenshot({path: path.join(ZIEL, n + ".jpg"), type: "jpeg", quality: 88}); console.log(n) };
   const start = async p => { await p.goto(URL_ + "/"); await p.waitForFunction(() => { try { return !!S && document.querySelector("#ldr").classList.contains("off") } catch(e){ return false } }, null, {timeout: 40000}); await ruhe(p) };
-  /* Das Spiel: Büro 3085 hinter der Tür der ersten Etappe, ohne Einblendungen */
-  const spiel = async p => { await p.locator("#zrsp").click(); await p.waitForFunction(() => window.SPIEL && SPIEL.offen(), null, {timeout: 20000}); await p.evaluate(() => { SPIEL.steht(true); SPIEL.start(0); const g = SPIEL.lauf(); g.dr = null; g.L.ei = g.L.eis.find(q => q.art === "weltall"); g.h.x = g.L.ei.x; SPIEL.betrete(g); let z = 4; for(let i = 0; i < 172; i++){ SPIEL.zeit(z += 1 / 60); SPIEL.schritt(g, 1 / 60, {r: 1, sprung: i === 60 || i === 142, halt: 1}) } g.unver = g.blende = 0; SPIEL.malen() }); await p.addStyleTag({content: "#sp #spt, #sp #spk{visibility:hidden}"}) };
   let p = await neu(); await start(p);
   if(L !== "de"){ await p.evaluate(l => API("/api/settings", {app: {lang: l}}), L); await start(p) }   // teststand.py stellt die Sprache auf Deutsch zurück
   for(const [n, [s, f, a]] of Object.entries(B)) if(will(n)){ if(s) await p.evaluate(x => go(x), s); await ruhe(p); if(f){ await p.evaluate(f, a); await ruhe(p) } if(n === "heute" || n === "bilanz") await p.waitForFunction(() => hvB(), null, {timeout: 60000}).then(() => p.waitForTimeout(400));
     if(n === "start"){ await start(p); await p.waitForFunction(() => hvB(), null, {timeout: 60000}); await foto(p, n); await p.evaluate(async () => { ACT.rgEnde(); await API("/api/v2/setup/beispiel/ende", {}); await load(true) }); continue }
     if(n === "datenbank") await p.waitForFunction(() => document.querySelectorAll("#v-einstellungen tbody tr").length > 3, null, {timeout: 20000}).catch(() => console.log("Datenbank ohne Zeilen"));
-    const zr = {zeitreise: ["karten", 47], projektweg: [null, 46], playful: ["galaxie", 51, 1], spiel: ["karten", 34], aufstieg: ["berg", 47]}[n];
-    if(zr){ await p.waitForFunction(() => window.ZR && ZR.stand().da, null, {timeout: 60000}); await p.evaluate(([v, u, map]) => { if(v) document.querySelector(`#zr [data-si=${v}]`).click(); const a = document.querySelector("#zrp"); if(ZR.stand().spielt) a.click(); ZR.fest(u, undefined, map) }, zr); await p.waitForTimeout(500) }
-    if(n.startsWith("st-")){ const f = BEREIT[n.slice(3)]; if(f){ await p.evaluate(f, L === "de"); await ruhe(p) } await p.evaluate(NEUTRAL, L === "de") } if(n === "spiel") await spiel(p); await foto(p, n); if(zr) await p.evaluate(() => ZR.zu()); if(n === "status"){ await p.evaluate(() => ACT.aktClose()) } }
+    if(n.startsWith("st-")){ const f = BEREIT[n.slice(3)]; if(f){ await p.evaluate(f, L === "de"); await ruhe(p) } await p.evaluate(NEUTRAL, L === "de") } await foto(p, n); if(n === "status"){ await p.evaluate(() => ACT.aktClose()) } }
   if(SETS.some(t => will("design-" + t))){ await p.evaluate(() => go("heute"));
     for(const t of SETS) if(will("design-" + t)){ await p.evaluate(x => ACT.themeSet(x), t); await ruhe(p); await p.evaluate(() => dlgCloseNow()); await p.waitForTimeout(500); await foto(p, "design-" + t) }
     await p.evaluate(() => ACT.themeSet("klassisch")); await ruhe(p); await p.evaluate(() => dlgCloseNow()) }
   if(will("dokfenster")){ await p.goto(URL_ + "/?dok=" + encodeURIComponent(DOK)); await ruhe(p); await p.waitForTimeout(2000); await p.evaluate(() => ACT.dwGo("4")); await ruhe(p);
-    await p.fill("#dwtx", L === "de" ? "Kürzer, Zahl fett" : "Shorter, number in bold"); await foto(p, "dokfenster") }
-  if(will("dokfenster-alle")){ await p.goto(URL_ + "/?dok=" + encodeURIComponent(DOK)); await ruhe(p); await p.waitForTimeout(2000); await p.evaluate(() => ACT.dwView("raster")); await ruhe(p); await foto(p, "dokfenster-alle"); await p.evaluate(() => ACT.dwView("einz")) }
+    await p.fill("#dwtx", L === "de" ? "Überschrift kürzer, Einkauf zuerst" : "Shorter title, purchasing first"); await foto(p, "dokfenster") }
+  if(will("dokfenster-alle")){ await p.goto(URL_ + "/?dok=" + encodeURIComponent(DOK)); await ruhe(p); await p.waitForTimeout(2000); await p.evaluate(() => { DW.gr = 4; ACT.dwView("raster") }); await ruhe(p); await foto(p, "dokfenster-alle"); await p.evaluate(() => ACT.dwView("einz")) }
   if(["projektplan", "projektangebot", "projektbild"].some(will)){ await p.goto(URL_ + "/project?name=Datenplattform"); await p.waitForFunction(() => { try { return !!V } catch(_){ return false } }); await p.evaluate(async de => { const save = async (table, data, id) => (await API("/api/v3/plan", {op: "save", project: name, table, data, id})).new, t = (a, b) => de ? a : b;
       if(!V.packages.length){ const m1 = await save("milestone", {name: t("Datenmodell abgestimmt", "Data model agreed"), due_on: "2026-12-11"}), m2 = await save("milestone", {name: t("Pilot läuft an zwei Standorten", "Pilot running at two sites"), due_on: "2027-02-26"}), who = V.people.map(x => x.name), A = [[t("Datenquellen erfassen", "Record data sources"), m1, "2026-11-16", "2026-11-27", 4, "done"], [t("Datenmodell entwerfen", "Design data model"), m1, "2026-11-30", "2026-12-11", 6, "done"], [t("Schnittstelle zur Lagersoftware bauen", "Build interface to warehouse software"), m2, "2026-12-14", "2027-01-22", 9, "active"], [t("Dashboard für die Standortleitung", "Dashboard for site managers"), m2, "2027-01-18", "2027-02-12", 7, "open"], [t("Pilot begleiten", "Support the pilot"), m2, "2027-02-15", "2027-02-26", 5, "open"]]; let i = 0, last = null;
         for(const [n, m, a, b, d, s] of A){ last = await save("work_package", {name: n, milestone_id: m, starts_on: a, ends_on: b, planned_days: d, status: s, responsible_id: who[i++ % who.length] || null, done_when: t("Abnahme liegt vor", "Accepted"), after: last ? [last] : []}) }
@@ -84,7 +88,9 @@ fs.mkdirSync(ZIEL, {recursive: true});
         await save("log_entry", {kind: "decision", text: t("Der Vorstand entscheidet über den Betrieb nach dem Pilot", "The board decides on operations after the pilot"), due_on: "2027-02-05"}); await save("log_entry", {kind: "question", text: t("Wer pflegt die Stammdaten?", "Who maintains the master data?")}) }, L === "de");
       if(will("projektangebot")){ await p.evaluate(() => projectOpen("Datenplattform", "document")); await p.evaluate(() => chain); await ruhe(p); await foto(p, "projektangebot") }
       if(will("projektbild")){ await p.goto(URL_ + "/picture?name=Datenplattform"); await p.waitForFunction(() => window.PB && PB.data() && !PB.data().loading, null, {timeout: 60000}); await ruhe(p); await foto(p, "projektbild") } } }
-  if(will("praesentation")){ await p.goto(URL_ + "/?dok=" + encodeURIComponent(DOK)); await ruhe(p); await p.waitForTimeout(2000); await p.evaluate(() => { DW.cur = 4; return dwPraes(4) }); await p.waitForFunction(() => document.querySelector(".dwprb img"), null, {timeout: 30000}); await ruhe(p); await p.evaluate(() => dwPrWach(60000)); await foto(p, "praesentation"); await p.evaluate(() => dwPrEnde()) }
+  /* Das fertige Angebot: work/place schreibt es aus der Planung in die Vorlage des Beratungshauses, das Dokument-Fenster zeigt die Word-Datei. Der Text ist immer deutsch, auch in der englischen Oberfläche. */
+  if(will("angebot")){ await p.goto(URL_ + "/project?name=" + encodeURIComponent("Strategie 2030")); await p.waitForFunction(() => { try { return !!V } catch(_){ return false } }); const file = await p.evaluate(offer); await p.goto(URL_ + "/?dok=" + encodeURIComponent(file)); await ruhe(p); await p.waitForTimeout(3500); await ruhe(p); await foto(p, "angebot") }
+  if(will("praesentation")){ await p.goto(URL_ + "/?dok=" + encodeURIComponent(DOK)); await ruhe(p); await p.waitForTimeout(2000); await p.evaluate(() => { DW.cur = 2; return dwPraes(2) }); await p.waitForFunction(() => document.querySelector(".dwprb img"), null, {timeout: 30000}); await ruhe(p); await p.evaluate(() => dwPrWach(60000)); await foto(p, "praesentation"); await p.evaluate(() => dwPrEnde()) }
   if(will("spick")){ p = await neu({viewport: {width: 380, height: 560}, deviceScaleFactor: 2}); await p.goto(URL_ + "/float"); await ruhe(p); await foto(p, "spick") }
   await br.close();
 })().catch(e => { console.error(e); process.exit(1) });

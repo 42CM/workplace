@@ -162,47 +162,26 @@ DOCS = [  # Vorlagen (eigene und vom Kunden) und frühere Dokumente, damit „Do
 ]
 
 
-SLIDES = {  # Folieninhalt für die Vorschau im Dokument-Fenster (erfundene Angaben)
-    "Projektstand Datenplattform": [
-        ("Ziel", ["Ein gemeinsamer Datenkatalog für alle Abteilungen", "Freigabe der Struktur durch den Vorstand", "Start der Pilotphase im ersten Quartal"]),
-        ("Stand", ["Workshop mit sechs Abteilungen durchgeführt", "42 Datenquellen gesammelt und beschrieben", "Zwei Drittel der Abteilungen geprüft"]),
-        ("Datenquellen", ["Lager und Versand: 14 Quellen", "Einkauf: 9 Quellen", "Vertrieb und Kundendienst: 19 Quellen"]),
-        ("Offene Punkte", ["Zuständigkeit für Stammdaten klären", "Zugriffsrechte je Abteilung festlegen", "Budget für die Pilotphase bestätigen"]),
-        ("Nächste Schritte", ["Entscheidungsvorlage bis 20.12.", "Liste der Datenquellen von Jan Hofmann bis Freitag", "Meeting Digitalisierung am 21.12."]),
-    ],
-}
-
-
-def docs(root):
-    """Schreibt kleine, gültige Office-Dateien (falls python-docx/python-pptx fehlen: leere Platzhalter)."""
+def docs(root, lang="de"):
+    """Schreibt gültige Office-Dateien. Projektstand und Angebotsvorlage sind gestaltet (example_documents.py), die übrigen klein (falls python-docx/python-pptx fehlen: leere Platzhalter)."""
     for rel, title in DOCS:
         p = root / rel
         if p.exists():
             continue
         p.parent.mkdir(parents=True, exist_ok=True)
         try:
-            if p.suffix in (".pptx", ".potx"):
+            if title in ("Projektstand Datenplattform", "Beratungshaus Muster · Angebot"):
+                import example_documents
+                example_documents.deck(p, lang) if p.suffix == ".pptx" else example_documents.offer_template(p)
+            elif p.suffix in (".pptx", ".potx"):
                 from pptx import Presentation
-                from pptx.util import Inches, Pt
-                from pptx.dml.color import RGBColor
+                from pptx.util import Inches
                 pr = Presentation()
                 pr.slide_width, pr.slide_height = Inches(13.333), Inches(7.5)
                 sl = pr.slides.add_slide(pr.slide_layouts[0])
                 sl.shapes.title.text = title
                 if sl.placeholders and len(sl.placeholders) > 1:
                     sl.placeholders[1].text = "Muster Logistik GmbH · Beispieldaten"
-                for h, pts in SLIDES.get(title, []):
-                    s2 = pr.slides.add_slide(pr.slide_layouts[1])
-                    bar = s2.shapes.add_shape(1, 0, 0, pr.slide_width, Inches(0.35))
-                    bar.fill.solid(); bar.fill.fore_color.rgb = RGBColor(0x3B, 0x5B, 0xDB); bar.line.fill.background()
-                    s2.shapes.title.text = h
-                    tf = s2.placeholders[1].text_frame
-                    tf.text = pts[0]
-                    for x in pts[1:]:
-                        tf.add_paragraph().text = x
-                    for para in tf.paragraphs:
-                        for r in para.runs:
-                            r.font.size = Pt(26)
                 pr.save(str(p))
             else:
                 from docx import Document
@@ -399,7 +378,7 @@ def main():
             k.import_files(cockpit.frontmatter, apply=True)
             k.mirror(trash=lambda rel, label: None)
             k.write_project_heads(cockpit.frontmatter)
-    docs(root)
+    docs(root, lang)
     beitraege(root, lang)
     today = dt.date.today()
     mon = today - dt.timedelta(days=today.weekday())
@@ -434,6 +413,7 @@ kontakte: [Anna Weber, Jan Hofmann]
             "vault_path": str(root), "vault_name": "Beispiel", "port": 8799, "self_names": ["Alex Beispiel"],
             "app": {"user_name": "Alex Beispiel", "theme": "klassisch", "setup_done": True, "logo_anim": True, "stamm_web": False, "landmarks_auto": False}}
         cfg["app"]["user_role"] = "Beratung für den Mittelstand" if lang == "de" else "Consulting for mid-sized companies"
+        cfg["app"]["company"] = "Beratungshaus Muster GmbH"
         cfg["app"]["lang"] = lang
         cfg["app"]["avatar"] = "a7"     # gezeichneter Avatar (Pferdeschwanz) statt Initialen
         cfg["app"]["leser"] = []       # mitgelieferte Leserrollen neuer Installationen

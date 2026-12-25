@@ -304,6 +304,9 @@ details p{color:var(--mut);margin:0 0 16px}
 .dimgs a.on{visibility:visible;opacity:1}
 .dimgs img{width:100%;height:100%;object-fit:cover}
 /* Hochformate (Spickzettel, Handy) stehen auf eigenem Hintergrund */
+.dimgs video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity .3s}.dimgs video.live{opacity:1}
+.dpause{position:absolute;right:12px;top:12px;width:38px;height:38px;border:0;border-radius:50%;background:rgba(15,27,51,.62);cursor:pointer;z-index:2}.dpause:hover{background:rgba(15,27,51,.85)}.dpause:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+.dpause::before{content:"";position:absolute;left:13px;top:12px;width:12px;height:14px;background:linear-gradient(90deg,#fff 4px,transparent 4px 8px,#fff 8px)}.dpause.off::before{background:#fff;clip-path:polygon(0 0,100% 50%,0 100%);left:14px}
 .dimgs .portrait,.dimgs .phones{display:flex;justify-content:center;gap:5%;overflow:hidden;background:linear-gradient(120deg,#dfe9ff,#f3f7ff)}
 .dimgs .portrait img{position:absolute;inset:0;opacity:.38}.dimgs .portrait img+img{inset:4% auto auto 50%;transform:translateX(-50%);opacity:1;width:auto;height:92%;border-radius:12px;box-shadow:0 0 0 1px #c3cfe6,0 24px 50px -18px rgba(15,27,51,.7)}
 .dimgs .phones{align-items:flex-start}.dimgs .phones img{box-sizing:border-box;width:36%;height:auto;margin-top:4%;border:7px solid var(--ink);border-radius:32px;box-shadow:0 24px 50px -24px rgba(15,27,51,.6)}
