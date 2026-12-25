@@ -30,6 +30,15 @@ Eng begrenzt und mit Sicherungskopie: Aufgaben abhaken, verschieben oder ins Arc
 
 work/place ist kostenlos und wird ohne Gewähr bereitgestellt. Es gibt keinen Support. Die Nutzung geschieht auf eigene Verantwortung. Soweit gesetzlich zulässig, haftet der Herausgeber nicht für Schäden oder Datenverluste. Bitte sichere deine Daten selbst. Mehr unter „Rechtliche Hinweise“. Lizenz: EUPL-1.2 (Datei LICENSE). Die ausführliche Fassung steht in der README und im Handbuch.
 
+## Neu in 2.1.20
+
+„Nach Update suchen“ meldete auf manchen Rechnern „GitHub ist gerade nicht erreichbar“, obwohl das Internet ging. Das ist behoben.
+
+- **Ursache:** Auf frisch eingerichteten Windows-Rechnern fehlt anfangs oft das Zertifikat, mit dem sich GitHub ausweist. Der Browser lässt es von Windows nachladen, work/place konnte das nicht.
+- **Jetzt wie im Browser:** work/place prüft sichere Verbindungen mit den Zertifikaten von Windows oder macOS und bringt für den Notfall eine eigene Liste mit. Das gilt für alle Abrufe, also auch für Kalender, News und Events.
+- **Genauere Meldungen:** work/place unterscheidet, ob keine Verbindung besteht, das Zertifikat nicht stimmt oder GitHub unerwartet antwortet.
+- **Einmal von Hand:** Wo die Suche in 2.1.18 oder 2.1.19 so scheitert, das neue Paket einmal von workplace-app.de laden und `Installieren.cmd` starten. Deinstallieren ist nicht nötig.
+
 ## Neu in 2.1.19
 
 In der Zeitreise stellst du bei „Wochen“ und „Meilensteine“ ein, wie schnell der Flug läuft.

@@ -2349,9 +2349,32 @@ class GithubUpdate(unittest.TestCase):
 
     def test_offline(self):
         for self.error, text in ((gu.urllib.error.URLError("weg"), gu.OFFLINE), (TimeoutError(), gu.OFFLINE),
-                                 (gu.urllib.error.HTTPError(gu.API_URL, 403, "", {}, None), gu.BUSY)):
+                                 (gu.urllib.error.HTTPError(gu.API_URL, 403, "", {}, None), gu.BUSY),
+                                 (gu.urllib.error.HTTPError(gu.API_URL, 500, "", {}, None), gu.UNEXPECTED)):
             u = server.update_check()
             self.assertEqual((u["newer"], u["error"]), (False, text))
+
+    def test_missing_certificate(self):
+        """Fehlte das Stammzertifikat, hieß es fälschlich „GitHub ist gerade nicht erreichbar“."""
+        self.error = gu.urllib.error.URLError(gu.ssl.SSLCertVerificationError("unable to get local issuer certificate"))
+        self.assertEqual(server.update_check()["error"], gu.CERTIFICATE)
+
+    def test_system_certificates(self):
+        import certificates
+        packages = (Path(server.__file__).parent / "requirements.txt").read_text(encoding="utf-8")
+        self.assertTrue("truststore" in packages and "certifi" in packages)
+        ts, listed, context = mock.Mock(), mock.Mock(where=lambda: "liste.pem"), mock.Mock()
+        with mock.patch.object(certificates.ssl, "_create_default_https_context", None), \
+                mock.patch.object(certificates.ssl, "create_default_context", lambda: context):
+            with mock.patch.dict(sys.modules, truststore=None, certifi=None):
+                self.assertFalse(certificates.use_system())      # ohne die Pakete startet die App trotzdem
+                self.assertIs(certificates.ssl._create_default_https_context(), context)
+            context.load_verify_locations.assert_not_called()
+            with mock.patch.dict(sys.modules, truststore=ts, certifi=listed):
+                self.assertTrue(certificates.use_system())
+                certificates.ssl._create_default_https_context()
+        ts.inject_into_ssl.assert_called_once()
+        context.load_verify_locations.assert_called_once_with(cafile="liste.pem")
 
     def test_automatic_search(self):
         st, told = {}, []

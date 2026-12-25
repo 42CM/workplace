@@ -21,8 +21,11 @@ import urllib.request
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from pathlib import Path
 
+import certificates
 import daten
 import topics
+
+certificates.use_system()
 
 APP_DIR = Path(__file__).resolve().parent                       # Programmcode
 DATA_DIR = Path(os.environ.get("BRIEFING_DATA") or APP_DIR)     # Einstellungen, Daten, Sicherungen, Protokolle
