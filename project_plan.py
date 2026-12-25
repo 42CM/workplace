@@ -21,6 +21,7 @@ import project_metrics
 import project_reports
 import project_schema
 import strands
+import time_booking
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS project_plan (
@@ -141,7 +142,8 @@ TABLES = {
     "goal": {"text": "line", "level": "choice:output|outcome|impact", "target_group": "line", "due_on": "date", "accepted_by_id": "person", "accepted_on": "date", "position": "num"},
     "indicator": {"goal_id": "ref:goal", "name": "line", "unit": "line", "baseline": "num", "target": "num", "source": "line", "rhythm": "line", "collected_by": "person"},
     "measurement": {"indicator_id": "ref:indicator", "measured_on": "date", "value": "num", "source": "line", "note": "line"},
-    "time_entry": {"package_id": "ref:work_package", "person_id": "person", "termin_id": "meeting", "worked_on": "date", "days": "num", "minutes": "num", "activity": "line", "billable": "bool", "signed_on": "date"},
+    "time_entry": {"package_id": "ref:work_package", "person_id": "person", "termin_id": "meeting", "worked_on": "date", "days": "num", "minutes": "num", "activity": "line", "billable": "bool", "signed_on": "date",
+                   "rate_id": "ref:rate", "started_at": "moment", "ended_at": "moment"},
     "team_member": {"person_id": "person", "available_days": "num", "internal_rate_cents": "num", "level": "choice:board|lead|team|unit|outside",
                     "side": "choice:own|partner|client", "role": "line", "starts_on": "date", "ends_on": "date"},
     "absence": {"person_id": "person", "starts_on": "date", "ends_on": "date"},
@@ -153,7 +155,9 @@ TABLES = {
     "strand": {"name": "line", "note": "text", "role": "choice:lead|contribute|advise|observe", "status": "choice:active|waiting|paused|done", "starts_on": "date", "ends_on": "date", "position": "num"},
     "contract": {"name": "line", "kind": "choice:fixed|packages|time|framework", "parent_id": "ref:contract", "step": "choice:tender|offer|order|delivery|acceptance|invoice|closed", "client_id": "organisation",
                  "contact_id": "person", "order_number": "line", "funding_code": "line", "ordered_on": "date", "starts_on": "date", "ends_on": "date", "cap_cents": "num", "payment_days": "num",
-                 "minutes_per_day": "num", "rounding_minutes": "num", "note": "text", "position": "num"},
+                 "minutes_per_day": "num", "rounding_minutes": "num", "note": "text", "position": "num",
+                 "legal_form": "choice:service|work", "vat_percent": "num", "vat_note": "line", "bill_name": "line", "bill_unit": "line", "bill_street": "line", "bill_postcode": "line", "bill_city": "line",
+                 "bill_email": "line", "bill_vat_id": "line", "buyer_reference": "line"},
     "rate": {"contract_id": "ref:contract", "label": "line", "person_id": "person", "unit": "choice:hour|day", "cents": "num", "valid_from": "date", "valid_until": "date"},
     "contract_deadline": {"contract_id": "ref:contract", "name": "line", "due_on": "date", "due_time": "line", "done_on": "date", "note": "line"},
     "criterion": {"package_id": "ref:work_package", "text": "line", "done_on": "date", "position": "num"},
@@ -161,17 +165,19 @@ TABLES = {
 }
 KEYS = {"project_plan": ("projekt_id",), "picture_entry": ("projekt_id", "entry"), "package_dependency": ("package_id", "predecessor_id"), "package_member": ("package_id", "person_id"),
         "package_task": ("aufgabe_nr",), "package_meeting": ("termin_id",), "team_member": ("projekt_id", "person_id"), "goal_package": ("goal_id", "package_id"), "beteiligt": ("projekt_id", "person_id"),
-        "task_strand": ("aufgabe_nr",), "aufgabe": ("nr",)}
+        "task_strand": ("aufgabe_nr",), "aufgabe": ("nr",), "baseline_package": ("baseline_id", "package_id"), "evidence_use": ("evidence_id", "contract_id")}
 PREFIX = {"milestone": "mil", "work_package": "pkg", "goal": "goa", "indicator": "ind", "measurement": "mea", "time_entry": "tim", "absence": "abs",
           "log_entry": "log", "document_version": "doc", "evaluation": "eva", "suggestion": "sug", "strand": "str", "contract": "con", "rate": "rat", "contract_deadline": "dea",
-          "criterion": "cri", "valid_fact": "fac", "current_state": "sta"}
+          "criterion": "cri", "valid_fact": "fac", "current_state": "sta", "invoice": "inv", "invoice_line": "lin", "change_request": "chr", "change_item": "chi", "evidence": "evi"}
+# These have rules of their own and are only changed by their modules: invoices.py, change_requests.py, evidence.py
+OWN_MODULES = ("invoice", "invoice_line", "change_request", "change_item", "evidence")
 NEEDED = {"milestone": ("name",), "work_package": ("name",), "goal": ("text",), "log_entry": ("text",), "indicator": ("goal_id",), "measurement": ("indicator_id",), "time_entry": ("package_id",), "strand": ("name",),
           "contract": ("name",), "rate": ("contract_id",), "contract_deadline": ("contract_id", "due_on"), "criterion": ("package_id", "text"), "valid_fact": ("text",), "absence": ("person_id", "starts_on", "ends_on")}       # never empty
 PERSON_COLUMNS = {"project_plan": ("contact_id",), "milestone": ("decided_by_id",), "work_package": ("responsible_id", "approved_by_id"), "time_entry": ("person_id",),
                   "absence": ("person_id",), "goal": ("accepted_by_id",), "indicator": ("collected_by",), "log_entry": ("owner_id",), "document_version": ("recipient_id",),
                   "contract": ("contact_id",), "rate": ("person_id",), "contract_duty": ("owner_id",), "change_request": ("decided_by_id",)}
 LABELS = {"project_plan": "Projektplan", "strand": "Strang", "contract": "Auftrag", "rate": "Satz", "contract_deadline": "Frist", "criterion": "Kriterium", "valid_fact": "Was jetzt gilt", "current_state": "Stand", "milestone": "Meilenstein", "work_package": "Arbeitspaket", "goal": "Ziel", "indicator": "Messgröße", "measurement": "Messwert",
-          "time_entry": "Aufwand", "team_member": "Team", "absence": "Abwesenheit", "log_entry": "Logbuch", "evaluation": "Auswertung", "document_version": "Fassung"}
+          "time_entry": "Aufwand", "team_member": "Team", "absence": "Abwesenheit", "log_entry": "Logbuch", "evaluation": "Auswertung", "document_version": "Fassung", "invoice": "Rechnung", "invoice_line": "Position", "change_request": "Änderungsantrag", "change_item": "Änderung", "evidence": "Nachweis", "evidence_use": "Nachweis", "baseline": "Basisplan", "baseline_package": "Basisplan"}
 FIELD_LABELS = {"background": "Ausgangslage", "objective": "Ziel des Projekts", "out_of_scope": "Gehört nicht dazu", "client_input": "Beitrag des Kunden", "assumptions": "Annahmen",
                 "name": "Name", "text": "Text", "due_on": "Termin", "starts_on": "Beginn", "ends_on": "Ende", "planned_days": "Personentage", "status": "Status", "measured_on": "Datum",
                 "value": "Wert", "worked_on": "Datum", "days": "Tage", "milestone_id": "Meilenstein", "responsible_id": "Verantwortlich", "goal_id": "Ziel", "contact_id": "Ansprechperson",
@@ -181,7 +187,8 @@ FIELD_LABELS = {"background": "Ausgangslage", "objective": "Ziel des Projekts", 
                 "probability": "Wahrscheinlichkeit", "impact": "Auswirkung", "priority": "Priorität", "extra_days": "Zusätzliche Tage", "extra_cents": "Zusätzlicher Preis", "confirmed_on": "Bestätigt am",
                 "kind": "Art", "strand": "Arbeitsstrang", "goal_answer": "Ziele erreicht", "effect_answer": "Veränderung", "economy_answer": "Aufwand und Nutzen", "lasting_answer": "Was bleibt",
                 "lessons_answer": "Erfahrungen", "evaluated_on": "Stand vom", "level": "Ebene", "role": "Rolle", "side": "Zugehörigkeit", "note": "Notiz", "strand_id": "Strang", "parent_id": "Gehört zu", "minutes": "Minuten", "indicator_id": "Messgröße",
-                "cents": "Betrag", "valid_from": "Gültig ab", "valid_until": "Gültig bis", "minutes_per_day": "Stunden je Tag", "waiting_for": "Wartet auf", "step": "Schritt", "contract_id": "Auftrag"}
+                "cents": "Betrag", "valid_from": "Gültig ab", "valid_until": "Gültig bis", "minutes_per_day": "Stunden je Tag", "waiting_for": "Wartet auf", "rounding_minutes": "Rundung", "rate_id": "Satz", "label": "Bezeichnung", "price_cents": "Preis", "billing": "Abrechnung", "payment_days": "Zahlungsziel", "bill_name": "Rechnungsempfänger", "bill_street": "Straße", "bill_postcode": "Postleitzahl",
+                "bill_city": "Ort", "bill_email": "E-Mail für Rechnungen", "buyer_reference": "Leitweg-ID", "started_at": "Beginn", "ended_at": "Ende", "description": "Beschreibung", "result": "Ergebnis", "done_when": "Fertig, wenn", "person_id": "Person", "available_days": "Verfügbare Tage", "step": "Schritt", "contract_id": "Auftrag"}
 CHOICES = {"service": "Dienstvertrag", "work": "Werkvertrag", "effort": "nach Aufwand mit Obergrenze", "fixed": "Festpreis"}
 STATUS = {"open": "offen", "active": "in Arbeit", "done": "fertig", "approved": "freigegeben"}
 LOG_KINDS = {"risk": "Risiko", "decision": "Entscheidung", "change": "Änderung", "question": "Offene Frage"}
@@ -218,6 +225,7 @@ def _rows(k, sql, *args):
     return [dict(r) for r in k.db.execute(sql, args)]
 
 
+FINAL = ("gestellt", "storniert")            # an invoice went out or was cancelled: no way back in the log
 QUIET = ("changed", "objective_note")       # bookkeeping: no reason to refuse an undo, never restored by one
 
 
@@ -285,11 +293,14 @@ def _owner(k, table, row):
     """Project a row belongs to."""
     if "projekt_id" in row:
         return row["projekt_id"]
+    if table == "evidence":
+        return None                 # belongs to the own company, not to one project
     if row.get("contract_id"):
         return (_row(k, "contract", {"id": row["contract_id"]}) or {}).get("projekt_id")
     if table == "criterion" and row["aufgabe_nr"]:
         return (_row(k, "aufgabe", {"nr": row["aufgabe_nr"]}) or {}).get("projekt_id")
-    up = {"criterion": ("work_package", "package_id"), "indicator": ("goal", "goal_id"), "measurement": ("indicator", "indicator_id"), "time_entry": ("work_package", "package_id")}.get(table)
+    up = {"criterion": ("work_package", "package_id"), "indicator": ("goal", "goal_id"), "measurement": ("indicator", "indicator_id"), "time_entry": ("work_package", "package_id"),
+          "invoice_line": ("invoice", "invoice_id"), "change_item": ("change_request", "change_id")}.get(table)
     if not up:
         return None
     r = _row(k, up[0], {"id": row[up[1]]})
@@ -333,6 +344,13 @@ def _check(k, pid, table, data):
                 v = 0
             if (f.endswith("cents") or f.endswith("minutes") or f == "payment_days") and v is not None:
                 v = int(round(v))
+        elif kind == "moment":
+            v = _line(v) or None
+            if v:
+                try:
+                    v = dt.datetime.fromisoformat(v).isoformat(timespec="minutes")
+                except ValueError:
+                    raise k.Error("%s: Uhrzeit nicht lesbar (%s)" % (label, v))
         elif kind == "bool":
             v = 1 if v in (True, 1, "1", "true", "ja") else 0
         elif kind.startswith("choice:"):
@@ -423,6 +441,12 @@ def _put(k, e, pid, table, data, rid=None):
         _package_rules(k, e, pid, v, old)
     if table == "contract":
         _contract_rules(k, pid, v, old)
+    if table == "rate":
+        _rate_rules(k, new, rid if old else None)
+    if table == "time_entry" and old:
+        _not_in_draft(k, old)
+        if ("minutes" in v or "days" in v or "worked_on" in v) and "started_at" not in v and old["started_at"]:
+            v.update(started_at=None, ended_at=None)        # the length no longer follows from the times of day
     if table == "work_package" and "status" in v:
         done = v["status"] in ("done", "approved")
         was = bool(old) and old["status"] in ("done", "approved")
@@ -473,10 +497,10 @@ def _put(k, e, pid, table, data, rid=None):
         if v.get("value") is None:
             raise k.Error("Bitte einen Wert eintragen.")
     e.put(table, {"id": rid}, v)
-    if table == "contract":
+    if table == "contract" or (table == "work_package" and old and "contract_id" in v):
         _same_day_length(k, pid)
     if table == "time_entry":
-        _spend(k, e, new["package_id"] or v["package_id"], v.get("days", new["days"]), old)
+        _spend(k, e, new["package_id"] or v["package_id"], v.get("days", new.get("days")), old)
         _join(k, e, pid, v.get("person_id"))
     if table == "work_package":
         _join(k, e, pid, v.get("responsible_id"))
@@ -558,6 +582,9 @@ def _contract_rules(k, pid, v, old):
         up = _row(k, "contract", {"id": v["parent_id"]})
         if up["parent_id"] or up["kind"] != "framework" or (old and up["id"] == old["id"]):
             raise k.Error("Ein Abruf gehört immer zu einem Rahmenvertrag.")
+        if not old:                 # a call-off starts with what the framework contract says
+            for f in ("minutes_per_day", "rounding_minutes", "payment_days", "vat_percent", "vat_note", "legal_form"):
+                v.setdefault(f, up[f])
     if "minutes_per_day" in v:
         if not v["minutes_per_day"] or not 60 <= v["minutes_per_day"] <= 1440:
             raise k.Error("Ein Arbeitstag hat zwischen 1 und 24 Stunden.")
@@ -598,6 +625,37 @@ def _spend(k, e, package, days, old=None):
             v["status"] = "active"
         if v:
             e.put("work_package", {"id": rid}, v)
+        if "status" in v and a["parent_id"]:
+            _family_state(k, e, rid)
+
+
+def _not_in_draft(k, entry):
+    """A line of an invoice is the sum of its bookings. While it stands in a draft, the bookings stay as they are."""
+    if entry["invoice_line_id"] and (_row(k, "invoice_line", {"id": entry["invoice_line_id"]}) or {"deleted": 1})["deleted"] is None:
+        raise k.Error("Diese Buchung steht in einer Rechnung. Im Entwurf lässt sich die Position herausnehmen, eine gestellte Rechnung bitte stornieren.")
+
+
+def _billed(k, column, rid):
+    """Is a package, a milestone … part of an invoice that counts? Drafts count as well."""
+    return k.db.execute("SELECT 1 FROM invoice_line l JOIN invoice i ON i.id = l.invoice_id WHERE l.%s = ? AND l.deleted IS NULL AND i.deleted IS NULL AND i.status <> 'cancelled' AND i.cancels_id IS NULL" % column, (rid,)).fetchone() is not None
+
+
+def _needed_by_others(k, table, r):
+    """Raises when invoices or accepted changes build on a record that is about to go away."""
+    if table == "contract":
+        if k.db.execute("SELECT 1 FROM invoice WHERE contract_id = ? AND deleted IS NULL", (r["id"],)).fetchone():
+            raise k.Error("Zu „%s“ gibt es noch Abrufe oder Rechnungen." % r["name"])
+        if k.db.execute("SELECT 1 FROM change_request WHERE contract_id = ? AND deleted IS NULL AND status = 'accepted'", (r["id"],)).fetchone():
+            raise k.Error("Zu „%s“ gibt es vereinbarte Änderungen. Der Auftrag bleibt deshalb erhalten." % r["name"])
+    elif _billed(k, "package_id" if table == "work_package" else "milestone_id", r["id"]) or (table == "work_package" and any(_billed(k, "package_id", x["id"]) for x in _children(k, r["id"]))):
+        raise k.Error("„%s“ steht in einer Rechnung und bleibt deshalb erhalten." % r["name"])
+
+
+def _rate_rules(k, new, rid):
+    """Two rates for the same case that begin on the same day would leave open which one counts."""
+    for r in _rows(k, "SELECT * FROM rate WHERE contract_id = ? AND deleted IS NULL AND id IS NOT ?", new.get("contract_id"), rid):
+        if (r["label"], r["person_id"], r["valid_from"]) == (new.get("label") or "", new.get("person_id"), new.get("valid_from") or None):
+            raise k.Error("Diesen Satz gibt es ab demselben Tag schon. Gib ihm eine andere Bezeichnung oder einen anderen Beginn.")
 
 
 def _check_people(k, names):
@@ -650,7 +708,7 @@ def _milestone_state(k, e, mid):
 
 def save(k, project, table, data, rid=None, text=""):
     """Create (rid=None) or change one record. data uses the names from TABLES, for packages also after (predecessors) and members, for goals packages."""
-    if table not in TABLES:
+    if table not in TABLES or table in OWN_MODULES:
         raise k.Error("Unbekannter Bereich: %s" % table)
     pid = project_id(k, project)
     with k.lock, k._tx():
@@ -678,15 +736,19 @@ def remove(k, project, table, rid):
             e.log(pid, "geändert", "%s gehört nicht mehr zum Team: %s" % (k.name_of("person", rid), k.name_of("projekt", pid)))
             return
         else:
-            r = _row(k, table, {"id": rid}) if table in PREFIX else None
+            r = _row(k, table, {"id": rid}) if table in PREFIX and table not in OWN_MODULES else None
             if not r or r["deleted"] or (table != "absence" and _owner(k, table, r) != pid):
                 raise k.Error("Eintrag nicht gefunden. Bitte neu laden.")
             if table == "document_version" and r["status"] != "draft":
                 raise k.Error("Eine verschickte Fassung bleibt erhalten. Setze sie zuerst wieder auf „Festgehalten“, wenn sie ein Versehen war.")
             if table == "work_package" and (_booked(k, rid) or any(_booked(k, x["id"]) for x in _children(k, rid))):
                 raise k.Error("Auf „%s“ ist Aufwand gebucht. Das Paket lässt sich abschließen, aber nicht löschen." % r["name"])
-            if table == "contract" and k.db.execute("SELECT 1 FROM contract WHERE parent_id = ? AND deleted IS NULL UNION SELECT 1 FROM invoice WHERE contract_id = ? AND deleted IS NULL", (rid, rid)).fetchone():
+            if table == "time_entry":
+                _not_in_draft(k, r)
+            if table == "contract" and k.db.execute("SELECT 1 FROM contract WHERE parent_id = ? AND deleted IS NULL", (rid,)).fetchone():
                 raise k.Error("Zu „%s“ gibt es noch Abrufe oder Rechnungen." % r["name"])
+            if table in ("contract", "work_package", "milestone"):
+                _needed_by_others(k, table, r)
             e.put(table, {"id": rid}, {"deleted": _now()})
             _release(k, e, table, rid)
             if table == "contract":
@@ -708,6 +770,12 @@ def _release(k, e, table, rid):
     if table in ("contract", "milestone"):
         for p in _rows(k, "SELECT id FROM work_package WHERE %s_id = ? AND deleted IS NULL" % table, rid):
             e.put("work_package", {"id": p["id"]}, {table + "_id": None})
+    if table == "contract":
+        for x in _rows(k, "SELECT * FROM evidence_use WHERE contract_id = ?", rid):
+            e.put("evidence_use", {"evidence_id": x["evidence_id"], "contract_id": rid}, None)
+    if table == "rate":
+        for t in _rows(k, "SELECT id FROM time_entry WHERE rate_id = ? AND invoice_line_id IS NULL AND deleted IS NULL", rid):
+            e.put("time_entry", {"id": t["id"]}, {"rate_id": None})
     if table == "goal":
         for g in _rows(k, "SELECT * FROM goal_package WHERE goal_id = ?", rid):
             e.put("goal_package", {"goal_id": rid, "package_id": g["package_id"]}, None)
@@ -988,6 +1056,8 @@ def set_version_status(k, project, rid, status):
         if status in ("sent", "accepted"):
             contracts.ensure(k, e, pid)
             contracts.set_step(k, e, pid, "offer" if status == "sent" else "order")
+        if status == "accepted" and r["status"] != "accepted":
+            contracts.fix_baseline(k, e, contracts.main(k, pid)["id"], "Angebot %s angenommen" % _title("document_version", r), json.loads(r["content"] or "{}").get("packages") or [])
         if phase:
             e.put("projekt", {"id": pid}, {"phase": phase, "geaendert": _now()})
         e.log(pid, "geändert", "Angebot %s: %s" % (_title("document_version", r), offer.STATUS[status]) + (", Phase: " + phase if phase else ""))
@@ -1040,7 +1110,12 @@ def _from_old_version(k, e, t, before, after):
 
 def undo(k, entry):
     """Take back one entry of the log. Only if nothing has changed the same rows since."""
+    import change_requests          # both build on this module
+    import invoices
+    if entry["aktion"] in FINAL:
+        raise k.Error("Eine gestellte Rechnung lässt sich nicht zurücknehmen. Bitte stornieren.")
     before, after = json.loads(entry["vorher"])["rows"], json.loads(entry["nachher"])["rows"]
+    change_requests.may_undo(k, after)
     now_ = {}
     for (t, key, b), (_, _, a) in zip(before, after):
         cur = _row(k, t, key)
@@ -1063,12 +1138,14 @@ def undo(k, entry):
             raise k.Error("Auf „%s“ ist inzwischen Aufwand gebucht. Das Paket bleibt deshalb bestehen." % cur["name"])
         if b is None and t in ("work_package", "contract") and k.db.execute("SELECT 1 FROM %s WHERE parent_id = ? AND deleted IS NULL" % t, (cur["id"],)).fetchone():
             raise k.Error("Zu „%s“ gehören inzwischen weitere Einträge. Nimm zuerst diese zurück." % cur["name"])
+        if (b is None or b.get("deleted")) and cur and t in ("contract", "work_package", "milestone"):
+            _needed_by_others(k, t, cur)
         now_[t + json.dumps(key, sort_keys=True)] = (t, key, b, a)
     with k._tx():
         e = _Edit(k)
         back = {x[1].get("id") for x in now_.values() if x[2] and not x[2].get("deleted")}
         now_ = {i: (x[0], x[1], _from_old_version(k, e, x[0], x[2], x[3]) if len(x) > 3 else x[2]) for i, x in now_.items()}
-        for t, key, b in sorted(now_.values(), key=lambda x: (x[2] is None, x[0] not in PREFIX)):       # records first, then their links
+        for t, key, b in sorted(now_.values(), key=lambda x: (x[2] is None, 0 if x[0] in PREFIX else (2 if x[2] is None else 1) if x[0] == "baseline" else (1 if x[2] is None else 2))):    # records first, then their links; the frame of a baseline before its packages, and removed after them
             cur = _row(k, t, key)
             if b is None:
                 if t == "project_plan" and _filled(k, entry["ref_id"]):
@@ -1084,8 +1161,10 @@ def undo(k, entry):
                 e.put(t, key, {c: v for c, v in b.items() if c not in key and c not in QUIET})
                 if b.get("deleted") and cur and not cur["deleted"]:
                     _release(k, e, t, key["id"])
-        if any(x[0] in ("contract", "time_entry") for x in now_.values()):
+        if any(x[0] in ("contract", "time_entry", "work_package") for x in now_.values()):
             _same_day_length(k, entry["ref_id"])
+        if any(x[0] in ("invoice", "invoice_line", "time_entry") for x in now_.values()):
+            invoices.no_double(k)
         k.db.execute("UPDATE protokoll SET zurueck = ? WHERE nr = ?", (_now(), entry["nr"]))
         e.log(entry["ref_id"], "zurückgenommen", "Zurückgenommen: " + entry["text"])
 
@@ -1153,7 +1232,7 @@ def _suggestion_text(table, d):
     if table == "project_plan":
         return " · ".join("%s: %s" % (FIELD_LABELS.get(f, f), _show(f, v)) for f, v in d.items())
     if table == "time_entry":
-        return " · ".join(x for x in (d["package"], _day(d["worked_on"]), offer.days(d["days"]), d["activity"], d["person_id"]) if x)
+        return " · ".join(x for x in (d["package"], _day(d["worked_on"]), d.get("length") or offer.days(d["days"]), d["activity"], d["person_id"]) if x)
     if table == "package_task":
         return " · ".join([d["text"], "Paket: " + d["package"]] + (["bis " + _day(d["due"])] if d["due"] else []) + (["Unteraufgaben: " + ", ".join(d["subtasks"])] if d["subtasks"] else []))
     extra = [d.get("result") and "Ergebnis: " + d["result"], d.get("responsible_id") and "verantwortlich " + d["responsible_id"], d.get("planned_days") and "%s Personentage" % _num(d["planned_days"]),
@@ -1221,9 +1300,21 @@ def _proposed_time(k, pid, L):
                 d[f] = (k.name_of("person", v) if f == "person_id" else v) or d[f]
             except k.Error:
                 pass
+        day = (contracts.main(k, pid) or {}).get("minutes_per_day") or project_schema.MINUTES_PER_DAY
+        if x.get("from") and x.get("to"):
+            d.update(start=str(x["from"])[:5], end=str(x["to"])[:5])
+        elif isinstance(x.get("minutes"), (int, float)) and not isinstance(x["minutes"], bool) and 1 <= x["minutes"] <= 1440:
+            d["minutes"] = int(x["minutes"])
+        if (d.get("start") or d.get("minutes")) and d["worked_on"] <= _today():
+            try:                    # the same rules as in the form: rounding of the contract, readable times
+                v = time_booking.values(k, "", {f: d[f] for f in ("worked_on", "minutes", "start", "end") if d.get(f)})[0]
+                d["days"], day = project_schema.days_of(v["minutes"], day), v["minutes"] / project_schema.days_of(v["minutes"], day)
+                d["length"] = time_booking.hours(v["minutes"])
+            except k.Error:
+                continue
         if not d["days"] or d["worked_on"] > _today():
             continue
-        same = _rows(k, "SELECT t.*, w.name FROM time_entry t JOIN work_package w ON w.id = t.package_id WHERE w.projekt_id = ? AND t.deleted IS NULL AND t.worked_on = ? AND t.days = ?", pid, d["worked_on"], d["days"])
+        same = _rows(k, "SELECT t.*, w.name FROM time_entry t JOIN work_package w ON w.id = t.package_id WHERE w.projekt_id = ? AND t.deleted IS NULL AND t.worked_on = ? AND abs(t.minutes - ?) < 8", pid, d["worked_on"], d["days"] * day)
         if any(r["name"].casefold() == d["package"].casefold() and k.name_of("person", r["person_id"]) == d["person_id"] for r in same):
             continue
         out.append(d)
@@ -1368,6 +1459,12 @@ def accept(k, project, ids, tasks=None):
                 if not home:
                     raise k.Error("Zuerst das Arbeitspaket „%s“ übernehmen, dann den Aufwand dazu." % _line(d["package"], 80))
                 d.pop("package")
+                d.pop("length", None)
+                if d.get("minutes") or d.get("start"):
+                    d.pop("days")
+                    d = dict(d, **time_booking.values(k, home, d)[0])
+                    d.pop("start", None)
+                    d.pop("end", None)
                 if d["person_id"] and not k.find(d["person_id"], "person")[1]:
                     d["person_id"] = ""
                 e.put("suggestion", {"id": r["id"]}, {"status": "accepted", "target_id": _put(k, e, pid, t, dict(d, package_id=home))})
@@ -1482,13 +1579,23 @@ def meetings_of_keys(k, keys):
     return [m for m in map(_meeting, rows) if m["key"] in keys][:60]
 
 
+def _kids(every, a, spent, name):
+    """Subpackages or subcategories with their own values."""
+    L = [x for x in every if x["parent_id"] == a["id"]]
+    return [{f: x[f] for f in ("id", "name", "status", "kind", "planned_days", "starts_on", "ends_on", "billing", "contract_id", "price_cents", "done_on")} | {"spent_days": spent.get(x["id"], 0), "responsible": name(x["responsible_id"])} for x in L]
+
+
 def view(k, project):
     """The whole plan with names instead of ids, plus everything that is calculated and stored nowhere (progress, checks)."""
+    import change_requests          # these build on this module
+    import evidence
+    import invoices
+    import project_finance
     pid = project_id(k, project)
     p = k.get("projekt", pid)
     name = lambda x: k.name_of("person", x)
     plan = _row(k, "project_plan", {"projekt_id": pid})
-    terms = contracts.overlay(k, pid, plan)
+    terms, first = contracts.overlay(k, pid, plan), contracts.main(k, pid)
     miles = _rows(k, "SELECT * FROM milestone WHERE projekt_id = ? AND deleted IS NULL ORDER BY position, due_on, created", pid)
     every = _rows(k, "SELECT * FROM work_package WHERE projekt_id = ? AND deleted IS NULL ORDER BY position, created", pid)
     packs = [a for a in every if not a["parent_id"] and a["kind"] == "package"]
@@ -1499,15 +1606,14 @@ def view(k, project):
         m["decided_by"] = name(m["decided_by_id"])
     spent = {r["package_id"]: r["n"] for r in _rows(k, "SELECT t.package_id, sum(t.days) AS n FROM time_entry t JOIN work_package w ON w.id = t.package_id WHERE w.projekt_id = ? AND t.deleted IS NULL GROUP BY 1", pid)}
     for a in packs:                 # sums of subpackages are calculated here and stored nowhere
-        a["children"] = [{f: x[f] for f in ("id", "name", "status", "kind", "planned_days", "starts_on", "ends_on", "billing")} | {"spent_days": spent.get(x["id"], 0), "responsible": name(x["responsible_id"])}
-                         for x in every if x["parent_id"] == a["id"]]
+        a["children"] = _kids(every, a, spent, name)
         if a["children"]:
             given = [x["planned_days"] for x in a["children"] if x["planned_days"] is not None]
             a["planned_days"] = offer.total(given) if given else a["planned_days"]
             spent[a["id"]] = offer.total([spent.get(a["id"], 0)] + [x["spent_days"] for x in a["children"]])
         a["strand"] = lanes.get(a["strand_id"], "")
         a["criteria"] = _rows(k, "SELECT id, text, done_on FROM criterion WHERE package_id = ? AND deleted IS NULL ORDER BY position, created", a["id"])
-    kinds = [{f: a[f] for f in ("id", "name", "contract_id", "status")} | {"spent_days": offer.total([spent.get(x["id"], 0) for x in every if a["id"] in (x["id"], x["parent_id"])])} for a in every if not a["parent_id"] and a["kind"] == "category"]
+    kinds = [{f: a[f] for f in ("id", "name", "kind", "contract_id", "status", "billing")} | {"children": _kids(every, a, spent, name)} | {"spent_days": offer.total([spent.get(x["id"], 0) for x in every if a["id"] in (x["id"], x["parent_id"])])} for a in every if not a["parent_id"] and a["kind"] == "category"]
     for i, a in enumerate(packs, 1):
         a.update(number=i, responsible=name(a["responsible_id"]), approved_by=name(a["approved_by_id"]), spent_days=spent.get(a["id"], 0),
                  after=[r[0] for r in k.db.execute("SELECT predecessor_id FROM package_dependency WHERE package_id = ?", (a["id"],)) if r[0] in ids],
@@ -1539,14 +1645,20 @@ def view(k, project):
                                                                            "WHERE w.projekt_id = ? AND t.deleted IS NULL AND w.deleted IS NULL ORDER BY t.worked_on DESC, t.created DESC", pid)]
     out["log"] = [dict(r, owner=name(r["owner_id"])) for r in _rows(k, "SELECT * FROM log_entry WHERE projekt_id = ? AND deleted IS NULL ORDER BY status = 'closed', due_on IS NULL, due_on, number DESC", pid)]
     out["evaluations"] = _rows(k, "SELECT * FROM evaluation WHERE projekt_id = ? AND deleted IS NULL ORDER BY evaluated_on DESC, created DESC", pid)
+    out["main"] = first and {f: first[f] for f in ("id", "kind", "minutes_per_day", "rounding_minutes")}
+    time_booking.enrich(k, out)
+    out["places"] = time_booking.places(k, pid)
+    out["unbooked"] = time_booking.unbooked(out)
     out["costs"] = offer.costs(out)
     out["versions"], ok = _versions(k, out)
-    out["accepted"] = ok
+    out["accepted"] = ok = contracts.agreed(k, out, ok)
     out["effort"] = offer.effort(out)
     number = out["plan"].get("offer_number") or offer.next_number(_numbers(k, pid) + [r["number"] for r in out["versions"] if r["kind"] == "offer"])
     out["offer"] = {"number": number, "version": _next_version(k, pid, "offer", number), "difference": offer.difference(ok, out) if ok else None, "gaps": offer.gaps(out)}
     out["summary"] = _summary(out)
     out["contracts"] = contracts.view(k, out)
+    out["invoices"], out["changes"], out["evidence"] = invoices.of_project(k, pid), change_requests.of_project(k, out), evidence.of_project(k, pid)
+    out["finance"] = project_finance.view(out)
     out["strands"], out["open_tasks"] = strands.view(k, out, _today())
     out["facts_now"] = _rows(k, "SELECT * FROM valid_fact WHERE projekt_id = ? AND deleted IS NULL AND ended_on IS NULL ORDER BY position, created", pid)
     out["states"] = _rows(k, "SELECT id, text, stated_on, source FROM current_state WHERE projekt_id = ? AND deleted IS NULL ORDER BY stated_on DESC, created DESC, rowid DESC LIMIT 30", pid)
@@ -1820,8 +1932,15 @@ def _markdown_costs(v):
               "| Monat | Tage | davon abrechenbar |", "|---|---|---|"]
         months = sorted({t["worked_on"][:7] for t in v["entries"]}, reverse=True)
         L += ["| %s.%s | %s | %s |" % (m[5:], m[:4], _num(offer.total(t["days"] for t in v["entries"] if t["worked_on"][:7] == m)), _num(offer.total(t["days"] for t in v["entries"] if t["worked_on"][:7] == m and t["billable"])) or "0") for m in months]
-        L += ["", "| Datum | Arbeitspaket | Person | Tage | Tätigkeit |", "|---|---|---|---|---|"]
-        L += ["| %s |" % " | ".join(_cell(x) for x in (_day(t["worked_on"]), t["package"], t["person"], _num(t["days"]) + ("" if t["billable"] else " (nicht abrechenbar)"), t["activity"])) for t in v["entries"][:200]]
+        L += ["", "| Datum | Arbeitspaket | Person | Zeit | Tage | Tätigkeit | Rechnung |", "|---|---|---|---|---|---|---|"]
+        L += ["| %s |" % " | ".join(_cell(x) for x in (_day(t["worked_on"]), t["package"], t["person"], time_booking.hours(t["minutes"]), _num(t["days"]) + ("" if t["billable"] else " (nicht abrechenbar)"), t["activity"], t["invoice_number"])) for t in v["entries"][:200]]
+    if v["changes"]:
+        L += ["", "| Änderungsantrag | Stand | Unterschied netto | Entschieden am |", "|---|---|---|---|"]
+        L += ["| %s |" % " | ".join(_cell(x) for x in ("%d. %s" % (r["number"], r["title"]), {"draft": "in Vorbereitung", "sent": "beim Kunden", "accepted": "vereinbart", "rejected": "abgelehnt"}[r["status"]], offer.money(r["after"]["net_cents"] - r["before"]["net_cents"]), _day(r["decided_on"]))) for r in v["changes"]]
+    bills = [r for r in v["invoices"] if r["status"] != "draft"]
+    if bills:
+        L += ["", "| Rechnung | Datum | Fällig am | Stand | Betrag netto |", "|---|---|---|---|---|"]
+        L += ["| %s |" % " | ".join(_cell(x) for x in (r["number"], _day(r["issued_on"]), _day(r["due_on"]), {"open": "offen", "part": "teilweise bezahlt", "late": "überfällig", "paid": "bezahlt", "cancelled": "storniert", "cancellation": "Stornorechnung"}[r["state"]], offer.money(r["net_cents"]))) for r in bills]
     return L
 
 

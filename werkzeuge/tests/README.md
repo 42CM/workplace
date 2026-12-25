@@ -5,6 +5,7 @@ Alle Tests laufen auf einer Wegwerf-Kopie, nie auf einem echten Vault. Der Tests
 ```
 python werkzeuge/tests/regeltest.py
 python werkzeuge/tests/modeltest.py
+python werkzeuge/tests/billingtest.py
 python werkzeuge/tests/teststand.py <arbeitsordner> --port 8801
 node werkzeuge/tests/rueckfalltest.js http://127.0.0.1:8801 <arbeitsordner> <ergebnisordner>
 node werkzeuge/tests/klicktest.js http://127.0.0.1:8801 <ergebnisordner>
@@ -19,6 +20,7 @@ node werkzeuge/tests/projecttest.js http://127.0.0.1:8801 <arbeitsordner> <ergeb
 node werkzeuge/tests/projectdesktest.js http://127.0.0.1:8801 <arbeitsordner> <ergebnisordner>
 node werkzeuge/tests/projectboardtest.js http://127.0.0.1:8801 <arbeitsordner> <ergebnisordner>
 node werkzeuge/tests/projectoffertest.js http://127.0.0.1:8801 <arbeitsordner> <ergebnisordner>
+node werkzeuge/tests/projectbillingtest.js http://127.0.0.1:8801 <arbeitsordner> <ergebnisordner>
 node werkzeuge/tests/projectpicturetest.js http://127.0.0.1:8801 <arbeitsordner> <ergebnisordner>
 node werkzeuge/tests/focustest.js http://127.0.0.1:8801 <arbeitsordner> <ergebnisordner>
 node werkzeuge/tests/ersterstart.js http://127.0.0.1:8802 <arbeitsordner-neu> <ergebnisordner>      # Teststand mit --neu
@@ -41,6 +43,8 @@ node werkzeuge/tests/inboxtest.js http://127.0.0.1:8801 <arbeitsordner> <ergebni
 | `praesentationstest.js` | Editor: Vollbild und Präsentation mit Klick, Tasten und automatischem Lauf, zwei Seiten nebeneinander, ausgeblendete Folien, Rückkehr in den Editor (unter einer Minute) |
 | `projecttest.js` | Fenster „Projektmanagement“: Vorschläge der KI, Pakete, Aufgaben, Personen, Ziele, Zeitplan, Haken aus Obsidian, Unterlage über die Inbox, Löschen und Rückgängig, verglichen mit Notiz und Projektplan auf der Platte (unter einer Minute) |
 | `modeltest.py` | Datenmodell der Projekte: Zufallsfolgen aus Anlegen, Ändern, Löschen, Zusammenlegen und Zurücknehmen, nach jedem Schritt die Prüfung der Verweise (unter einer Minute) |
+| `billingtest.py` | Buchen und Abrechnen ohne Oberfläche: Rundung, Sätze, Rahmenvertrag mit Abruf, Änderungsantrag, Rechnung, Storno, Zahlung, Nachweise, dazu zufällige Folgen mit Nachrechnen (unter einer Minute) |
+| `projectbillingtest.js` | Dasselbe über die Oberfläche: Angaben für Rechnungen, Stunden einsprechen und buchen, Änderung mit Zustimmung, Rechnung mit Dateien, Zahlung, Storno, Nachweis, verglichen mit Datenbank und Dateien (unter zwei Minuten) |
 | `projectboardtest.js` | Board mit Maus und Tastatur, Karte mit Kriterien, Stränge, Team mit Nachfrage bei ähnlichen Namen, Auftrag mit Ordner, Dateien und Fristen (unter einer Minute) |
 | `projectdesktest.js` | Projektseite: Lage, Stränge und offene Punkte, Auftrag, Ordneransicht, Reiter mit dem Projektmanagement, Projektwahl, Menüpunkt mit allen Aufträgen, Prüfseite mit gestörten Verweisen (unter zwei Minuten) |
 | `projectoffertest.js` | Angebot und Kosten, Fassungen als Word, Aufwand, Logbuch, Änderungsantrag, Messwerte, Auswertung, Erfahrungen, Abschlussbericht: bedienen und mit Datenbank und Dateien vergleichen (unter zwei Minuten) |

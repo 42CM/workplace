@@ -108,4 +108,3 @@ document.addEventListener("submit", e => { const f = e.target, k = f.dataset.new
 document.addEventListener("dragover", e => { const z = !bdDrag && e.target.closest && e.target.closest("[data-dir]"); if(z){ e.preventDefault(); z.classList.add("over") } }); document.addEventListener("dragleave", e => { const z = e.target.closest && e.target.closest("[data-dir]"); if(z && !z.contains(e.relatedTarget)) z.classList.remove("over") });
 document.addEventListener("drop", e => { const z = !bdDrag && e.target.closest && e.target.closest("[data-dir]"); if(z && e.dataTransfer.files.length){ e.preventDefault(); z.classList.remove("over"); toFolder(z.dataset.dir, [...e.dataTransfer.files]) } });
 
-projectOpen(name, Q.get("at") || "");

@@ -7,10 +7,12 @@ Every finding is {"art", "text", "id", "tun"}; "tun" says what a click may repai
 import json
 
 import contracts
+import invoices
 import kern as K
 import project_plan
 import project_schema as schema
 import strands
+import time_booking
 
 # (table, column, target, may be cleared with a click, name of the record)
 REFERENCES = (
@@ -20,8 +22,9 @@ REFERENCES = (
     ("log_entry", "owner_id", "person", True, "text"), ("goal", "accepted_by_id", "person", True, "text"), ("valid_fact", "strand_id", "strand", True, "text"),
     ("time_entry", "person_id", "person", False, "activity"))
 LINKS = (("package_dependency", "package_id", "work_package"), ("package_dependency", "predecessor_id", "work_package"), ("package_task", "package_id", "work_package"),
-         ("task_strand", "strand_id", "strand"), ("package_member", "package_id", "work_package"), ("goal_package", "package_id", "work_package"), ("goal_package", "goal_id", "goal"))
-WHAT = {"milestone": "Der Meilenstein", "strand": "Der Strang", "contract": "Der Auftrag", "work_package": "Das Arbeitspaket", "person": "Die Person", "organisation": "Die Organisation", "goal": "Das Ziel"}
+         ("task_strand", "strand_id", "strand"), ("package_member", "package_id", "work_package"), ("goal_package", "package_id", "work_package"), ("goal_package", "goal_id", "goal"),
+         ("evidence_use", "evidence_id", "evidence"), ("evidence_use", "contract_id", "contract"))
+WHAT = {"milestone": "Der Meilenstein", "strand": "Der Strang", "contract": "Der Auftrag", "work_package": "Das Arbeitspaket", "person": "Die Person", "organisation": "Die Organisation", "goal": "Das Ziel", "evidence": "Der Nachweis"}
 
 
 def _rows(k, sql, *args):
@@ -84,11 +87,11 @@ def _bookings(k, names, live):
         day = contracts.minutes_per_day(k, r["package_id"])
         if not r["minutes"] or abs(r["days"] * day - r["minutes"]) > 1:
             out.append({"art": "buchung", "text": "%s, „%s“ am %s: Tage und Minuten passen nicht zusammen." % (names[r["projekt_id"]], r["name"], project_plan._day(r["worked_on"])), "id": r["id"], "tun": {"op": "minutes", "id": r["id"], "project": r["projekt_id"]}})
-        c = k.db.execute("SELECT * FROM contract WHERE id = ?", (r["contract_id"],)).fetchone() if r["contract_id"] else contracts.main(k, r["projekt_id"])
-        if r["billable"] and c and c["kind"] in ("time", "framework") and not r["rate_id"] and not contracts.day_rate(k, c["id"], r["worked_on"]):
+        c = contracts.of_package(k, r["package_id"])
+        if r["billable"] and c and c["kind"] in ("time", "framework") and not (contracts.pick_rate(contracts.rates_of(k, c["id"]), r["person_id"], r["worked_on"], r["rate_id"]) or {}).get("cents"):
             without[r["projekt_id"]] = without.get(r["projekt_id"], 0) + 1
     for pid, n in without.items():
-        out.append({"art": "buchung", "text": "%s: %d abrechenbare %s ohne Satz. Trag unter „Angebot“ einen Tagessatz ein." % (names[pid], n, "Buchung" if n == 1 else "Buchungen"), "id": pid, "tun": {"op": "project", "id": pid, "name": names[pid], "page": "costs"}})
+        out.append({"art": "buchung", "text": "%s: %d abrechenbare %s ohne Satz. Trag unter „Auftrag“ einen Stunden- oder Tagessatz ein." % (names[pid], n, "Buchung" if n == 1 else "Buchungen"), "id": pid, "tun": {"op": "project", "id": pid, "name": names[pid], "page": "contract"}})
     for r in _rows(k, "SELECT DISTINCT w.name, w.projekt_id, w.id FROM time_entry t JOIN work_package w ON w.id = t.package_id JOIN work_package c ON c.parent_id = w.id WHERE t.deleted IS NULL AND w.deleted IS NULL AND c.deleted IS NULL"):
         out.append({"art": "buchung", "text": "%s, „%s“: Aufwand ist auf ein Paket mit Unterpaketen gebucht." % (names[r["projekt_id"]], r["name"]), "id": r["id"], "tun": None})
     for r in _rows(k, "SELECT DISTINCT w.name, w.projekt_id, w.id FROM time_entry t JOIN work_package w ON w.id = t.package_id WHERE t.deleted IS NULL AND w.deleted IS NOT NULL"):
@@ -97,12 +100,21 @@ def _bookings(k, names, live):
 
 
 def _invoices(k, names, live):
-    """Booked minutes behind a line must be what the line charges."""
+    """Lines and the bookings behind them, frozen content and lines, and nothing billed twice."""
     out = []
-    for r in _rows(k, "SELECT l.*, i.number, c.projekt_id, c.minutes_per_day, (SELECT sum(t.minutes) FROM time_entry t WHERE t.invoice_line_id = l.id AND t.deleted IS NULL) AS booked "
-                      "FROM invoice_line l JOIN invoice i ON i.id = l.invoice_id JOIN contract c ON c.id = i.contract_id WHERE l.deleted IS NULL AND i.deleted IS NULL AND i.status <> 'cancelled'"):
-        if r["projekt_id"] in live and r["booked"] and r["unit"] in ("hour", "day") and abs(r["quantity"] * (60 if r["unit"] == "hour" else r["minutes_per_day"]) - r["booked"]) > 1:
-            out.append({"art": "buchung", "text": "%s, Rechnung %s: Die Position „%s“ weicht von den Buchungen dahinter ab." % (names[r["projekt_id"]], r["number"] or "im Entwurf", r["text"]), "id": r["invoice_id"], "tun": None})
+    add = lambda r, text: out.append({"art": "rechnung", "text": "%s, Rechnung %s: %s" % (names[r["projekt_id"]], r["number"] or "im Entwurf", text), "id": r["invoice_id"], "tun": None})
+    for r in _rows(k, "SELECT l.*, i.number, i.status, c.projekt_id, c.minutes_per_day, (SELECT sum(t.minutes) FROM time_entry t WHERE t.invoice_line_id = l.id AND t.deleted IS NULL) AS booked "
+                      "FROM invoice_line l JOIN invoice i ON i.id = l.invoice_id JOIN contract c ON c.id = i.contract_id WHERE l.source = 'time' AND l.deleted IS NULL AND i.deleted IS NULL AND i.status <> 'cancelled' AND i.cancels_id IS NULL"):
+        if r["projekt_id"] in live and r["quantity"] != time_booking.quantity(r["booked"] or 0, r["unit"], r["minutes_per_day"]):
+            add(r, "Die Position „%s“ weicht von den Buchungen dahinter ab." % r["text"])
+    for r in _rows(k, "SELECT i.id AS invoice_id, i.number, i.snapshot, c.projekt_id FROM invoice i JOIN contract c ON c.id = i.contract_id WHERE i.deleted IS NULL AND i.status <> 'draft'"):
+        total = sum(invoices.line_cents(l["quantity"], l["price_cents"]) for l in _rows(k, "SELECT * FROM invoice_line WHERE invoice_id = ? AND deleted IS NULL", r["invoice_id"]))
+        if r["projekt_id"] in live and (not r["snapshot"] or json.loads(r["snapshot"])["net_cents"] != total):
+            add(r, "Die Summe der Positionen passt nicht zum festgehaltenen Inhalt.")
+    try:
+        invoices.no_double(k)
+    except k.Error as x:
+        out.append({"art": "rechnung", "text": str(x), "id": "", "tun": None})
     return out
 
 

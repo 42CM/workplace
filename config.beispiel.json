@@ -50,6 +50,25 @@
     "backup_max_gb": 0,
     "daily_subfolders": true,
     "no_client_folders": ["Eigene Projekte", "Intern", "Privat"],
-    "internal_series": ["wochenplanung", "jour fixe", "weekly"]
+    "internal_series": ["wochenplanung", "jour fixe", "weekly"],
+    "invoice_format": "JJJJ-NNN",
+    "invoice_start": 1,
+    "invoice_sender": {
+      "name": "<Vorname Nachname>",
+      "company": "",
+      "street": "<Straße und Hausnummer>",
+      "postcode": "<PLZ>",
+      "city": "<Ort>",
+      "phone": "<Telefon>",
+      "email": "rechnung@example.org",
+      "tax_number": "<Steuernummer>",
+      "vat_id": "",
+      "small_business": false,
+      "iban": "<IBAN>",
+      "bic": "",
+      "bank": "",
+      "account_holder": "",
+      "footer": ""
+    }
   }
 }

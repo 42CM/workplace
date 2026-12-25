@@ -44,6 +44,10 @@ import github_update
 import landmarks
 import word_file
 import workplace
+import change_requests
+import evidence
+import invoices
+import time_booking
 import mobil
 import unterwegs
 import hinweis
@@ -129,6 +133,8 @@ APP_DEFAULTS = {
     "doc_hint_docx": "Nimm die passende Vorlage aus meinem Vault, falls vorhanden, und schreib in meinem Stil.",
     "style_file": "", "daily_subfolders": True,
     # Vorlagen und Werkstatt
+    # Rechnungen (ab 2.3.0): eigene Angaben, Steuernummer und Bankverbindung stehen nur hier in der lokalen config.json
+    "invoice_sender": {}, "invoice_format": "JJJJ-NNN", "invoice_start": 1, "invoice_start_year": 0,
     "company": "", "tpl_dir": "", "tpl_roles": {}, "doc_pdf": True, "doc_model": "sonnet",
     "no_client_folders": ["Eigene Projekte", "Intern", "Privat"],
     "internal_series": ["wochenplanung", "jour fixe", "weekly", "^abgesagt", "^sie folgen"],
@@ -2099,7 +2105,7 @@ def contract_files(vault, v):
     return {"base": base, "of": out, "suggested": [] if out else [r for r in near if r not in taken]}
 
 
-def plan_view(cfg, vault, name):
+def plan_view(cfg, vault, name, look=None):
     ui = ui_get(wait=False) or {}
 
     def read(k):
@@ -2116,9 +2122,12 @@ def plan_view(cfg, vault, name):
         v["board"]["tasks"]["open"] += [{"id": t["tid"], "number": 0, "text": t["text"], "person": "", "due": t["due"] or "", "priority": "", "position": None, "strand": "", "package": "", "done_on": "", "path": t["path"]} for t in free]
         v["contacts"] = [r["name"] for r in k.rows("person")]
         v["people_near"] = project_plan.people_near(k, pid)
-        last = k.db.execute("SELECT nr, text FROM protokoll WHERE typ = ? AND ref_id = ? AND zurueck IS NULL AND aktion <> 'zurückgenommen' ORDER BY nr DESC LIMIT 1",
+        last = k.db.execute("SELECT nr, text, aktion FROM protokoll WHERE typ = ? AND ref_id = ? AND zurueck IS NULL AND aktion <> 'zurückgenommen' ORDER BY nr DESC LIMIT 1",
                             (project_plan.LOG_TYPE, pid)).fetchone()
-        v["last"] = {"nr": last["nr"], "text": last["text"]} if last else None
+        v["last"] = {"nr": last["nr"], "text": last["text"]} if last and last["aktion"] not in project_plan.FINAL else None
+        at = look if isinstance(look, dict) else {}
+        v["look"] = time_booking.look(v, str(at.get("day") or ""), str(at.get("person") or ""))
+        v["next_number"] = invoices.next_number(k, invoice_numbers(cfg))
         return project_plan.review(k, v)
     v = workplace.kern_read(vault, read)
     if not v["plan"].get("objective") and v["plan"].get("objective_note") is None and v["project"]["path"]:      # vor dem ersten Eintrag: Ziel von der Pinnwand zeigen
@@ -2131,6 +2140,12 @@ def plan_view(cfg, vault, name):
     v["templates"] = [{"rel": f["rel"], "name": f["name"]} for f in offer_templates(vault, cfg, v["project"]["kunde"])]
     v["me"] = (cfg["app"].get("user_name") or "").strip()
     v["folders"] = contract_files(vault, v)
+    own = invoice_sender(cfg)
+    v["invoice_setup"] = {"missing": [g["text"] for g in invoices.gaps(invoices.EMPTY | {"seller": own}) if g["at"] == "sender"], "small_business": own["small_business"]}
+    for x in v["invoices"]:
+        x["files"] = {f: x[f + "_path"] for f in ("file", "xml", "pdf", "sheet") if x[f + "_path"] and (vault / x[f + "_path"]).is_file()}
+    for x in v["evidence"]:
+        x["file"] = bool(x["file_path"]) and (vault / x["file_path"]).is_file()
     for x in v["versions"]:
         x["file"] = bool(x["file_path"]) and (vault / x["file_path"]).is_file()
     v["job"] = _plan_jobs.get(v["project"]["id"])
@@ -2160,6 +2175,26 @@ def plan_sender(cfg):
     return {"name": str(A.get("user_name") or "").strip(), "company": str(A.get("company") or "").strip()}
 
 
+def invoice_sender(cfg):
+    """Own details for invoices. They stand only in the settings of this computer, name and company come from the profile when they are empty."""
+    A = cfg.get("app") or {}
+    try:
+        s = invoices.clean_sender(A.get("invoice_sender") or {})
+    except ValueError:                  # somebody edited the file by hand: the wrong value counts as missing
+        s = dict(invoices.clean_sender({}), **{f: x for f, x in (A.get("invoice_sender") or {}).items() if f in invoices.SENDER and f not in ("iban", "vat_id", "email")})
+    s["name"], s["company"] = s["name"] or str(A.get("user_name") or "").strip(), s["company"] or str(A.get("company") or "").strip()
+    return s
+
+
+def invoice_numbers(cfg):
+    A = cfg.get("app") or {}
+    try:
+        fmt = invoices.check_format(A.get("invoice_format"))
+    except ValueError:
+        fmt = invoices.DEFAULT_FORMAT
+    return {"format": fmt, "start": A.get("invoice_start") or 1, "start_year": A.get("invoice_start_year") or None}
+
+
 def offer_templates(vault, cfg, client=""):
     """Word templates for the offer: the own ones first, then those of the client."""
     tpl = vorlagen.status(vault, cfg, client)
@@ -2167,11 +2202,12 @@ def offer_templates(vault, cfg, client=""):
     return sorted(L, key=lambda f: f["role"] != "angebot" and "angebot" not in f["name"].lower())
 
 
-def offer_file(vault, cfg, k, name, title, blocks, template=""):
-    """Write a Word file into the folder "Dokumente" of the project. Returns the path in the vault. Never replaces a file."""
+def offer_file(vault, cfg, k, name, title, blocks, template="", folder="", text=None):
+    """Write a Word file into the folder "Dokumente" of the project, or into the given one. Returns the path in the vault. Never replaces a file.
+    text: write this as XML instead."""
     p = k.get("projekt", project_plan.project_id(k, name))
     d = p["notiz_pfad"].rsplit("/", 1)[0] if "/" in (p["notiz_pfad"] or "") else ""
-    folder = vorlagen.out_dir(vault, k.name_of("organisation", p["kunde_id"]), d)
+    folder = folder if folder and c.inside(vault, vault / folder) and (vault / folder).is_dir() else vorlagen.out_dir(vault, k.name_of("organisation", p["kunde_id"]), d)
     tpl = None
     if template:
         tpl = vault / template
@@ -2179,16 +2215,21 @@ def offer_file(vault, cfg, k, name, title, blocks, template=""):
             raise c.Conflict("Die Vorlage „%s“ gibt es nicht mehr. Bitte eine andere wählen." % template.split("/")[-1])
     stem = "%s_%s" % (dt.date.today().strftime("%y-%m-%d"), vorlagen.safe_name(title))
     for n in range(1, 200):
-        rel = "%s/%s%s.docx" % (folder, stem, "" if n == 1 else " (%d)" % n)
+        rel = "%s/%s%s.%s" % (folder, stem, "" if n == 1 else " (%d)" % n, "docx" if text is None else "xml")
         try:
-            word_file.write(vault / rel, blocks, tpl)
+            if text is None:
+                word_file.write(vault / rel, blocks, tpl)
+            else:
+                (vault / rel).parent.mkdir(parents=True, exist_ok=True)
+                with open(vault / rel, "x", encoding="utf-8", newline="\n") as f:
+                    f.write(text)
             return rel
         except FileExistsError:
             continue
         except word_file.TemplateError as ex:
             raise c.Conflict(str(ex))
         except OSError as ex:
-            raise c.Conflict("Die Word-Datei ließ sich nicht schreiben: %s" % (ex.strerror or ex))
+            raise c.Conflict("Die Datei ließ sich nicht schreiben: %s" % (ex.strerror or ex))
     raise c.Conflict("Im Ordner liegen schon zu viele Dateien mit diesem Namen.")
 
 
@@ -2242,6 +2283,138 @@ def offer_act(cfg, vault, name, op, s):
         rid = project_plan.add_version(k, name, "timesheet", "%s bis %s" % (offer.day(a), offer.day(b)), {"date": dt.date.today().isoformat(), "from": a, "to": b, "blocks": B}, None, rel)
         return {"id": rid, "file": rel}
     return workplace.kern_read(vault, run)
+
+
+BOOKING = ("book", "book_copy")
+INVOICING = ("invoice_new", "invoice_edit", "invoice_line", "invoice_drop", "invoice_issue", "invoice_cancel", "invoice_pay", "invoice_sent", "invoice_files", "invoice_pdf")
+REQUESTS = ("request_new", "request_edit", "request_drop", "request_status", "request_withdraw", "request_word")
+EVIDENCE = ("evidence_save", "evidence_remove", "evidence_use")
+
+
+def book_act(k, name, op, s, data):
+    """One booking: new, changed, or the copy of an earlier one on another day."""
+    rid, pid = s("id"), project_plan.project_id(k, name)
+    if op == "book_copy":
+        t = project_plan._row(k, "time_entry", {"id": rid})
+        if not t or t["deleted"] or project_plan._owner(k, "time_entry", t) != pid:
+            raise c.Conflict("Eintrag nicht gefunden. Bitte neu laden.")
+        d = {f: t[f] for f in ("package_id", "activity", "billable", "rate_id")}
+        d.update(person_id=k.name_of("person", t["person_id"]), worked_on=s("day") or dt.date.today().isoformat())
+        d.update({"start": t["started_at"][11:16], "end": t["ended_at"][11:16]} if t["started_at"] else {"minutes": t["minutes"]})
+        rid = ""
+    else:
+        d = dict(data)
+    package = str(d.pop("package_id", "") or "")
+    row = project_plan._row(k, "work_package", {"id": package}) if package else None
+    if not row or row["deleted"] or row["projekt_id"] != pid:
+        raise c.Conflict("Bitte wählen, worauf gebucht wird.")
+    with k.lock, k._tx():
+        v, note = time_booking.values(k, package, d)
+        new = project_plan.save(k, name, "time_entry", dict(v, package_id=package), rid or None)
+    same = time_booking.overlaps(project_plan.view(k, name), new)
+    if same:
+        note = (note + " Zur selben Zeit steht schon „%s“ im Reporting." % same[0]["package"]).strip()
+    return {"id": new, "note": note}
+
+
+def invoice_files(vault, cfg, k, name, rid):
+    """Word file, electronic invoice and timesheet of an issued invoice, from its frozen content. Existing files stay, missing ones are written again."""
+    pid = project_plan.project_id(k, name)
+    r = invoices._invoice(k, pid, rid, "issued", "paid", "cancelled")
+    o, folder = json.loads(r["snapshot"]), (project_plan._row(k, "contract", {"id": r["contract_id"]}) or {}).get("folder") or ""
+    title, sheet = "%s %s" % (o["number"], o["project"]), invoices.sheet(o) if not o.get("cancels") else []
+    missing = lambda f: not r[f] or not (vault / r[f]).is_file()
+    made = {}
+    if missing("file_path"):
+        made["file_path"] = offer_file(vault, cfg, k, name, ("Stornorechnung " if o.get("cancels") else "Rechnung ") + title, invoices.blocks(o), folder=folder)
+    if missing("xml_path"):
+        made["xml_path"] = offer_file(vault, cfg, k, name, "E-Rechnung " + title, None, folder=folder, text=r["xml"])
+    if sheet and missing("sheet_path"):
+        made["sheet_path"] = offer_file(vault, cfg, k, name, "Leistungsnachweis zu " + title, sheet, folder=folder)
+    if made:
+        invoices.set_files(k, name, rid, **made)
+    return dict({f: r[f] for f in ("file_path", "xml_path", "sheet_path")}, **made)
+
+
+def invoice_act(cfg, vault, name, op, s, req, data):
+    def run(k):
+        rid = s("id")
+        if op == "invoice_new":
+            keys = [str(x) for x in req["keys"]] if isinstance(req.get("keys"), list) else None
+            return {"id": invoices.create(k, name, s("contract"), s("source"), s("from"), s("to"), keys, invoice_sender(cfg)["small_business"])}
+        if op == "invoice_edit":
+            return {"id": invoices.edit(k, name, rid, data) or rid}
+        if op == "invoice_line":
+            return {"id": rid, "line": invoices.edit_line(k, name, rid, s("line"), data)}
+        if op == "invoice_drop":
+            return invoices.drop(k, name, rid, s("line"))
+        if op == "invoice_pay":
+            return invoices.pay(k, name, rid, s("day"), req.get("cents"))
+        if op == "invoice_sent":
+            return invoices.sent(k, name, rid, s("day"))
+        if op == "invoice_pdf":
+            return invoice_files(vault, cfg, k, name, rid)["file_path"]
+        if op == "invoice_issue":
+            if s("number") and s("number") != invoices.next_number(k, invoice_numbers(cfg)):      # another window was faster: people confirm the number they saw
+                raise c.Conflict("Die nächste Rechnungsnummer hat sich geändert. Bitte noch einmal prüfen.")
+            invoices.issue(k, name, rid, invoice_sender(cfg), invoice_numbers(cfg))
+        elif op == "invoice_cancel":
+            rid = invoices.cancel(k, name, rid, s("reason"), invoice_sender(cfg), invoice_numbers(cfg))
+        try:                    # the invoice stands in the database by now, a locked folder must not hide that
+            return dict(invoice_files(vault, cfg, k, name, rid), id=rid)
+        except (c.Conflict, OSError) as ex:
+            return {"id": rid, "problem": "Die Rechnung ist gespeichert, aber die Dateien fehlen noch: %s" % ex}
+    out = workplace.kern_read(vault, run)
+    if op == "invoice_pdf":             # Word needs seconds for it, the database stays free meanwhile
+        pdf = vorlagen.pdf_export(vault, out)
+        workplace.kern_read(vault, lambda k: invoices.set_files(k, name, s("id"), pdf_path=pdf))
+        out = {"id": s("id"), "file": pdf}
+    return out
+
+
+def request_act(cfg, vault, name, op, s, req, data):
+    def run(k):
+        rid = s("id")
+        if op == "request_new":
+            return {"id": change_requests.create(k, name, s("title"), s("contract"), s("reason"), s("log"))}
+        if op == "request_edit":
+            return {"id": rid, "target": change_requests.change(k, name, rid, s("table"), s("target"), data, req.get("head") if isinstance(req.get("head"), dict) else None)}
+        if op == "request_drop":
+            return change_requests.drop(k, name, rid, s("item"))
+        if op == "request_status":
+            return change_requests.set_status(k, name, rid, s("status"), s("day"), s("person"))
+        if op == "request_withdraw":
+            return change_requests.withdraw(k, name, rid) and None
+        v = project_plan.view(k, name)
+        r = next((x for x in v["changes"] if x["id"] == rid), None)
+        if not r or not r["items"]:
+            raise c.Conflict("In diesem Antrag steht noch keine Änderung.")
+        B, folder = change_requests.blocks(v, r, plan_sender(cfg)), next((x["folder"] for x in v["contracts"] if x["id"] == r["contract_id"]), "")
+        rel = offer_file(vault, cfg, k, name, "Änderungsantrag %d %s" % (r["number"], v["project"]["name"]), B, v["plan"].get("offer_template") or "", folder)
+        return {"id": rid, "file": rel}
+    return workplace.kern_read(vault, run)
+
+
+def evidence_act(vault, op, s, req, data, name=""):
+    def run(k):
+        if op == "evidence_save":
+            f = str(data.get("file_path") or "")
+            if f and (not c.inside(vault, vault / f) or not (vault / f).is_file()):
+                raise c.Conflict("Die Datei liegt nicht im Vault.")
+            with k.lock, k._tx():
+                rid = evidence.save(k, data, s("id"))
+                if s("contract") and name:
+                    evidence.use(k, name, rid, s("contract"), True)
+            return rid
+        if op == "evidence_remove":
+            return evidence.remove(k, s("id"))
+        return evidence.use(k, name, s("id"), s("contract"), bool(req.get("on")))
+    return workplace.kern_read(vault, run)
+
+
+def evidence_dir(vault):
+    """Files of evidence belong to no project, so they have a folder of their own."""
+    return vault / c.PATHS["cockpit"] / ("Evidence" if ui_lang() == "en" else "Nachweise")
 
 
 def task_key(t):
@@ -2389,7 +2562,25 @@ def plan_act(cfg, req):
     if op == "view":
         if _aufr["sig"] is None:
             aufr_summary(vault)
-        return plan_view(cfg, vault, name)
+        return plan_view(cfg, vault, name, req.get("look"))
+    if op == "time_parse":                      # a spoken or typed sentence fills the form, booking is another click
+        def parse(k):
+            v = project_plan.view(k, name)
+            L = [(p["id"], p["name"], p["top_name"] if p["sub"] else "") for p in v["places"]]
+            return {"parsed": time_booking.understand(s("text"), L, sorted({r["name"] for r in k.rows("person")}, key=len, reverse=True))}
+        return workplace.kern_read(vault, parse)
+    if op == "invoice_propose":
+        return workplace.kern_read(vault, lambda k: invoices.propose(k, project_plan.view(k, name), s("contract"), s("source"), s("from"), s("to"), invoice_sender(cfg)["small_business"]))
+    if op == "invoice_show":
+        return workplace.kern_read(vault, lambda k: invoices.show(k, name, s("id"), invoice_sender(cfg), invoice_numbers(cfg)))
+    if op == "request_show":
+        def show(k):
+            v = project_plan.view(k, name)
+            r = next((x for x in v["changes"] if x["id"] == s("id")), None)
+            if not r:
+                raise c.Conflict("Änderungsantrag nicht gefunden. Bitte neu laden.")
+            return {"blocks": change_requests.blocks(v, r, plan_sender(cfg)), "title": r["title"]}
+        return workplace.kern_read(vault, show)
     if op == "voice":
         plan_voice(cfg, vault, name, req.get("text"))
         return plan_view(cfg, vault, name)
@@ -2442,6 +2633,16 @@ def plan_act(cfg, req):
     elif op == "offer_show":
         x = workplace.kern_read(vault, lambda k: project_plan.version_content(k, name, s("id")))
         return {"blocks": offer.blocks(x["content"]) if x["kind"] == "offer" else x["content"]["blocks"], "title": x["number"], "version": x["version"]}
+    elif op in BOOKING:
+        new = workplace.kern_read(vault, lambda k: book_act(k, name, op, s, data))
+    elif op in INVOICING:
+        new = invoice_act(cfg, vault, name, op, s, req, data)
+        notes = True
+    elif op in REQUESTS:
+        new = request_act(cfg, vault, name, op, s, req, data)
+        notes = True
+    elif op in EVIDENCE:
+        new = evidence_act(vault, op, s, req, data, name)
     elif op in ("offer_fix", "offer_word", "offer_status", "timesheet", "change_word", "report_word"):
         new = offer_act(cfg, vault, name, op, s)
         notes = True
@@ -2487,7 +2688,7 @@ def plan_act(cfg, req):
     plan_export_soon(cfg)
     if notes:
         ui_refresh_soon()
-    return dict(plan_view(cfg, vault, name), new=new)
+    return dict(plan_view(cfg, vault, name, req.get("look")), new=new)
 
 
 def team_person(vault, name, data, anyway):
@@ -2542,8 +2743,17 @@ def contracts_overview(cfg):
     if not workplace.kern_on(vault):
         raise c.Conflict("Diese Seite braucht die Datenbank. Einrichten unter Einstellungen › Datenbank.")
     r = workplace.kern_read(vault, lambda k: contracts.overview(k, project_plan.view))
-    for x in r["offers"]:
+    r.update(workplace.kern_read(vault, lambda k: {"billing": invoices.overview(k), "proof": evidence.overview(k)}))
+    for x in r["offers"] + r["proof"]["evidence"]:
         x["file"] = bool(x["file_path"]) and (vault / x["file_path"]).is_file()
+    for x in r["billing"]["invoices"]:
+        if x["state"] in ("open", "part", "late") and x["due_on"]:
+            r["coming"].append({"kind": "invoice", "id": x["id"], "text": x["number"], "due_on": x["due_on"], "late": x["state"] == "late", "project": x["project"]})
+    for x in r["proof"]["evidence"]:
+        if x["state"] in ("soon", "expired"):
+            r["coming"].append({"kind": "evidence", "id": x["id"], "text": x["name"], "due_on": x["valid_until"], "late": x["state"] == "expired", "project": x["uses"][0]["project"] if x["uses"] else ""})
+    r["coming"] = sorted(r["coming"], key=lambda x: x["due_on"])[:40]
+    r["invoice_setup"] = [g["text"] for g in invoices.gaps(invoices.EMPTY | {"seller": invoice_sender(cfg)}) if g["at"] == "sender"]
     return r
 
 
@@ -8061,6 +8271,18 @@ def settings_save(req):
             v = {"skin": col(v.get("skin")), "hair": col(v.get("hair")),
                  "st": v.get("st") if v.get("st") in ("short", "side", "long", "curly", "bun", "pony", "buzz", "bald") else "short",
                  "beard": bool(v.get("beard")), "glasses": bool(v.get("glasses"))}
+        elif k == "invoice_start_year":         # setzt nur die App, siehe unten
+            continue
+        elif k == "invoice_sender":
+            try:
+                v = invoices.clean_sender(v if isinstance(v, dict) else {})
+            except ValueError as ex:
+                raise c.Conflict(str(ex))
+        elif k == "invoice_format":
+            try:
+                v = invoices.check_format(v)
+            except ValueError as ex:
+                raise c.Conflict(str(ex))
         elif k == "leser":          # Leserrollen: Name und Blickwinkel, höchstens 20
             v = [{"name": str(x.get("name") or "").strip()[:60], "blick": str(x.get("blick") or "").strip()[:400]}
                  for x in (v if isinstance(v, list) else []) if isinstance(x, dict) and str(x.get("name") or "").strip()][:20]
@@ -8074,6 +8296,11 @@ def settings_save(req):
         elif isinstance(dv, str) and k not in ("prep_evening", "prep_from", "prep_until", "whisper_model", "claude_target", "lunch", "backup_every", "backup_scope", "backup_time", "backup_dir", "open_with", "tpl_dir", "doc_model"):
             v = "" if v is None else str(v)
         patch[k] = v
+        if k == "invoice_start":
+            if not 1 <= v <= 10 ** 9:
+                raise c.Conflict("Die laufende Nummer beginnt frühestens bei 1.")
+            if v != (A.get(k) or 1):
+                patch["invoice_start_year"] = dt.date.today().year          # der Startwert gilt für das Jahr, in dem er eingetragen wurde
     if "routines" in req:
         r = {}
         for x in (req["routines"] if isinstance(req["routines"], list) else []):
@@ -8303,7 +8530,7 @@ class Handler(c.Handler):
                 page = lang_page("project-window.html" if path == "/project" else "project-picture.html").decode("utf-8").replace("<html ", '<html data-theme="%s"%s ' % (
                     re.sub(r"[^a-z]", "", str(A_.get("theme") or "klassisch")), " data-dark" if A_.get("theme_dark") else ""), 1)
                 return self.send(200, page.encode("utf-8"), "text/html; charset=utf-8")
-            if path in ("/project-window.js", "/project-window.css", "/project-board.js", "/project-desk.js", "/project-desk.css", "/contracts.js", "/project-picture.js", "/project-picture.css"):
+            if path in ("/project-window.js", "/project-window.css", "/project-board.js", "/project-desk.js", "/project-desk.css", "/contracts.js", "/reporting.js", "/billing.js", "/project-picture.js", "/project-picture.css"):
                 return self.send(200, (c.WEB_DIR / path[1:]).read_bytes(), ("text/css" if path.endswith("css") else "application/javascript") + "; charset=utf-8")
             if path == "/contract-name.js":
                 return self.send(200, ("window.CONTRACT_NAME = %s;" % json.dumps(contracts.PAGE_NAMES_EN if ui_lang() == "en" else contracts.PAGE_NAMES, ensure_ascii=False)).encode("utf-8"), "application/javascript; charset=utf-8")
@@ -8400,11 +8627,15 @@ class Handler(c.Handler):
                     if not d or not workplace.kern_read(Path(cfg0["vault_path"]), lambda k: k.db.execute("SELECT 1 FROM contract WHERE folder = ? AND deleted IS NULL", (d,)).fetchone()):
                         raise c.Conflict("Dieser Ordner gehört zu keinem Auftrag.")
                     base = Path(cfg0["vault_path"]) / d
+                elif kind == "evidence":
+                    base = evidence_dir(Path(cfg0["vault_path"]))
                 else:
                     base = project_docs_dir(cfg0, d) if d else None
                 if base is not None and not c.inside(Path(cfg0["vault_path"]), base):
                     raise c.Conflict("Ablage nur innerhalb des Vaults möglich.")
                 rel = inbox_save(cfg0, unquote(self.headers.get("X-Rel", "")), body, base)
+                if kind == "evidence":          # der Nachweis merkt sich den Pfad im Vault
+                    rel = (base / rel).relative_to(Path(cfg0["vault_path"])).as_posix()
                 ui_refresh_soon()
                 return self.send(200, json.dumps({"ok": True, "rel": rel}, ensure_ascii=False))
             try:
@@ -8895,6 +9126,10 @@ class Handler(c.Handler):
             if path == "/api/v3/plan":       # Fenster „Projektmanagement“
                 return ok(plan_act(load_cfg(), req))
             if path == "/api/v3/contracts":  # Menüpunkt mit allen Aufträgen
+                if req.get("op"):       # evidence can be kept without a project
+                    if req["op"] not in EVIDENCE[:2]:
+                        raise c.Conflict("Unbekannte Aktion")
+                    evidence_act(vault, req["op"], lambda x: str(req.get(x) or ""), req, req.get("data") if isinstance(req.get("data"), dict) else {})
                 return ok(contracts_overview(load_cfg()))
             if path == "/api/v3/check/fix":  # Einstellungen › Datenbank › Prüfung: einen Fund beheben
                 return ok(check_fix(load_cfg(), req))

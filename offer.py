@@ -47,13 +47,22 @@ def total(L):
 
 
 # ------------------------------------------------------------------ calculation
+def of_main(v):
+    """Packages the main contract covers. Packages of a call-off or another contract are calculated there."""
+    m = v.get("main") or {}
+    return [a for a in v["packages"] if a.get("contract_id") in (None, "", m.get("id"))]
+
+
+def price(a, rate):
+    """What a package costs: its agreed price, otherwise days at the rate plus expenses."""
+    return a["price_cents"] if a.get("price_cents") is not None else whole(_dec(a["planned_days"]) * rate) + (a["expenses_cents"] or 0)
+
+
 def costs(v):
     """Calculation from the packages of the plan. Optional packages are listed, but not part of the sum."""
     p, rate = v["plan"], int(v["plan"].get("day_rate_cents") or 0)
     rows = [{"id": a["id"], "number": a["number"], "name": a["name"], "days": a["planned_days"], "fee": whole(_dec(a["planned_days"]) * rate),
-             "expenses": a["expenses_cents"] or 0, "optional": bool(a["optional"])} for a in v["packages"]]
-    for r in rows:
-        r["sum"] = r["fee"] + r["expenses"]
+             "expenses": a["expenses_cents"] or 0, "optional": bool(a["optional"]), "price": a.get("price_cents"), "sum": price(a, rate)} for a in of_main(v)]
     main, side = [r for r in rows if not r["optional"]], int(p.get("expenses_cents") or 0)
     vat_percent = p.get("vat_percent") if p.get("vat_percent") is not None else 19
     net = sum(r["sum"] for r in main) + side
@@ -75,8 +84,10 @@ def effort(v):
     """Agreed, done and still needed days. Agreed is the accepted offer, before that the plan."""
     ok = v.get("accepted") or {}
     agreed = {a["id"]: a for a in ok.get("packages") or []}
-    rows, spent_all = [], v["entries"]
-    for a in v["packages"]:
+    mine = v["packages"] if (v.get("main") or {}).get("kind") == "framework" else of_main(v)       # a framework contract shows all its call-offs
+    other = {x for a in v["packages"] if a not in mine for x in [a["id"]] + [c["id"] for c in a["children"]]}
+    rows, spent_all = [], [t for t in v["entries"] if t["package_id"] not in other]
+    for a in mine:
         if a["optional"] and not a["spent_days"]:
             continue
         ready = a["status"] in ("done", "approved")
@@ -90,15 +101,15 @@ def effort(v):
     limit = c["days"]
     if not c["fixed"] and rate and c["cap"] is not None:       # a cap below or above the sum of the packages also moves the number of days
         limit = float((_dec(max(0, c["cap"] - c["expenses"])) / rate).quantize(Decimal("0.01")))
-    spent, left = total(r["spent"] for r in rows), total(r["left"] for r in rows)
+    spent, left = total(t["days"] for t in spent_all), total(r["left"] for r in rows)
     return {"rows": rows, "agreed": limit, "spent": spent, "billable": bill, "left": left, "forecast": total([spent, left]), "share": int(100 * _dec(bill) / _dec(limit)) if limit else 0, "rate": rate,
-            "earned": whole(_dec(bill) * rate), "missing": max(0, total([bill, left, -limit])) if limit else 0, "accepted": bool(ok), "fixed": c["fixed"]}
+            "earned": sum(t["cents"] if "cents" in t else whole(_dec(t["days"]) * rate) for t in spent_all if t["billable"]), "missing": max(0, total([bill, left, -limit])) if limit else 0, "accepted": bool(ok), "fixed": c["fixed"]}
 
 
 def difference(content, v):
     """What has changed in the plan since a version was fixed? None when nothing that matters for the scope did. Without amounts of money."""
     old = {a["id"]: a for a in content.get("packages") or [] if not a["optional"]}
-    new = {a["id"]: a for a in v["packages"] if not a["optional"]}
+    new = {a["id"]: a for a in of_main(v) if not a["optional"]}
     more, less = [a["name"] for i, a in new.items() if i not in old], [a["name"] for i, a in old.items() if i not in new]
     delta = total([a["planned_days"] for a in new.values()] + [-(a["days"] or 0) for a in old.values()])
     moved = [a["name"] for i, a in new.items() if i in old and (a["planned_days"] or 0) != (old[i]["days"] or 0)]
@@ -154,7 +165,7 @@ def snapshot(v, sender, version, today=None):
     return {"number": p.get("offer_number") or v["offer"]["number"], "version": version, "date": p.get("offer_date") or (today or dt.date.today()).isoformat(), "valid_until": p.get("offer_valid_until") or "",
             "sender": sender, "client": v["project"]["kunde"], "contact": p.get("contact") or "", "project": v["project"]["name"], "hide": [x for x in str(p.get("offer_hide") or "").split(",") if x in PARTS],
             "contract_type": p.get("contract_type") or "service", "billing_type": p.get("billing_type") or "effort", "team": [{"name": n, "role": r} for n, r in who.items()],
-            "packages": [dict({f: a[f] for f in keep}, optional=bool(a["optional"]), days=a["planned_days"], sum=price[a["id"]]["sum"]) for a in v["packages"]],
+            "packages": [dict({f: a[f] for f in keep}, optional=bool(a["optional"]), days=a["planned_days"], sum=price[a["id"]]["sum"]) for a in of_main(v)],
             "milestones": [{"id": m["id"], "name": m["name"], "due_on": m["due_on"], "percent": m["payment_percent"]} for m in v["milestones"]], "costs": v["costs"]} | \
         {f: p.get(f) or "" for f in ("background", "objective", "out_of_scope", "client_input", "assumptions")}
 
@@ -230,8 +241,8 @@ def timesheet(v, first, last, sender):
     B = [["two", head, [x for x in (sender.get("name"), sender.get("company")) if x] + ["%s bis %s" % (day(first), day(last))]], ["title", "Leistungsnachweis"], ["subtitle", v["project"]["name"]]]
     if v["plan"].get("order_number"):
         B.append(["p", "Auftragsnummer: " + v["plan"]["order_number"]])
-    rows = [[day(t["worked_on"]), t["package"] + (": " + t["activity"] if t["activity"] else ""), t["person"] or "", num(t["days"])] for t in L]
-    B += [["table", ["Datum", "Leistung", "Person", "Tage"], rows + [["Summe", "", "", num(total(t["days"] for t in L))]], 1, [3]], ["sign", "Ort, Datum, Auftragnehmer", "Ort, Datum, Auftraggeber"]]
+    rows = [[day(t["worked_on"]), t["package"] + (": " + t["activity"] if t["activity"] else ""), t["person"] or "", num(t["days"]), "%d:%02d Std." % divmod(t["minutes"], 60)] for t in L]
+    B += [["table", ["Datum", "Leistung", "Person", "Tage", "Zeit"], rows + [["Summe", "", "", num(total(t["days"] for t in L)), "%d:%02d Std." % divmod(sum(t["minutes"] for t in L), 60)]], 1, [3, 4]], ["sign", "Ort, Datum, Auftragnehmer", "Ort, Datum, Auftraggeber"]]
     return B, len(L)
 
 

@@ -911,6 +911,35 @@ def _():
     plan("save", table="work_package", id=pid, data={"strand": "Strang Probe"})
     ist("Ansichten kennen den Strang", "Strang Probe" in [x[1] for x in post("/api/v3/picture", project=p)["lanes"]], True)
     plan("strand", entry="probe", strand="Strang Probe", hidden=True)
+    # Reporting, Änderungsantrag, Rechnung und Nachweis (ab 2.3.0)
+    con = plan("view")["contracts"][0]["id"]
+    ist("Satz verstanden", {f: x for f, x in plan("time_parse", text="Zwei Stunden Workshop Probe heute")["parsed"].items() if f != "worked_on"}["minutes"], 120)
+    e = plan("book", data={"package_id": pid, "worked_on": tag(-1), "minutes": "1:20", "person_id": "Paula Probe", "activity": "Buchung Probe"})["new"]
+    ist("gerundet nach Vertrag", [t["minutes"] for t in plan("view")["entries"] if t["id"] == e["id"]], [75])
+    e2 = plan("book_copy", id=e["id"], day=tag(0))["new"]; ist("letzte Buchung noch einmal", [t["worked_on"] for t in plan("view")["entries"] if t["id"] == e2["id"]], [tag(0)])
+    post("/api/settings", app={"invoice_sender": {"name": "Alex Beispiel", "street": "Musterweg 1", "postcode": "12345", "city": "Musterstadt", "tax_number": "12/345", "phone": "1234567", "email": "alex@example.org", "iban": "DE89370400440532013000"}, "invoice_start": 7})
+    plan("save", table="contract", id=con, data={"kind": "time", "bill_name": "Stadt Musterstadt", "bill_street": "Rathausplatz 1", "bill_postcode": "12345", "bill_city": "Musterstadt", "bill_email": "rechnung@example.org"})
+    L = plan("invoice_propose", contract=con, source="time")["lines"]; i = plan("invoice_new", contract=con, source="time", keys=[x["key"] for x in L])["new"]["id"]
+    x = plan("invoice_line", id=i, data={"text": "Nachlass", "quantity": -1, "price_cents": 1000})["new"]["line"]; plan("invoice_drop", id=i, line=x)
+    plan("invoice_edit", id=i, data={"note": "Danke Probe"}); r = plan("invoice_show", id=i)
+    ist("Vorschau ohne Lücke", [r["gaps"], r["content"]["note"]], [[], "Danke Probe"])
+    n = plan("invoice_issue", id=i, number=r["content"]["number"])["new"]
+    ist("Rechnung, E-Rechnung und Nachweis liegen im Ordner", [(V / n[f]).is_file() for f in ("file_path", "xml_path", "sheet_path")], [True] * 3)
+    ist("Nummer beginnt beim Startwert", r["content"]["number"][-3:], "007"); (V / n["xml_path"]).unlink(); plan("invoice_files", id=i)
+    ist("verlorene E-Rechnung kommt wieder", (V / plan("view")["invoices"][0]["files"]["xml"]).is_file(), True)
+    plan("invoice_sent", id=i); plan("invoice_pay", id=i); ist("bezahlt", plan("view")["invoices"][0]["state"], "paid")
+    ist("Übersicht kennt die Rechnung", post("/api/v3/contracts")["billing"]["figures"]["open"], 0)
+    plan("invoice_cancel", id=i, reason="Probe"); ist("storniert", sorted(x["state"] for x in plan("view")["invoices"]), ["cancellation", "cancelled"])
+    q = plan("request_new", title="Mehr Probe", contract=con)["new"]["id"]; plan("request_edit", id=q, table="work_package", target=pid, data={"planned_days": 9})
+    z = plan("request_new", title="Verworfen Probe", contract=con)["new"]["id"]; plan("request_drop", id=z)
+    ist("Änderungsantrag mit Vergleich als Word", (V / plan("request_word", id=q)["new"]["file"]).is_file() and bool(plan("request_show", id=q)["blocks"]), True)
+    plan("request_status", id=q, status="accepted", person="Paula Probe"); ist("Zustimmung ändert den Plan", [a["planned_days"] for a in plan("view")["packages"] if a["id"] == pid], [9])
+    plan("request_withdraw", id=q); ist("und zurück", plan("view")["changes"][0]["status"], "draft")
+    n = plan("evidence_save", data={"name": "Haftpflicht Probe", "kind": "insurance", "valid_until": tag(20)}, contract=con)["new"]
+    ist("Nachweis am Auftrag", plan("view")["evidence"][0]["here"], [con]); plan("evidence_use", id=n, contract=con, on=False)
+    post("/api/v3/contracts", op="evidence_save", id=n, data={"name": "Haftpflicht neu"}); ist("Nachweis in der Übersicht", [x["name"] for x in post("/api/v3/contracts")["proof"]["evidence"]], ["Haftpflicht neu"])
+    plan("evidence_remove", id=n)
+    ist("Rechnung im Projektplan", steht("Buchung Probe", "Stornorechnung"), True)
     do("save", typ="person", id=zeile("person", "Paula Probe")["id"], data={"name": "Paula Probe-Neu"})
     ist("umbenannte Person", [plan("view")["packages"][0]["responsible"], steht("[[Paula Probe-Neu]]")], ["Paula Probe-Neu", True])
     # Einstellungen › Datenbank › Prüfung: doppelter Strang wird gemeldet und mit einem Klick zusammengelegt
