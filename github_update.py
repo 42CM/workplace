@@ -45,17 +45,8 @@ def _open(url, timeout):
         print("Antwort von GitHub:", ex.code)
         raise UpdateError(BUSY if ex.code in (403, 429) else UNEXPECTED) from ex
     except urllib.error.URLError as ex:
-        if not isinstance(ex.reason, ssl.SSLCertVerificationError):
-            raise
-        print("Zertifikat von GitHub:", ex.reason)
-    # Üblich sind die Zertifikate des Betriebssystems (certificates.py). Reichen sie nicht, prüft work/place mit der Liste aus certifi.
-    try:
-        import certifi
-        return urllib.request.urlopen(rq, timeout=timeout, context=ssl.create_default_context(cafile=certifi.where()))
-    except ImportError as ex:
-        raise UpdateError(CERTIFICATE) from ex
-    except urllib.error.URLError as ex:
         if isinstance(ex.reason, ssl.SSLCertVerificationError):
+            print("Zertifikat von GitHub:", ex.reason)
             raise UpdateError(CERTIFICATE) from ex
         raise
 

@@ -2355,31 +2355,26 @@ class GithubUpdate(unittest.TestCase):
             self.assertEqual((u["newer"], u["error"]), (False, text))
 
     def test_missing_certificate(self):
-        """Fehlte das Stammzertifikat und das Paket certifi, hieß es fälschlich „GitHub ist gerade nicht erreichbar“."""
-        bad = gu.urllib.error.URLError(gu.ssl.SSLCertVerificationError("unable to get local issuer certificate"))
-        self.error = bad
-        with mock.patch.dict(sys.modules, certifi=None):
-            self.assertEqual(server.update_check()["error"], gu.CERTIFICATE)
-        listed = mock.Mock(where=lambda: None)
-        with mock.patch.dict(sys.modules, certifi=listed):
-            self.assertEqual(server.update_check()["error"], gu.CERTIFICATE)
-            with mock.patch.object(gu.urllib.request, "urlopen", lambda rq, timeout=0, context=None: self.urlopen(rq) if context else self.fail_with(bad)), \
-                    mock.patch.object(self, "error", None):
-                self.assertEqual(server.update_check()["available"], "99.0.0")
-
-    def fail_with(self, error):
-        raise error
+        """Fehlte das Stammzertifikat, hieß es fälschlich „GitHub ist gerade nicht erreichbar“."""
+        self.error = gu.urllib.error.URLError(gu.ssl.SSLCertVerificationError("unable to get local issuer certificate"))
+        self.assertEqual(server.update_check()["error"], gu.CERTIFICATE)
 
     def test_system_certificates(self):
         import certificates
         packages = (Path(server.__file__).parent / "requirements.txt").read_text(encoding="utf-8")
         self.assertTrue("truststore" in packages and "certifi" in packages)
-        with mock.patch.dict(sys.modules, truststore=None):
-            self.assertFalse(certificates.use_system())      # ohne das Paket startet die App trotzdem
-        ts = mock.Mock()
-        with mock.patch.dict(sys.modules, truststore=ts):
-            self.assertTrue(certificates.use_system())
+        ts, listed, context = mock.Mock(), mock.Mock(where=lambda: "liste.pem"), mock.Mock()
+        with mock.patch.object(certificates.ssl, "_create_default_https_context", None), \
+                mock.patch.object(certificates.ssl, "create_default_context", lambda: context):
+            with mock.patch.dict(sys.modules, truststore=None, certifi=None):
+                self.assertFalse(certificates.use_system())      # ohne die Pakete startet die App trotzdem
+                self.assertIs(certificates.ssl._create_default_https_context(), context)
+            context.load_verify_locations.assert_not_called()
+            with mock.patch.dict(sys.modules, truststore=ts, certifi=listed):
+                self.assertTrue(certificates.use_system())
+                certificates.ssl._create_default_https_context()
         ts.inject_into_ssl.assert_called_once()
+        context.load_verify_locations.assert_called_once_with(cafile="liste.pem")
 
     def test_automatic_search(self):
         st, told = {}, []
