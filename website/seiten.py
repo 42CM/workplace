@@ -54,7 +54,7 @@ DATEN = {
            ("Firmendaten ergänzen", "Eine Websuche über die KI, abschaltbar in den Einstellungen."),
            ("Netzwerke für Beiträge", "Nur, wenn du einen Kanal ausdrücklich verbindest."),
            ("Handy-App", "Verschlüsselte Pakete über deine eigene Webadresse, siehe unten."),
-           ("Updates", "work/place holt neue Fassungen aus einem Ordner, den du festlegst. Es fragt dafür keinen fremden Server ab.")]),
+           ("Updates", "Wählst du „Nach Update suchen“, fragt work/place GitHub nach der neuesten Fassung und lädt sie von dort. Von selbst fragt es nicht nach. Angaben über dich oder deine Notizen werden nicht übertragen; wie bei jedem Abruf sieht GitHub deine IP-Adresse.")]),
 
    ("h2", "Die Handy-App: verschlüsselt über deine eigene Webadresse", "handy"),
    ("p", "Die Handy-App ist eine Web-App. Sie liegt auf deinem eigenen Webspace, zum Beispiel unter einer Unteradresse deiner Domain. Dein Rechner und dein Handy tauschen dort Pakete aus wie über einen Briefkasten. Lesen können sie nur die beiden."),
@@ -118,7 +118,7 @@ DATEN = {
            ("Completing company details", "A web search via the AI, can be switched off in the settings."),
            ("Networks for posts", "Only if you explicitly connect a channel."),
            ("Phone app", "Encrypted packages via your own web address, see below."),
-           ("Updates", "work/place fetches new versions from a folder you choose. It does not query any outside server for this.")]),
+           ("Updates", "If you choose “Check for update”, work/place asks GitHub for the latest version and downloads it from there. It never asks by itself. Nothing about you or your notes is sent; as with any web request, GitHub sees your IP address.")]),
 
    ("h2", "The phone app: encrypted via your own web address", "handy"),
    ("p", "The phone app is a web app. It lives on your own web space, for example under a subdomain of your domain. Your computer and your phone exchange packages there as if through a letterbox. Only the two of them can read them."),

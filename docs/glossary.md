@@ -30,6 +30,7 @@ The rule covers names only. Interface texts are still needed in German and Engli
 | `dokfenster.py` | document window | the editor window of the desktop app |
 | `einrichtung.py` | setup | setup assistant and export package |
 | `einsortieren.py` | file away | sorts uploaded inbox files into projects |
+| `github_update.py` | update (UI: „Nach Update suchen“) | finds, downloads and checks the latest release on GitHub |
 | `hinweis.py` | hint | hint of the day |
 | `kern.py` | core | SQLite database for organisations, people, projects and meetings |
 | `lernen.py` | learning | rules learned from the user's corrections |

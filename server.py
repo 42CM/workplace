@@ -40,6 +40,7 @@ import vorlagen
 import daten
 import kern as K
 import bilanz
+import github_update
 import landmarks
 import word_file
 import workplace
@@ -7980,11 +7981,23 @@ def version_key(v):
 
 
 def update_check():
+    """Sucht eine neuere Fassung: zuerst im eigenen Ordner, falls einer eingetragen ist, sonst auf GitHub.
+    Liegt im Ordner nichts Neueres oder fehlt er, fragt work/place ebenfalls GitHub. So hilft auch der alte
+    Installationsordner weiter, den install.sh bis 2.1.17 als Quelle eingetragen hat."""
     raw = str(load_cfg()["app"].get("update_source") or "").strip()
-    if not raw or raw == ".":
-        return {"installed": VERSION, "available": None, "source": "", "newer": False,
-                "error": "Keine Update-Quelle eingestellt"}
-    src = Path(raw)
+    if raw and raw != ".":
+        out = update_check_folder(Path(raw))
+        if out["newer"]:
+            return out
+    out = {"installed": VERSION, "available": None, "source": github_update.LABEL, "newer": False}
+    try:
+        rel = github_update.latest()
+    except github_update.UpdateError as ex:
+        return dict(out, error=str(ex))
+    return dict(out, available=rel["version"], release=rel, newer=version_key(rel["version"]) > version_key(VERSION))
+
+
+def update_check_folder(src):
     try:    # Paket umgezogen? Dann zeigt UMZUG.txt im alten Ordner auf den neuen, und die Quelle wird umgestellt
         mv = src / "UMZUG.txt"
         if mv.exists():
@@ -7994,12 +8007,17 @@ def update_check():
                 src = new
     except Exception as ex:
         print("Umzug der Update-Quelle:", ex)
-    v = (src / "version.txt").read_text(encoding="utf-8").strip() if (src / "version.txt").exists() else None
-    out = {"installed": VERSION, "available": v, "source": str(src),
-           "newer": bool(v and version_key(v) > version_key(VERSION))}
-    if not src.is_dir():
-        out["error"] = "Update-Quelle nicht erreichbar: " + str(src)
-    return out
+    try:
+        v = (src / "version.txt").read_text(encoding="utf-8").strip()
+    except (OSError, UnicodeDecodeError):
+        v = None
+    return {"installed": VERSION, "available": v, "source": str(src),
+            "newer": bool(v and version_key(v) > version_key(VERSION))}
+
+
+def update_folder(u):
+    """Ordner mit den neuen Programmdateien. Bei GitHub wird das Paket dafür erst geladen und geprüft."""
+    return str(github_update.download(u["release"], DATA_DIR)) if u.get("release") else u["source"]
 
 
 # ======================================================================= Webserver
@@ -8921,7 +8939,11 @@ class Handler(c.Handler):
                     raise c.Conflict("Kein Update gefunden in " + u["source"])
                 if not u["newer"] and not req.get("force"):
                     raise c.Conflict("Fassung %s ist nicht neuer als die installierte %s" % (u["available"], u["installed"]))
-                HOOKS["apply_update"](u["source"])
+                try:
+                    folder = update_folder(u)
+                except github_update.UpdateError as ex:
+                    raise c.Conflict(str(ex))
+                HOOKS["apply_update"](folder)
                 return ok(u)
             if path == "/api/app":
                 act = req.get("action")

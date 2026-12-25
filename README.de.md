@@ -44,7 +44,7 @@ Was automatisch läuft, wann und aus welcher Quelle, steht in [docs/automatik.md
 
 - Notizen, Datenbank und Einstellungen liegen auf deinem Rechner. Es gibt kein Konto und keinen Server von work/place und keine Nutzungsstatistik.
 - **Bei KI-Aufträgen gehen Inhalte an Anthropic in den USA.** Dazu gehören der Auftrag und die Notizen, die Claude dafür liest, auch personenbezogene Angaben. Das gilt auch für automatische Routinen, die sich einzeln abschalten lassen. Was Anthropic mit den Daten tun darf, regeln dein Vertrag und deine Kontoeinstellungen.
-- Weitere Verbindungen richtest du selbst ein: Kalender-Link, News-Quellen, verbundene Social-Media-Kanäle, Handy-App. Für Ortsnamen von Organisationen fragt work/place OpenStreetMap ab. Beim ersten Diktat lädt es einmalig ein Sprachmodell.
+- Weitere Verbindungen richtest du selbst ein: Kalender-Link, News-Quellen, verbundene Social-Media-Kanäle, Handy-App. Für Ortsnamen von Organisationen fragt work/place OpenStreetMap ab. Wählst du „Nach Update suchen“, fragt es GitHub nach der neuesten Fassung. Beim ersten Diktat lädt es einmalig ein Sprachmodell.
 
 ## Sprache
 
@@ -94,7 +94,7 @@ Was auf dem Mac anders ist:
 - **Kalender:** über den Kalender-Link (ICS). Outlook liest work/place auf dem Mac nicht direkt, aber ein in Outlook veröffentlichter Kalender geht wie unter Windows.
 - **Mitteilungen** erscheinen in der Mitteilungszentrale, aber ohne Knöpfe wie „Jetzt einsprechen“.
 - **Dateien und Ordner** öffnen sich im Finder und mit den Mac-Programmen; PDF aus Word- und PowerPoint-Dateien braucht LibreOffice.
-- **Updates:** neue ZIP entpacken und `install.sh` erneut ausführen, oder „Nach Update suchen“ in der Menüleiste, wenn unter Einstellungen › Über & Update die Update-Quelle eingetragen ist.
+- **Updates:** „Nach Update suchen“ in der Menüleiste, oder neue ZIP entpacken und `install.sh` erneut ausführen.
 - work/place ist nicht von Apple signiert. Die Installation baut die App auf deinem Mac selbst und nimmt bei ihr die Download-Markierung weg, damit macOS sie starten lässt.
 
 | Was | Wo (Mac) |
@@ -114,7 +114,7 @@ Das Programm läuft nur auf deinem Rechner (`http://127.0.0.1:8765`). Was bei KI
 
 ## Aktualisieren
 
-Neue Fassung als ZIP herunterladen, entpacken und wieder **`Installieren.cmd`** starten. Ersetzt wird nur das Programm, deine Einstellungen und Daten bleiben. Alternativ unter **Einstellungen › Über & Update › Update-Quelle** den entpackten Ordner eintragen und im Symbol unten rechts „Nach Update suchen“ wählen.
+Rechtsklick auf das Symbol neben der Uhr (Mac: in der Menüleiste) und **„Nach Update suchen“** wählen. work/place holt die neueste Fassung von GitHub und startet neu. Ersetzt wird nur das Programm, deine Einstellungen und Daten bleiben. Von Hand geht es auch: neue Fassung als ZIP herunterladen, entpacken und wieder **`Installieren.cmd`** starten. Wer Fassungen aus einem eigenen Ordner holen möchte, trägt ihn unter **Einstellungen › Über & Update › Eigener Update-Ordner** ein.
 
 ## Entfernen
 

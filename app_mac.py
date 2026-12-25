@@ -84,7 +84,7 @@ _EN = {"Spickzettel zeigen oder ausblenden": "Show or hide cheat sheet", "Workpl
        "Nächsten Arbeitstag vorbereiten": "Prepare next working day", "Nicht stören: 1 Stunde": "Do not disturb: 1 hour",
        "Nicht stören: bis morgen früh": "Do not disturb: until tomorrow morning", "Nicht stören aus": "Do not disturb off",
        "Neu laden": "Reload", "Nach Update suchen": "Check for update", "Einstellungen": "Settings", "Beenden": "Quit",
-       "Vorbereitung gestartet": "Preparation started", "Update verfügbar": "Update available", "Update nicht geprüft": "Update not checked",
+       "Vorbereitung gestartet": "Preparation started", "Update verfügbar": "Update available", "Update nicht geprüft": "Update not checked", "GitHub ist gerade nicht erreichbar. Bitte die Internetverbindung prüfen und später noch einmal versuchen.": "GitHub cannot be reached right now. Please check the internet connection and try again later.", "GitHub nimmt gerade keine weiteren Anfragen an. Bitte in einer Stunde noch einmal versuchen.": "GitHub is not accepting any more requests right now. Please try again in an hour.", "Das Paket von GitHub ist unvollständig oder beschädigt. Es wurde nichts verändert. Bitte noch einmal versuchen.": "The package from GitHub is incomplete or damaged. Nothing was changed. Please try again.", "Das Update wird gerade schon geladen.": "The update is already being downloaded.",
        "Kein Update": "No update", "Update fehlgeschlagen": "Update failed",
        "Fassung %s liegt bereit. Ich installiere sie jetzt, die App startet neu.": "Version %s is ready. Installing it now, the app will restart.",
        "Installiert ist %s, das ist die neueste Fassung.": "%s is installed, that is the latest version."}
@@ -517,6 +517,7 @@ def apply_update(src):
         if req_new != req_old:
             subprocess.run([sys.executable, "-m", "pip", "install", "-q", "-r", str(APP_DIR / "requirements.txt")], timeout=1800)
         print("Update eingespielt aus", src, "Sicherung:", bak)
+        S.github_update.cleanup(DATA_DIR)      # geladenes Paket wird nicht mehr gebraucht
     except Exception as ex:
         traceback.print_exc()
         notify(T("Update fehlgeschlagen"), str(ex)[:200])
@@ -528,9 +529,15 @@ def check_update():
     u = S.update_check()
     if u["newer"]:
         notify(T("Update verfügbar"), T("Fassung %s liegt bereit. Ich installiere sie jetzt, die App startet neu.") % u["available"])
-        apply_update(u["source"])
+        try:
+            folder = S.update_folder(u)
+        except Exception as ex:
+            traceback.print_exc()
+            notify(T("Update fehlgeschlagen"), T(str(ex))[:200])
+            return
+        apply_update(folder)
     elif u.get("error"):
-        notify(T("Update nicht geprüft"), u["error"])
+        notify(T("Update nicht geprüft"), T(u["error"]))
     else:
         notify(T("Kein Update"), T("Installiert ist %s, das ist die neueste Fassung.") % u["installed"])
 

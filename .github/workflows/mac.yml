@@ -8,7 +8,7 @@ on:
         description: "Mac-Rechner, falls der übliche gerade nicht frei ist (z. B. macos-14, macos-15-intel)"
         default: "macos-latest"
   pull_request:
-    paths: ["app_mac.py", "install.sh", "requirements.txt", "server.py", "cockpit.py", "dokfenster.py", "office.py", "workplace.py", "neu.py", "einsortieren.py", "web/**", ".github/workflows/mac.yml"]
+    paths: ["app_mac.py", "install.sh", "requirements.txt", "server.py", "github_update.py", "cockpit.py", "dokfenster.py", "office.py", "workplace.py", "neu.py", "einsortieren.py", "web/**", ".github/workflows/mac.yml"]
   push:
     branches: ["claude/mac-*"]
 jobs:
@@ -62,6 +62,17 @@ jobs:
           python3 werkzeuge/tests/teststand.py /tmp/inbox --port 8802 >/tmp/inbox.log 2>&1 &
           for i in $(seq 1 60); do curl -s -m 2 http://127.0.0.1:8802/ >/dev/null && break; sleep 2; done
           python3 werkzeuge/tests/inboxlauf.py http://127.0.0.1:8802 /tmp/inbox || { tail -n 40 /tmp/inbox.log; exit 1; }
+      - name: Update von GitHub laden und einspielen
+        run: |
+          # „force“ spielt die neueste veröffentlichte Fassung auch dann ein, wenn sie nicht neuer ist als dieser Stand
+          D="$HOME/Library/Application Support/Workplace"; U=http://127.0.0.1:8765
+          curl -s -m 60 "$U/api/update" | tee /tmp/update.json; echo
+          if grep -q '"error"' /tmp/update.json; then echo "::warning::Update nicht geprüft"; exit 0; fi     # geteilte Rechner erreichen manchmal das Abfragelimit
+          V="$(python3 -c 'import json; print(json.load(open("/tmp/update.json"))["available"])')"
+          curl -s -m 600 -X POST -H "X-Cockpit: 1" -H "Content-Type: application/json" -d '{"force":true}' "$U/api/update/apply" || true
+          for i in $(seq 1 90); do curl -s -m 3 "$U/api/ping" | grep -q "\"$V\"" && OK=1 && break; sleep 2; done
+          tail -n 30 "$D/logs/app.log"
+          [ "$OK" = 1 ] && [ ! -e "$D/update" ] && echo "Nach dem Neustart läuft $V"
       - name: Ergebnis sichern
         if: always()
         uses: actions/upload-artifact@v4

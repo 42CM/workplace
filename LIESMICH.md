@@ -30,6 +30,16 @@ Eng begrenzt und mit Sicherungskopie: Aufgaben abhaken, verschieben oder ins Arc
 
 work/place ist kostenlos und wird ohne Gewähr bereitgestellt. Es gibt keinen Support. Die Nutzung geschieht auf eigene Verantwortung. Soweit gesetzlich zulässig, haftet der Herausgeber nicht für Schäden oder Datenverluste. Bitte sichere deine Daten selbst. Mehr unter „Rechtliche Hinweise“. Lizenz: EUPL-1.2 (Datei LICENSE). Die ausführliche Fassung steht in der README und im Handbuch.
 
+## Neu in 2.1.18
+
+Updates kommen jetzt ohne Einstellung von GitHub.
+
+- **Nach Update suchen:** work/place fragt GitHub nach der neuesten Fassung, lädt sie, prüft sie auf Vollständigkeit und spielt sie ein. Bisher musste zuerst ein Ordner als Update-Quelle eingetragen sein.
+- **Eigener Ordner bleibt möglich:** Er hat Vorrang, wenn dort eine neuere Fassung liegt. Sonst fragt work/place GitHub, auch wenn es den Ordner nicht mehr gibt.
+- **Nur auf Wunsch:** Von selbst fragt work/place nicht nach. Angaben über dich oder deine Notizen gehen nicht an GitHub, nur die IP-Adresse ist wie bei jedem Abruf sichtbar.
+- **Klare Meldung:** Ist GitHub nicht erreichbar oder das Paket beschädigt, sagt work/place das und ändert nichts.
+- **Einmal von Hand:** Fassungen vor 2.1.18 ohne Update-Quelle kennen den neuen Weg noch nicht. Dort das neue Paket einmal herunterladen, entpacken und „Installieren.cmd“ starten (Mac: „Installieren (Mac).command“). Einstellungen und Daten bleiben.
+
 ## Neu in 2.1.17
 
 Das Projektmanagement begleitet ein Projekt jetzt vom Angebot bis zum Abschlussbericht. Gepflegt wird weiter nur eine Liste, die Arbeitspakete.
