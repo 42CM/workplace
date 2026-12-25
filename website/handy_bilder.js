@@ -58,7 +58,7 @@ const SPIEGEL = {
     if (tab === "personen") await p.click("[data-kt=personen]");
     await p.waitForTimeout(300);
     bild[tab] = await p.screenshot({type: "jpeg", quality: 88});
-    if (tab === "heute" || tab === "kunden") for (const l of ["de", "en"]) fs.writeFileSync(path.join(ZIEL, l, `handy-${tab}.jpg`), bild[tab]);
+    for (const l of ["de", "en"]) fs.writeFileSync(path.join(ZIEL, l, `handy-${tab}.jpg`), bild[tab]);
   }
   /* Querformat fürs Handbuch: drei Ansichten nebeneinander, gleiche Größe wie die anderen Bilder */
   const q = await b.newPage({viewport: {width: 1800, height: 1125}});

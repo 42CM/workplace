@@ -718,14 +718,36 @@ DESIGNS = {"de": [("klassisch", "Klassisch"), ("siebdruck", "Comic"), ("natur", 
                    ("bunt", "Colourful 3D"), ("sanft", "Soft"), ("pixel", "Pixel retro"), ("nuechtern", "Plain")]}
 
 
-def designs(lang, path):
-    """Dieselbe Seite in acht Design-Sets, wechselt von selbst und per Klick."""
-    tabs = "".join('<button type="button" data-i="%d"%s>%s</button>' % (i, ' class="on"' if i == 0 else "", E(n))
-                   for i, (k, n) in enumerate(DESIGNS[lang]))
-    ims = "".join('<img src="%s" alt="%s" loading="lazy" decoding="async" width="1440" height="900"%s>'
-                  % (rel(path, "bilder/%s/design-%s.jpg" % (lang, k)), E(n), ' class="on"' if i == 0 else "")
-                  for i, (k, n) in enumerate(DESIGNS[lang]))
-    return '<div class="dsw"><div class="dtabs">%s</div><div class="dimgs shot">%s</div></div>' % (tabs, ims)
+def picture_tabs(lang, path, items, label):
+    """Bilder zum Durchklicken: wechseln von selbst und per Klick (site.js), ein Klick auf das Bild öffnet es groß.
+
+    items: (Bildname, Beschriftung). Nur das erste Bild lädt sofort, die übrigen holt site.js bei Bedarf (data-src)."""
+    src = lambda k: rel(path, "bilder/%s/%s.jpg" % (lang, k))
+    for k, _ in items:
+        if not (HERE / "bilder" / lang / (k + ".jpg")).is_file():
+            sys.exit("Abbruch: website/bilder/%s/%s.jpg fehlt." % (lang, k))
+    tabs = "".join('<button type="button" aria-pressed="%s"%s>%s</button>' % ("false" if i else "true", "" if i else ' class="on"', E(n)) for i, (_, n) in enumerate(items))
+    slides = []
+    for i, (k, n) in enumerate(items):
+        phone = k.startswith("handy-")
+        pic = lambda q, alt, size: '<img %s="%s" alt="%s" decoding="async"%s %s>' % ("data-src" if i else "src", src(q), E(alt), "" if i else ' loading="lazy"', size)
+        if phone:      # gewähltes Handy vorn, das nächste dahinter
+            inner = pic(k, n, 'width="780" height="1600"') + pic(items[(i + 1) % len(items)][0], "", 'width="780" height="1600"')
+        elif k == "spick":      # der Spickzettel liegt vor der Heute-Seite, wie am Bildschirm
+            inner = pic("heute", "", 'width="1800" height="1125"') + pic(k, n, 'width="760" height="1120"')
+        else:
+            inner = pic(k, n, 'width="1800" height="1125"')
+        cls = " ".join(c for c in ("" if i else "on", "phones" if phone else "portrait" if k == "spick" else "") if c)
+        slides.append('<a href="%s"%s>%s</a>' % (src(k), ' class="%s"' % cls if cls else "", inner))
+    return '<div class="dsw"><div class="dtabs" role="group" aria-label="%s">%s</div><div class="dimgs shot">%s</div></div>' % (E(label), tabs, "".join(slides))
+
+
+def pictures(lang, path, key):
+    """Die Bilder einer Wirkung (start.PICTURES); „anpassen“ zeigt dieselbe Seite in acht Design-Sets."""
+    label = next(w["k"] for w in start.S[lang]["wirk"] if w["id"] == key)
+    if key == "anpassen":
+        return picture_tabs(lang, path, [("design-" + k, n) for k, n in DESIGNS[lang]], label)
+    return picture_tabs(lang, path, [(k, de if lang == "de" else en) for k, de, en in start.PICTURES[key]], label)
 
 
 def film_len(f):
@@ -1005,25 +1027,9 @@ HOME = {
 }
 
 
-def handys(lang, path):
-    """Zwei Ansichten der Handy-App in gezeichneten Rahmen (Bilder: handy_bilder.js)."""
-    alt = {"de": ("Handy-App: Heute", "Handy-App: Kunden"), "en": ("Phone app: today", "Phone app: clients")}[lang]
-    return '<div class="hdys">%s</div>' % "".join(
-        '<div class="hdy"><img src="%s" alt="%s" loading="lazy" decoding="async" width="780" height="1600"></div>' % (rel(path, "bilder/%s/%s.jpg" % (lang, n)), E(a))
-        for n, a in zip(("handy-heute", "handy-kunden"), alt))
-
-
 def wirkung(lang, path, w, n):
     """Ein Abschnitt der Startseite: Wirkung, Ausgangslage und die Funktionen, die dafür sorgen."""
     S = start.S[lang]
-    if w["img"] == "look":
-        bild = designs(lang, path)
-    elif w["img"] == "handy":
-        bild = handys(lang, path)
-    else:
-        bild = img(lang, path, w["img"], w["h"])
-        if w["id"] == "vorbereitet":
-            bild = '<div class="mitspick">%s%s</div>' % (bild, img(lang, path, "spick", "Spickzettel" if lang == "de" else "Cheat sheet", cls="shot spk"))
     fx = "".join('<li class="rv"><a href="%s"><b>%s</b><span>%s</span></a></li>' % (rel(path, hb_path(lang, c)), E(h), E(t)) for h, t, c in w["fx"])
     k = len(w["fx"])     # Spalten so gewählt, dass die Reihen möglichst voll werden
     sp = 5 if k % 5 == 0 else 4 if k % 4 == 0 or k == 7 else 3
@@ -1031,7 +1037,7 @@ def wirkung(lang, path, w, n):
     return f"""<section class="wk{' alt' if n % 2 == 0 else ''}" id="{w['id']}"><div class="wrap"><div class="wkk{' rev' if n % 2 else ''}">
  <div class="txt rv"><div class="wke">{pk(w['i'])}{E(w['k'])}</div><h2>{E(w['h'])}</h2>
   <div class="vn"><p class="vor"><b>{E(S['w_before'])}</b>{E(w['b'])}</p><p class="nun"><b>{E(S['w_now'])}</b>{E(w['p'])}</p></div></div>
- <div class="rv">{bild}</div></div>
+ <div class="rv">{pictures(lang, path, w["id"])}</div></div>
  <ul class="fxg s{sp}">{fx}</ul>{note}</div></section>
 """
 
@@ -1140,18 +1146,18 @@ def page_features(lang):
     b0 = H["ben"][0]
     q = (lambda x: "„%s“" % x) if lang == "de" else (lambda x: "“%s”" % x)
     details = f"""<section id="vorbereitet"><div class="wrap">
- <div class="feat"><div class="txt rv"><div class="eyebrow">{E(S['wirk'][0]['k'])}</div><h2>{E(b0[1])}</h2><p class="bp">{E(b0[2])}</p>{ul(b0[3] + S['sp_pts'][:2])}</div><div class="rv">{img(lang, path, 'heute', b0[1])}</div></div>
+ <div class="feat"><div class="txt rv"><div class="eyebrow">{E(S['wirk'][0]['k'])}</div><h2>{E(b0[1])}</h2><p class="bp">{E(b0[2])}</p>{ul(b0[3] + S['sp_pts'][:2])}</div><div class="rv">{pictures(lang, path, 'vorbereitet')}</div></div>
 </div></section>
 <section class="alt" id="schreibtisch"><div class="wrap">
- <div class="feat rev"><div class="txt rv"><div class="eyebrow">{E(H['desk_eyebrow'])}</div><h2>{E(H['desk_h'])}</h2><p class="bp">{E(H['desk_lead'])}</p>{ul(H['desk_pts'])}</div><div class="rv">{img(lang, path, 'wp', H['desk_h'])}</div></div>
+ <div class="feat rev"><div class="txt rv"><div class="eyebrow">{E(H['desk_eyebrow'])}</div><h2>{E(H['desk_h'])}</h2><p class="bp">{E(H['desk_lead'])}</p>{ul(H['desk_pts'])}</div><div class="rv">{pictures(lang, path, 'schreibtisch')}</div></div>
 </div></section>
 <section id="dokumente"><div class="wrap">
- <div class="feat"><div class="txt rv"><div class="eyebrow">{E(H['docs_eyebrow'])}</div><h2>{E(H['docs_h'])}</h2><p class="bp">{E(H['docs_lead'])}</p>{ul(H['docs_pts'])}</div><div class="rv">{img(lang, path, 'werk', H['docs_h'])}</div></div>
+ <div class="feat"><div class="txt rv"><div class="eyebrow">{E(H['docs_eyebrow'])}</div><h2>{E(H['docs_h'])}</h2><p class="bp">{E(H['docs_lead'])}</p>{ul(H['docs_pts'])}</div><div class="rv">{pictures(lang, path, 'dokumente')}</div></div>
  <div class="dex">{''.join('<div class="dexc rv"><h3>%s %s</h3>%s</div>' % (pk(ic), E(hh), ''.join('<p>%s</p>' % E(q(x)) for x in xs)) for ic, hh, xs in zip(("dokumente", "praesentation"), H['docs_ex_h'], H['docs_ex']))}</div>
- <div class="feat rev" style="margin-top:56px"><div class="txt rv"><h2 style="font-size:clamp(26px,3vw,36px)">{E(H['docs_win_h'])}</h2><p class="bp">{E(H['docs_win_p'])}</p></div><div class="rv">{img(lang, path, 'dokfenster', H['docs_win_h'])}</div></div>
+ <div class="feat rev" style="margin-top:56px"><div class="txt rv"><h2 style="font-size:clamp(26px,3vw,36px)">{E(H['docs_win_h'])}</h2><p class="bp">{E(H['docs_win_p'])}</p></div><div class="rv">{pictures(lang, path, 'editor')}</div></div>
 </div></section>
 {wirkung(lang, path, next(w for w in S["wirk"] if w["id"] == "unterwegs"), 2)}<section id="markt"><div class="wrap">
- <div class="feat rev"><div class="txt rv"><div class="eyebrow">{E(H['mk_eyebrow'])}</div><h2>{E(H['mk_h'])}</h2><p class="bp">{E(H['mk_lead'])}</p>{ul(H['mk_pts'])}</div><div class="rv">{img(lang, path, 'radar', H['mk_h'])}</div></div>
+ <div class="feat rev"><div class="txt rv"><div class="eyebrow">{E(H['mk_eyebrow'])}</div><h2>{E(H['mk_h'])}</h2><p class="bp">{E(H['mk_lead'])}</p>{ul(H['mk_pts'])}</div><div class="rv">{pictures(lang, path, 'radar')}</div></div>
  <div class="dex dex3">{''.join('<div class="dexc rv"><h3>%s %s</h3><p>%s</p></div>' % (pk(ic), E(hh), E(x)) for ic, hh, x in H['mk_cards'])}</div>
 </div></section>"""
     body = f"""
