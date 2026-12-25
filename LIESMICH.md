@@ -30,6 +30,14 @@ Eng begrenzt und mit Sicherungskopie: Aufgaben abhaken, verschieben oder ins Arc
 
 work/place ist kostenlos und wird ohne Gewähr bereitgestellt. Es gibt keinen Support. Die Nutzung geschieht auf eigene Verantwortung. Soweit gesetzlich zulässig, haftet der Herausgeber nicht für Schäden oder Datenverluste. Bitte sichere deine Daten selbst. Mehr unter „Rechtliche Hinweise“. Lizenz: EUPL-1.2 (Datei LICENSE). Die ausführliche Fassung steht in der README und im Handbuch.
 
+## Neu in 2.1.19
+
+In der Zeitreise stellst du bei „Wochen“ und „Meilensteine“ ein, wie schnell der Flug läuft.
+
+- **Tempo:** Der Regler steht neben „Flug abspielen“ und wirkt auch während des Flugs. Die Spanne reicht von 4 Sekunden je Woche zum Mitlesen bis 12 Wochen je Sekunde für den Überblick. Wochen und Meilensteine merken sich je ein eigenes Tempo.
+- **Per Sprache:** „langsamer“, „schneller“ oder „normales Tempo“.
+- **Weiterfliegen:** Ein angehaltener Flug geht an derselben Stelle weiter. Bisher begann er wieder von vorn.
+
 ## Neu in 2.1.18
 
 Updates kommen jetzt ohne Einstellung von GitHub, und work/place sieht selbst nach, ob es eine neue Fassung gibt.
