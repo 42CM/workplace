@@ -2440,8 +2440,8 @@ def evidence_act(vault, op, s, req, data, name=""):
 
 
 def shared_folder(cfg, vault, key):
-    """One of the folders for all projects (controlling.FOLDERS). They lie in the folder with the own templates, so there is only one place for them."""
-    return vault / vorlagen.own_dir(vault, cfg) / dict(controlling.FOLDERS)[key]
+    """One of the folders for all projects (controlling.FOLDERS). They lie in one folder of their own (vorlagen.shared_dir)."""
+    return vault / vorlagen.shared_dir(vault, cfg) / dict(controlling.FOLDERS)[key]
 
 
 def evidence_dir(cfg, vault):
@@ -2456,7 +2456,7 @@ def shared_folders(cfg, vault):
         return [{"name": f.name, "path": f.relative_to(vault).as_posix(), "day": dt.date.fromtimestamp(f.stat().st_mtime).isoformat(), "word": f.suffix.lower() in (".docx", ".dotx")}
                 for f in sorted(d.iterdir(), key=lambda f: f.name.casefold()) if f.is_file() and not f.name.startswith((".", "~$"))][:200] if d.is_dir() else []
     out = [{"key": x, "name": n, "path": shared_folder(cfg, vault, x).relative_to(vault).as_posix(), "exists": shared_folder(cfg, vault, x).is_dir(), "files": files(shared_folder(cfg, vault, x))} for x, n in controlling.FOLDERS]
-    return {"base": vorlagen.own_dir(vault, cfg), "ready": all(x["exists"] for x in out), "of": out}
+    return {"base": vorlagen.shared_dir(vault, cfg), "ready": all(x["exists"] for x in out), "of": out}
 
 
 def shared_folders_make(cfg, vault):
@@ -2464,7 +2464,7 @@ def shared_folders_make(cfg, vault):
     for x, _ in controlling.FOLDERS:
         d = shared_folder(cfg, vault, x)
         if not c.inside(vault, d):
-            raise c.Conflict("Der Vorlagenordner liegt nicht im Vault. Bitte unter Einstellungen › Vorlagen prüfen.")
+            raise c.Conflict("Der gemeinsame Ordner liegt nicht im Vault. Bitte unter Einstellungen › Controlling › Ordner prüfen.")
         d.mkdir(parents=True, exist_ok=True)
 
 
@@ -5554,7 +5554,7 @@ def office_umwandeln(vault, cfg, rel, ziel, quellen=()):
     out = office.uebersetzt_name(f.with_suffix("." + ziel), "Präsentation" if ziel == "pptx" else "Text")
     orel = out.relative_to(vault).as_posix()
     qs = [q for q in dict.fromkeys(str(x) for x in (quellen or [])) if c.inside(vault, vault / q) and (vault / q).is_file()][:8]
-    vorl = [q for q in qs if re.search(r"\.(potx|pptx|dotx|docx)$", q, re.I) and "/Vorlagen/" in "/" + q]
+    vorl = [q for q in qs if re.search(r"\.(potx|pptx|dotx|docx)$", q, re.I) and re.search(r"/(Angebotsv|V)orlagen/", "/" + q)]
     tech = ("python-pptx (falls nötig `pip install python-pptx`). Eine Kernaussage je Folie, höchstens fünf Stichpunkte, Sprechernotizen mit den Details."
             if ziel == "pptx" else "python-docx (falls nötig `pip install python-docx`). Gegliedert mit Überschriften, ganze Sätze, Tabellen wo sinnvoll.")
     prompt = ("Erstelle aus der Datei „%s“ eine neue %s und speichere sie genau unter „%s“. Die Ausgangsdatei bleibt unverändert. %s"

@@ -12,7 +12,7 @@ import project_status
 
 # ------------------------------------------------------------------ settings
 # Areas of Einstellungen › Controlling in the order of the page. A new setting is one line here, a new area one more entry:
-# (field, kind, default, name, explanation, options). Kinds: money, number, choice, switch, roles, texts, blocks. "page" areas are drawn by the page itself.
+# (field, kind, default, name, explanation, options). Kinds: money, number, choice, switch, roles, texts, blocks, folder. "page" areas are drawn by the page itself.
 BLOCKS = {"offers": "Offene Angebote", "backlog": "Auftragsbestand", "unbilled": "Geleistet, noch nicht abgerechnet", "open": "Offene und überfällige Rechnungen", "revenue": "Umsatz je Monat und Kunde",
           "plan": "Plan und Ist je Projekt", "payments": "Erwartete Zahlungen", "dates": "Fristen, Verträge und Nachweise", "hours": "Auslastung"}
 AREAS = (
@@ -38,7 +38,8 @@ AREAS = (
     ("dashboard", "Dashboard", "Welche Übersichten unter Controlling stehen und womit die Auslastung verglichen wird.", (
         ("month_hours", "number", 0, "Abrechenbare Stunden je Monat", "dein Ziel für die Auslastung; leer heißt: nur die gebuchten Stunden zeigen", None),
         ("hidden", "blocks", [], "Übersichten", "", BLOCKS))),
-    ("folders", "Ordner", "Hier liegen AGB, Vorlagen und Nachweise für alle Projekte gemeinsam.", ()),
+    ("folders", "Ordner", "Hier liegen AGB, Vorlagen und Nachweise für alle Projekte gemeinsam.", (
+        ("folder", "folder", "", "Gemeinsamer Ordner", "Ordner im Vault; leer heißt: work/place nimmt den Ordner „Controlling“ neben deinen Projekten", None),)),
 )
 DEFAULTS = {f[0]: f[2] for a in AREAS for f in a[3]}
 LIMITS = {"valid_days": 730, "notice_days": 730, "payment_days": 365, "interim_months": 24, "month_hours": 744}
@@ -63,6 +64,10 @@ def clean(values):
                 v = [{"label": _text(x.get("label"), 80), "unit": "hour" if x.get("unit") == "hour" else "day", "cents": max(0, round(float(x.get("cents") or 0)))} for x in _dicts(v) if _text(x.get("label"), 80)][:20]
             elif kind == "texts":
                 v = [{"title": _text(x.get("title"), 80) or _text(x.get("text"), 40), "text": str(x.get("text") or "").strip()[:4000]} for x in _dicts(v) if str(x.get("text") or "").strip()][:50]
+            elif kind == "folder":
+                v = str(v or "").replace("\\", "/").strip().strip("/")
+                if ".." in v.split("/") or ":" in v:
+                    raise ValueError("„%s“ muss im Vault liegen (Pfad relativ zum Vault, ohne „..“)." % name)
             elif kind == "blocks":
                 v = [x for x in options if x in (v if isinstance(v, list) else [])]
             out[f] = v
@@ -94,7 +99,7 @@ def form(cfg):
 def apply(cfg):
     """Hand the start values to the modules that create contracts and offers."""
     s = settings(cfg)
-    if s == DEFAULTS:                       # nobody has set anything: the values of the database count, as before 2.4.0
+    if dict(s, folder="") == DEFAULTS:                       # nobody has set anything: the values of the database count, as before 2.4.0
         contracts.START, contracts.START_RATES, offer.VALID_DAYS = {}, [], 0
         return s
     contracts.START = {f: s[f] for f in ("kind", "legal_form", "minutes_per_day", "rounding_minutes", "payment_days")}

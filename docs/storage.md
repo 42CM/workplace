@@ -84,7 +84,7 @@ Der Entwurf einer Rechnung ist kein festgehaltener Stand. Bezeichnung und Umsatz
 | Angebot, Bericht, Leistungsnachweis | Ordner des Auftrags oder „Dokumente“ im Projekt | `document_version.file_path` |
 | Rechnung, E-Rechnung, PDF | Ordner des Auftrags oder „Dokumente“ im Projekt | `invoice.file_path`, `xml_path`, `pdf_path`, `sheet_path` |
 | Nachweis | dort, wo die Datei abgelegt wurde | `evidence.file_path` |
-| AGB, Vorlagen und Nachweise für alle Projekte | Unterordner im Vorlagenordner | keine Angabe in der Datenbank, der Ordner ist die Quelle |
+| AGB, Vorlagen und Nachweise für alle Projekte | eigener Ordner „Controlling“ im Vault mit Unterordnern | keine Angabe in der Datenbank, der Ordner ist die Quelle |
 
 ## Einstellungen
 
@@ -93,6 +93,7 @@ Der Entwurf einer Rechnung ist kein festgehaltener Stand. Bezeichnung und Umsatz
 | Name und Firma | `config.json`, Einstellungen › Profil | Absender auf Angebot und Rechnung |
 | Anschrift, Steuernummer, Bankverbindung | `config.json`, Einstellungen › Controlling › Rechnungen | Absender auf der Rechnung |
 | Sätze, Zahlungsziel, Rundung und weitere Startwerte | `config.json`, Einstellungen › Controlling | Startwert beim Anlegen, danach gilt der Wert im Projekt |
+| Gemeinsamer Ordner für AGB, Vorlagen und Nachweise | `config.json`, Einstellungen › Controlling › Ordner | leer heißt: der Ordner „Controlling“ neben den Projekten |
 
 ## Zwei Stellen zum Bearbeiten, eine Quelle
 

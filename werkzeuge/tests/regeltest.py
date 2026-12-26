@@ -24,6 +24,7 @@ import aufgaben  # noqa: E402
 import beispiel  # noqa: E402
 import bilanz  # noqa: E402
 import cockpit as c  # noqa: E402
+import controlling  # noqa: E402
 import daten  # noqa: E402
 import einrichtung  # noqa: E402
 import einsortieren as es  # noqa: E402
@@ -42,6 +43,7 @@ import quellenvorschlag as qv  # noqa: E402
 import server  # noqa: E402
 import topics  # noqa: E402
 import unterwegs  # noqa: E402
+import vorlagen  # noqa: E402
 import vorschlag  # noqa: E402
 import workplace  # noqa: E402
 
@@ -2292,6 +2294,27 @@ class TopicsAndRegions(unittest.TestCase):
             self.assertEqual(new.count("https://example.org/feed"), 1)
             for x in ("- **Bergland:** Bergland, Obertal", "- **Werkstatt:** Rückruf", "Bleibt stehen."):
                 self.assertIn(x, new)
+
+
+class SharedFolder(unittest.TestCase):
+    """The folder for terms, evidence and templates is found again and never lies outside the vault."""
+
+    def test_place(self):
+        for projects, others, want in (("Projekte", (), "Controlling"), ("03 Projekte", ("04 Personen", "05 Ressourcen"), "06 Controlling"),
+                                       ("03 Projekte", ("05 Ressourcen",), "04 Controlling"), ("03 Projekte", ("04 Personen", "09 Controlling"), "09 Controlling")):
+            with tempfile.TemporaryDirectory() as t, mock.patch.dict(c.PATHS, projects=projects):
+                for n in (projects,) + others:
+                    (Path(t) / n).mkdir()
+                self.assertEqual(vorlagen.shared_dir(Path(t), {}), want)
+                self.assertFalse((Path(t) / want).exists() and want not in others)
+                (Path(t) / want).mkdir(exist_ok=True)
+                self.assertEqual(vorlagen.shared_dir(Path(t), {}), want)
+                self.assertEqual(vorlagen.shared_dir(Path(t), {"app": {"controlling": {"folder": "\\Büro\\Unterlagen\\"}}}), "Büro/Unterlagen")
+
+    def test_only_in_the_vault(self):
+        for v in ("../weg", "C:/Unterlagen", "a/../../b"):
+            with self.assertRaises(ValueError):
+                controlling.clean({"folder": v})
 
 
 class GithubUpdate(unittest.TestCase):

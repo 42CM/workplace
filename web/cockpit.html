@@ -4563,7 +4563,7 @@ Object.assign(RADACT, {
   if(k === "merk"){ const M = (DW.st || {}).merk || {}; text = "Setze diese Merkzettel um:\n" + Object.keys(M).sort((a, b) => a - b).map(n => `- ${dwArt(i, 1)} ${n}: ${M[n].text}`).join("\n") }
   if(k === "zahlen" && !DW.src.length){ extra = dwQ(["Projekt", "Gespräch", "Daily", "Kunde"]).slice(0, 6).map(q => q.rel); if(!extra.length) return toast("Keine Quellen gefunden. Bitte unter Grundlage › Quellen welche wählen.", "err") }
   if(k === "gespraech"){ const g = dwQ(["Gespräch"])[0]; if(!g) return toast("Für dieses Projekt gibt es noch keine Gesprächsnotiz.", "err"); extra = [g.rel]; text += " (" + g.t + ")" }
-  if(k === "vorlage" && !DW.src.some(q => /\/Vorlagen\//.test("/" + q))){ const want = i.ext === "pptx" ? "ppt" : "word", v = dwQ(["Kundenvorlage", "Vorlage"]).filter(q => q.kind === want); if(!v.length) return toast("Keine passende Vorlage gefunden. Lege sie im Vorlagen-Ordner ab oder wähle sie unter Grundlage › Quellen.", "err"); extra = [v[0].rel] }
+  if(k === "vorlage" && !DW.src.some(q => /\/(Angebotsv|V)orlagen\//.test("/" + q))){ const want = i.ext === "pptx" ? "ppt" : "word", v = dwQ(["Kundenvorlage", "Vorlage"]).filter(q => q.kind === want); if(!v.length) return toast("Keine passende Vorlage gefunden. Lege sie im Vorlagen-Ordner ab oder wähle sie unter Grundlage › Quellen.", "err"); extra = [v[0].rel] }
   if(Q[0] === "aendern" && !i.edit) return toast("Diese Datei kann die KI nicht ändern.", "err");
   await dwSend(text, Q[0], extra, ["kuerzen", "recht", "sachlich"].includes(k) ? dwScope() : undefined, ["kuerzen", "recht", "sachlich"].includes(k) ? DW.pin || undefined : undefined) },
  dwQSave: () => { DW.src = [...document.querySelectorAll("[data-dwq]")].filter(c => c.checked).map(c => c.dataset.dwq).slice(0, 8); dlgClose(); dwRender() },
@@ -7016,7 +7016,7 @@ const HB = [
    "Darunter stehen Umsatz je Monat und Kunde, erwartete Zahlungen, Fristen mit auslaufenden Verträgen und Nachweisen, die Auslastung aus den gebuchten Stunden sowie Plan und Ist je Projekt. Oben filterst du nach Kunde, Status und Jahr. „Übersichten wählen“ blendet aus, was du nicht brauchst.",
    "Auftragsbestand ist die vereinbarte Summe laufender Aufträge, soweit sie noch nicht abgerechnet ist. Abrufe zählen mit ihrem Rahmenvertrag.",
    "„Angebote“ zeigt, welche Versionen verschickt sind, welche auf Antwort warten und welche angenommen wurden. „Aufträge“ nennt Status, Summe und nächste Frist, „Rechnungen“ was offen, überfällig und bezahlt ist. Ein Klick führt in das Projekt.",
-   "„Dokumente“ ordnet Angebote und Rechnungen nach Jahr und Kunde. Die Dateien liegen in ihren Projekten, hier entsteht keine Kopie. Rechts stehen die Unterlagen für alle Projekte: Nachweise, AGB, Angebotsvorlagen und Rechnungsvorlagen. „Ordner anlegen“ legt dafür Ordner im Vorlagenordner an. Vorhandene Dateien bleiben, wo sie sind.",
+   "„Dokumente“ ordnet Angebote und Rechnungen nach Jahr und Kunde. Die Dateien liegen in ihren Projekten, hier entsteht keine Kopie. Rechts stehen die Unterlagen für alle Projekte: Nachweise, AGB, Angebotsvorlagen und Rechnungsvorlagen. „Ordner anlegen“ legt dafür einen eigenen Ordner „Controlling“ mit vier Unterordnern an. Vorhandene Dateien bleiben, wo sie sind.",
    "Liegt eine Word-Datei unter Rechnungsvorlagen, schreibt work/place neue Rechnungen in dieses Layout. Aus einer Angebotsvorlage erstellt die KI mit „Dokument daraus erstellen“ ein Angebot.",
    "Fristen wie „Abgabe des Angebots“ oder „Schlussbericht“ trägst du im Projekt unter „Vergabe“ oder „Vertrag“ mit Datum ein. Sie erscheinen hier und werden rot, wenn sie überschritten sind.",
    "Die Unterlagen eines Auftrags liegen in einem normalen Ordner im Projekt, zum Beispiel „Auftrag“. Du wählst einen vorhandenen Ordner oder lässt einen anlegen. Neue Dateien ziehst du hinein.",
@@ -7198,7 +7198,7 @@ const HB = [
    "Textbausteine: Texte mit Titel, die du im Projekt unter „Konzept“ › „Umfang“ einsetzt und dort anpasst.",
    "Zwischenbericht alle … Monate: Bei laufenden Aufträgen nennt das Controlling, wann der nächste Bericht fällig ist.",
    "Abrechenbare Stunden je Monat und Übersichten: Dein Ziel für die Auslastung und welche Übersichten du sehen willst.",
-   "Ordner: Wo AGB, Vorlagen und Nachweise für alle Projekte liegen.",
+   "Gemeinsamer Ordner: Hier liegen Nachweise, AGB, Angebotsvorlagen und Rechnungsvorlagen für alle Projekte, je in einem Unterordner. Bleibt das Feld leer, nimmt work/place den Ordner „Controlling“ neben deinen Projekten. Trägst du einen anderen Ordner ein, bleiben vorhandene Dateien am alten Ort, bis du sie verschiebst.",
    "Rechnungen: Wer die Rechnung stellt und wie sie nummeriert wird. Ohne diese Angaben lassen sich Entwürfe anlegen, aber keine Rechnungen stellen.",
    "Abweichender Name auf Rechnungen und Abweichende Firma auf Rechnungen: Absender ist, wer in deinem Profil steht. Trag hier nur etwas ein, wenn auf der Rechnung ein anderer Name stehen soll.",
    "Straße und Hausnummer, Postleitzahl und Ort: Deine Anschrift ist auf jeder Rechnung Pflicht.",

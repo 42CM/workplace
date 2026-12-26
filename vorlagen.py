@@ -9,6 +9,7 @@ import subprocess
 from pathlib import Path
 
 import cockpit as c
+import controlling
 
 TPL_EXT = {".potx": "ppt", ".pptx": "ppt", ".dotx": "word", ".docx": "word", ".dotm": "word", ".xltx": "excel", ".xlsx": "excel"}
 DOC_EXT = (".pptx", ".docx", ".pdf", ".xlsx")
@@ -32,6 +33,22 @@ def own_dir(vault: Path, cfg):
         if (vault / cand).is_dir():
             return cand
     return c.PATHS["cockpit"] + "/Vorlagen"
+
+
+def shared_dir(vault: Path, cfg):
+    """Folder for the documents of all projects (terms, evidence, templates for offers and invoices): the setting, an existing „Controlling“ next to the projects, else the name for a new one.
+    In a vault with numbered folders the new one gets the first free number after the projects."""
+    v = controlling.settings(cfg)["folder"]
+    if v:
+        return v
+    home = Path(c.PATHS["projects"])
+    names = sorted(p.name for p in (vault / home.parent).iterdir() if p.is_dir()) if (vault / home.parent).is_dir() else []
+    name = next((n for n in names if re.fullmatch(r"(\d+ )?Controlling", n)), "")
+    no = re.match(r"(\d+) ", home.name)
+    if not name and no:
+        used = {int(m[1]) for m in (re.match(r"(\d+) ", n) for n in names) if m}
+        name = "%0*d Controlling" % (len(no[1]), next(i for i in range(int(no[1]) + 1, 10 ** 6) if i not in used))
+    return (home.parent / (name or "Controlling")).as_posix()
 
 
 def kunde_dir(kunde):
@@ -63,7 +80,7 @@ def status(vault: Path, cfg, kunde=""):
     A = cfg.get("app") or {}
     roles = A.get("tpl_roles") or {}
     own = list_dir(vault, own_dir(vault, cfg), roles)
-    own["files"] += [dict(f, role=f["role"] or "angebot") for f in list_dir(vault, own["dir"] + "/Angebotsvorlagen", roles)["files"]]     # gemeinsamer Ordner aus Controlling › Dokumente
+    own["files"] += [dict(f, role=f["role"] or "angebot") for f in list_dir(vault, shared_dir(vault, cfg) + "/Angebotsvorlagen", roles)["files"]]     # gemeinsamer Ordner aus Controlling › Dokumente
     res = {"own": own, "company": A.get("company", ""), "kinds": [{"k": k, "t": v[0], "ext": v[1]} for k, v in KINDS.items()]}
     if kunde:
         res["kunde"] = list_dir(vault, kunde_dir(kunde), roles)
