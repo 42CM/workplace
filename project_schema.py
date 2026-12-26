@@ -124,8 +124,10 @@ NEW_COLUMNS = {
                  # 2.4.0: how the client awards the contract, an attribute of the offer
                  ("tender_kind", "TEXT NOT NULL DEFAULT ''"), ("tender_number", "TEXT NOT NULL DEFAULT ''"), ("tender_url", "TEXT NOT NULL DEFAULT ''"), ("tender_note", "TEXT NOT NULL DEFAULT ''"),],
     "rate": [("fixed_on", "TEXT")],                 # 2.4.0: agreed since this day, see the trigger below
-    "invoice": [("snapshot", "TEXT NOT NULL DEFAULT ''"), ("xml", "TEXT NOT NULL DEFAULT ''"), ("xml_path", "TEXT NOT NULL DEFAULT ''"), ("pdf_path", "TEXT NOT NULL DEFAULT ''"), ("sheet_path", "TEXT NOT NULL DEFAULT ''"), ("sent_on", "TEXT")],
-    "invoice_line": [("source", "TEXT NOT NULL DEFAULT 'manual' CHECK (source IN ('time','package','payment','manual'))"), ("milestone_id", "TEXT REFERENCES milestone(id)"), ("rate_id", "TEXT REFERENCES rate(id)")],
+    "invoice": [("snapshot", "TEXT NOT NULL DEFAULT ''"), ("xml", "TEXT NOT NULL DEFAULT ''"), ("xml_path", "TEXT NOT NULL DEFAULT ''"), ("pdf_path", "TEXT NOT NULL DEFAULT ''"), ("sheet_path", "TEXT NOT NULL DEFAULT ''"), ("sent_on", "TEXT"),
+                ("kind", "TEXT NOT NULL DEFAULT 'single' CHECK (kind IN ('single','interim','final'))")],          # 2.4.0: interim invoices and the final one that deducts them
+    "invoice_line": [("source", "TEXT NOT NULL DEFAULT 'manual' CHECK (source IN ('time','package','payment','manual'))"), ("milestone_id", "TEXT REFERENCES milestone(id)"), ("rate_id", "TEXT REFERENCES rate(id)"),
+                     ("share_percent", "REAL CHECK (share_percent > 0 AND share_percent <= 100)")],       # 2.4.0: part of a package, empty is the whole one
     "baseline_package": [("optional", "INTEGER NOT NULL DEFAULT 0 CHECK (optional IN (0,1))")],
     # note_*: what the line in the note said at the last comparison. conflict: note and database were changed differently since then.
     "aufgabe": [("note_text", "TEXT"), ("note_due", "TEXT"), ("note_status", "TEXT"), ("conflict", "TEXT"), ("state", "TEXT NOT NULL DEFAULT ''"), ("board_position", "INTEGER NOT NULL DEFAULT 0"),
@@ -146,6 +148,7 @@ CREATE TRIGGER IF NOT EXISTS package_two_levels BEFORE UPDATE OF parent_id ON wo
   BEGIN SELECT RAISE(ABORT, 'two levels at most'); END;
 CREATE TRIGGER IF NOT EXISTS invoice_frozen BEFORE UPDATE OF contract_id, number, issued_on, due_on, period_from, period_to, cancels_id, deleted ON invoice
   WHEN OLD.status <> 'draft' BEGIN SELECT RAISE(ABORT, 'issued invoices are frozen'); END;
+CREATE TRIGGER IF NOT EXISTS invoice_kind_frozen BEFORE UPDATE OF kind ON invoice WHEN OLD.status <> 'draft' BEGIN SELECT RAISE(ABORT, 'issued invoices are frozen'); END;
 CREATE TRIGGER IF NOT EXISTS invoice_no_way_back BEFORE UPDATE OF status ON invoice WHEN OLD.status <> 'draft' AND NEW.status = 'draft'
   BEGIN SELECT RAISE(ABORT, 'issued invoices are frozen'); END;
 CREATE TRIGGER IF NOT EXISTS invoice_line_frozen BEFORE UPDATE ON invoice_line WHEN (SELECT status FROM invoice WHERE id = OLD.invoice_id) <> 'draft'

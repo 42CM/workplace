@@ -1988,7 +1988,7 @@ def _markdown_costs(v):
     bills = [r for r in v["invoices"] if r["status"] != "draft"]
     if bills:
         L += ["", "| Rechnung | Datum | Fällig am | Stand | Betrag netto |", "|---|---|---|---|---|"]
-        L += ["| %s |" % " | ".join(_cell(x) for x in (r["number"], _day(r["issued_on"]), _day(r["due_on"]), {"open": "offen", "part": "teilweise bezahlt", "late": "überfällig", "paid": "bezahlt", "cancelled": "storniert", "cancellation": "Stornorechnung"}[r["state"]], offer.money(r["net_cents"]))) for r in bills]
+        L += ["| %s |" % " | ".join(_cell(x) for x in (r["number"], _day(r["issued_on"]), _day(r["due_on"]), {"open": "offen", "part": "teilweise bezahlt", "late": "überfällig", "paid": "bezahlt", "cancelled": "storniert", "cancellation": "Stornorechnung", "settled": "in der Schlussrechnung"}[r["state"]], offer.money(r["net_cents"]))) for r in bills]
     return L
 
 

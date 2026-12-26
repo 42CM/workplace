@@ -110,7 +110,7 @@ def _invoices(k, names, live):
             add(r, "Die Position „%s“ weicht von den Buchungen dahinter ab." % r["text"])
     for r in _rows(k, "SELECT i.id AS invoice_id, i.number, i.snapshot, c.projekt_id FROM invoice i JOIN contract c ON c.id = i.contract_id WHERE i.deleted IS NULL AND i.status <> 'draft'"):
         total = sum(invoices.line_cents(l["quantity"], l["price_cents"]) for l in _rows(k, "SELECT * FROM invoice_line WHERE invoice_id = ? AND deleted IS NULL", r["invoice_id"]))
-        if r["projekt_id"] in live and (not r["snapshot"] or json.loads(r["snapshot"])["net_cents"] != total):
+        if r["projekt_id"] in live and (not r["snapshot"] or invoices.own_net(json.loads(r["snapshot"])) != total):
             add(r, "Die Summe der Positionen passt nicht zum festgehaltenen Inhalt.")
     try:
         invoices.no_double(k)

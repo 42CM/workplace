@@ -2326,7 +2326,7 @@ def invoice_files(vault, cfg, k, name, rid):
     missing = lambda f: not r[f] or not (vault / r[f]).is_file()
     made = {}
     if missing("file_path"):
-        made["file_path"] = offer_file(vault, cfg, k, name, ("Stornorechnung " if o.get("cancels") else "Rechnung ") + title, invoices.blocks(o), folder=folder)
+        made["file_path"] = offer_file(vault, cfg, k, name, ("Stornorechnung" if o.get("cancels") else invoices.KINDS[o["kind"]] if o.get("kind", "single") != "single" else "Rechnung") + " " + title, invoices.blocks(o), folder=folder)
     if missing("xml_path"):
         made["xml_path"] = offer_file(vault, cfg, k, name, "E-Rechnung " + title, None, folder=folder, text=r["xml"])
     if sheet and missing("sheet_path"):
@@ -2341,7 +2341,8 @@ def invoice_act(cfg, vault, name, op, s, req, data):
         rid = s("id")
         if op == "invoice_new":
             keys = [str(x) for x in req["keys"]] if isinstance(req.get("keys"), list) else None
-            return {"id": invoices.create(k, name, s("contract"), s("source"), s("from"), s("to"), keys, invoice_sender(cfg)["small_business"])}
+            return {"id": invoices.create(k, name, s("contract"), s("source"), s("from"), s("to"), keys, invoice_sender(cfg)["small_business"], s("kind") or "single",
+                                           req.get("shares") if isinstance(req.get("shares"), dict) else None, [str(x) for x in req["entries"]] if isinstance(req.get("entries"), list) else None)}
         if op == "invoice_edit":
             return {"id": invoices.edit(k, name, rid, data) or rid}
         if op == "invoice_line":
@@ -2570,7 +2571,7 @@ def plan_act(cfg, req):
             return {"parsed": time_booking.understand(s("text"), L, sorted({r["name"] for r in k.rows("person")}, key=len, reverse=True))}
         return workplace.kern_read(vault, parse)
     if op == "invoice_propose":
-        return workplace.kern_read(vault, lambda k: invoices.propose(k, project_plan.view(k, name), s("contract"), s("source"), s("from"), s("to"), invoice_sender(cfg)["small_business"]))
+        return workplace.kern_read(vault, lambda k: invoices.propose(k, project_plan.view(k, name), s("contract"), s("source"), s("from"), s("to"), invoice_sender(cfg)["small_business"], s("kind") or "single"))
     if op == "invoice_show":
         return workplace.kern_read(vault, lambda k: invoices.show(k, name, s("id"), invoice_sender(cfg), invoice_numbers(cfg)))
     if op == "request_show":
