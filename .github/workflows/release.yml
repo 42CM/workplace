@@ -1,6 +1,6 @@
-name: Fassung veröffentlichen
-# Kommt eine neue Nummer aus version.txt nach main, entsteht daraus eine feste Fassung (Release) mit dem Paket workplace-main.zip.
-# Die Website verlinkt immer das Paket der neuesten Fassung. Änderungen an main ohne neue Nummer erreichen den Download nicht.
+name: Version veröffentlichen
+# Kommt eine neue Nummer aus version.txt nach main, entsteht daraus eine feste Version (Release) mit dem Paket workplace-main.zip.
+# Die Website verlinkt immer das Paket der neuesten Version. Änderungen an main ohne neue Nummer erreichen den Download nicht.
 on:
   push:
     branches: [main]
@@ -22,7 +22,7 @@ jobs:
         run: |
           V="$(tr -d '[:space:]\357\273\277' < version.txt)"
           echo "$V" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'
-          if gh release view "v$V" >/dev/null 2>&1; then echo "Fassung $V gibt es schon"; exit 0; fi
+          if gh release view "v$V" >/dev/null 2>&1; then echo "Version $V gibt es schon"; exit 0; fi
           # Abschnitt „Neu in …“ aus LIESMICH.md als Beschreibung
           awk -v h="## Neu in $V" '{sub(/\r$/,"")} $0==h{an=1;next} /^## /{an=0} an' LIESMICH.md > /tmp/neu.md
           # Gleicher Ordnername wie bisher im GitHub-ZIP: Wer ihn als Update-Quelle eingetragen hat, entpackt weiter an dieselbe Stelle

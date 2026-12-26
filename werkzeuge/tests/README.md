@@ -6,6 +6,8 @@ Alle Tests laufen auf einer Wegwerf-Kopie, nie auf einem echten Vault. Der Tests
 python werkzeuge/tests/regeltest.py
 python werkzeuge/tests/modeltest.py
 python werkzeuge/tests/billingtest.py
+python werkzeuge/tests/flowtest.py
+python werkzeuge/tests/storagetest.py
 python werkzeuge/tests/teststand.py <arbeitsordner> --port 8801
 node werkzeuge/tests/rueckfalltest.js http://127.0.0.1:8801 <arbeitsordner> <ergebnisordner>
 node werkzeuge/tests/klicktest.js http://127.0.0.1:8801 <ergebnisordner>
@@ -21,6 +23,7 @@ node werkzeuge/tests/projectdesktest.js http://127.0.0.1:8801 <arbeitsordner> <e
 node werkzeuge/tests/projectboardtest.js http://127.0.0.1:8801 <arbeitsordner> <ergebnisordner>
 node werkzeuge/tests/projectoffertest.js http://127.0.0.1:8801 <arbeitsordner> <ergebnisordner>
 node werkzeuge/tests/projectbillingtest.js http://127.0.0.1:8801 <arbeitsordner> <ergebnisordner>
+node werkzeuge/tests/controllingtest.js http://127.0.0.1:8801 <arbeitsordner> <ergebnisordner>
 node werkzeuge/tests/projectpicturetest.js http://127.0.0.1:8801 <arbeitsordner> <ergebnisordner>
 node werkzeuge/tests/focustest.js http://127.0.0.1:8801 <arbeitsordner> <ergebnisordner>
 node werkzeuge/tests/ersterstart.js http://127.0.0.1:8802 <arbeitsordner-neu> <ergebnisordner>      # Teststand mit --neu
@@ -44,10 +47,13 @@ node werkzeuge/tests/inboxtest.js http://127.0.0.1:8801 <arbeitsordner> <ergebni
 | `projecttest.js` | Fenster „Projektmanagement“: Vorschläge der KI, Pakete, Aufgaben, Personen, Ziele, Zeitplan, Haken aus Obsidian, Unterlage über die Inbox, Löschen und Rückgängig, verglichen mit Notiz und Projektplan auf der Platte (unter einer Minute) |
 | `modeltest.py` | Datenmodell der Projekte: Zufallsfolgen aus Anlegen, Ändern, Löschen, Zusammenlegen und Zurücknehmen, nach jedem Schritt die Prüfung der Verweise (unter einer Minute) |
 | `billingtest.py` | Buchen und Abrechnen ohne Oberfläche: Rundung, Sätze, Rahmenvertrag mit Abruf, Änderungsantrag, Rechnung, Storno, Zahlung, Nachweise, dazu zufällige Folgen mit Nachrechnen (unter einer Minute) |
+| `flowtest.py` | Ablauf eines Projekts: ein Status, der nie von selbst zurückgeht, vereinbarter Umfang und vereinbarte Sätze, Umstellung älterer Datenbanken (unter einer Minute) |
+| `storagetest.py` | Speicherregel: ändert jede Quelle einmal und vergleicht alle Ausgaben, sucht doppelte Angaben in der ganzen Datenbank, prüft festgehaltene Stände und Spalten älterer Versionen, vergleicht mit `docs/storage.md` (unter einer Minute) |
+| `controllingtest.js` | Der ganze Weg über die Oberfläche: Einstellungen, Angebot, Zusage, drei Zwischenrechnungen, Schlussrechnung, Controlling mit Dokumenten und Ordnern, Zwischenbericht, internes Projekt. Dazu die Suche nach doppelten Dateien (unter zwei Minuten) |
 | `projectbillingtest.js` | Dasselbe über die Oberfläche: Angaben für Rechnungen, Stunden einsprechen und buchen, Änderung mit Zustimmung, Rechnung mit Dateien, Zahlung, Storno, Nachweis, verglichen mit Datenbank und Dateien (unter zwei Minuten) |
 | `projectboardtest.js` | Board mit Maus und Tastatur, Karte mit Kriterien, Stränge, Team mit Nachfrage bei ähnlichen Namen, Auftrag mit Ordner, Dateien und Fristen (unter einer Minute) |
 | `projectdesktest.js` | Projektseite: Lage, Stränge und offene Punkte, Auftrag, Ordneransicht, Reiter mit dem Projektmanagement, Projektwahl, Menüpunkt mit allen Aufträgen, Prüfseite mit gestörten Verweisen (unter zwei Minuten) |
-| `projectoffertest.js` | Angebot und Kosten, Fassungen als Word, Aufwand, Logbuch, Änderungsantrag, Messwerte, Auswertung, Erfahrungen, Abschlussbericht: bedienen und mit Datenbank und Dateien vergleichen (unter zwei Minuten) |
+| `projectoffertest.js` | Angebot und Kosten, Versionen als Word, Aufwand, Logbuch, Änderungsantrag, Messwerte, Auswertung, Erfahrungen, Abschlussbericht: bedienen und mit Datenbank und Dateien vergleichen (unter zwei Minuten) |
 | `projectpicturetest.js` | Ansichten: Linienplan, Matrix, Netzwerk, Relief, Verlauf, Strang ändern, Ebenen, und dass die Präsentation weder Namen noch Vertrauliches noch Beträge zeigt (unter zwei Minuten) |
 | `focustest.js` | Fokus auf „Heute“: Menü, abhaken und zurücknehmen, auslassen, eigenen Fokus wählen, Notiz, Aufgabe ändern, Dokument, Sprung ins Projekt, auf Deutsch und Englisch (unter einer Minute) |
 | `ersterstart.js` | Erster Start ohne Notizordner: Assistent, Beispiel anlegen, Rundgang mit allen Stationen, eigener Ordner, zurück ins Beispiel. Braucht einen Teststand mit `--neu` (unter einer Minute) |

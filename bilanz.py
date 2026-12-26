@@ -36,7 +36,7 @@ def fest(fm, title):
 
 
 def stamm(name):
-    """Name ohne Datum und Fassung: „2026-12-01 Konzept V2“ und „Konzept V3“ sind dasselbe Dokument."""
+    """Name ohne Datum und Version: „2026-12-01 Konzept V2“ und „Konzept V3“ sind dasselbe Dokument."""
     s = DATUM.sub("", name).strip(" _-–")
     while True:
         t = FASSUNG.sub("", s).strip(" _-–")
@@ -46,7 +46,7 @@ def stamm(name):
 
 
 def dokumente(vault, projekte, ab, heute):
-    """Je Dokument nur die neueste Fassung, mit Datum aus dem Namen oder letzter Änderung."""
+    """Je Dokument nur die neueste Version, mit Datum aus dem Namen oder letzter Änderung."""
     out = []
     for i, p in enumerate(projekte):
         if not p.get("is_dir"):

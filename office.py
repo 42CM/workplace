@@ -165,7 +165,7 @@ def can_render():
         return False
 
 
-_masse = {}        # Schlüssel der Fassung → (Seitenverhältnisse, Zeilen je Seite); nur im Arbeitsspeicher
+_masse = {}        # Schlüssel der Version → (Seitenverhältnisse, Zeilen je Seite); nur im Arbeitsspeicher
 
 
 def seiten_masse(pdf: Path, k, zeilen=False):
@@ -507,7 +507,7 @@ def notes(f: Path):
 
 
 def _rewrite(f: Path, changes):
-    """Schreibt eine neue Fassung der Zip-Datei mit geänderten Teilen (changes: Name → Bytes), atomar."""
+    """Schreibt eine neue Version der Zip-Datei mit geänderten Teilen (changes: Name → Bytes), atomar."""
     tmp = f.with_name(f.name + ".workplace-tmp")
     with zipfile.ZipFile(f) as zin, zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED) as zout:
         for it in zin.infolist():

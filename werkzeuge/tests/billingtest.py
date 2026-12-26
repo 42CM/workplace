@@ -78,7 +78,7 @@ class Case:
         o = json.loads(x["snapshot"])
         root = ET.fromstring(x["xml"])
         cents = lambda tag: round(sum(float(e.text) for e in root.iter("{%s}%s" % (I.e_invoice.CBC, tag))) * 100)
-        assert cents("PayableAmount") == o["gross_cents"] == o["net_cents"] + o["vat_cents"], "Betrag in der E-Rechnung"
+        assert o["gross_cents"] == o["net_cents"] + o["vat_cents"] and cents("PayableAmount") == I.due(o) == o["gross_cents"] - o.get("prepaid_cents", 0) and cents("PrepaidAmount") == o.get("prepaid_cents", 0), "Betrag in der E-Rechnung"
         assert o["net_cents"] == sum(l["net_cents"] for l in o["lines"])
         return n, o
 
@@ -244,9 +244,11 @@ def fixed_price():
     C.set_status(k, w.p, r, "sent")
     raises(k, "Kontakten", C.set_status, k, w.p, r, "accepted")
     raises(k, "schon", C.change, k, w.p, r, "work_package", b, {"planned_days": 1})
-    w.set("work_package", {"planned_days": 14}, b)                              # the plan moves while the client thinks
+    raises(k, "Änderungen", w.set, "work_package", {"planned_days": 14}, b)    # agreed: only a change request moves the days
+    raises(k, "Änderungen", w.set, "work_package", {"name": "Nebenbei"})
+    w.set("work_package", {"ends_on": day(41)}, b)                              # the plan moves while the client thinks
     raises(k, "Der Plan hat sich", C.set_status, k, w.p, r, "accepted", "", "Erika Musterfrau")
-    w.set("work_package", {"planned_days": 13.5}, b)
+    w.set("work_package", {"ends_on": day(40)}, b)
     C.set_status(k, w.p, r, "accepted", "", "Erika Musterfrau")
     v = w.view()
     B = v["contracts"][0]["baselines"]
@@ -291,7 +293,7 @@ def by_packages():
     w.book(d, 480, -1)
     w.set("work_package", {"status": "done"}, a)
     p = I.propose(k, w.view(), c, "packages")
-    assert [(x["text"], x["net_cents"], x["chosen"]) for x in p["lines"]] == [("Analyse", 450000, False)], p
+    assert [(x["text"], x["net_cents"], x["chosen"]) for x in p["lines"]] == [("Analyse", 450000, True)], p
     w.set("work_package", {"status": "approved"}, a)
     i1 = I.create(k, w.p, c, "packages", small=True)
     n, o = w.issue(i1, small_business=True)
@@ -340,6 +342,208 @@ def proofs():
     w.good()
 
 
+def _final(w, c, ids, source, expected, open_=0):
+    """Final invoice after interim ones, worked out by hand: the whole service, minus what was paid, and the turnover counted once."""
+    k = w.k
+    f = I.create(k, w.p, c, source, kind="final")
+    if any(not x["period_from"] for x in P._rows(k, "SELECT * FROM invoice WHERE id = ?", f)):
+        I.edit(k, w.p, f, {"period_from": day(-60), "period_to": day(0)})
+    s = I.show(k, w.p, f, SENDER, NUMBERS)
+    assert not s["gaps"] and not s["unbilled"], s
+    raises(k, "schon eine Schlussrechnung", I.create, k, w.p, c, source, kind="final")
+    o = w.issue(f)[1]
+    vat = offer.whole(offer._dec(expected) * 19 / 100)
+    paid = sum(P._row(k, "invoice", {"id": i})["paid_cents"] or 0 for i in ids)
+    assert (o["net_cents"], o["vat_cents"], o["gross_cents"]) == (expected, vat, expected + vat), (o["net_cents"], expected)
+    assert [d["paid_cents"] for d in o["deductions"]] == [P._row(k, "invoice", {"id": i})["paid_cents"] or 0 for i in ids] and o["due_cents"] == expected + vat - paid, o["deductions"]
+    assert all(d["paid_net_cents"] + d["paid_vat_cents"] == d["paid_cents"] for d in o["deductions"])
+    text = json.dumps(I.blocks(o), ensure_ascii=False)
+    assert all(d["number"] in text for d in o["deductions"]) and "Schlussrechnung" in text and ("nicht zusätzlich zu zahlen" in text) == bool(open_)
+    x = w.view()["finance"]["contracts"]
+    assert next(y for y in x if y["id"] == c)["billed_cents"] == expected, (x, expected)
+    L = {r["id"]: r for r in w.view()["invoices"]}
+    assert L[f]["open_cents"] == o["due_cents"] and all(L[i]["open_cents"] == 0 for i in ids), L
+    assert sum(r["paid_cents"] or 0 for r in L.values() if r["status"] != "cancelled") + L[f]["open_cents"] == expected + vat
+    assert I.overview(k)["figures"]["year_cents"] == sum(r["net_cents"] for r in L.values() if r["status"] in ("issued", "paid") and not r["cancels_id"])
+    return f, o
+
+
+def final_by_hours():
+    """Three interim invoices over bookings, single bookings left out, one interim invoice paid in part, then the final invoice."""
+    w = Case()
+    k, c = w.k, w.main(kind="time", rounding_minutes=15)
+    w.set("rate", {"contract_id": c, "unit": "hour", "cents": 11333})
+    a, b = (w.set("work_package", {"name": n}) for n in ("Konzept", "Aufbau"))
+    ids, sum_ = [], 0
+    for r in range(3):
+        for i, m in enumerate((75, 105, 225)):
+            w.book(a if i else b, m, -40 + 10 * r + i)
+        p = I.propose(k, w.view(), c, "time", kind="interim")
+        skip = p["lines"][0]["entries"][0]["id"]
+        i = I.create(k, w.p, c, "time", kind="interim", entries=[t["id"] for x in p["lines"] for t in x["entries"] if t["id"] != skip])
+        n, o = w.issue(i)
+        assert o["ordinal"] == r + 1 and "<cbc:InvoiceTypeCode>326<" in XML[-1][1] and any(x[:2] == ["title", "%d. Zwischenrechnung" % (r + 1)] for x in I.blocks(o)), o
+        assert skip not in json.dumps(o)
+        ids.append(i)
+        sum_ += o["net_cents"]
+    I.pay(k, w.p, ids[0])
+    I.pay(k, w.p, ids[1], cents=20000)
+    rest = I.propose(k, w.view(), c, "time", kind="final")["net_cents"]
+    f, o = _final(w, c, ids, "time", sum_ + rest, open_=1)
+    raises(k, "steht in der Schlussrechnung", I.pay, k, w.p, ids[2])
+    raises(k, "schon eine Schlussrechnung", I.create, k, w.p, c, "time", kind="interim")
+    I.pay(k, w.p, f)
+    assert next(r for r in w.view()["invoices"] if r["id"] == f)["state"] == "paid"
+    w.good()
+
+
+def final_by_packages():
+    """Packages in parts: 33.33 %, 33.33 % and the rest add up to the price, with a package by effort and one that is finished at once."""
+    w = Case()
+    k, c = w.k, w.main(kind="packages")
+    w.set("rate", {"contract_id": c, "unit": "day", "cents": 80000})
+    a = w.set("work_package", {"name": "Analyse", "price_cents": 1000001, "starts_on": day(-50), "status": "active"})
+    b = w.set("work_package", {"name": "Schulung", "price_cents": 250000, "starts_on": day(-10)})
+    h = w.set("work_package", {"name": "Nach Aufwand", "billing": "time"})
+    w.book(h, 240, -1)
+    p = I.propose(k, w.view(), c, "all", kind="interim")
+    assert {x["text"]: (x["chosen"], x["ready"]) for x in p["lines"]} == {"Analyse": (False, False), "Schulung": (False, False), "Nach Aufwand": (True, True)}, p
+    raises(k, "Anteil", I.create, k, w.p, c, "all", keys=[a], kind="interim")
+    raises(k, "zwischen 0 und 100", I.create, k, w.p, c, "all", keys=[a], shares={a: 101}, kind="interim")
+    ids = [I.create(k, w.p, c, "all", keys=[a], shares={a: "33,33"}, kind="interim")]
+    assert w.issue(ids[0])[1]["net_cents"] == 333300
+    w.set("work_package", {"status": "done"}, b)
+    p = I.propose(k, w.view(), c, "all", kind="interim")
+    ids.append(I.create(k, w.p, c, "all", keys=[a, b] + [x["key"] for x in p["lines"] if x["source"] == "time"], shares={a: 33.33}, kind="interim"))
+    assert w.issue(ids[1])[1]["net_cents"] == 333300 + 250000 + 40000
+    w.book(h, 480, 0)
+    w.set("work_package", {"status": "approved"}, a)
+    p = I.propose(k, w.view(), c, "packages", kind="interim")
+    assert [(x["share"], x["price_cents"], x["chosen"]) for x in p["lines"]] == [(33.34, 333401, True)], p
+    ids.append(I.create(k, w.p, c, "all", keys=[a], shares={a: 33}, kind="interim"))
+    w.issue(ids[2])
+    raises(k, "Entwurf", _with_draft, w, c, h)
+    for i in ids:
+        I.pay(k, w.p, i)
+    f, o = _final(w, c, ids, "all", 1000001 + 250000 + 120000)
+    assert o["lines"][-2]["text"].startswith("Analyse, restlicher Anteil") or o["lines"][-1]["text"].startswith("Analyse, restlicher Anteil"), o["lines"]
+    w.good()
+
+
+def _with_draft(w, c, h):
+    """No final invoice while an interim draft waits."""
+    k = w.k
+    d = I.create(k, w.p, c, "time", kind="interim")
+    f = I.create(k, w.p, c, "packages", kind="final")
+    try:
+        w.issue(f)
+    finally:
+        I.drop(k, w.p, f)
+        I.drop(k, w.p, d)
+
+
+def final_fixed_price():
+    """Fixed price with a payment plan: three payments, the final invoice closes with the last share and names the services."""
+    w = Case()
+    k, c = w.k, w.main(kind="fixed")
+    w.set("rate", {"contract_id": c, "unit": "day", "cents": 99900})
+    M = [w.set("milestone", {"name": n, "due_on": day(-9), "payment_percent": p}) for n, p in (("Start", 14.29), ("Konzept", 28.57), ("Aufbau", 28.57), ("Abnahme", 28.57))]
+    w.set("work_package", {"name": "Plattform", "planned_days": 17.5})
+    ids = []
+    for m in M[:3]:
+        ids.append(I.create(k, w.p, c, "payments", keys=[m], kind="interim"))
+        I.edit(k, w.p, ids[-1], {"period_from": day(-60), "period_to": day(0)})
+        w.issue(ids[-1])
+        I.pay(k, w.p, ids[-1])
+    f, o = _final(w, c, ids, "payments", round(17.5 * 99900))
+    assert o["services"] == ["Plattform"]
+    w.good()
+
+
+def final_call_off():
+    """Framework contract: the call-off has its interim and final invoices, the other call-off is not touched."""
+    w = Case()
+    k, c = w.k, w.main(kind="framework")
+    w.set("rate", {"contract_id": c, "unit": "day", "cents": 96000})
+    x, y = (w.set("contract", {"name": n, "kind": "time", "parent_id": c, "cap_cents": 900000}) for n in ("Abruf 1", "Abruf 2"))
+    a, b = w.set("work_package", {"name": "Erstes", "contract_id": x}), w.set("work_package", {"name": "Zweites", "contract_id": y})
+    ids = []
+    for r in range(3):
+        w.book(a, 420, -20 + r)
+        w.book(b, 480, -20 + r)
+        ids.append(I.create(k, w.p, x, "time", kind="interim"))
+        w.issue(ids[-1])
+        I.pay(k, w.p, ids[-1])
+    w.book(a, 60, -1)
+    _final(w, x, ids, "time", 3 * 84000 + 12000)
+    assert I.propose(k, w.view(), y, "time")["net_cents"] == 3 * 96000
+    I.create(k, w.p, y, "time", kind="interim")
+    w.good()
+
+
+def cancel_interim():
+    """An interim invoice is cancelled before the final one, and after it: then the final one has to go first."""
+    w = Case()
+    k, c = w.k, w.main(kind="time")
+    w.set("rate", {"contract_id": c, "unit": "hour", "cents": 10000})
+    a, ids = w.set("work_package", {"name": "Arbeit"}), []
+    for r in range(3):
+        w.book(a, 60 * (r + 1), -10 + r)
+        ids.append(I.create(k, w.p, c, "time", kind="interim"))
+        w.issue(ids[-1])
+    I.pay(k, w.p, ids[0])
+    f = I.create(k, w.p, c, "time", kind="final")                        # everything is billed already: no line of its own
+    I.cancel(k, w.p, ids[1], "Falscher Zeitraum", SENDER, NUMBERS)       # before: the draft of the final one follows and says what is missing now
+    s = I.show(k, w.p, f, SENDER, NUMBERS)
+    assert len(s["content"]["deductions"]) == 2 and s["content"]["net_cents"] == 40000 and [x["net_cents"] for x in s["unbilled"]] == [20000], s
+    I.drop(k, w.p, f)
+    good = [ids[0], ids[2]]
+    f, o = _final(w, c, good, "time", 60000, open_=1)
+    raises(k, "Storniere zuerst die Schlussrechnung", I.cancel, k, w.p, ids[2], "Fehler", SENDER, NUMBERS)     # after
+    n = I.cancel(k, w.p, f, "Fehler im Zeitraum", SENDER, NUMBERS)
+    b = json.loads(P._row(k, "invoice", {"id": n})["snapshot"])
+    XML.append((b["number"], P._row(k, "invoice", {"id": n})["xml"]))
+    assert b["due_cents"] == -o["due_cents"] and b["net_cents"] == -60000 and any(x[1] == "Storno der Schlussrechnung" for x in I.blocks(b)), b
+    L = {r["id"]: r for r in w.view()["invoices"]}
+    assert L[ids[2]]["open_cents"] == 35700 and L[ids[2]]["state"] == "open", L[ids[2]]       # is due on its own again
+    I.cancel(k, w.p, ids[2], "Fehler", SENDER, NUMBERS)
+    _final(w, c, ids[:1], "time", 60000)
+    w.good()
+
+
+def draft_follows():
+    """A draft reads names and tax from the project. An amount that changed there is reported and taken over with one click; an issued invoice stays."""
+    w = Case()
+    k, c = w.k, w.main(kind="packages", bill_name="Stadt Musterstadt", bill_street="Rathausplatz 1", bill_postcode="12345", bill_city="Musterstadt", bill_email="rechnung@example.org")
+    r = w.set("rate", {"contract_id": c, "unit": "day", "cents": 80000})
+    a = w.set("work_package", {"name": "Analyse", "planned_days": 5, "starts_on": day(-9), "status": "done"})
+    b = w.set("work_package", {"name": "Beratung", "billing": "time"})
+    t = w.book(b, 480, -3)
+    one = I.create(k, w.p, c, "packages", kind="interim", shares={a: 40})
+    two = I.create(k, w.p, c, "time", day(-5), day(0), kind="interim")
+    show = lambda i: I.show(k, w.p, i, SENDER, NUMBERS)
+    text = lambda i: [l["text"] for l in show(i)["content"]["lines"]]
+    assert text(one) == ["Analyse, Anteil 40 %"] and not show(one)["gaps"] and show(one)["content"]["net_cents"] == 160000
+    w.set("work_package", {"name": "Bestandsaufnahme"}, a)
+    w.set("contract", {"vat_percent": 7}, c)
+    assert text(one) == ["Bestandsaufnahme, Anteil 40 %"] and show(one)["content"]["vat_cents"] == 11200
+    w.set("work_package", {"planned_days": 6}, a)
+    w.set("rate", {"cents": 90000}, r)
+    assert [g["at"] for g in show(one)["gaps"]] == ["amounts"] == [g["at"] for g in show(two)["gaps"]], show(one)["gaps"]
+    raises(k, "Neuer Betrag", I.issue, k, w.p, one, SENDER, NUMBERS)
+    for i, net in ((one, 216000), (two, 90000)):
+        I.take_over(k, w.p, i)
+        assert not show(i)["gaps"] and show(i)["content"]["net_cents"] == net
+    line = show(two)["content"]["lines"][0]["id"]
+    I.edit_line(k, w.p, two, line, {"text": "Beratung vor Ort"})
+    w.set("work_package", {"name": "Begleitung"}, b)
+    assert text(two) == ["Beratung vor Ort"]              # people wrote it, it stays
+    _, said = w.issue(one)
+    w.set("work_package", {"name": "Anders"}, a)
+    assert json.loads(P._row(k, "invoice", {"id": one})["snapshot"]) == said and [x["text"] for x in I._lines(k, one)] == ["Bestandsaufnahme, Anteil 40 %"]
+    w.good()
+
+
 def crash():
     """Something breaks in the middle of issuing: no number is used and the draft is unchanged."""
     w = Case()
@@ -362,7 +566,7 @@ def crash():
     w.good()
 
 
-STORIES = (words, numbers, by_hours, fixed_price, by_packages, framework, proofs, crash)
+STORIES = (words, numbers, by_hours, fixed_price, by_packages, framework, proofs, final_by_hours, final_by_packages, final_fixed_price, final_call_off, cancel_interim, draft_follows, crash)
 
 if __name__ == "__main__":
     a = argparse.ArgumentParser()

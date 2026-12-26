@@ -51,9 +51,9 @@ def release(k, e, sid):
 def move(k, e, old, new, name):
     """Two strands are the same: everything of the first one goes to the second one."""
     for r in _rows(k, "SELECT id FROM work_package WHERE strand_id = ?", old):
-        e.put("work_package", {"id": r["id"]}, {"strand_id": new, "strand": name})
+        e.put("work_package", {"id": r["id"]}, {"strand_id": new, "strand": ""})
     for r in _rows(k, "SELECT projekt_id, entry FROM picture_entry WHERE strand_id = ?", old):
-        e.put("picture_entry", {"projekt_id": r["projekt_id"], "entry": r["entry"]}, {"strand_id": new, "strand": name})
+        e.put("picture_entry", {"projekt_id": r["projekt_id"], "entry": r["entry"]}, {"strand_id": new, "strand": ""})
     for r in _rows(k, "SELECT aufgabe_nr FROM task_strand WHERE strand_id = ?", old):
         e.put("task_strand", {"aufgabe_nr": r["aufgabe_nr"]}, {"strand_id": new})
     for t in ("current_state", "valid_fact"):

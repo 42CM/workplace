@@ -51,6 +51,15 @@
     "daily_subfolders": true,
     "no_client_folders": ["Eigene Projekte", "Intern", "Privat"],
     "internal_series": ["wochenplanung", "jour fixe", "weekly"],
+    "status_bar": true,
+    "controlling": {
+      "day_rate_cents": 0,
+      "hour_rate_cents": 0,
+      "roles": [],
+      "payment_days": 30,
+      "valid_days": 0,
+      "folder": ""
+    },
     "invoice_format": "JJJJ-NNN",
     "invoice_start": 1,
     "invoice_sender": {

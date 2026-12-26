@@ -14,6 +14,7 @@ import bilanz
 import cockpit as c
 import kern as K
 import project_plan
+import project_status
 
 SKIP_DIRS = {".obsidian", ".trash", ".git", ".agents", "node_modules"}
 LINK_RE = re.compile(r"\[\[([^\]|#^]+)(?:[#^][^\]|]*)?(?:\|[^\]]*)?\]\]")
@@ -100,7 +101,7 @@ def _kern(vault):
                     "people": [{"name": p["name"], "org": (org.get(p["organisation_id"]) or {}).get("name", ""),
                                 "orgs": [n for n in [(org.get(p["organisation_id"]) or {}).get("name", "")] + [x[1] for x in k.weitere(p["id"])] if n], "funktion": p["funktion"],
                                 "status": p["status"], "nr": K.nr_label("person", p), "alias": k.aliases(p["id"])} for p in per.values()],
-                    "projects": [{"name": r["name"], "kunde": (org.get(r["kunde_id"]) or {}).get("name", ""), "phase": r["phase"],
+                    "projects": [{"name": r["name"], "kunde": (org.get(r["kunde_id"]) or {}).get("name", ""), "phase": project_status.label(r),
                                   "path": r["notiz_pfad"] or "", "nr": K.nr_label("projekt", r), "alias": k.aliases(r["id"]),
                                   "plan": plans.get(r["name"]), "team": [per[x]["name"] for x in k.beteiligte(r["id"]) if x in per], "roles": rol.get(r["id"], {}),
                                   "docs": _docs(vault, r["notiz_pfad"] or "")} for r in prj if not r["geloescht"]]}

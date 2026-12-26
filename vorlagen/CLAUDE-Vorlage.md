@@ -15,7 +15,7 @@ Diese Datei legt work/place an, wenn es noch keine CLAUDE.md gibt. Passe sie an 
 2. Gezielt einzelne Zeilen ändern, nie eine ganze Datei neu schreiben.
 3. Weicht eine Datei von dem ab, was du erwartest: erst fragen.
 4. Nach jeder Änderung sagen, was du geändert hast.
-5. Nichts löschen. Alte Fassungen kommen in einen Ordner `_Archiv` neben der Datei.
+5. Nichts löschen. Alte Versionen kommen in einen Ordner `_Archiv` neben der Datei.
 
 ## Daily Notes
 

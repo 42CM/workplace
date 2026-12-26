@@ -15,7 +15,9 @@ import unicodedata
 from pathlib import Path
 
 import cockpit as c
+import daten
 import neu
+import project_status
 
 SKIP_DIRS = {"Dokumente", "Artefakte", "_Archiv", "node_modules", ".git", "Sicherungen"}
 MIN_LEN = 12          # kurze Aufgaben („Anrufen“) nie zusammenlegen
@@ -111,7 +113,7 @@ def scan(vault: Path, cfg):
     """Alle Aufgabenzeilen, die work/place als Aufgaben zeigt: Projekt-Hauptnotizen, Gesprächsnotizen, Daily Notes.
     Checklisten in Vorlagen und anderen Projektnotizen bleiben unberührt."""
     trash = neu.trash_rel(cfg)
-    out, ruht = [], set()
+    out, ruht, records = [], set(), daten.project_records(vault) if c.WORKPLACE else {}
     for key in ("projects", "daily"):
         sub = c.PATHS.get(key)
         root = vault / sub if sub else None
@@ -132,7 +134,7 @@ def scan(vault: Path, cfg):
                 if kind in ("projekt", "sonst"):    # wie die Aufgaben-Seite: Projekt-Hauptnotiz, Gesprächsnotizen, Daily Notes
                     continue
                 fm = c.frontmatter(text)[0]
-                if kind == "haupt" and str(fm.get("phase") or fm.get("status") or "").strip().lower() in ("done", "abgeschlossen", "pausiert"):
+                if kind == "haupt" and project_status.group((records.get(str(fm.get("id"))) or {}).get("status") or fm.get("phase") or fm.get("status")) in ("done", "paused"):
                     ruht.add(pdir)
                 out += zeilen(text, rel, kind, pdir)
     for t in out:

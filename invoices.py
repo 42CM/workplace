@@ -5,6 +5,8 @@ Rules, most of them also enforced by triggers in the database (project_schema.py
 - Issuing gives the next number and freezes the whole content (snapshot) and the electronic invoice (xml). Both stay in the database as they
   were sent, whatever happens to contacts, settings or files later. Nothing deletes an issued invoice.
 - A mistake is corrected by a cancellation with a number of its own. Bookings, packages and payments are free again afterwards.
+- An interim invoice bills a part of a contract, the final invoice closes it. The final one lists the whole service: the lines of the interim
+  invoices are read from there and never stored again, only the rest are its own lines. It deducts what was paid on every interim invoice.
 - A line from bookings always equals the sum of its bookings. Every booking, package and payment is billed once.
 Tax number and bank details come in as "sender" from the settings of this computer and are only stored in issued invoices.
 """
@@ -21,7 +23,7 @@ import project_schema as schema
 import time_booking
 
 STATUS = {"draft": "Entwurf", "issued": "Gestellt", "paid": "Bezahlt", "cancelled": "Storniert"}
-SOURCES = ("time", "packages", "payments")
+KINDS = {"single": "Einzelrechnung", "interim": "Zwischenrechnung", "final": "Schlussrechnung"}
 UNIT = {"hour": ("Std.", "Std."), "day": ("Tag", "Tage"), "piece": ("Stück", "Stück")}
 SMALL_BUSINESS = "Gemäß § 19 UStG wird keine Umsatzsteuer berechnet."
 PAYMENT_DAYS = 30                                   # without an agreement a payment is late after 30 days (§ 286 BGB)
@@ -105,20 +107,38 @@ def ways(c):
     return {"fixed": ("payments", "packages", "time"), "packages": ("packages", "time", "payments"), "time": ("time", "packages"), "framework": ("time", "packages")}[c["kind"]]
 
 
-def propose(k, v, contract, source, first="", last="", small=False):
+def interims(k, cid):
+    """Issued interim invoices of a contract that count, in the order they were sent."""
+    return P._rows(k, "SELECT * FROM invoice WHERE contract_id = ? AND kind = 'interim' AND status IN ('issued','paid') AND cancels_id IS NULL AND deleted IS NULL ORDER BY issued_on, created, rowid", cid)
+
+
+def final_of(k, cid, issued=False):
+    """The final invoice of a contract, a draft included unless issued is asked for."""
+    return next(iter(P._rows(k, "SELECT * FROM invoice WHERE contract_id = ? AND kind = 'final' AND status IN (%s) AND cancels_id IS NULL AND deleted IS NULL" % ("'issued','paid'" if issued else "'draft','issued','paid'"), cid)), None)
+
+
+def _billed_packages(k, without=""):
+    """{package: (share in %, amount)} over all invoices that count, except one."""
+    return {r[0]: (float(r[1]), r[2]) for r in k.db.execute("SELECT l.package_id, sum(coalesce(l.share_percent, 100)), sum(l.price_cents) FROM invoice_line l JOIN invoice i ON i.id = l.invoice_id "
+                                                             "WHERE l.source = 'package' AND i.id <> ? AND " + COUNTS + " GROUP BY 1", (without,))}
+
+
+def propose(k, v, contract, source, first="", last="", small=False, kind="single", without=""):
     """Lines that could stand in the next invoice, each with where it comes from. Nothing is stored.
-    source: time (open bookings of a period), packages (finished packages at their price), payments (payment plan by milestones)."""
+    source: time (open bookings of a period), packages (finished packages at their price), payments (payment plan by milestones), all (packages and bookings).
+    kind: with interim also packages in progress appear, for which people state the finished share.
+    without: a draft that does not count, to compare it with what stands in the project now."""
     c, out, missing = _contract(k, v["project"]["id"], contract), [], []
-    if source not in ways(c):
+    if source not in ways(c) + ("all",) or kind not in KINDS:
         raise k.Error("Das passt nicht zur Art dieses Auftrags.")
     vat, by_price = 0 if small else c["vat_percent"], c["kind"] in contracts.BY_FIXED_PRICE
 
     def add(key, src, text, quantity, unit, price, origin, chosen=True, **more):
         out.append(dict({"key": key, "source": src, "text": text, "quantity": quantity, "unit": unit, "price_cents": price, "vat_percent": vat, "net_cents": line_cents(quantity, price), "origin": origin, "chosen": chosen,
-                         "package_id": None, "milestone_id": None, "rate_id": None, "entries": []}, **more))
-    done = {r[0] for r in k.db.execute("SELECT l.package_id FROM invoice_line l JOIN invoice i ON i.id = l.invoice_id WHERE l.source = 'package' AND " + COUNTS)}
-    paid = P._rows(k, "SELECT l.* FROM invoice_line l JOIN invoice i ON i.id = l.invoice_id WHERE i.contract_id = ? AND l.source = 'payment' AND " + COUNTS, c["id"])
-    if source == "time":
+                         "package_id": None, "milestone_id": None, "rate_id": None, "entries": [], "share": None, "share_max": None, "ready": True}, **more))
+    billed = _billed_packages(k, without)
+    paid = P._rows(k, "SELECT l.* FROM invoice_line l JOIN invoice i ON i.id = l.invoice_id WHERE i.contract_id = ? AND l.source = 'payment' AND i.id <> ? AND " + COUNTS, c["id"], without)
+    if source in ("time", "all"):
         billing, groups = {}, {}
         for a in v["packages"] + v["categories"]:
             for x in [a] + a["children"]:
@@ -132,40 +152,42 @@ def propose(k, v, contract, source, first="", last="", small=False):
             groups.setdefault((t["package_id"], t["rate"]["id"]), []).append(t)
         for (package, rate), L in groups.items():
             r, n = L[0]["rate"], sum(t["minutes"] for t in L)
-            text = L[0]["package"] if L[0]["top"] == package else "%s: %s" % (L[0]["top_name"], L[0]["package"])
-            add("%s|%s" % (package, rate), "time", text + (" (%s)" % r["label"] if r["label"] else ""), time_booking.quantity(n, r["unit"], c["minutes_per_day"]), r["unit"], r["cents"],
+            add("%s|%s" % (package, rate), "time", _text(k, {"source": "time", "package_id": package, "rate_id": rate}), time_booking.quantity(n, r["unit"], c["minutes_per_day"]), r["unit"], r["cents"],
                 "%d %s, %s" % (len(L), "Buchung" if len(L) == 1 else "Buchungen", " bis ".join(dict.fromkeys(offer.day(t["worked_on"]) for t in (L[0], L[-1])))), package_id=package, rate_id=rate,
                 entries=[{f: t[f] for f in ("id", "worked_on", "person", "activity", "minutes", "started_at", "ended_at")} for t in L])
-    if source == "packages":
+    if source in ("packages", "all"):
         agreed, rate = {a["id"]: a for a in (v["accepted"] or {}).get("packages") or []}, (contracts.day_rate(k, c["id"]) or {"cents": 0})["cents"]
         for a in _packages(v, c):
             way = a["billing"] or ("fixed" if by_price else "time")
-            if a["status"] not in ("done", "approved") or a["id"] in done or way != "fixed":
+            ready, (share, cents) = a["status"] in ("done", "approved"), billed.get(a["id"], (0, 0))
+            if share >= 100 or way != "fixed" or not (ready or kind == "interim" or (kind == "final" and share)) or a["optional"] and not ready:
                 continue
             ag = agreed.get(a["id"])
             price = ag["sum"] if ag and not ag.get("optional") and a["price_cents"] is None else offer.price(a, rate)
-            add(a["id"], "package", a["name"], 1, "piece", price, "freigegeben am " + offer.day(a["approved_on"]) if a["status"] == "approved" else "fertig seit %s, noch nicht freigegeben" % offer.day(a["done_on"]),
-                a["status"] == "approved" and price > 0, package_id=a["id"])
+            rest, left = round(100 - share, 2), price - cents
+            origin = "freigegeben am " + offer.day(a["approved_on"]) if a["status"] == "approved" else "fertig seit %s, noch nicht freigegeben" % offer.day(a["done_on"]) if ready else "noch nicht fertig"
+            add(a["id"], "package", a["name"], 1, "piece", max(0, left), origin + (", %s %% schon abgerechnet" % offer.num(share) if share else ""), ready and left > 0, package_id=a["id"], ready=ready,
+                share=rest if share else None, share_max=rest, full_cents=price)
         side = v["costs"]["side"] if (v["main"] or {}).get("id") == c["id"] and by_price else 0
         if side and not any(not l["milestone_id"] for l in paid):
             add("side", "payment", "Nebenkosten laut Vereinbarung", 1, "piece", side, "vereinbarte Nebenkosten", False)
     if source == "payments":
         net, shares = _net(v, c), [m for m in v["milestones"] if m["payment_percent"]] if (v["main"] or {}).get("id") == c["id"] else []
-        billed = {l["milestone_id"]: line_cents(l["quantity"], l["price_cents"]) for l in paid if l["milestone_id"]}
+        got = {l["milestone_id"]: line_cents(l["quantity"], l["price_cents"]) for l in paid if l["milestone_id"]}
         whole_plan, given = round(sum(m["payment_percent"] for m in shares), 2) == 100, 0
-        order = sorted(shares, key=lambda m: m["id"] not in billed)         # the last open share takes what is left, also after an agreed change
+        order = sorted(shares, key=lambda m: m["id"] not in got)         # the last open share takes what is left, also after an agreed change
         for i, m in enumerate(order):
-            part = billed[m["id"]] if m["id"] in billed else net - given if whole_plan and i == len(order) - 1 else offer.whole(offer._dec(net) * offer._dec(m["payment_percent"]) / 100)
+            part = got[m["id"]] if m["id"] in got else net - given if whole_plan and i == len(order) - 1 else offer.whole(offer._dec(net) * offer._dec(m["payment_percent"]) / 100)
             given += part
-            if m["id"] not in billed:
+            if m["id"] not in got:
                 add(m["id"], "payment", "Teilzahlung „%s“ (%s %%)" % (m["name"], offer.num(m["payment_percent"])), 1, "piece", part,
-                    "Meilenstein erreicht am " + offer.day(m["reached_on"]) if m["reached_on"] else "Meilenstein noch nicht erreicht", bool(m["reached_on"]) and part > 0, milestone_id=m["id"])
+                    "Meilenstein erreicht am " + offer.day(m["reached_on"]) if m["reached_on"] else "Meilenstein noch nicht erreicht", (bool(m["reached_on"]) or kind == "final") and part > 0, milestone_id=m["id"])
         if not shares and net and not paid:
-            before = k.db.execute("SELECT 1 FROM invoice_line l JOIN invoice i ON i.id = l.invoice_id WHERE i.contract_id = ? AND l.source = 'package' AND " + COUNTS, (c["id"],)).fetchone()
+            before = k.db.execute("SELECT 1 FROM invoice_line l JOIN invoice i ON i.id = l.invoice_id WHERE i.contract_id = ? AND l.source = 'package' AND i.id <> ? AND " + COUNTS, (c["id"], without)).fetchone()
             if not before:
                 L = [a for a in _packages(v, c) if not a["optional"]]
                 add("total", "payment", "Leistungen laut Vereinbarung, Festpreis", 1, "piece", net, "vereinbarter Gesamtpreis", bool(L) and all(a["status"] in ("done", "approved") for a in L))
-    return {"contract": c["id"], "source": source, "lines": out, "missing": missing, "net_cents": sum(x["net_cents"] for x in out if x["chosen"]), "from": first, "to": last}
+    return {"contract": c["id"], "source": source, "kind": kind, "lines": out, "missing": missing, "net_cents": sum(x["net_cents"] for x in out if x["chosen"]), "from": first, "to": last}
 
 
 def _cap_note(k, v, c, extra=0):
@@ -190,37 +212,129 @@ def _invoice(k, pid, rid, *states):
     return r
 
 
+def _text(k, x):
+    """What a line is called by its package, rate or milestone. None: it has a text of its own."""
+    if x["source"] == "payment" and x["milestone_id"]:
+        m = P._row(k, "milestone", {"id": x["milestone_id"]})
+        return "Teilzahlung „%s“ (%s %%)" % (m["name"], offer.num(m["payment_percent"] or 0))
+    a = P._row(k, "work_package", {"id": x["package_id"]}) if x["package_id"] else None
+    if not a or x["source"] not in ("time", "package"):
+        return None
+    if x["source"] == "package":
+        share = x.get("share_percent")
+        rest = share and _billed_packages(k).get(a["id"], (0, 0))[0] >= 100
+        return a["name"] if not share else "%s, %s %s %%" % (a["name"], "restlicher Anteil" if rest else "Anteil", offer.num(share))
+    top, rate = a["parent_id"] and P._row(k, "work_package", {"id": a["parent_id"]}), P._row(k, "rate", {"id": x["rate_id"]}) if x["rate_id"] else None
+    return ("%s: %s" % (top["name"], a["name"]) if top else a["name"]) + (" (%s)" % rate["label"] if rate and rate["label"] else "")
+
+
 def _lines(k, rid):
-    return P._rows(k, "SELECT * FROM invoice_line WHERE invoice_id = ? AND deleted IS NULL ORDER BY position, created, rowid", rid)
+    """The lines of an invoice. A draft reads names and tax where they stand, an issued invoice says what it said."""
+    L = P._rows(k, "SELECT l.*, i.status AS state, c.vat_percent AS vat_now FROM invoice_line l JOIN invoice i ON i.id = l.invoice_id JOIN contract c ON c.id = i.contract_id "
+                   "WHERE l.invoice_id = ? AND l.deleted IS NULL ORDER BY l.position, l.created, l.rowid", rid)
+    for x in L:
+        draft, vat = x.pop("state") == "draft", x.pop("vat_now")
+        if draft and x["source"] != "manual":
+            x.update(vat_percent=vat, text=x["text"] if x["own_text"] else _text(k, x) or x["text"])
+    return L
 
 
-def create(k, project, contract, source, first="", last="", keys=None, small=False):
-    """A draft from the proposal. keys: the chosen lines. Bookings, packages and payments in it cannot get into a second invoice."""
+def moved(k, v, r):
+    """Lines of a draft whose amount is another one by now, because a price, rate or share was changed in the project: [(line, amount now)]."""
+    c, L, out = P._row(k, "contract", {"id": r["contract_id"]}), _lines(k, r["id"]), []
+    now = {}
+    for source in {x["source"] for x in L} & {"package", "payment"}:
+        way = source + "s"
+        if way in ways(c):
+            now.update({(x["source"], x["package_id"], x["milestone_id"]): x for x in propose(k, v, c["id"], way, kind=r["kind"], without=r["id"])["lines"]})
+    for x in L:
+        if x["source"] == "time":
+            rate = P._row(k, "rate", {"id": x["rate_id"]}) if x["rate_id"] else None
+            cents = rate["cents"] if rate else x["price_cents"]
+        else:
+            n = now.get((x["source"], x["package_id"], x["milestone_id"]))
+            if x["source"] == "manual" or not n:
+                continue
+            if x["source"] == "package":
+                share = x["share_percent"] or 100
+                if share > n["share_max"]:
+                    continue
+                n = _part(k, n, share)
+            cents = n["price_cents"]
+        if abs(cents - x["price_cents"]) > (0 if x["source"] == "time" else 10):       # shares are rounded, the last one takes the rest
+            out.append((x, cents))
+    return out
+
+
+def take_over(k, project, rid):
+    """Bring the amounts of a draft up to what stands in the project now."""
+    pid = P.project_id(k, project)
+    with k.lock, k._tx():
+        r, e = _invoice(k, pid, rid, "draft"), P._Edit(k)
+        for x, cents in moved(k, P.view(k, pid), r):
+            e.put("invoice_line", {"id": x["id"]}, {"price_cents": cents})
+        e.log(pid, "geändert", "Beträge im Rechnungsentwurf übernommen: " + k.name_of("projekt", pid))
+
+
+def _part(k, x, share):
+    """A line for a part of a package. The last part takes what is left of the price, so that all parts add up to the cent."""
+    try:
+        share = round(float(str(share).replace(",", ".")), 2)
+    except ValueError:
+        raise k.Error("Anteil: Bitte eine Zahl eintragen")
+    if not 0 < share <= x["share_max"]:
+        raise k.Error("„%s“: Der Anteil liegt zwischen 0 und %s %%." % (x["text"], offer.num(x["share_max"])))
+    last = share == x["share_max"]
+    cents = x["price_cents"] if last else min(x["price_cents"], offer.whole(offer._dec(x["full_cents"]) * offer._dec(share) / 100))
+    if not cents:
+        raise k.Error("„%s“: Für diesen Anteil bleibt kein Betrag." % x["text"])
+    text = x["text"] if share == 100 else "%s, %s %s %%" % (x["text"], "restlicher Anteil" if last else "Anteil", offer.num(share))
+    return dict(x, share=None if share == 100 else share, text=text, price_cents=cents, net_cents=cents)
+
+
+def _some(k, c, x, entries):
+    """Only some bookings of a line."""
+    L = [t for t in x["entries"] if t["id"] in entries]
+    return dict(x, entries=L, quantity=time_booking.quantity(sum(t["minutes"] for t in L), x["unit"], c["minutes_per_day"])) if L else None
+
+
+def create(k, project, contract, source, first="", last="", keys=None, small=False, kind="single", shares=None, entries=None):
+    """A draft from the proposal. keys: the chosen lines, shares: {key: % of a package}, entries: ids of the chosen bookings (None: all of a line).
+    Bookings, packages and payments in it cannot get into a second invoice."""
     pid = P.project_id(k, project)
     with k.lock, k._tx():
         v, e = P.view(k, pid), P._Edit(k)
-        p = propose(k, v, contract, source, first, last, small)
+        p, c = propose(k, v, contract, source, first, last, small, kind), _contract(k, pid, contract)
+        if final_of(k, c["id"]) and kind != "single":
+            raise k.Error("Für diesen Auftrag gibt es schon eine Schlussrechnung.")
         L = [x for x in p["lines"] if (x["key"] in keys if keys is not None else x["chosen"])]
         if keys is not None and len(L) != len(set(keys)):
             raise k.Error("Inzwischen hat sich etwas geändert. Die Liste ist jetzt neu geladen, bitte noch einmal prüfen.")
-        if not L:
+        if entries is not None:
+            L = [y for y in (_some(k, c, x, set(entries)) if x["entries"] else x for x in L) if y]
+        L = [_part(k, x, (shares or {}).get(x["key"]) or (x["share_max"] if x["ready"] else 0)) if x["source"] == "package" else x for x in L]
+        if not L and not (kind == "final" and interims(k, c["id"])):
             raise k.Error("Es ist keine Position ausgewählt.")
-        c, rid = _contract(k, pid, contract), schema.new_id("inv")
+        rid = schema.new_id("inv")
         days = [t["worked_on"] for x in L for t in x["entries"]]
         packs = [a for a in v["packages"] if a["id"] in {x["package_id"] for x in L}]
-        if source == "packages":
-            days = [d for a in packs for d in (a["starts_on"], a["done_on"], a["approved_on"]) if d]
+        if packs and source != "time":
+            days += [d for a in packs for d in (a["starts_on"], a["done_on"], a["approved_on"]) if d]
+            ids = {a["id"] for a in packs} | {x["id"] for a in packs for x in a["children"]}
+            days += [t["worked_on"] for t in v["entries"] if t["package_id"] in ids]
         if source == "payments":
             days = [d for m in v["milestones"] if m["id"] in {x["milestone_id"] for x in L} for d in (m["reached_on"],) if d]
             days += [c["starts_on"]] if c["starts_on"] and days else []
-        e.put("invoice", {"id": rid}, {"contract_id": c["id"], "period_from": min(days) if days else None, "period_to": max(days) if days else None})
+        if kind == "final":             # the whole service, from the first interim invoice on
+            days += [d for r in interims(k, c["id"]) for d in (r["period_from"], r["period_to"]) if d]
+        e.put("invoice", {"id": rid}, {"contract_id": c["id"], "kind": kind, "period_from": min(days) if days else None, "period_to": max(days) if days else None})
         for i, x in enumerate(L, 1):
             lid = schema.new_id("lin")
-            e.put("invoice_line", {"id": lid}, dict({f: x[f] for f in ("source", "package_id", "milestone_id", "rate_id", "text", "quantity", "unit", "price_cents", "vat_percent")}, invoice_id=rid, position=i))
+            e.put("invoice_line", {"id": lid}, dict({f: x[f] for f in ("source", "package_id", "milestone_id", "rate_id", "text", "quantity", "unit", "price_cents", "vat_percent")}, share_percent=x["share"], invoice_id=rid, position=i))
             for t in x["entries"]:
                 e.put("time_entry", {"id": t["id"]}, {"invoice_line_id": lid, "rate_id": x["rate_id"]})
         no_double(k)
-        e.log(pid, "angelegt", "Rechnungsentwurf angelegt: " + v["project"]["name"])
+        e.log(pid, "angelegt", "%s als Entwurf angelegt: %s" % (KINDS[kind], v["project"]["name"]))
     return rid
 
 
@@ -273,7 +387,7 @@ def edit_line(k, project, rid, line, data):
         if "unit" in numbers or not old:
             v["unit"] = numbers.get("unit") if numbers.get("unit") in UNIT else "piece"
         if old:
-            e.put("invoice_line", {"id": line}, v)
+            e.put("invoice_line", {"id": line}, dict(v, own_text=1) if "text" in v and v["text"] != old["text"] else {f: x for f, x in v.items() if f != "text"})
         else:
             line = schema.new_id("lin")
             pos = max([x["position"] for x in _lines(k, rid)] or [0]) + 1
@@ -306,12 +420,14 @@ def drop(k, project, rid, line=""):
 
 def no_double(k):
     """Nothing is billed twice. Raises otherwise; every way that adds lines ends here, also taking something back."""
-    for col, what in (("package_id", "Das Arbeitspaket"), ("milestone_id", "Die Teilzahlung")):
-        r = k.db.execute("SELECT max(l.text) FROM invoice_line l JOIN invoice i ON i.id = l.invoice_id WHERE l.%s IS NOT NULL AND l.source <> 'time' AND %s GROUP BY l.%s HAVING count(*) > 1 LIMIT 1" % (col, COUNTS, col)).fetchone()
+    for col, what, twice in (("package_id", "Das Arbeitspaket", "sum(coalesce(l.share_percent, 100)) > 100.001"), ("milestone_id", "Die Teilzahlung", "count(*) > 1")):
+        r = k.db.execute("SELECT max(l.text) FROM invoice_line l JOIN invoice i ON i.id = l.invoice_id WHERE l.%s IS NOT NULL AND l.source <> 'time' AND %s GROUP BY l.%s HAVING %s LIMIT 1" % (col, COUNTS, col, twice)).fetchone()
         if r:
             raise k.Error("%s steht schon in einer anderen Rechnung: %s" % (what, r[0]))
     if k.db.execute("SELECT 1 FROM invoice_line l JOIN invoice i ON i.id = l.invoice_id WHERE l.source = 'payment' AND l.milestone_id IS NULL AND %s GROUP BY i.contract_id HAVING count(*) > 1" % COUNTS).fetchone():
         raise k.Error("Der vereinbarte Betrag steht schon in einer anderen Rechnung.")
+    if k.db.execute("SELECT 1 FROM invoice i WHERE i.kind = 'final' AND i.deleted IS NULL AND i.cancels_id IS NULL AND i.status <> 'cancelled' GROUP BY i.contract_id HAVING count(*) > 1").fetchone():
+        raise k.Error("Für diesen Auftrag gibt es schon eine Schlussrechnung.")
     r = k.db.execute("SELECT max(l.text), max(l.invoice_id) FROM time_entry t JOIN invoice_line l ON l.id = t.invoice_line_id JOIN invoice i ON i.id = l.invoice_id WHERE l.deleted IS NOT NULL OR i.deleted IS NOT NULL").fetchone()
     if r and r[1]:
         raise k.Error("Eine Buchung gehört zu einer Position, die es nicht mehr gibt: %s" % r[0])
@@ -347,12 +463,51 @@ def content(k, r, sender, number="", today=""):
         L.append({f: x[f] for f in ("id", "source", "text", "quantity", "unit", "price_cents", "package_id")} | {"vat_percent": percent, "net_cents": line_cents(x["quantity"], x["price_cents"]),
                  "entries": [dict({f: t[f] for f in ("id", "worked_on", "minutes", "activity", "started_at", "ended_at")}, person=k.name_of("person", t["person_id"]) or "")
                              for t in P._rows(k, "SELECT * FROM time_entry WHERE invoice_line_id = ? AND deleted IS NULL ORDER BY worked_on, started_at, created", x["id"])]})
+    before = interims(k, c["id"]) if r["kind"] == "final" else []
+    L, own = [], L
+    for x in before:                # the service that is billed already, as those invoices say it
+        old = json.loads(x["snapshot"])
+        L += [dict(l, **{"from": old["number"], "entries": []}) for l in old["lines"]]
     days = c["payment_days"] if c["payment_days"] is not None else PAYMENT_DAYS
     due = (dt.date.fromisoformat(issued) + dt.timedelta(days=days)).isoformat()
     o = {"number": number or r["number"], "issued_on": issued, "due_on": due, "payment_days": days, "period_from": r["period_from"] or "", "period_to": r["period_to"] or "", "note": r["note"], "seller": {f: sender.get(f) or "" for f in SENDER},
-         "buyer": buyer(k, c), "project": k.name_of("projekt", c["projekt_id"]), "contract": c["name"], "order_number": c["order_number"], "funding_code": c["funding_code"], "minutes_per_day": c["minutes_per_day"], "lines": L,
+         "buyer": buyer(k, c), "project": k.name_of("projekt", c["projekt_id"]), "contract": c["name"], "order_number": c["order_number"], "funding_code": c["funding_code"], "minutes_per_day": c["minutes_per_day"], "lines": L + own, "kind": r["kind"],
          "exempt": SMALL_BUSINESS if sender.get("small_business") else c["vat_note"] or "", "terms": "Zahlbar ohne Abzug bis zum %s." % offer.day(due)}
-    return summed(o)
+    summed(o)
+    if r["kind"] == "interim":
+        o["ordinal"] = 1 + len([x for x in interims(k, c["id"]) if x["id"] != r["id"]])
+    if r["kind"] != "single" and any(l["source"] == "payment" for l in o["lines"]):      # „Teilzahlung 1“ alone does not say what was done
+        main = (contracts.main(k, c["projekt_id"]) or {}).get("id")
+        o["services"] = [a["name"] for a in P._rows(k, "SELECT * FROM work_package WHERE projekt_id = ? AND parent_id IS NULL AND kind = 'package' AND optional = 0 AND deleted IS NULL ORDER BY position, created", c["projekt_id"]) if (a["contract_id"] or main) == c["id"]]
+    if before:
+        deduct(o, [dict(json.loads(x["snapshot"]), paid_cents=x["paid_cents"] or 0, paid_on=x["paid_on"] or "") for x in before])
+    return o
+
+
+def deduct(o, before):
+    """The final invoice shows the whole service and its whole tax, then every interim invoice with what was received for it (§ 14 Abs. 5 UStG).
+    What is still open there is part of the final amount and is no longer due on its own."""
+    o["deductions"] = []
+    for x in before:
+        paid = min(x["paid_cents"], x["gross_cents"])
+        net = x["net_cents"] if paid == x["gross_cents"] else offer.whole(offer._dec(x["net_cents"]) * paid / x["gross_cents"]) if x["gross_cents"] else 0
+        o["deductions"].append({f: x[f] for f in ("number", "issued_on", "net_cents", "vat_cents", "gross_cents", "paid_on")} | {"paid_cents": x["paid_cents"], "paid_net_cents": net, "paid_vat_cents": paid - net})
+    o["prepaid_cents"] = sum(d["paid_cents"] for d in o["deductions"])
+    o["due_cents"] = o["gross_cents"] - o["prepaid_cents"]
+    o["own_net_cents"] = o["net_cents"] - sum(d["net_cents"] for d in o["deductions"])
+    if o["due_cents"] <= 0:
+        o["terms"] = "Es ist kein Betrag mehr offen." if not o["due_cents"] else "Zu viel gezahlt wurden %s. Der Betrag wird erstattet." % offer.money(-o["due_cents"])
+    return o
+
+
+def due(o):
+    """What an invoice asks for: the whole amount, or what is left after the deductions."""
+    return o.get("due_cents", o["gross_cents"])
+
+
+def own_net(o):
+    """What an invoice adds to the turnover. A final invoice repeats the service of its interim invoices, that part counts there."""
+    return o.get("own_net_cents", o["net_cents"])
 
 
 def summed(o):
@@ -367,8 +522,8 @@ def summed(o):
 EMPTY = {"buyer": {f: "" for f in ("name", "unit", "street", "postcode", "city", "email", "vat_id", "reference", "contact")}, "lines": [], "period_from": "", "period_to": "", "exempt": "", "gross_cents": 0}
 
 
-def gaps(o):
-    """What is still missing for a complete invoice. [{"text", "at"}], at: sender (settings), buyer (contract), draft."""
+def gaps(o, changed=()):
+    """What is still missing for a complete invoice. [{"text", "at"}], at: sender (settings), buyer (contract), draft, amounts."""
     s, b, out = o["seller"], o["buyer"], []
     need = lambda ok, text, at: None if ok else out.append({"text": text, "at": at})
     need(s["name"], "Dein Name", "sender")
@@ -383,6 +538,8 @@ def gaps(o):
     need(o["lines"], "Mindestens eine Position", "draft")
     need(not o["lines"] or o["gross_cents"] > 0, "Die Summe muss größer als null sein", "draft")
     need(not o["lines"] or all(l["vat_percent"] for l in o["lines"]) or o["exempt"], "Grund, warum keine Umsatzsteuer berechnet wird", "buyer")
+    for x, cents in changed:
+        need(False, "Neuer Betrag für „%s“: %s statt %s" % (x["text"], offer.money(cents), offer.money(x["price_cents"])), "amounts")
     return out
 
 
@@ -393,25 +550,26 @@ def issue(k, project, rid, sender, numbering, today=None):
     with k.lock, k._tx():
         r, e = _invoice(k, pid, rid, "draft"), P._Edit(k)
         no_double(k)
+        if r["kind"] == "final" and k.db.execute("SELECT 1 FROM invoice WHERE contract_id = ? AND kind = 'interim' AND status = 'draft' AND deleted IS NULL", (r["contract_id"],)).fetchone():
+            raise k.Error("Zu diesem Auftrag gibt es noch den Entwurf einer Zwischenrechnung. Stell ihn zuerst oder lösche ihn.")
+        if r["kind"] == "interim" and final_of(k, r["contract_id"], True):
+            raise k.Error("Die Schlussrechnung ist schon gestellt. Danach gibt es keine Zwischenrechnung mehr.")
         o = content(k, r, sender, next_number(k, numbering, today), today.isoformat())
-        G = gaps(o)
+        G = gaps(o, moved(k, P.view(k, pid), r))
         if G:
             raise k.Error("Vor dem Stellen ergänzen: %s." % ", ".join(g["text"] for g in G))
-        for l in o["lines"]:                    # a small business shows no tax, also when the contract says otherwise
-            e.put("invoice_line", {"id": l["id"]}, {"vat_percent": l["vat_percent"]})
+        for l in (l for l in o["lines"] if not l.get("from")):      # a small business shows no tax, also when the contract says otherwise
+            e.put("invoice_line", {"id": l["id"]}, {"vat_percent": l["vat_percent"], "text": l["text"]})
         _match(k, o)
         e.put("invoice", {"id": rid}, {"number": o["number"], "status": "issued", "issued_on": o["issued_on"], "due_on": o["due_on"], "snapshot": json.dumps(o, ensure_ascii=False), "xml": e_invoice.build(o)})
-        c = P._row(k, "contract", {"id": r["contract_id"]})
-        if c["parent_id"] is None and list(contracts.STEPS).index(c["step"]) < list(contracts.STEPS).index("delivery"):
-            e.put("contract", {"id": c["id"]}, {"step": "delivery"})
-        e.log(pid, P.FINAL[0], "Rechnung %s gestellt: %s" % (o["number"], o["project"]))
+        e.log(pid, P.FINAL[0], "%s %s gestellt: %s" % (KINDS[r["kind"]] if r["kind"] != "single" else "Rechnung", o["number"], o["project"]))
     return o["number"]
 
 
 def _match(k, o):
     """Last look before the content is frozen: every line from bookings is exactly the sum of them."""
     for l in o["lines"]:
-        if l["source"] == "time":
+        if l["source"] == "time" and not l.get("from"):
             n = sum(t["minutes"] for t in l["entries"])
             if not n or time_booking.quantity(n, l["unit"], o["minutes_per_day"]) != l["quantity"]:
                 raise k.Error("Die Position „%s“ passt nicht zu ihren Buchungen. Nimm sie heraus und füge sie neu hinzu." % l["text"])
@@ -426,6 +584,9 @@ def cancel(k, project, rid, reason, sender, numbering, today=None):
         r, e = _invoice(k, pid, rid, "issued", "paid"), P._Edit(k)
         if r["cancels_id"]:
             raise k.Error("Eine Stornorechnung lässt sich nicht stornieren. Stell bei Bedarf eine neue Rechnung.")
+        end = final_of(k, r["contract_id"], True) if r["kind"] == "interim" else None
+        if end:
+            raise k.Error("Diese Zwischenrechnung steckt in der Schlussrechnung %s. Storniere zuerst die Schlussrechnung." % end["number"])
         old, new = json.loads(r["snapshot"]), schema.new_id("inv")
         o = copy.deepcopy(old)
         o.update(number=next_number(k, numbering, today), issued_on=today.isoformat(), due_on="", terms="", note="", reason=reason, cancels={"number": old["number"], "issued_on": old["issued_on"]})
@@ -433,8 +594,10 @@ def cancel(k, project, rid, reason, sender, numbering, today=None):
             l.update(quantity=-l["quantity"], net_cents=-l["net_cents"])
         for t in o["taxes"]:
             t.update(net_cents=-t["net_cents"], vat_cents=-t["vat_cents"])
-        o.update({f: -o[f] for f in ("net_cents", "vat_cents", "gross_cents")})
-        e.put("invoice", {"id": new}, {"contract_id": r["contract_id"], "period_from": r["period_from"], "period_to": r["period_to"], "cancels_id": rid, "note": reason})
+        o.update({f: -o[f] for f in ("net_cents", "vat_cents", "gross_cents", "due_cents", "prepaid_cents", "own_net_cents") if f in o})
+        for d in o.get("deductions") or []:
+            d.update({f: -x for f, x in d.items() if f.endswith("_cents")})
+        e.put("invoice", {"id": new}, {"contract_id": r["contract_id"], "period_from": r["period_from"], "period_to": r["period_to"], "cancels_id": rid, "note": reason, "kind": r["kind"]})
         for i, x in enumerate(_lines(k, rid), 1):
             e.put("invoice_line", {"id": schema.new_id("lin")}, dict({f: x[f] for f in ("source", "package_id", "milestone_id", "rate_id", "text", "unit", "price_cents", "vat_percent")}, quantity=-x["quantity"], invoice_id=new, position=i))
         e.put("invoice", {"id": new}, {"number": o["number"], "status": "issued", "issued_on": o["issued_on"], "snapshot": json.dumps(o, ensure_ascii=False), "xml": e_invoice.build(o)})
@@ -450,7 +613,12 @@ def pay(k, project, rid, day="", cents=None):
     pid = P.project_id(k, project)
     with k.lock, k._tx():
         r, e = _invoice(k, pid, rid, "issued", "paid"), P._Edit(k)
-        gross = json.loads(r["snapshot"])["gross_cents"]
+        gross = due(json.loads(r["snapshot"]))
+        end = final_of(k, r["contract_id"], True) if r["kind"] == "interim" else None
+        if end:
+            raise k.Error("Was hier noch offen war, steht in der Schlussrechnung %s. Trag die Zahlung bitte dort ein." % end["number"])
+        if gross <= 0:
+            raise k.Error("Auf dieser Rechnung ist kein Betrag offen.")
         if r["cancels_id"]:
             raise k.Error("Zu einer Stornorechnung gehört kein Zahlungseingang.")
         cents = gross if cents is None else P._check(k, pid, "contract", {"cap_cents": cents})["cap_cents"]
@@ -479,28 +647,35 @@ def set_files(k, project, rid, **paths):
 
 
 # ------------------------------------------------------------------ reading
-def state_of(r, gross, today):
+def state_of(r, gross, today, settled=False):
     """What people want to know first: draft, open, partly paid, late, paid, cancelled, or a cancellation."""
     if r["cancels_id"]:
         return "cancellation"
     if r["status"] != "issued":
         return r["status"]
+    if settled:                     # what was open here is part of the final invoice
+        return "settled"
+    if gross <= 0:
+        return "paid"
     return "late" if r["due_on"] and r["due_on"] < today else "part" if r["paid_cents"] else "open"
 
 
 def of_project(k, pid, today=None):
     """All invoices of a project, the newest first, with their sums."""
-    today, out = today or P._today(), []
+    today, out, ends = today or P._today(), [], {}
     for r in P._rows(k, "SELECT i.*, c.name AS contract FROM invoice i JOIN contract c ON c.id = i.contract_id WHERE c.projekt_id = ? AND i.deleted IS NULL ORDER BY i.status = 'draft' DESC, i.issued_on DESC, i.created DESC, i.rowid DESC", pid):
         snap, _ = r.pop("snapshot"), r.pop("xml")
         if snap:
             o = json.loads(snap)
-            net, vat, small = o["net_cents"], o["vat_cents"], bool(o["seller"].get("small_business"))
+            net, vat, small = own_net(o), due(o) - own_net(o), False
         else:
             o = summed({"lines": [{"vat_percent": x["vat_percent"], "net_cents": line_cents(x["quantity"], x["price_cents"])} for x in _lines(k, r["id"])]})
             net, vat, small = o["net_cents"], o["vat_cents"], False
-        r.update(net_cents=net, gross_cents=net + (0 if small else vat), lines=len(o["lines"]), state=state_of(r, net + vat, today), time=any(x["source"] == "time" for x in _lines(k, r["id"])))
-        r["open_cents"] = r["gross_cents"] - (r["paid_cents"] or 0) if r["status"] == "issued" and not r["cancels_id"] else 0
+        if r["contract_id"] not in ends:
+            ends[r["contract_id"]] = bool(final_of(k, r["contract_id"], True))
+        settled = r["kind"] == "interim" and ends[r["contract_id"]]
+        r.update(total_cents=o["gross_cents"], net_cents=net, gross_cents=net + (0 if small else vat), lines=len(o["lines"]), state=state_of(r, net + vat, today, settled), time=any(x["source"] == "time" for x in _lines(k, r["id"])))
+        r["open_cents"] = r["gross_cents"] - (r["paid_cents"] or 0) if r["status"] == "issued" and not r["cancels_id"] and not settled else 0
         r["cancelled_by"] = (k.db.execute("SELECT number FROM invoice WHERE cancels_id = ? AND deleted IS NULL", (r["id"],)).fetchone() or [""])[0]
         out.append(r)
     return out
@@ -513,9 +688,16 @@ def show(k, project, rid, sender, numbering):
     draft = r["status"] == "draft"
     o = content(k, r, sender, next_number(k, numbering)) if draft else json.loads(r["snapshot"])
     head = next(x for x in of_project(k, pid) if x["id"] == rid)
-    c = P._row(k, "contract", {"id": r["contract_id"]})
-    return {"invoice": head, "content": o, "gaps": gaps(o) if draft else [], "blocks": blocks(o), "sheet": sheet(o), "limit": _cap_note(k, P.view(k, pid), c) if draft else None,
+    c, v = P._row(k, "contract", {"id": r["contract_id"]}), P.view(k, pid)
+    return {"invoice": head, "content": o, "unbilled": _left_out(k, pid, r) if draft and r["kind"] == "final" else [], "gaps": gaps(o, moved(k, v, r)) if draft else [], "blocks": blocks(o), "sheet": sheet(o), "limit": _cap_note(k, v, c) if draft else None,
             "hint": draft and not o["buyer"]["reference"], "contract_id": c["id"]}
+
+
+def _left_out(k, pid, r):
+    """What a final invoice would not contain yet: open bookings, finished or partly billed packages. Only a hint."""
+    v = P.view(k, pid)
+    return [{"text": x["text"], "net_cents": x["net_cents"]} for x in propose(k, v, r["contract_id"], "all", kind="final")["lines"] if x["source"] != "payment" and (x["chosen"] or x["share"])] if not any(
+        x["source"] == "payment" for i in interims(k, r["contract_id"]) + [r] for x in _lines(k, i["id"])) else []
 
 
 def _quantity(n):
@@ -526,22 +708,37 @@ def blocks(o):
     """The invoice as a document, in the blocks of offer.py."""
     s, b, tax = o["seller"], o["buyer"], len(o["taxes"]) > 1
     place = lambda x: ("%s %s" % (x["postcode"], x["city"])).strip()
-    back = bool(o.get("cancels"))
+    back, kind = bool(o.get("cancels")), o.get("kind") or "single"
+    word = "Rechnung" if kind == "single" else KINDS[kind]
     head = [["Rechnungsnummer", o["number"]], ["Rechnungsdatum", offer.day(o["issued_on"])], ["Leistungszeitraum", " bis ".join(offer.day(x) for x in dict.fromkeys((o["period_from"], o["period_to"])) if x)],
             ["Zu Rechnung", "%s vom %s" % (o["cancels"]["number"], offer.day(o["cancels"]["issued_on"])) if back else ""], ["Grund", o.get("reason") or ""], ["Auftragsnummer", o["order_number"]], ["Förderkennzeichen", o["funding_code"]],
             ["Leitweg-ID", b["reference"]], ["Steuernummer", s["tax_number"]], ["Umsatzsteuer-ID", s["vat_id"]], ["Umsatzsteuer-ID des Empfängers", b["vat_id"]]]
     B = [["two", [x for x in (b["name"], b["unit"], b["contact"], b["street"], place(b)) if x], [x for x in (s["company"], s["name"], s["street"], place(s), s["phone"], s["email"]) if x]],
-         ["title", "Stornorechnung" if back else "Rechnung"], ["subtitle", o["project"]], ["facts", [x for x in head if x[1]]]]
-    rows = [[str(i), l["text"], "%s %s" % (_quantity(l["quantity"]), UNIT[l["unit"]][l["quantity"] != 1])] + ([offer.num(l["vat_percent"]) + " %"] if tax else []) + [offer.money(l["price_cents"]), offer.money(l["net_cents"])] for i, l in enumerate(o["lines"], 1)]
+         ["title", ("Stornorechnung" if kind == "single" else "Storno der " + word) if back else "%d. %s" % (o["ordinal"], word) if o.get("ordinal") else word], ["subtitle", o["project"]], ["facts", [x for x in head if x[1]]]]
+    if o.get("services"):
+        B.append(["p", "Leistungen des Auftrags: %s." % ", ".join(o["services"])])
+    if kind == "final" and not back:
+        B.append(["p", "Diese Schlussrechnung führt die gesamte Leistung auf. Die Zwischenrechnungen sind darin enthalten und werden unten abgezogen." if o.get("deductions") else "Diese Schlussrechnung führt die gesamte Leistung auf."])
+    rows = [[str(i), l["text"] + (" (aus Rechnung %s)" % l["from"] if l.get("from") else ""), "%s %s" % (_quantity(l["quantity"]), UNIT[l["unit"]][l["quantity"] != 1])] + ([offer.num(l["vat_percent"]) + " %"] if tax else []) + [offer.money(l["price_cents"]), offer.money(l["net_cents"])] for i, l in enumerate(o["lines"], 1)]
     wide = lambda t, x: ["", t, ""] + ([""] if tax else []) + ["", offer.money(x)]
     foot = [wide("Summe netto", o["net_cents"])] + [wide("Umsatzsteuer %s %% auf %s" % (offer.num(t["percent"]), offer.money(t["net_cents"])) if tax else "Umsatzsteuer %s %%" % offer.num(t["percent"]), t["vat_cents"]) for t in o["taxes"] if t["percent"]] + [wide("Gesamtbetrag", o["gross_cents"])]
     B.append(["table", ["Nr.", "Leistung", "Menge"] + (["USt."] if tax else []) + ["Einzelpreis", "Netto"], rows + foot, len(foot), [2, 3, 4, 5][:3 + tax]])
+    if o.get("deductions"):
+        D = o["deductions"]
+        B.append(["h2", "Zwischenrechnungen und Zahlungen"])
+        B.append(["table", ["Rechnung", "Gestellt brutto", "Erhalten netto", "Umsatzsteuer", "Erhalten brutto"],
+                  [["%s vom %s" % (d["number"], offer.day(d["issued_on"])) + (", gezahlt am %s" % offer.day(d["paid_on"]) if d["paid_on"] else ""), offer.money(d["gross_cents"]), offer.money(d["paid_net_cents"]), offer.money(d["paid_vat_cents"]), offer.money(d["paid_cents"])] for d in D] +
+                  [["Summe der Zahlungen", offer.money(sum(d["gross_cents"] for d in D))] + [offer.money(sum(d[f] for d in D)) for f in ("paid_net_cents", "paid_vat_cents", "paid_cents")],
+                   ["Gesamtbetrag abzüglich Zahlungen", "", "", "", offer.money(o["due_cents"])]], 2, [1, 2, 3, 4]])
+        late = [d["number"] for d in D if d["paid_cents"] < d["gross_cents"]]
+        if late and not back:
+            B.append(["p", "Der noch offene Betrag aus %s ist in dieser Schlussrechnung enthalten und nicht zusätzlich zu zahlen." % ", ".join(late)])
     if any(not t["percent"] for t in o["taxes"]) and o["exempt"]:
         B.append(["p", o["exempt"]])
     if o["note"]:
         B.append(["p", o["note"]])
     if not back:
-        B.append(["p", "%s Bitte bei der Überweisung die Rechnungsnummer angeben." % o["terms"]])
+        B.append(["p", o["terms"] + (" Bitte bei der Überweisung die Rechnungsnummer angeben." if due(o) > 0 else "")])
         iban = " ".join(re.findall(".{1,4}", s["iban"]))
         B.append(["facts", [x for x in (["Kontoinhaber", s["account_holder"] or s["company"] or s["name"]], ["IBAN", iban], ["BIC", s["bic"]], ["Bank", s["bank"]]) if x[1]]])
     if any(l["entries"] for l in o["lines"]) and not back:
