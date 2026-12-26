@@ -1,9 +1,9 @@
-"""Neue Fassungen von GitHub holen (ab 2.1.18). Das ist die Update-Quelle ab Werk.
+"""Neue Versionen von GitHub holen (ab 2.1.18). Das ist die Update-Quelle ab Werk.
 
 Abgefragt wird im eingestellten Abstand (Einstellung update_every) und wenn jemand „Nach Update suchen“ wählt.
 Geladen und eingespielt wird nur auf Klick. An GitHub geht dabei nur die Anfrage selbst (und wie bei jedem Abruf die IP-Adresse).
-Geladen wird ausschließlich das Paket der neuesten veröffentlichten Fassung aus dem Repository von work/place, über https.
-Vor dem Einspielen prüft work/place Größe, Prüfsumme und Nummer der Fassung.
+Geladen wird ausschließlich das Paket der neuesten veröffentlichten Version aus dem Repository von work/place, über https.
+Vor dem Einspielen prüft work/place Größe, Prüfsumme und Nummer der Version.
 """
 import hashlib
 import json
@@ -52,7 +52,7 @@ def _open(url, timeout):
 
 
 def latest():
-    """Neueste veröffentlichte Fassung: {"version", "url", "size", "sha256"}."""
+    """Neueste veröffentlichte Version: {"version", "url", "size", "sha256"}."""
     try:
         with _open(API_URL, 15) as r:
             rel = json.loads(r.read(5_000_000).decode("utf-8"))

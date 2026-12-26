@@ -63,6 +63,7 @@ def status(vault: Path, cfg, kunde=""):
     A = cfg.get("app") or {}
     roles = A.get("tpl_roles") or {}
     own = list_dir(vault, own_dir(vault, cfg), roles)
+    own["files"] += [dict(f, role=f["role"] or "angebot") for f in list_dir(vault, own["dir"] + "/Angebotsvorlagen", roles)["files"]]     # gemeinsamer Ordner aus Controlling › Dokumente
     res = {"own": own, "company": A.get("company", ""), "kinds": [{"k": k, "t": v[0], "ext": v[1]} for k, v in KINDS.items()]}
     if kunde:
         res["kunde"] = list_dir(vault, kunde_dir(kunde), roles)
@@ -154,9 +155,9 @@ def vorbilder(vault: Path, kind, title="", kunde="", limit=3):
             continue
         n = f["name"].lower()
         stem = re.sub(r"^\d{2,4}-\d{2}-\d{2}[_ ]+", "", Path(n).stem)
-        for _ in range(3):      # „V2 (2)“, „V2 final“, „v1.2“: Fassungen desselben Dokuments
+        for _ in range(3):      # „V2 (2)“, „V2 final“, „v1.2“: Versionen desselben Dokuments
             stem = re.sub(r"[\s_-]*\(\d+\)$|[\s_-]+(fassung|v)\s*\d+(\.\d+)*$|[\s_-]+(final|endfassung)$", "", stem).strip()
-        if stem in seen:        # mehrere Fassungen derselben Datei: nur die neueste zählt
+        if stem in seen:        # mehrere Versionen derselben Datei: nur die neueste zählt
             continue
         words = set(re.findall(r"[a-zäöüß0-9]{4,}", n))
         hit = toks & words
@@ -324,7 +325,7 @@ def build_prompt(vault: Path, cfg, req, kontext=""):
           "", "## Ablage",
           "Speichere unter `%s/%s` (Ordner anlegen, falls er fehlt; vorhandene Dateien nie überschreiben, sonst Namen mit (2) ergänzen)." % (od, fname)]
     if req.get("pdf"):
-        L.append("Lege zusätzlich eine PDF-Fassung mit gleichem Namen daneben.")
+        L.append("Lege zusätzlich eine PDF-Version mit gleichem Namen daneben.")
     L += ["Ändere keine bestehenden Notizen.", "", "Antworte am Ende kurz: Pfad der Datei, Gliederung in Stichworten, was noch offen ist."]
     return "\n".join(L), "%s/%s" % (od, fname)
 

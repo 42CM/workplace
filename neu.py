@@ -406,7 +406,7 @@ def _nachbarn(L, von, bis):
 
 
 def block_von(alt, neu_):
-    """Der geänderte Zeilenblock zwischen zwei Fassungen, mit den Nachbarzeilen als Anker."""
+    """Der geänderte Zeilenblock zwischen zwei Versionen, mit den Nachbarzeilen als Anker."""
     a = 0
     while a < len(alt) and a < len(neu_) and alt[a] == neu_[a]:
         a += 1
@@ -498,11 +498,11 @@ def _trash_undo(vault: Path, cfg, rid):
             dst = _safe_file(vault, r["path"])
             if not dst.exists() and (r.get("after") or not dst.parent.is_dir()):
                 # verschoben, umbenannt oder gelöscht: Ein neues Exemplar am alten Ort wäre eine zweite Notiz mit derselben ID
-                skipped.append("%s (liegt nicht mehr an dieser Stelle; die alte Fassung liegt als Kopie in diesem Papierkorb-Eintrag)" % r["path"])
+                skipped.append("%s (liegt nicht mehr an dieser Stelle; die alte Version liegt als Kopie in diesem Papierkorb-Eintrag)" % r["path"])
                 continue
             if dst.exists() and not r.get("after") and rec.get("action") == "ki-datei" and file_hash(dst) != file_hash(src):
                 # Auftrag wurde unterbrochen (Neustart): unklar, was von der KI stammt und was danach von Hand kam
-                skipped.append("%s (der KI-Auftrag wurde unterbrochen, spätere Änderungen lassen sich nicht unterscheiden; die alte Fassung liegt als Kopie in diesem Papierkorb-Eintrag)" % r["path"])
+                skipped.append("%s (der KI-Auftrag wurde unterbrochen, spätere Änderungen lassen sich nicht unterscheiden; die alte Version liegt als Kopie in diesem Papierkorb-Eintrag)" % r["path"])
                 continue
             if dst.exists() and r.get("block") and file_hash(dst) != r.get("after"):
                 # Andere Stellen der Notiz haben sich geändert: nur die betroffenen Zeilen zurücksetzen
@@ -512,7 +512,7 @@ def _trash_undo(vault: Path, cfg, rid):
             if dst.exists() and r.get("after") and file_hash(dst) != r["after"]:
                 # Datei wurde seitdem geändert (von Hand, durch Claude oder eine spätere Cockpit-Aktion):
                 # nicht überschreiben, sonst gingen diese Änderungen verloren
-                skipped.append("%s (%s, die alte Fassung liegt als Kopie in diesem Papierkorb-Eintrag)" % (
+                skipped.append("%s (%s, die alte Version liegt als Kopie in diesem Papierkorb-Eintrag)" % (
                     r["path"], "an dieser Stelle wurde seitdem weiter geändert; nimm zuerst die spätere Änderung zurück" if r.get("block") else "seitdem geändert"))
                 continue
             if dst.exists():

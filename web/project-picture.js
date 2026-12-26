@@ -4,7 +4,7 @@
 "use strict";
 {
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)], NS = "http://www.w3.org/2000/svg", tr = s => window.t ? window.t(s) : s;
-const T = (s, ...a) => tr(s).replace(/\{(\d)\}/g, (_, i) => a[i]);         // Satz mit Platzhaltern, damit die englische Fassung eine andere Reihenfolge haben darf
+const T = (s, ...a) => tr(s).replace(/\{(\d)\}/g, (_, i) => a[i]);         // Satz mit Platzhaltern, damit die englische Version eine andere Reihenfolge haben darf
 const esc = t => String(t ?? "").replace(/[&<>"']/g, c => "&#" + c.charCodeAt() + ";"), own = t => `<span data-noi18n>${esc(t)}</span>`;
 const DOT = window.LANG === "en" ? "" : ".", ML = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"], M3 = i => tr(ML[i]).slice(0, 3);
 const RM = matchMedia("(prefers-reduced-motion:reduce)").matches, Q0 = new URLSearchParams(location.search), PROJECT = Q0.get("name") || "";

@@ -237,7 +237,7 @@ The workshop collected 42 data sources. Anna Weber would like a decision paper o
     import kern
     with kern.Kern(root, quelle="beispiel", create=True) as k:
         k.import_files(c.frontmatter, apply=True)
-        k.mirror(trash=lambda rel, label: None)      # frisch erzeugte Dateien durch die Spiegel-Fassung ersetzen
+        k.mirror(trash=lambda rel, label: None)      # frisch erzeugte Dateien durch die Spiegel-Version ersetzen
         k.write_project_heads(c.frontmatter)
     # zuletzt: Erst mit dieser Datei gilt das Beispiel als vollständig
     w("System/" + MARKE, json.dumps({"angelegt": heute.isoformat(), "lang": "en" if en else "de", "projekt": plattform, "termin": t0.isoformat(timespec="minutes"), "titel": titel}, ensure_ascii=False))

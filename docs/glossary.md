@@ -68,7 +68,7 @@ The rule covers names only. Interface texts are still needed in German and Engli
 | `baseline`, `target`, `planned_days` | baseline (UI: „Ausgangswert“), target („Zielwert“), person-days („Personentage“) | fields of indicator and work package |
 | `objective` | goal of the project (UI: „Ziel des Projekts“) | the one sentence shared by the plan and the pin board |
 | `offer.py`, `web/project-window.*` | offer (UI: „Angebot“), costing („Kalkulation“) | price from days, daily rate and expenses; the text of the offer and of the time sheet |
-| `document_version` | version (UI: „Fassung“) | an offer, change request, time sheet or report as it was when it was saved |
+| `document_version` | version (UI: „Version“) | an offer, change request, time sheet or report as it was when it was saved |
 | `time_entry`, `effort` | effort (UI: „Aufwand“), time sheet („Leistungsnachweis“) | days worked per package, and what is still needed |
 | `time_booking.py`, `web/reporting.js` | booking of hours (UI: „Reporting“) | duration, rounding, week and month, reading of a spoken sentence |
 | `kind` of a `work_package` | package (UI: „Arbeitspaket“), category („Kategorie“) | one tree for offer, board and booking; hours are booked on the lowest level |

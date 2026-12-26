@@ -26,17 +26,17 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parent
 import sys
-# „python website/bauen.py --live“ baut die Fassung zum Hochladen nach website/live/:
+# „python website/bauen.py --live“ baut die Version zum Hochladen nach website/live/:
 # ohne Entwurfsleiste, ohne noindex, mit robots.txt, sitemap.xml, .htaccess und festen Adressen.
 LIVE = "--live" in sys.argv
 SITE_URL = "https://www.workplace-app.de"
-# Besucherstatistik (Umami Cloud), nur in der Live-Fassung. Wortlaut wie vom Inhaber vorgegeben.
-# Nachweis für die Google Search Console (HTML-Tag), nur in der Live-Fassung.
+# Besucherstatistik (Umami Cloud), nur in der Live-Version. Wortlaut wie vom Inhaber vorgegeben.
+# Nachweis für die Google Search Console (HTML-Tag), nur in der Live-Version.
 GOOGLE_VERIFY = '<meta name="google-site-verification" content="LRNFDro3z9zocuukr6SOQCq9CYppJGQhnKdict6bRHc">'
 UMAMI = '<script defer src="https://cloud.umami.is/script.js" data-website-id="9f22503e-0e3f-455f-b09e-c4e93bd7121e"></script>'
 OUT = HERE / ("live" if LIVE else "site")
 REPO_URL = "https://github.com/42cm/workplace"
-DOWNLOAD_URL = REPO_URL + "/releases/latest/download/workplace-main.zip"      # feste Fassung, gebaut von .github/workflows/release.yml
+DOWNLOAD_URL = REPO_URL + "/releases/latest/download/workplace-main.zip"      # feste Version, gebaut von .github/workflows/release.yml
 VERSION = (REPO / "version.txt").read_text(encoding="utf-8").strip()
 E = html.escape
 
@@ -269,12 +269,12 @@ TXT = {
                 ("Projekt", [("contribute", "Mitmachen"), (REPO_URL, "Quellcode auf GitHub"), (REPO_URL + "/issues", "Fehler melden"), ("imprint", "Impressum"), ("privacy", "Datenschutz")])],
   "foot_note": "Alle Bildschirmfotos zeigen work/place mit erfundenen Beispieldaten.",
   "ch_h": "Neuigkeiten", "ch_title": "Neuigkeiten: was sich in work/place geändert hat",
-  "ch_lead": "Jede neue Fassung von work/place, mit dem, was sich für dich ändert. Die Liste kommt direkt aus dem Quellcode und ist bei jedem Stand der Website aktuell.",
-  "ch_ver": "Fassung", "ch_older": "Ältere Fassungen anzeigen", "ch_note": "",
-  "ch_all": "Alle früheren Fassungen auf GitHub",
+  "ch_lead": "Jede neue Version von work/place, mit dem, was sich für dich ändert. Die Liste kommt direkt aus dem Quellcode und ist bei jedem Stand der Website aktuell.",
+  "ch_ver": "Version", "ch_older": "Ältere Versionen anzeigen", "ch_note": "",
+  "ch_all": "Alle früheren Versionen auf GitHub",
   "title_home": "work/place: vorbereitet in jeden Termin. Kostenlos für Windows und Mac",
   "desc": "Vorbereitet in jeden Termin, mit freiem Kopf. work/place ist eine kostenlose Open-Source-App für Windows und Mac: Sie bereitet mit KI deine Termine vor, behält Zusagen im Blick und sagt dir, woran du noch nicht gedacht hast.",
-  "kicker": "Open Source für Windows und Mac", "kicker_v": "Fassung " + VERSION,
+  "kicker": "Open Source für Windows und Mac", "kicker_v": "Version " + VERSION,
   "h1": "Dein Arbeitstag, <span>vorbereitet.</span>",
   "lead": "work/place liest deinen Obsidian-Vault und deinen Kalender. Zusammen mit Claude bereitet die App Termine vor, ordnet Diktate ein und zeigt jeden Morgen, was heute zählt. Entscheiden tust du.",
   "cta2": "Film ansehen",
@@ -336,7 +336,7 @@ TXT = {
           ("Wie lange dauert die Einrichtung?", "Meist einige Minuten. Installieren.cmd richtet alles ein, danach führt dich ein Assistent durch Notizordner, Profil, Claude, Darstellung, Kalender und Sicherung."),
           ("Kann ich work/place erst ausprobieren?", "Ja. Beim ersten Start legt work/place auf Wunsch ein Beispiel mit einem erfundenen Beratungshaus an. Ein Rundgang zeigt in acht Stationen Tag, Terminvorbereitung, Einsprechen, Inbox, Projekte, Aufgaben und Radar. KI, Kalender und eigene Notizen sind dafür nicht nötig."),
           ("Muss ich Obsidian schon kennen?", "Nein. Hast du noch keinen Vault, legst du in Obsidian einen leeren an. Der Einrichtungsassistent baut die nötigen Ordner und Vorlagen."),
-          ("Läuft work/place auf dem Mac?", "Ja, als Vorschau ab macOS 12. Hauptfenster, Spickzettel, Symbol in der Menüleiste, Tastenkürzel, Kalender und Diktat laufen wie unter Windows. Mitteilungen haben auf dem Mac keine Knöpfe. Geprüft wird die Mac-Fassung bisher automatisch, die Bedienung auf einem echten Mac noch nicht von Hand. Für Linux gibt es keine Fassung."),
+          ("Läuft work/place auf dem Mac?", "Ja, als Vorschau ab macOS 12. Hauptfenster, Spickzettel, Symbol in der Menüleiste, Tastenkürzel, Kalender und Diktat laufen wie unter Windows. Mitteilungen haben auf dem Mac keine Knöpfe. Geprüft wird die Mac-Version bisher automatisch, die Bedienung auf einem echten Mac noch nicht von Hand. Für Linux gibt es keine Version."),
           ("Werden meine Notizen hochgeladen?", "Nein. work/place schickt deine Notizen an keinen eigenen Dienst. Claude liest nur die Inhalte, die ein Auftrag braucht, und nur wenn du Claude angemeldet hast."),
           ("Wie bediene ich work/place am liebsten?", "Mit der Stimme. Jede Seite hat einen Einsprechen-Knopf, Diktate werden lokal erkannt. Maus und Tastatur funktionieren genauso.")],
   "end_h": "Bereit für einen vorbereiteten Tag?", "end_p": "Herunterladen, Installieren.cmd starten, der Assistent erledigt den Rest.",
@@ -368,7 +368,7 @@ TXT = {
   # Download
   "title_download": "Download", "d_h": "work/place herunterladen",
   "d_lead": "Kostenlos, ohne Konto, für Windows und Mac (Vorschau). Die Installation richtet alles Nötige ein und startet den Einrichtungsassistenten.",
-  "d_btn": "ZIP von GitHub laden", "d_ver": "Aktuelle Fassung " + VERSION,
+  "d_btn": "ZIP von GitHub laden", "d_ver": "Aktuelle Version " + VERSION,
   "d_steps_h": "Windows in vier Schritten",
   "d_steps": [("ZIP laden und entpacken", "Zum Beispiel nach <code>Dokumente\\Workplace</code>."),
               ("Installieren.cmd doppelklicken", "Windows fragt eventuell nach, ob die Datei ausgeführt werden darf. Danach zeigt ein Installationsfenster den Fortschritt."),
@@ -382,7 +382,7 @@ TXT = {
   "d_inst": "Zum ersten Mal? Anleitung mit jedem Klick",
   "d_terms_h": "Kostenlos, ohne Support und ohne Gewähr",
   "d_terms_more": "Rechtliche Hinweise lesen",
-  "d_mac_note": "Die Mac-Fassung ist eine Vorschau: Installation, Start und Spickzettel werden automatisch geprüft, die Bedienung auf einem echten Mac noch nicht von Hand. Rückmeldungen gern über GitHub.",
+  "d_mac_note": "Die Mac-Version ist eine Vorschau: Installation, Start und Spickzettel werden automatisch geprüft, die Bedienung auf einem echten Mac noch nicht von Hand. Rückmeldungen gern über GitHub.",
   "d_req_h": "Voraussetzungen",
   "d_req": [("Windows 10 oder 11 oder macOS 12", "Der Mac ist eine Vorschau."), ("Python 3.10 bis 3.13", "Windows: Fehlt es, bietet die Installation an, Python 3.12 mit winget zu installieren. Mac: von python.org oder mit Homebrew."),
             ("Obsidian mit einem Vault", "Ein leerer Vault genügt."), ("§CLAUDE§-Abo für die KI", "Bezahltes Abo (Pro, Max, Team oder Enterprise) oder Console-Konto mit Guthaben. Das kostenlose Konto reicht nicht. Das nötige Programm §CLAUDE§ Code installiert der Einrichtungsassistent mit einem Klick, danach meldest du dich einmal im Browser an. Ohne KI laufen Termine, Aufgaben und Notizen trotzdem."),
@@ -390,7 +390,7 @@ TXT = {
   "d_where_h": "Wo deine Daten liegen",
   "d_where": [("Programm (Windows)", "<code>%LOCALAPPDATA%\\Programs\\Workplace</code>"), ("Daten (Windows): Einstellungen, Profilbild, Sicherungen, Protokolle", "<code>%LOCALAPPDATA%\\Workplace</code>"), ("Programm (Mac)", "<code>~/Applications/Workplace.app</code>"), ("Daten (Mac)", "<code>~/Library/Application Support/Workplace</code>"), ("Deine Notizen", "in deinem Obsidian-Vault, wie bisher")],
   "d_upd_h": "Aktualisieren und entfernen",
-  "d_upd": "Rechter Mausklick auf das Symbol von work/place neben der Uhr (Mac: in der Menüleiste), dann „Nach Update suchen“. work/place holt die neue Fassung von GitHub. Gibt es eine, sagt es dir von selbst Bescheid. Von Hand geht es auch: neue Fassung herunterladen, entpacken und wieder <code>Installieren.cmd</code> starten (Mac: <code>install.sh</code>). Ersetzt wird nur das Programm, deine Einstellungen und Daten bleiben. <code>Deinstallieren.cmd</code> entfernt Programm und Verknüpfungen; deine Daten bleiben, außer du stimmst ausdrücklich zu.",
+  "d_upd": "Rechter Mausklick auf das Symbol von work/place neben der Uhr (Mac: in der Menüleiste), dann „Nach Update suchen“. work/place holt die neue Version von GitHub. Gibt es eine, sagt es dir von selbst Bescheid. Von Hand geht es auch: neue Version herunterladen, entpacken und wieder <code>Installieren.cmd</code> starten (Mac: <code>install.sh</code>). Ersetzt wird nur das Programm, deine Einstellungen und Daten bleiben. <code>Deinstallieren.cmd</code> entfernt Programm und Verknüpfungen; deine Daten bleiben, außer du stimmst ausdrücklich zu.",
   "d_cc": "Du nutzt Claude Code? Dann kannst du Claude bitten, das Repository zu holen und <code>Installieren.cmd</code> auszuführen. Nur die Frage nach Python und den Zugriff auf das Repository bestätigst du selbst.",
   # Handbuch
   "title_manual": "Handbuch", "m_h": "Handbuch", "m_lead": "Dieselben Texte wie im Handbuch der App, mit Bildschirmfotos. In der App öffnest du es über die Seitenleiste oder das „?“ oben rechts.",
@@ -952,7 +952,7 @@ HOME = {
   "docs_lead": "Alle Dokumente eines Projekts auf einen Blick. Neue Texte und Präsentationen entstehen mit deinen eigenen Vorlagen oder mit denen deines Kunden.",
   "docs_pts": ["Eigene Vorlagen oder die des Kunden, du wählst mit einem Klick", "Die besten früheren Dokumente gleicher Art dienen als Vorbild, ohne Inhalte anderer Kunden", "„Darauf aufbauen“ nimmt ein letztes Dokument als Grundlage", "Ergebnis als neue Datei, auf Wunsch zusätzlich als PDF"],
   "docs_ex_h": ["Textdokumente", "Präsentationen"],
-  "docs_win_h": "Ändern, wie du es sagst.", "docs_win_p": "Ein Klick öffnet jedes Dokument im Editor, in einem eigenen Fenster. Sechs Ansichten zeigen eine Folie groß, zwei nebeneinander, alle auf einen Blick oder nur die Überschriften. Du zeigst auf eine Stelle, sagst, was sich ändern soll, und die KI ändert die Datei an ihrem Platz. Design und Layout bleiben, „Vorher und nachher“ zeigt beide Fassungen nebeneinander. Werkzeuge zum Prüfen, Kürzen und Umwandeln klappen oben auf, auf Wunsch liest die KI das Dokument mit den Augen deiner Zielgruppe.",
+  "docs_win_h": "Ändern, wie du es sagst.", "docs_win_p": "Ein Klick öffnet jedes Dokument im Editor, in einem eigenen Fenster. Sechs Ansichten zeigen eine Folie groß, zwei nebeneinander, alle auf einen Blick oder nur die Überschriften. Du zeigst auf eine Stelle, sagst, was sich ändern soll, und die KI ändert die Datei an ihrem Platz. Design und Layout bleiben, „Vorher und nachher“ zeigt beide Versionen nebeneinander. Werkzeuge zum Prüfen, Kürzen und Umwandeln klappen oben auf, auf Wunsch liest die KI das Dokument mit den Augen deiner Zielgruppe.",
   "docs_ex": [["Konzept Rahmenvertrag, 6 Seiten, eigene Vorlage", "Angebot für Probe Handel KG zum Onlineshop-Relaunch, auf Basis unseres letzten Angebots", "Protokoll des Workshops Datenplattform mit Aufgaben und Zusagen"],
               ["Präsentation für das Meeting, 10 Folien, Vorlage Muster Logistik GmbH", "Projektstand Datenplattform für den Vorstand", "Kick-off Rahmenvertrag mit Beispiel Maschinenbau AG, Zeitplan und Ansprechpartner"]],
   "gr_eyebrow": "Mit der Zeit klüger",
@@ -1316,7 +1316,7 @@ def page_legal(lang, key):
     return path, layout(lang, path, other, t, body)
 
 
-# Die Website zeigt die Änderungen ab der Fassung, in der die App keine fremden Produkte mehr nennt.
+# Die Website zeigt die Änderungen ab der Version, in der die App keine fremden Produkte mehr nennt.
 # Ältere Einträge stehen vollständig in LIESMICH.md auf GitHub.
 CHG_FROM = (2, 0, 52)
 CHG_NEUTRAL = [
@@ -1338,7 +1338,7 @@ CHG_WARN = re.compile(r"\b(Obsidian|Anthropic|LinkedIn|Nextcloud|Outlook|PowerPo
 
 def changelog():
     """Abschnitte „## Neu in X“ aus LIESMICH.md, mit Datum aus der Git-Geschichte von version.txt.
-    Fassungen vor der Geschichte dieses Repositorys stehen mit Datum in versionsdaten.json."""
+    Versionen vor der Geschichte dieses Repositorys stehen mit Datum in versionsdaten.json."""
     import subprocess
     txt = (REPO / "LIESMICH.md").read_text(encoding="utf-8")
     dates = {}
@@ -1530,7 +1530,7 @@ def mit_kennung(html, seite):
     """Hängt an Bilder, Filme, CSS und JS eine Kennung aus dem Dateiinhalt an (?v=…).
 
     Browser behalten Bilder und Filme bis zu 30 Tage. Ändert sich eine Datei, ändert sich so auch ihre Adresse,
-    und Besucher sehen sofort die neue Fassung."""
+    und Besucher sehen sofort die neue Version."""
     def neu(m):
         f = (seite.parent / m.group(3)).resolve()
         if not f.is_file():

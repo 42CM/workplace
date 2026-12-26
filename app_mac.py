@@ -86,8 +86,8 @@ _EN = {"Spickzettel zeigen oder ausblenden": "Show or hide cheat sheet", "Workpl
        "Neu laden": "Reload", "Nach Update suchen": "Check for update", "Einstellungen": "Settings", "Beenden": "Quit",
        "Vorbereitung gestartet": "Preparation started", "Update verfügbar": "Update available", "Update nicht geprüft": "Update not checked", "GitHub ist gerade nicht erreichbar. Bitte die Internetverbindung prüfen und später noch einmal versuchen.": "GitHub cannot be reached right now. Please check the internet connection and try again later.", "GitHub nimmt gerade keine weiteren Anfragen an. Bitte in einer Stunde noch einmal versuchen.": "GitHub is not accepting any more requests right now. Please try again in an hour.", "Das Paket von GitHub ist unvollständig oder beschädigt. Es wurde nichts verändert. Bitte noch einmal versuchen.": "The package from GitHub is incomplete or damaged. Nothing was changed. Please try again.", "Das Update wird gerade schon geladen.": "The update is already being downloaded.",
        "Kein Update": "No update", "Update fehlgeschlagen": "Update failed",
-       "Fassung %s liegt bereit. Ich installiere sie jetzt, die App startet neu.": "Version %s is ready. Installing it now, the app will restart.",
-       "Installiert ist %s, das ist die neueste Fassung.": "%s is installed, that is the latest version."}
+       "Version %s liegt bereit. Ich installiere sie jetzt, die App startet neu.": "Version %s is ready. Installing it now, the app will restart.",
+       "Installiert ist %s, das ist die neueste Version.": "%s is installed, that is the latest version."}
 
 
 def T(s):
@@ -528,7 +528,7 @@ def apply_update(src):
 def check_update():
     u = S.update_check()
     if u["newer"]:
-        notify(T("Update verfügbar"), T("Fassung %s liegt bereit. Ich installiere sie jetzt, die App startet neu.") % u["available"])
+        notify(T("Update verfügbar"), T("Version %s liegt bereit. Ich installiere sie jetzt, die App startet neu.") % u["available"])
         try:
             folder = S.update_folder(u)
         except Exception as ex:
@@ -539,7 +539,7 @@ def check_update():
     elif u.get("error"):
         notify(T("Update nicht geprüft"), T(u["error"]))
     else:
-        notify(T("Kein Update"), T("Installiert ist %s, das ist die neueste Fassung.") % u["installed"])
+        notify(T("Kein Update"), T("Installiert ist %s, das ist die neueste Version.") % u["installed"])
 
 
 def quit_app(*a):

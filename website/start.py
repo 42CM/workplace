@@ -97,7 +97,7 @@ S = {
             ("Nur fragen", "Die KI beantwortet Fragen zum Dokument und ändert dabei nichts.", "dokfenster"),
             ("Prüfen", "Zahlen gegen die Quellen, Sprache, Barrierefreiheit und Lücken.", "dokfenster"),
             ("Wie die Zielgruppe lesen", "Die KI prüft das Dokument aus Sicht deiner Leserinnen und Leser.", "dokfenster"),
-            ("Vorher und nachher", "Alte und neue Fassung nebeneinander, jede Änderung lässt sich zurücknehmen.", "dokfenster")]),
+            ("Vorher und nachher", "Alte und neue Version nebeneinander, jede Änderung lässt sich zurücknehmen.", "dokfenster")]),
    dict(id="dokumente", i="dokumente", k="Dokumente in deinem Stil",
         h="Dokumente in deinem Stil.", b="Jedes Dokument beginnt mit einem leeren Blatt.",
         p="Neue Texte und Präsentationen entstehen aus deinen Notizen, mit deinen Vorlagen oder denen deines Kunden.",

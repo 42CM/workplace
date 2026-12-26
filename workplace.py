@@ -993,6 +993,15 @@ def project_status(vault, cfg, rel, status):
     return quellen._edit(vault, cfg, rel, "Projektstatus: " + status, lambda L: fm_set(L, k, "%s: %s" % (k, status)))
 
 
+def label_of(vault, rel):
+    """„intern“, „privat“ or "", from the head of the project note."""
+    try:
+        word = str((c.frontmatter(c.read(c.safe_path(vault, rel)) or "")[0] or {}).get("kennzeichen") or "").strip().lower() if rel else ""
+    except (OSError, c.Conflict):
+        return ""
+    return word if word in ("intern", "privat") else ""
+
+
 def project_label(vault, cfg, rel, label):
     """Kennzeichen eines Projekts neben der Phase: intern, privat oder leer (Kundenprojekt). Steht im Projektkopf."""
     label = (label or "").strip().lower()
@@ -1668,7 +1677,7 @@ def kern_sync(vault, cfg, k=None, label="Abgleich mit der Datenbank", persist=Tr
                     want.update(k.project_frontmatter(r["id"]))
                     hand.remove("phase")
                 if hand:
-                    notes.append({"art": "hand", "text": "Projekt %s: %s im Kopf der Notiz von Hand geändert. Die Datenbank gilt, die alte Fassung liegt im Papierkorb. "
+                    notes.append({"art": "hand", "text": "Projekt %s: %s im Kopf der Notiz von Hand geändert. Die Datenbank gilt, die alte Version liegt im Papierkorb. "
                                   "Ändern bitte im Schreibtisch oder unter Kontakte." % (r["name"], ", ".join(hand)), "rel": rel})
                 quellen._edit(vault, cfg, rel, "Projektnotiz an die Datenbank angebunden: " + r["name"], fn,
                               trash=bool(hand) or (not bound and not fresh))
@@ -2040,7 +2049,7 @@ def view(vault: Path, cfg, name, ui, last_visit, me=()):
              "frist": {"d": dues[0][0], "t": dues[0][1][:80], "k": dues[0][2]} if dues else None}
     recent_docs = sorted((f for f in files if not f["dir"] and f["rel"] != plan_file), key=lambda f: f["mtime"], reverse=True)[:6]
     return {"name": name, "title": p.get("title") or name, "kunde": p.get("kunde") or "", "status": p.get("status"), "phase": p.get("phase"), "paused": p.get("paused"), "group": p.get("group"),
-            "label": next((x for x in ("intern", "privat") if str((c.frontmatter(text)[0] or {}).get("kennzeichen") or "").strip().lower() == x), ""),
+            "label": label_of(vault, p["path"]),
             "rolle": c.projekt_rolle(c.frontmatter(text)[0] or {}),
             "path": main_rel, "dir": p["dir"], "is_dir": p.get("is_dir"), "tags": p.get("tags", [])[:6], "kontakte": p.get("kontakte") or [],
             "pin": read_pin(text), "files": files, "notes": notes, "secs": secs, "events": events, "todos": todos,

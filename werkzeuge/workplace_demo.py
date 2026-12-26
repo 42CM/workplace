@@ -311,7 +311,7 @@ if "--ohne-datenbank" not in sys.argv:
     import kern
     with kern.Kern(root, quelle="beispiel", create=True) as k:
         rep = k.import_files(cockpit.frontmatter, apply=True)
-        k.mirror(trash=lambda rel, label: None)   # frisch erzeugte Dateien: einfach durch die Spiegel-Fassung ersetzen
+        k.mirror(trash=lambda rel, label: None)   # frisch erzeugte Dateien: einfach durch die Spiegel-Version ersetzen
         k.write_project_heads(cockpit.frontmatter)
     print("Datenbank:", ", ".join("%d %s" % (n, t) for t, n in rep["angelegt"].items()),
           "| Hinweise:", "; ".join(x["text"] for x in rep["hinweise"]) or "keine")

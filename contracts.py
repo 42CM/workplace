@@ -9,6 +9,7 @@ import copy
 import datetime as dt
 
 import offer
+import project_finance
 import project_schema as schema
 import project_status
 
@@ -18,6 +19,9 @@ KINDS = {"fixed": "Festpreis", "packages": "Nach Paketen", "time": "Nach Aufwand
 STEPS = {"offer": "Angebot", "order": "Beauftragt", "delivery": "In Arbeit", "acceptance": "Abgenommen", "closed": "Abgeschlossen"}      # of call-offs; "tender" and "invoice" come from older versions
 TENDER_KINDS = {"direct": "Direktauftrag", "negotiated": "Verhandlungsvergabe", "restricted": "Beschränkte Ausschreibung", "open": "Öffentliche Ausschreibung", "eu": "EU-weites Verfahren", "framework": "Abruf aus Rahmenvertrag"}
 BY_FIXED_PRICE = ("fixed", "packages")
+START_ID = "start-"         # rates of that contract, numbered as in START_RATES
+BLANK = "main"              # stands for the main contract as long as there is no record, see blank()
+START_RATES = []            # and their rates: [{"label", "unit", "cents"}]
 START = {}                  # start values for new contracts from Einstellungen › Controlling, set by server.py. Existing contracts never follow them
 
 
@@ -39,7 +43,10 @@ def ensure(k, e, pid):
     c = main(k, pid)
     if c:
         return c
-    e.put("contract", {"id": schema.new_id("con")}, dict(START, projekt_id=pid, position=1, name=schema.MAIN_CONTRACT))
+    rid = schema.new_id("con")
+    e.put("contract", {"id": rid}, dict(START, projekt_id=pid, position=1, name=schema.MAIN_CONTRACT))
+    for r in START_RATES:
+        e.put("rate", {"id": schema.new_id("rat")}, dict(r, contract_id=rid))
     return main(k, pid)
 
 
@@ -88,6 +95,15 @@ def day_cents(k, c):
     return offer.whole(offer._dec(r["cents"]) * c["minutes_per_day"] / 60) if r else 0
 
 
+def start_day_cents():
+    """What a day costs in a project without a contract, from the start values."""
+    r = pick_rate([dict(r, id="", person_id=None, valid_from=None, valid_until=None) for r in START_RATES if r["unit"] == "day"])
+    if r:
+        return r["cents"]
+    r = pick_rate([dict(r, id="", person_id=None, valid_from=None, valid_until=None) for r in START_RATES])
+    return offer.whole(offer._dec(r["cents"]) * START.get("minutes_per_day", 480) / 60) if r else 0
+
+
 def overlay(k, pid, plan):
     """The plan of a project with the values of its main contract under the names the offer uses."""
     c, out = main(k, pid), dict(plan or {})
@@ -96,7 +112,7 @@ def overlay(k, pid, plan):
     for f, col in schema.MOVED.items():
         out[f] = c[col] if c else schema.EMPTY.get(f, 0 if f == "expenses_cents" else None if f in ("cap_cents", "offer_date", "offer_valid_until") else "")
     out["billing_type"] = "fixed" if c and c["kind"] in BY_FIXED_PRICE else "effort"
-    out["day_rate_cents"] = day_cents(k, c) if c else 0
+    out["day_rate_cents"] = day_cents(k, c) if c else start_day_cents()
     return out
 
 
@@ -154,23 +170,38 @@ def agree(k, e, c):
         e.put("rate", {"id": r["id"]}, {"fixed_on": _today()})
 
 
+def _filled(k, v, c, first):
+    """A record with what its pages show: status, names, rates, deadlines, baselines and the agreed amount."""
+    name = lambda x: k.name_of("person", x)
+    c["main"] = first is None or c["id"] == first["id"]
+    c["status"] = v["project"]["status"] if c["main"] else project_status.OF_STEP[c["step"]]
+    c["step"] = None if c["main"] else {"tender": "offer", "invoice": "acceptance"}.get(c["step"], c["step"])
+    c["locked"] = locked(k, c)
+    c["contact"] = name(c["contact_id"]) or (v["plan"].get("contact") or "" if c["main"] else "")
+    c["client"] = k.name_of("organisation", c["client_id"]) or v["project"]["kunde"]
+    c["rates"] = [dict(r, person=name(r["person_id"])) for r in _rows(k, "SELECT * FROM rate WHERE contract_id = ? AND deleted IS NULL ORDER BY person_id IS NOT NULL, valid_from, created", c["id"])]
+    c["day_cents"] = day_cents(k, c)
+    c["deadlines"] = _rows(k, "SELECT * FROM contract_deadline WHERE contract_id = ? AND deleted IS NULL ORDER BY done_on IS NOT NULL, due_on, due_time", c["id"])
+    c["baselines"] = [dict(b, days=offer.total(p["days"] for p in b["packages"] if not p["optional"]), net_cents=sum(p["cents"] or 0 for p in b["packages"] if not p["optional"])) for b in baselines(k, c["id"])]
+    c["net_cents"] = net(v) if c["main"] else c["cap_cents"]
+    return c
+
+
 def view(k, v):
     """All contracts of a project for its pages. v: project_plan.view, for the sums of the main contract."""
-    pid, name = v["project"]["id"], lambda x: k.name_of("person", x)
-    out, first = [], main(k, pid)
-    for c in _rows(k, "SELECT * FROM contract WHERE projekt_id = ? AND deleted IS NULL ORDER BY parent_id IS NOT NULL, position, created, id", pid):
-        c["main"] = bool(first) and c["id"] == first["id"]
-        c["status"] = v["project"]["status"] if c["main"] else project_status.OF_STEP[c["step"]]
-        c["step"] = None if c["main"] else {"tender": "offer", "invoice": "acceptance"}.get(c["step"], c["step"])
-        c["locked"] = locked(k, c)
-        c["contact"] = name(c["contact_id"]) or (v["plan"].get("contact") or "" if c["main"] else "")
-        c["client"] = k.name_of("organisation", c["client_id"]) or v["project"]["kunde"]
-        c["rates"] = [dict(r, person=name(r["person_id"])) for r in _rows(k, "SELECT * FROM rate WHERE contract_id = ? AND deleted IS NULL ORDER BY person_id IS NOT NULL, valid_from, created", c["id"])]
-        c["day_cents"] = day_cents(k, c)
-        c["deadlines"] = _rows(k, "SELECT * FROM contract_deadline WHERE contract_id = ? AND deleted IS NULL ORDER BY done_on IS NOT NULL, due_on, due_time", c["id"])
-        c["baselines"] = [dict(b, days=offer.total(p["days"] for p in b["packages"] if not p["optional"]), net_cents=sum(p["cents"] or 0 for p in b["packages"] if not p["optional"])) for b in baselines(k, c["id"])]
-        c["net_cents"] = net(v) if c["main"] else c["cap_cents"]
-        out.append(c)
+    pid = v["project"]["id"]
+    first = main(k, pid)
+    return [_filled(k, v, c, first) for c in _rows(k, "SELECT * FROM contract WHERE projekt_id = ? AND deleted IS NULL ORDER BY parent_id IS NOT NULL, position, created, id", pid)]
+
+
+def blank(k, v):
+    """The main contract of a project nobody has entered anything for: start values and the status of the project. Its id is BLANK.
+    The record is created with the first value, so nobody has to create a contract first."""
+    c = {r["name"]: r["dflt_value"] for r in k.db.execute("PRAGMA table_info(contract)")}
+    c = {f: x if x is None else x[1:-1] if x.startswith("'") else float(x) if "." in x else int(x) for f, x in c.items()}
+    out = _filled(k, v, dict(c, **START, id=BLANK, projekt_id=v["project"]["id"], position=1, name=schema.MAIN_CONTRACT), None)
+    out["rates"] = [dict(r, id="%s%d" % (START_ID, i), contract_id=BLANK, person_id=None, person="", valid_from=None, valid_until=None, fixed_on=None) for i, r in enumerate(START_RATES)]
+    out["day_cents"] = start_day_cents()
     return out
 
 
@@ -218,15 +249,34 @@ def agreed(k, v, accepted):
     return out
 
 
-def overview(k, plan_view, today=None):
+def _figures(p, v):
+    """What controlling.py needs of one project: status, dates, money per contract and booked minutes per month (all, billable)."""
+    hours, s = {}, v["project"]
+    for t in v["entries"]:
+        x = hours.setdefault(t["worked_on"][:7], [0, 0])
+        x[0] += t["minutes"]
+        x[1] += t["minutes"] if t["billable"] else 0
+    first, reports = v["contracts"][0], [x["period_to"] or x["evaluated_on"] for x in v["evaluations"] if x["kind"] == "interim"]
+    return dict(p, client=s["kunde"], status=s["status"], ordered=s["phase"] in project_status.RUNNING, running=s["phase"] in project_status.RUNNING and not s["paused"], starts_on=first["starts_on"] or first["ordered_on"],
+                reported=max(reports, default=None), hours=hours, finance=[{f: x for f, x in c.items() if f != "rows"} for c in (v["finance"] or project_finance.view(v))["contracts"]])
+
+
+def overview(k, plan_view, today=None, skip=()):
     """All contracts of all projects for the page in the menu, with figures, offers and what comes next.
-    plan_view: project_plan.view, handed in because that module uses this one."""
+    plan_view: project_plan.view, handed in because that module uses this one. skip: names of projects without a client, such as internal ones.
+    A project stands here from the status „Angebot“ on, whether or not somebody has entered values for its contract."""
     today = today or _today()
-    contracts, offers, coming = [], [], []
+    contracts, offers, coming, projects = [], [], [], []
     for r in _rows(k, "SELECT p.id, p.nr FROM projekt p WHERE p.geloescht IS NULL AND (p.id IN (SELECT projekt_id FROM contract WHERE deleted IS NULL) "
-                      "OR p.id IN (SELECT projekt_id FROM document_version WHERE kind = 'offer' AND deleted IS NULL)) ORDER BY p.name COLLATE NOCASE"):
+                      "OR p.id IN (SELECT projekt_id FROM document_version WHERE kind = 'offer' AND deleted IS NULL) OR p.phase NOT IN ('Idee','Gespräch')) ORDER BY p.name COLLATE NOCASE"):
         v = plan_view(k, r["id"])
+        if v["project"]["name"] in skip:
+            continue
         p = {"project": v["project"]["name"], "project_nr": v["project"]["nr"]}
+        if not v["contracts"]:
+            v["contracts"] = [blank(k, v)]
+            v["main"], v["finance"] = {"id": BLANK}, None
+        projects.append(_figures(p, v))
         for c in v["contracts"]:
             due = next((d for d in c["deadlines"] if not d["done_on"]), None)
             contracts.append(dict(p, **{f: c[f] for f in ("id", "name", "main", "parent_id", "kind", "status", "client", "contact", "starts_on", "ends_on", "net_cents", "order_number")},
@@ -247,7 +297,7 @@ def overview(k, plan_view, today=None):
     now = [x for x in offers if x["newest"]]
     active = [c for c in contracts if c["status"] in project_status.RUNNING + (project_status.PAUSED,) and not c["parent_id"]]
     total = lambda L, f: sum(x[f] or 0 for x in L)
-    return {"contracts": contracts, "offers": offers, "coming": sorted(coming, key=lambda x: x["due_on"])[:40], "today": today,
+    return {"contracts": contracts, "projects": projects, "offers": offers, "coming": sorted(coming, key=lambda x: x["due_on"]), "today": today,
             "figures": {"active": len(active), "active_cents": total(active, "net_cents"), "sent": sum(x["status"] == "sent" for x in now), "sent_cents": total([x for x in now if x["status"] == "sent"], "total_cents"),
                         "late": sum(x["late"] for x in coming)}}
 

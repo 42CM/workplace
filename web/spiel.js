@@ -43,7 +43,7 @@ const LADEN = {
  magnet: {n: "Magnet", d: "Funken in der Nähe kommen zu dir", p: 25}};
 
 /* ================= 1 Daten und Strecke ================= */
-/* Dateinamen lesbar machen: ohne Datum, Unterstriche und Fassung */
+/* Dateinamen lesbar machen: ohne Datum, Unterstriche und Version */
 const dateiName = t => String(t).replace(/_+/g, " ").replace(/\d{4}-\d{2}-\d{2}/g, " ").replace(/[\s–-]+(v\.?\s?\d+([.,]\d+)*|final|neu|\(\d+\))$/i, "").replace(/\s+/g, " ").replace(/^[\s–-]+|[\s–-]+$/g, "") || String(t);
 let saat = 1; const wurf = () => { saat = (saat * 16807) % 2147483647; return saat / 2147483647 };
 function daten(B){

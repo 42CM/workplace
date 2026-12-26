@@ -125,7 +125,7 @@ CREATE INDEX IF NOT EXISTS i_measure_indicator ON measurement(indicator_id, meas
 NEW_COLUMNS = {"project_plan": [("offer_number", "TEXT NOT NULL DEFAULT ''"), ("offer_date", "TEXT"), ("offer_valid_until", "TEXT"), ("offer_hide", "TEXT NOT NULL DEFAULT ''"),
                                 ("offer_template", "TEXT NOT NULL DEFAULT ''"), ("client_budget_cents", "INTEGER"), ("client_budget_note", "TEXT NOT NULL DEFAULT ''")],
                "work_package": [("strand", "TEXT NOT NULL DEFAULT ''")], "team_member": [("level", "TEXT")],
-               "log_entry": [("shown", "INTEGER NOT NULL DEFAULT 0")], "evaluation": [("show_lessons", "INTEGER NOT NULL DEFAULT 0")]}
+               "log_entry": [("shown", "INTEGER NOT NULL DEFAULT 0")], "evaluation": [("show_lessons", "INTEGER NOT NULL DEFAULT 0"), ("period_from", "TEXT"), ("period_to", "TEXT")]}
 
 LOG_TYPE = "projektplan"            # type of the entries in the log of the database ("protokoll")
 # What may be edited: field → kind. Kinds: line, text, date, num, bool, person, choice:…, ref:<table>, meeting
@@ -152,7 +152,7 @@ TABLES = {
                   "priority": "choice:low|medium|high", "status": "choice:open|active|closed", "probability": "choice:low|medium|high", "impact": "choice:low|medium|high",
                   "extra_days": "num", "extra_cents": "num", "confirmed_on": "date", "source": "line", "shown": "bool"},
     "evaluation": {"evaluated_on": "date", "kind": "choice:interim|final|follow_up", "goal_answer": "text", "effect_answer": "text", "economy_answer": "text",
-                   "lasting_answer": "text", "lessons_answer": "text", "show_lessons": "bool"},
+                   "lasting_answer": "text", "lessons_answer": "text", "show_lessons": "bool", "period_from": "date", "period_to": "date"},
     "strand": {"name": "line", "note": "text", "role": "choice:lead|contribute|advise|observe", "status": "choice:active|waiting|paused|done", "starts_on": "date", "ends_on": "date", "position": "num"},
     "contract": {"name": "line", "kind": "choice:fixed|packages|time|framework", "parent_id": "ref:contract", "step": "choice:offer|order|delivery|acceptance|closed", "client_id": "organisation",
                  "contact_id": "person", "order_number": "line", "funding_code": "line", "ordered_on": "date", "starts_on": "date", "ends_on": "date", "cap_cents": "num", "payment_days": "num",
@@ -1387,7 +1387,8 @@ def _proposed_values(k, pid, L):
 
 
 def _latest_evaluation(k, pid):
-    return next(iter(_rows(k, "SELECT * FROM evaluation WHERE projekt_id = ? AND deleted IS NULL ORDER BY evaluated_on DESC, created DESC LIMIT 1", pid)), None)
+    """The evaluation of the whole project. Interim reports have answers of their own."""
+    return next(iter(_rows(k, "SELECT * FROM evaluation WHERE projekt_id = ? AND deleted IS NULL AND kind <> 'interim' ORDER BY evaluated_on DESC, created DESC LIMIT 1", pid)), None)
 
 
 def _store(k, pid, table, target, payload, text, source, place):
@@ -1804,7 +1805,7 @@ def checks(v):
             add(3, "value", "goal", g["id"], "Ziel „%s“: Ohne Ausgangswert lässt sich später keine Veränderung zeigen." % g["text"])
         elif g["due_on"] and g["due_on"] < ti and I and not all(any(w["measured_on"] >= g["due_on"] for w in i["values"]) or reached(i) for i in I):
             add(2, "value", "goal", g["id"], "Ziel „%s“ war bis zum %s geplant. Der Messwert dazu fehlt." % (g["text"], _day(g["due_on"])))
-    if v["project"]["phase"] == project_status.DONE and v["packages"] and not v["evaluations"]:
+    if v["project"]["phase"] == project_status.DONE and v["packages"] and all(x["kind"] == "interim" for x in v["evaluations"]):
         add(3, "review", "evaluation", "", "Das Projekt ist abgeschlossen. Die Auswertung fehlt noch.")
     ef = v["effort"]                        # in days and per cent only: these texts also appear on the project page, which others may see
     if running and ef["agreed"]:
@@ -1892,9 +1893,10 @@ def report(k, name):
         if x["kind"] == "decision" or (x["kind"] == "question" and x["status"] != "closed") or (x["kind"] == "change" and x["confirmed_on"]):
             L.append("%s: %s%s" % ({"decision": "Entscheidung" if x["status"] == "closed" else "Anstehende Entscheidung", "question": "Offene Frage", "change": "Vereinbarte Änderung"}[x["kind"]], _line(x["text"], 400),
                                    " (%s)" % ("bis " + _day(x["due_on"]) if x["status"] != "closed" else _day(x["confirmed_on"] or x["recorded_on"])) if x["due_on"] or x["status"] == "closed" else ""))
-    for f, q in project_reports.QUESTIONS if v["evaluations"] else ():
-        if v["evaluations"][0][f]:
-            L.append("%s %s" % (q, _line(v["evaluations"][0][f], 1000)))
+    ev = next((x for x in v["evaluations"] if x["kind"] != "interim"), None) or next(iter(v["evaluations"]), {})
+    for f, q in project_reports.QUESTIONS:
+        if ev.get(f):
+            L.append("%s %s" % (q, _line(ev[f], 1000)))
     return "\n".join("- " + x if not x.startswith("  ") else "  - " + x.strip() for x in L)
 
 
@@ -2044,7 +2046,7 @@ def markdown(k, pid, project_link):
             more = "".join(", %s %s" % (t, RATING[x[f]]) for f, t in (("probability", "Wahrscheinlichkeit"), ("impact", "Auswirkung")) if x[f]) if x["kind"] == "risk" else ""
             L.append("| %s |" % " | ".join(_cell(y) for y in (x["number"], LOG_KINDS[x["kind"]] + more, x["text"], link(x["owner"]) if x["owner"] else "", _day(x["due_on"]), x["action"], st)))
     for ev in v["evaluations"]:
-        L += ["", "## %s vom %s" % ({"interim": "Zwischenauswertung", "final": "Auswertung zum Abschluss", "follow_up": "Nachbetrachtung"}[ev["kind"]], _day(ev["evaluated_on"]))]
+        L += ["", "## %s vom %s" % ({"interim": "Zwischenbericht", "final": "Auswertung zum Abschluss", "follow_up": "Nachbetrachtung"}[ev["kind"]], _day(ev["evaluated_on"]))]
         for f, q in project_reports.QUESTIONS + (("lessons_answer", "Erfahrungen (intern)"),):
             L += ["", "### " + q, "", ev[f]] if ev[f] else []
     L += _markdown_costs(v)

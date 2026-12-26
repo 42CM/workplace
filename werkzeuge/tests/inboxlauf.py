@@ -127,8 +127,8 @@ ist("Zweimal Rückgängig wird abgelehnt", "Schon zurückgenommen" in str(ruf("/
 
 # 5. Gleicher Name, neuer Inhalt: Der alte Vorschlag gilt nicht mehr. Am Ziel wird nie überschrieben
 alt = (V / finde("Bericht.pdf")[0]).read_bytes()
-D.pdf(UP / "Artikel.pdf", ["Jetzt geht es um den Förderantrag, neue Fassung."])
-D.pdf(UP / "Bericht.pdf", ["Neue Fassung zum Förderantrag."])
+D.pdf(UP / "Artikel.pdf", ["Jetzt geht es um den Förderantrag, neue Version."])
+D.pdf(UP / "Bericht.pdf", ["Neue Version zum Förderantrag."])
 ist("Geänderte Datei verliert den alten Vorschlag", seite()["vorschlag"], {})
 aufraeumen()
 ist("Gleicher Name bekommt (2), nichts überschrieben", (len(finde("Bericht (2).pdf")), (V / finde("Bericht.pdf")[0]).read_bytes() == alt), (1, True))

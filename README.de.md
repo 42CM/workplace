@@ -45,7 +45,7 @@ Was automatisch läuft, wann und aus welcher Quelle, steht in [docs/automatik.md
 
 - Notizen, Datenbank und Einstellungen liegen auf deinem Rechner. Es gibt kein Konto und keinen Server von work/place und keine Nutzungsstatistik.
 - **Bei KI-Aufträgen gehen Inhalte an Anthropic in den USA.** Dazu gehören der Auftrag und die Notizen, die Claude dafür liest, auch personenbezogene Angaben. Das gilt auch für automatische Routinen, die sich einzeln abschalten lassen. Was Anthropic mit den Daten tun darf, regeln dein Vertrag und deine Kontoeinstellungen.
-- Weitere Verbindungen richtest du selbst ein: Kalender-Link, News-Quellen, verbundene Social-Media-Kanäle, Handy-App. Für Ortsnamen von Organisationen fragt work/place OpenStreetMap ab. Ab Werk fragt es einmal am Tag GitHub nach der neuesten Fassung (einstellbar oder abschaltbar unter Einstellungen › Über & Update). Beim ersten Diktat lädt es einmalig ein Sprachmodell.
+- Weitere Verbindungen richtest du selbst ein: Kalender-Link, News-Quellen, verbundene Social-Media-Kanäle, Handy-App. Für Ortsnamen von Organisationen fragt work/place OpenStreetMap ab. Ab Werk fragt es einmal am Tag GitHub nach der neuesten Version (einstellbar oder abschaltbar unter Einstellungen › Über & Update). Beim ersten Diktat lädt es einmalig ein Sprachmodell.
 
 ## Sprache
 
@@ -53,7 +53,7 @@ Die Oberfläche gibt es auf Deutsch und Englisch. Die Sprache wählst du im Einr
 
 ## Was du brauchst
 
-- **Windows 10 oder 11**, oder **macOS 12 (Monterey) und neuer** (Mac-Fassung als Vorschau, siehe [Auf dem Mac](#auf-dem-mac-vorschau))
+- **Windows 10 oder 11**, oder **macOS 12 (Monterey) und neuer** (Mac-Version als Vorschau, siehe [Auf dem Mac](#auf-dem-mac-vorschau))
 - **Python 3.10 bis 3.13.** Fehlt es, bietet die Installation an, Python 3.12 mit `winget` zu installieren.
 - **Ein Ordner für deine Notizen** (Vault). Ein vorhandener Obsidian-Vault passt, Obsidian selbst ist nicht nötig. Der Einrichtungsassistent baut die nötigen Ordner.
 - **Claude von Anthropic mit einem bezahlten Abo** (Pro, Max, Team oder Enterprise) oder einem Console-Konto mit Guthaben, für Vorbereitungen, Briefings und Dokumente. Das kostenlose Claude-Konto reicht nicht. work/place nutzt dafür das Programm Claude Code; der Einrichtungsassistent installiert es mit einem Klick (ohne Administratorrechte), danach meldest du dich einmal im Browser an. Die Claude-App für den Schreibtisch ist nicht nötig. Ohne KI zeigt work/place trotzdem Termine, Aufgaben und Notizen.
@@ -63,7 +63,7 @@ Die Oberfläche gibt es auf Deutsch und Englisch. Die Sprache wählst du im Einr
 
 ## Installieren
 
-1. Die [neueste Fassung herunterladen](https://github.com/42cm/workplace/releases/latest/download/workplace-main.zip) und die ZIP-Datei entpacken, zum Beispiel nach `Dokumente\Workplace`.
+1. Die [neueste Version herunterladen](https://github.com/42cm/workplace/releases/latest/download/workplace-main.zip) und die ZIP-Datei entpacken, zum Beispiel nach `Dokumente\Workplace`.
 2. Im entpackten Ordner **`Installieren.cmd`** doppelklicken. Windows fragt eventuell nach, ob die Datei ausgeführt werden darf.
 3. Ein Installationsfenster öffnet sich. Es sucht Python, richtet eine eigene Umgebung ein, legt Verknüpfungen an (Startmenü, Desktop, auf Wunsch Autostart) und startet die App. Beim ersten Mal dauert das einige Minuten.
 4. Beim ersten Start öffnet sich der **Einrichtungsassistent**:
@@ -82,10 +82,10 @@ Du arbeitest mit einem KI-Assistenten auf der Kommandozeile? Dann kannst du ihn 
 
 ## Auf dem Mac (Vorschau)
 
-Die Mac-Fassung nutzt denselben Programmcode wie Windows. Die Hülle (`app_mac.py`) bringt Hauptfenster, Spickzettel, Symbol in der Menüleiste, Tastenkürzel und Mitteilungen auf den Mac. Sie wird bei jeder Änderung automatisch auf einem Mac von GitHub installiert und gestartet, im Alltag aber noch wenig erprobt.
+Die Mac-Version nutzt denselben Programmcode wie Windows. Die Hülle (`app_mac.py`) bringt Hauptfenster, Spickzettel, Symbol in der Menüleiste, Tastenkürzel und Mitteilungen auf den Mac. Sie wird bei jeder Änderung automatisch auf einem Mac von GitHub installiert und gestartet, im Alltag aber noch wenig erprobt.
 
 1. **Python 3.10 bis 3.13** installieren, falls nicht vorhanden: von [python.org](https://www.python.org/downloads/macos/) oder mit `brew install python@3.12`.
-2. Die [neueste Fassung herunterladen](https://github.com/42cm/workplace/releases/latest/download/workplace-main.zip) und entpacken.
+2. Die [neueste Version herunterladen](https://github.com/42cm/workplace/releases/latest/download/workplace-main.zip) und entpacken.
 3. Im entpackten Ordner **`Installieren (Mac).command`** per Rechtsklick › Öffnen starten. Oder im Terminal im Ordner: `sh install.sh`.
 4. Das Skript richtet eine eigene Umgebung ein, baut **Workplace.app** in `~/Applications`, schaltet den Autostart ein und startet die App. work/place ins Dock ziehen, wenn du magst.
 5. Beim ersten Diktat fragt macOS nach dem **Mikrofon**. Für die **Tastenkürzel** (⌃⌥ Leertaste, ⌃⌥N, ⌃⌥C, ⌃⌥H) unter Systemeinstellungen › Datenschutz & Sicherheit › Bedienungshilfen work/place (je nach System als „Python“ angezeigt) erlauben.
@@ -115,7 +115,7 @@ Das Programm läuft nur auf deinem Rechner (`http://127.0.0.1:8765`). Was bei KI
 
 ## Aktualisieren
 
-Rechtsklick auf das Symbol neben der Uhr (Mac: in der Menüleiste) und **„Nach Update suchen“** wählen. work/place holt die neueste Fassung von GitHub und startet neu. Ab Werk sieht es täglich selbst nach und meldet eine neue Fassung, installiert wird erst nach deinem Klick. Ersetzt wird nur das Programm, deine Einstellungen und Daten bleiben. Von Hand geht es auch: neue Fassung als ZIP herunterladen, entpacken und wieder **`Installieren.cmd`** starten. Wer Fassungen aus einem eigenen Ordner holen möchte, trägt ihn unter **Einstellungen › Über & Update › Eigener Update-Ordner** ein.
+Rechtsklick auf das Symbol neben der Uhr (Mac: in der Menüleiste) und **„Nach Update suchen“** wählen. work/place holt die neueste Version von GitHub und startet neu. Ab Werk sieht es täglich selbst nach und meldet eine neue Version, installiert wird erst nach deinem Klick. Ersetzt wird nur das Programm, deine Einstellungen und Daten bleiben. Von Hand geht es auch: neue Version als ZIP herunterladen, entpacken und wieder **`Installieren.cmd`** starten. Wer Versionen aus einem eigenen Ordner holen möchte, trägt ihn unter **Einstellungen › Über & Update › Eigener Update-Ordner** ein.
 
 ## Entfernen
 
@@ -123,7 +123,7 @@ Rechtsklick auf das Symbol neben der Uhr (Mac: in der Menüleiste) und **„Nach
 
 ## Bedienung
 
-Das Handbuch steckt in der App (Seitenleiste › **Handbuch**, oder das „?“ oben rechts auf jeder Seite) und steht auch [auf der Website](https://www.workplace-app.de/handbuch/index.html). Eine Übersicht mit Tastenkürzeln und den Neuerungen je Fassung steht in [`LIESMICH.md`](LIESMICH.md).
+Das Handbuch steckt in der App (Seitenleiste › **Handbuch**, oder das „?“ oben rechts auf jeder Seite) und steht auch [auf der Website](https://www.workplace-app.de/handbuch/index.html). Eine Übersicht mit Tastenkürzeln und den Neuerungen je Version steht in [`LIESMICH.md`](LIESMICH.md).
 
 ## Lizenz
 
@@ -145,7 +145,7 @@ Obsidian und Claude sind Marken ihrer Inhaber. work/place ist ein unabhängiges 
 
 **Dienste Dritter.** work/place nutzt Programme und Dienste anderer Anbieter, zum Beispiel für die KI und den Kalender. Für diese gelten deren eigene Bedingungen und Datenschutzregeln. Für deren Verfügbarkeit und Ergebnisse übernimmt der Herausgeber keine Verantwortung.
 
-**Name und Logo.** „work/place“ ist ein eigenständiges Projekt und steht in keiner Verbindung zu anderen Produkten oder Unternehmen mit gleichem oder ähnlichem Namen. Name und Logo sind nicht Teil der Lizenz für den Quellcode. Abgewandelte Fassungen müssen einen anderen Namen und ein anderes Logo tragen. Der Hinweis „basiert auf work/place“ ist erlaubt.
+**Name und Logo.** „work/place“ ist ein eigenständiges Projekt und steht in keiner Verbindung zu anderen Produkten oder Unternehmen mit gleichem oder ähnlichem Namen. Name und Logo sind nicht Teil der Lizenz für den Quellcode. Abgewandelte Versionen müssen einen anderen Namen und ein anderes Logo tragen. Der Hinweis „basiert auf work/place“ ist erlaubt.
 
 **Lizenz.** Der Quellcode steht unter der European Union Public Licence 1.2 (EUPL-1.2). Der vollständige Text liegt in der Datei LICENSE; alle Sprachfassungen der EUPL, auch die deutsche, sind gleich gültig. Name und Logo sind nicht Teil der Lizenz (Datei TRADEMARKS.md). Mitgelieferte Bestandteile anderer Urheber stehen unter ihren eigenen Lizenzen (Datei THIRD-PARTY-NOTICES.md).
 

@@ -1793,7 +1793,7 @@ class Quellenvorschlaege(Basis):
 
 
 class Arbeitsbilanz(unittest.TestCase):
-    """Einträge zählen nur mit festem Datum, Dokumente nur einmal je Fassung."""
+    """Einträge zählen nur mit festem Datum, Dokumente nur einmal je Version."""
     HEUTE = dt.date(2026, 1, 14)
 
     def setUp(self):
@@ -2412,7 +2412,7 @@ class GithubUpdate(unittest.TestCase):
             with self.assertRaises(gu.UpdateError):
                 gu.download(rel, server.DATA_DIR)
             self.assertFalse((server.DATA_DIR / "update").exists())
-        self.data = self.package("98.0.0")      # Inhalt passt nicht zur angekündigten Fassung
+        self.data = self.package("98.0.0")      # Inhalt passt nicht zur angekündigten Version
         with self.assertRaises(gu.UpdateError):
             gu.download(gu.latest(), server.DATA_DIR)
 

@@ -765,7 +765,7 @@ class Kern:
                     raise KernFehler("E-Mail sieht nicht gültig aus: %s" % v)
                 if kind.startswith("auswahl:") and v:
                     opts = kind.split(":", 1)[1].split("|")
-                    if f == "phase":        # auch die Wörter älterer Fassungen, „Pausiert“ lässt den Status stehen
+                    if f == "phase":        # auch die Wörter älterer Versionen, „Pausiert“ lässt den Status stehen
                         cols.update(project_status.values(v, self.get(typ, own_id) if own_id else None) or {})
                         if "phase" in cols:
                             continue
@@ -1095,7 +1095,7 @@ class Kern:
             neben = ("geaendert", "notiz_pfad", "frueher")      # den Pfad pflegt der Abgleich, er ist keine Änderung des Menschen
             if r["typ"] == "termin" and cur and aus_kalender(cur):
                 neben += KAL_NEBEN                    # seitdem im Kalender verschoben: das stört das Zurücknehmen nicht
-            # Einträge aus älteren Fassungen kennen neue Spalten nicht: fehlend und leer ist dasselbe
+            # Einträge aus älteren Versionen kennen neue Spalten nicht: fehlend und leer ist dasselbe
             sicht = lambda d: {k: v for k, v in dict(d, **({"phase": project_status.label(d), "paused": ""} if "phase" in d else {})).items() if k not in neben and v not in (None, "")}
             if after and cur and sicht(cur) != sicht(after):
                 raise KernFehler("Seitdem hat sich der Datensatz wieder geändert. Nimm zuerst die späteren Änderungen zurück.")
@@ -1559,7 +1559,7 @@ class Kern:
                     elif not k or _hash(cur) != k["hash"]:
                         if trash:
                             trash(rel, "Kern-Datei von Hand geändert: " + Path(rel).stem)
-                        notes.append({"art": "hand", "text": "%s war von Hand geändert. Die Fassung liegt im Papierkorb, die Datenbank gilt. "
+                        notes.append({"art": "hand", "text": "%s war von Hand geändert. Die Version liegt im Papierkorb, die Datenbank gilt. "
                                       "Ändern bitte über Kontakte oder Einstellungen › Datenbank." % rel, "rel": rel})
                 try:
                     _write(p, text, rn)
