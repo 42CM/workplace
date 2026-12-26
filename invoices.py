@@ -259,6 +259,8 @@ def create(k, project, contract, source, first="", last="", keys=None, small=Fal
         packs = [a for a in v["packages"] if a["id"] in {x["package_id"] for x in L}]
         if packs and source != "time":
             days += [d for a in packs for d in (a["starts_on"], a["done_on"], a["approved_on"]) if d]
+            ids = {a["id"] for a in packs} | {x["id"] for a in packs for x in a["children"]}
+            days += [t["worked_on"] for t in v["entries"] if t["package_id"] in ids]
         if source == "payments":
             days = [d for m in v["milestones"] if m["id"] in {x["milestone_id"] for x in L} for d in (m["reached_on"],) if d]
             days += [c["starts_on"]] if c["starts_on"] and days else []

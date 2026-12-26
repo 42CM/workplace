@@ -2811,9 +2811,10 @@ def contract_folder(vault, name, rid, path):
     return workplace.kern_read(vault, run)
 
 
-def internal_projects():
+def internal_projects(vault):
     """Names of the projects marked as internal or private. The mark stands in the note of the project."""
-    return {p["name"] for p in (ui_get(wait=False) or {}).get("projects") or [] if p.get("label")}
+    L = workplace.kern_read(vault, lambda k: [tuple(r) for r in k.db.execute("SELECT name, notiz_pfad FROM projekt WHERE geloescht IS NULL AND notiz_pfad <> ''")])
+    return {name for name, rel in L if workplace.label_of(vault, rel)}
 
 
 def contracts_overview(cfg, req=None):
@@ -2822,7 +2823,8 @@ def contracts_overview(cfg, req=None):
     vault = Path(cfg["vault_path"])
     if not workplace.kern_on(vault):
         raise c.Conflict("Diese Seite braucht die Datenbank. Einrichten unter Einstellungen › Datenbank.")
-    r = workplace.kern_read(vault, lambda k: contracts.overview(k, project_plan.view, skip=internal_projects()))
+    skip = internal_projects(vault)
+    r = workplace.kern_read(vault, lambda k: contracts.overview(k, project_plan.view, skip=skip))
     r.update(workplace.kern_read(vault, lambda k: {"billing": invoices.overview(k), "proof": evidence.overview(k)}))
     for x in r["offers"] + r["proof"]["evidence"]:
         x["file"] = bool(x["file_path"]) and (vault / x["file_path"]).is_file()
@@ -8640,7 +8642,7 @@ class Handler(c.Handler):
                 if data is None:
                     return self.send(500, json.dumps({"error": _ui["error"] or "Daten nicht verfügbar"}, ensure_ascii=False))
                 CFG = load_cfg(); A = CFG["app"]
-                return self.send(200, json.dumps(dict(data, eingang=inbox_jetzt(data), aufr=aufr_summary(Path(CFG["vault_path"])) if CFG.get("vault_path") else None, ver=_ui.get("have", 0), built_at=int(_ui.get("built", 0) * 1000), ampel=ampel(), workday=[CFG.get("workday_start", 8), CFG.get("workday_end", 18)], app=dict({k: A[k] for k in ("prep_evening", "prep_auto", "claude_target", "user_name", "user_role", "doc_hint_pptx", "doc_hint_docx", "avatar", "avatar_anim", "avatar_every", "avatar_eyes", "avatar_icon", "avatar_me", "photo_anim", "photo_ring", "setup_done", "energy", "theme", "theme_dark", "theme_farben", "lang", "stamm_web", "logo_anim")}, web_filled=state_get().get("web_filled", {}), lang_eff=ui_lang(A), photo=(DATA_DIR / "profilbild.jpg").exists(), photo_rand=(DATA_DIR / "profilbild-rand.jpg").exists(), face=(DATA_DIR / "gesicht.png").exists(), logo=firmenlogo_stand(), setup_needed=setup_needed(), ws=ws_badge(CFG), beispiel=beispiel_info(CFG), open_with=open_with(CFG), obsidian=obsidian_installed(), lunch=A.get("lunch", ""), kunde_ruhig=state_get().get("kunde_ruhig", []), kunde_status=state_get().get("kunde_status", {}), kunde_wv={k: v for k, v in state_get().get("kunde_wv", {}).items() if v > dt.date.today().isoformat()}, workplace=c.WORKPLACE, company=A.get("company", ""), kanban=kanban_get(), wp_recent=[n for n in state_get().get("wp_recent", []) if n in {p["name"] for p in workplace.project_list(data)}][:5], ft=FILE_TOKEN)), ensure_ascii=False))
+                return self.send(200, json.dumps(dict(data, eingang=inbox_jetzt(data), aufr=aufr_summary(Path(CFG["vault_path"])) if CFG.get("vault_path") else None, ver=_ui.get("have", 0), built_at=int(_ui.get("built", 0) * 1000), ampel=ampel(), workday=[CFG.get("workday_start", 8), CFG.get("workday_end", 18)], app=dict({k: A[k] for k in ("prep_evening", "prep_auto", "claude_target", "user_name", "user_role", "doc_hint_pptx", "doc_hint_docx", "avatar", "avatar_anim", "avatar_every", "avatar_eyes", "avatar_icon", "avatar_me", "photo_anim", "photo_ring", "setup_done", "energy", "theme", "theme_dark", "theme_farben", "lang", "stamm_web", "logo_anim", "status_bar")}, web_filled=state_get().get("web_filled", {}), lang_eff=ui_lang(A), photo=(DATA_DIR / "profilbild.jpg").exists(), photo_rand=(DATA_DIR / "profilbild-rand.jpg").exists(), face=(DATA_DIR / "gesicht.png").exists(), logo=firmenlogo_stand(), setup_needed=setup_needed(), ws=ws_badge(CFG), beispiel=beispiel_info(CFG), open_with=open_with(CFG), obsidian=obsidian_installed(), lunch=A.get("lunch", ""), kunde_ruhig=state_get().get("kunde_ruhig", []), kunde_status=state_get().get("kunde_status", {}), kunde_wv={k: v for k, v in state_get().get("kunde_wv", {}).items() if v > dt.date.today().isoformat()}, workplace=c.WORKPLACE, company=A.get("company", ""), kanban=kanban_get(), wp_recent=[n for n in state_get().get("wp_recent", []) if n in {p["name"] for p in workplace.project_list(data)}][:5], ft=FILE_TOKEN)), ensure_ascii=False))
             if path == "/api/float":
                 return self.send(200, json.dumps(float_data(), ensure_ascii=False))
             if path == "/api/status":

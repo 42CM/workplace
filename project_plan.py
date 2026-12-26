@@ -1486,6 +1486,20 @@ def suggested_tasks(k, project, ids):
     return out
 
 
+def _touches_agreed(k, pid, r):
+    """Would this suggestion change what the client agreed to?"""
+    c, d = contracts.main(k, pid), json.loads(r["payload"])
+    if not contracts.locked(k, c):
+        return False
+    if r["target_table"] == "project_plan":
+        rate = contracts.day_rate(k, c["id"])
+        return "day_rate_cents" in d and (d["day_rate_cents"] or 0) != (rate["cents"] if rate else 0)
+    if r["target_table"] != "work_package":
+        return False
+    old = _row(k, "work_package", {"id": r["target_id"]}) if r["target_id"] else None
+    return any(f in d and (d[f] or None) != (old[f] or None) for f in AGREED) if old else d.get("billing") != "none"
+
+
 def accept(k, project, ids, tasks=None):
     """Take over suggestions in one step (one entry in the log, one undo): milestones first, so that packages find them.
     tasks: {id of the suggestion: [number of the task, numbers of its subtasks …]}, the lines already stand in the project note."""
@@ -1493,6 +1507,8 @@ def accept(k, project, ids, tasks=None):
     rows = [r for r in (_row(k, "suggestion", {"id": x}) for x in ids) if r and r["projekt_id"] == pid and r["status"] == "open" and not r["deleted"]]
     if not rows:
         raise k.Error("Diese Vorschläge gibt es nicht mehr. Bitte neu laden.")
+    if len(rows) > 1:                # what is agreed with the client stays a suggestion and does not hold up the rest
+        rows = [r for r in rows if not _touches_agreed(k, pid, r)] or rows[:1]
     rank = {"project_plan": 0, "milestone": 1, "goal": 2, "work_package": 3, "package_task": 4, "time_entry": 5, "log_entry": 6, "measurement": 7, "evaluation": 8}
     created = {}
     with k.lock, k._tx():

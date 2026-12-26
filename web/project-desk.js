@@ -8,7 +8,7 @@ const ST_DONE = STATES[STATES.length - 1], ST_ALL = [...STATES, PAUSED], stRun =
 const DESK_FRAME = ["concept", "offer", "contract", "run", "billing", "eval"], DESK_TOOLS = {home: ["wpRec", "", "wpNote", "wpTaskFocus", "wpTerNew", "deskBook", "wpMail", "", "wpPrep", "wpStatusReport", "wpAsk", ">", "wpSearch"], docs: ["wpRec", "", "wpAuftrag", "wpUpload", "wpNote", "wpProto", ">", "wpSearch", "wpDirOpen"]};
 /* Ein internes Projekt hat keinen Kunden: Angebot und Auftrag entfallen, solange dort nichts steht (gleiche Regel in project-window.js) */
 const deskTabs = v => { const P = v && v.plan, own = P && v.label && !P.offer && !(P.contracts || []).length; return [["home", "Überblick"], ...(P ? [["concept", "Konzept"], ...(own ? [] : [["offer", "Angebot"], ["contract", CONTRACT_NAME[1]]]), ["run", "Management"], ["billing", "Abrechnung"], ["eval", "Evaluation"]] : []), ["docs", "Dokumente"]] };
-const deskTab = v => deskTabs(v).some(t => t[0] === WP.tab) ? WP.tab : "home";
+const deskTab = v => deskTabs(v).some(t => t[0] === WP.tab) ? WP.tab : WP.tab === "offer" && WP.v && WP.v.plan ? "concept" : "home";
 const DESK_ROLE = {lead: "Verantwortung", contribute: "Mitarbeit", advise: "Beratung", observe: "Beobachtung"}, DESK_STATE = {active: "läuft", waiting: "wartet", paused: "Pause", done: "fertig"};
 const DESK_FACT = {decision: "Entscheidung", frame: "Rahmen", document: "Dokument", role: "Zuständigkeit", question: "Offene Frage"};
 const deskChev = `<svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>`;
