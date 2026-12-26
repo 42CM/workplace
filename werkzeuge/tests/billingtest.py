@@ -511,6 +511,39 @@ def cancel_interim():
     w.good()
 
 
+def draft_follows():
+    """A draft reads names and tax from the project. An amount that changed there is reported and taken over with one click; an issued invoice stays."""
+    w = Case()
+    k, c = w.k, w.main(kind="packages", bill_name="Stadt Musterstadt", bill_street="Rathausplatz 1", bill_postcode="12345", bill_city="Musterstadt", bill_email="rechnung@example.org")
+    r = w.set("rate", {"contract_id": c, "unit": "day", "cents": 80000})
+    a = w.set("work_package", {"name": "Analyse", "planned_days": 5, "starts_on": day(-9), "status": "done"})
+    b = w.set("work_package", {"name": "Beratung", "billing": "time"})
+    t = w.book(b, 480, -3)
+    one = I.create(k, w.p, c, "packages", kind="interim", shares={a: 40})
+    two = I.create(k, w.p, c, "time", day(-5), day(0), kind="interim")
+    show = lambda i: I.show(k, w.p, i, SENDER, NUMBERS)
+    text = lambda i: [l["text"] for l in show(i)["content"]["lines"]]
+    assert text(one) == ["Analyse, Anteil 40 %"] and not show(one)["gaps"] and show(one)["content"]["net_cents"] == 160000
+    w.set("work_package", {"name": "Bestandsaufnahme"}, a)
+    w.set("contract", {"vat_percent": 7}, c)
+    assert text(one) == ["Bestandsaufnahme, Anteil 40 %"] and show(one)["content"]["vat_cents"] == 11200
+    w.set("work_package", {"planned_days": 6}, a)
+    w.set("rate", {"cents": 90000}, r)
+    assert [g["at"] for g in show(one)["gaps"]] == ["amounts"] == [g["at"] for g in show(two)["gaps"]], show(one)["gaps"]
+    raises(k, "Neuer Betrag", I.issue, k, w.p, one, SENDER, NUMBERS)
+    for i, net in ((one, 216000), (two, 90000)):
+        I.take_over(k, w.p, i)
+        assert not show(i)["gaps"] and show(i)["content"]["net_cents"] == net
+    line = show(two)["content"]["lines"][0]["id"]
+    I.edit_line(k, w.p, two, line, {"text": "Beratung vor Ort"})
+    w.set("work_package", {"name": "Begleitung"}, b)
+    assert text(two) == ["Beratung vor Ort"]              # people wrote it, it stays
+    _, said = w.issue(one)
+    w.set("work_package", {"name": "Anders"}, a)
+    assert json.loads(P._row(k, "invoice", {"id": one})["snapshot"]) == said and [x["text"] for x in I._lines(k, one)] == ["Bestandsaufnahme, Anteil 40 %"]
+    w.good()
+
+
 def crash():
     """Something breaks in the middle of issuing: no number is used and the draft is unchanged."""
     w = Case()
@@ -533,7 +566,7 @@ def crash():
     w.good()
 
 
-STORIES = (words, numbers, by_hours, fixed_price, by_packages, framework, proofs, final_by_hours, final_by_packages, final_fixed_price, final_call_off, cancel_interim, crash)
+STORIES = (words, numbers, by_hours, fixed_price, by_packages, framework, proofs, final_by_hours, final_by_packages, final_fixed_price, final_call_off, cancel_interim, draft_follows, crash)
 
 if __name__ == "__main__":
     a = argparse.ArgumentParser()

@@ -42,7 +42,7 @@ Good starting points are `find_claude`, `claude_env` and `start_claude_job` in `
    python werkzeuge/datenschutz_pruefung.py
    ```
 
-5. Run the rule tests, which need no interface: `python werkzeuge/tests/regeltest.py`. The other tests are described in [`werkzeuge/tests/README.md`](werkzeuge/tests/README.md).
+5. Run the rule tests, which need no interface: `python werkzeuge/tests/regeltest.py` and `python werkzeuge/tests/storagetest.py`. The second one checks that every value is stored in one place only, see [`docs/storage.md`](docs/storage.md). The other tests are described in [`werkzeuge/tests/README.md`](werkzeuge/tests/README.md).
 6. Keep Windows and macOS working, since both use the same code. Say which system you tested on.
 7. Add interface texts in German and English. If you know only one of the two languages, say so in the pull request.
 8. Give new files, functions, variables and settings English names. Existing German names, the data folder and its file names stay as they are, so please do not rename them. [`docs/glossary.md`](docs/glossary.md) translates the most important German terms.

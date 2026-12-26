@@ -30,6 +30,24 @@ Eng begrenzt und mit Sicherungskopie: Aufgaben abhaken, verschieben oder ins Arc
 
 work/place ist kostenlos und wird ohne Gewähr bereitgestellt. Es gibt keinen Support. Die Nutzung geschieht auf eigene Verantwortung. Soweit gesetzlich zulässig, haftet der Herausgeber nicht für Schäden oder Datenverluste. Bitte sichere deine Daten selbst. Mehr unter „Rechtliche Hinweise“. Lizenz: EUPL-1.2 (Datei LICENSE). Die ausführliche Version steht in der README und im Handbuch.
 
+## Neu in 2.4.0
+
+Ein Projekt läuft jetzt in einer Reihenfolge von der ersten Idee bis zum Abschluss. Angebote, Umsatz und Rechnungen aller Projekte stehen an einem Ort, dem Controlling.
+
+- **Neue Reiter im Projekt:** Überblick, Konzept, Angebot, Auftrag, Management, Abrechnung, Evaluation und Dokumente. Umfang, Ziele und Team stehen unter „Konzept“, Arbeitspakete und Kalkulation unter „Angebot“, Stunden und Rechnungen unter „Abrechnung“. Interne Projekte zeigen „Angebot“ und „Auftrag“ nicht.
+- **Ein Status:** Idee, Gespräch, Angebot, Beauftragt, In Arbeit, Abgenommen, Abgeschlossen. Er rückt von selbst vor, wenn du ein Angebot verschickst, eine Zusage einträgst oder die erste Stunde buchst. „Pausiert“ ist ein Schalter daneben. Die Statusleiste lässt sich unter Einstellungen › Darstellung ausschalten.
+- **Zwischenrechnung und Schlussrechnung:** Zwischenrechnungen entstehen aus Arbeitspaketen, auch anteilig, oder aus gebuchten Stunden. Die Schlussrechnung führt die ganze Leistung auf und zieht jede erhaltene Zahlung einzeln ab. Was aus einer Zwischenrechnung noch offen ist, geht in die Schlussrechnung ein.
+- **Vereinbart bleibt vereinbart:** Nach der Zusage ändern sich Umfang, Preis und Sätze nur noch über „Änderungen“. Das gilt auch für bestehende Projekte mit angenommenem Angebot.
+- **Controlling statt „Aufträge“:** Offene Angebote, Auftragsbestand, noch nicht abgerechnete Leistung, Umsatz, offene Rechnungen, erwartete Zahlungen und Auslastung. Ein Klick auf eine Zahl zeigt, woraus sie besteht.
+- **Dokumente nach Jahr und Kunde:** Alle Angebote und Rechnungen unter Controlling › Dokumente, ohne Kopien. Ordner für AGB, Nachweise und Vorlagen entstehen auf deinen Klick im Vorlagenordner.
+- **Einstellungen › Controlling:** Sätze und Rollen, Rundung, Gültigkeit von Angeboten, Vertragsart, Zahlungsziel, Textbausteine, Berichte und Dashboard. Sie sind Startwerte für neue Projekte, laufende Verträge ändern sich nicht. Deine Angaben für Rechnungen stehen jetzt hier.
+- **Zwischenbericht und Abschlussbericht** stehen unter „Evaluation“.
+- **Jede Angabe nur einmal:** work/place speichert jede Angabe an genau einer Stelle, alle Seiten und Dokumente lesen von dort. Doppelte Felder aus früheren Versionen sind zusammengeführt. Passten zwei Angaben nicht zusammen, fragt Einstellungen › Datenbank › Prüfung, welche gilt.
+- **„Version“ statt „Fassung“** heißt es jetzt überall.
+- **Sicherung vor der Umstellung:** Beim ersten Start legt work/place eine Kopie der Datenbank ab (`System/kern vor 2.4.0.db`).
+- **Zurück auf 2.3.0:** work/place beenden und `Installieren.cmd` (macOS: `Installieren (Mac).command`) aus dem Paket von 2.3.0 starten, Deinstallieren ist nicht nötig. Deine Daten bleiben. 2.3.0 kennt keine Schlussrechnung: Sie erscheint dort mit der vollen Summe, und die Prüfung kann eine Abweichung melden. Soll alles auf den Stand davor, zusätzlich im Ordner `System` die Dateien `kern.db`, `kern.db-wal` und `kern.db-shm` beiseitelegen und `kern vor 2.4.0.db` in `kern.db` umbenennen.
+- **Noch nicht enthalten:** Gantt und Netzplan folgen in der nächsten größeren Version.
+
 ## Neu in 2.3.0
 
 Stunden buchen, Änderungen vereinbaren und Rechnungen stellen: Alles geht von denselben Arbeitspaketen aus wie Planung, Angebot und Board.

@@ -127,7 +127,8 @@ NEW_COLUMNS = {
     "invoice": [("snapshot", "TEXT NOT NULL DEFAULT ''"), ("xml", "TEXT NOT NULL DEFAULT ''"), ("xml_path", "TEXT NOT NULL DEFAULT ''"), ("pdf_path", "TEXT NOT NULL DEFAULT ''"), ("sheet_path", "TEXT NOT NULL DEFAULT ''"), ("sent_on", "TEXT"),
                 ("kind", "TEXT NOT NULL DEFAULT 'single' CHECK (kind IN ('single','interim','final'))")],          # 2.4.0: interim invoices and the final one that deducts them
     "invoice_line": [("source", "TEXT NOT NULL DEFAULT 'manual' CHECK (source IN ('time','package','payment','manual'))"), ("milestone_id", "TEXT REFERENCES milestone(id)"), ("rate_id", "TEXT REFERENCES rate(id)"),
-                     ("share_percent", "REAL CHECK (share_percent > 0 AND share_percent <= 100)")],       # 2.4.0: part of a package, empty is the whole one
+                     ("share_percent", "REAL CHECK (share_percent > 0 AND share_percent <= 100)"),        # 2.4.0: part of a package, empty is the whole one
+                     ("own_text", "INTEGER NOT NULL DEFAULT 0 CHECK (own_text IN (0,1))")],               # 2.4.0: people wrote the text. Otherwise a draft follows the name of its package
     "baseline_package": [("optional", "INTEGER NOT NULL DEFAULT 0 CHECK (optional IN (0,1))")],
     # note_*: what the line in the note said at the last comparison. conflict: note and database were changed differently since then.
     "aufgabe": [("note_text", "TEXT"), ("note_due", "TEXT"), ("note_status", "TEXT"), ("conflict", "TEXT"), ("state", "TEXT NOT NULL DEFAULT ''"), ("board_position", "INTEGER NOT NULL DEFAULT 0"),

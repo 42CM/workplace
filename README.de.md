@@ -28,7 +28,7 @@ Eine Desktop-App für Windows und macOS (Vorschau), die deinen Obsidian-Vault un
 - **Einsprechen:** Du diktierst nach einem Gespräch, die Spracherkennung läuft auf deinem Rechner. Claude ordnet Mitschrift, Aufgaben und Zusagen dem Projekt zu.
 - **Aufgaben und Zusagen:** die offenen Punkte aller Projekte auf einer Seite. Haken aus Obsidian, vom Handy und aus der App werden abgeglichen.
 - **Projekte:** Lage, offene Punkte, Dokumente, Termine und Personen eines Projekts auf einer Seite. Dazu Planung mit Arbeitspaketen, Board, Team und Auswertung.
-- **Aufträge:** Angebote und Aufträge aller Projekte mit Schritt, Summe und Fristen.
+- **Controlling:** Angebote, Auftragsbestand, Umsatz, offene Rechnungen und Auslastung aller Projekte, dazu alle Angebote und Rechnungen nach Jahr und Kunde.
 - **Dokumente:** Texte und Präsentationen aus deinen Notizen und Vorlagen. Änderungen sagst du an, vorher legt work/place eine Kopie an.
 - **Kontakte:** letzter Kontakt, offene Zusagen und nächster Termin je Kunde, mit Hinweis, wenn es lange still war.
 - **Radar:** News, Veranstaltungen und Ausschreibungen aus deinen eigenen Quellen.

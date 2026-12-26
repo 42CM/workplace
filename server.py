@@ -2299,7 +2299,7 @@ def offer_act(cfg, vault, name, op, s):
 
 
 BOOKING = ("book", "book_copy")
-INVOICING = ("invoice_new", "invoice_edit", "invoice_line", "invoice_drop", "invoice_issue", "invoice_cancel", "invoice_pay", "invoice_sent", "invoice_files", "invoice_pdf")
+INVOICING = ("invoice_new", "invoice_edit", "invoice_amounts", "invoice_line", "invoice_drop", "invoice_issue", "invoice_cancel", "invoice_pay", "invoice_sent", "invoice_files", "invoice_pdf")
 REQUESTS = ("request_new", "request_edit", "request_drop", "request_status", "request_withdraw", "request_word")
 EVIDENCE = ("evidence_save", "evidence_remove", "evidence_use")
 
@@ -2369,6 +2369,8 @@ def invoice_act(cfg, vault, name, op, s, req, data):
                                            req.get("shares") if isinstance(req.get("shares"), dict) else None, [str(x) for x in req["entries"]] if isinstance(req.get("entries"), list) else None)}
         if op == "invoice_edit":
             return {"id": invoices.edit(k, name, rid, data) or rid}
+        if op == "invoice_amounts":
+            return {"id": invoices.take_over(k, name, rid) or rid}
         if op == "invoice_line":
             return {"id": rid, "line": invoices.edit_line(k, name, rid, s("line"), data)}
         if op == "invoice_drop":

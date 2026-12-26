@@ -5,7 +5,6 @@ the records it consists of, so the page can open them. A figure without data is 
 The settings stand in config.json under "controlling". They are start values for new projects: a running contract keeps its own values.
 """
 import datetime as dt
-import re
 
 import contracts
 import offer
@@ -14,7 +13,6 @@ import project_status
 # ------------------------------------------------------------------ settings
 # Areas of Einstellungen › Controlling in the order of the page. A new setting is one line here, a new area one more entry:
 # (field, kind, default, name, explanation, options). Kinds: money, number, choice, switch, roles, texts, blocks. "page" areas are drawn by the page itself.
-MONTHS = ("Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember")
 BLOCKS = {"offers": "Offene Angebote", "backlog": "Auftragsbestand", "unbilled": "Geleistet, noch nicht abgerechnet", "open": "Offene und überfällige Rechnungen", "revenue": "Umsatz je Monat und Kunde",
           "plan": "Plan und Ist je Projekt", "payments": "Erwartete Zahlungen", "dates": "Fristen, Verträge und Nachweise", "hours": "Auslastung"}
 AREAS = (
@@ -241,7 +239,3 @@ def documents(r):
     for x in sorted(L, key=lambda x: (x["day"] or "", x["name"]), reverse=True):
         out.setdefault((x["day"] or "")[:4], {}).setdefault(clients.get(x["project"]) or "", []).append(x)
     return [{"year": y, "clients": [{"client": a, "files": b} for a, b in sorted(C.items(), key=lambda x: x[0].casefold())]} for y, C in out.items()]
-
-
-def safe_part(name):
-    return re.sub(r'[\\/:*?"<>|]', "", str(name or "")).strip(" .")
