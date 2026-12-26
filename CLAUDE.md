@@ -40,7 +40,7 @@ Wenn eine Fundstelle doch in einen Commit geraten ist: nicht einfach einen neuen
 
 - Deutsch, klare Sätze, Mindestschrift in der Oberfläche 12 px.
 - Neuer Code bekommt englische Namen: Dateien, Funktionen, Klassen, Variablen, Einstellungen und Tests. Das englische Wort steht in `docs/glossary.md`, fehlende Begriffe dort ergänzen. Bestehende deutsche Namen bleiben und werden nicht nebenbei umbenannt. Ordner und Dateinamen im Vault und im Datenordner bleiben immer, weil bestehende Installationen und der Update-Weg davon abhängen. Die Regel gilt nur für Namen.
-- Neue Fassung: `version.txt` erhöhen und unter „Neu in …“ in `LIESMICH.md` kurz beschreiben.
+- Neue Fassung: `version.txt` erhöhen und unter „Neu in …“ in `LIESMICH.md` kurz beschreiben. Dieser Text erscheint nach dem Update im Fenster mit den Neuerungen, deshalb jede Zeile auch auf Englisch in `web/i18n/en.js`.
 - Handbuch-Bilder nur aus dem Beispiel-Vault (`werkzeuge/handbuch_demo.py`), nie aus einem echten Vault.
 - Commit-Autor nur mit der GitHub-noreply-Adresse, nie mit einer privaten E-Mail.
 

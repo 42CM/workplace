@@ -51,6 +51,7 @@ work/place prepares things ahead of time and leaves the decision to you. Three r
 | Phone | every few minutes | Collects dictations from the phone | your phone folder |
 | Logo shows the state | all the time | The symbol at the top right moves while listening, thinking, preparing or saving. Can be switched off | status display |
 | Search for updates | daily by default, optionally weekly, monthly or off | Asks GitHub for the latest version and reports a new one under “Needs you” and once as a notification. It is only downloaded and installed after your click | GitHub, optionally your own folder first |
+| What’s new after an update | once when a new version starts for the first time | Opens work/place with a window that shows the changes since the previous version, also at automatic start. It appears until you close it | `LIESMICH.md` in the program folder |
 | Reminders | before meetings | A short notice, silent during meetings | calendar |
 
 Work that uses the AI sends the task and the notes it reads to Anthropic. See [What leaves your computer](../README.md#what-leaves-your-computer).

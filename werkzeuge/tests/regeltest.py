@@ -2414,5 +2414,66 @@ class GithubUpdate(unittest.TestCase):
             gu.download(gu.latest(), server.DATA_DIR)
 
 
+class ReleaseNotes(unittest.TestCase):
+    """Neuerungen nach einem Update: genau einmal, mit allen übersprungenen Fassungen, nicht nach einer frischen Installation."""
+    TEXT = "# Titel\r\n\r\n## Neu in 2.4.0\r\n\r\nKurz gesagt.\r\n\r\n- **A:** eins\r\n- zwei\r\n\r\n## Neu in 2.3.10\r\n- drei\r\n## Neu in 2.3.9: Untertitel\r\n- vier\r\n## Lizenz\r\n- fünf\r\n"
+
+    def start(self, version, state, config='{"vault_path": "/tmp/x"}', backups=()):
+        """Startet mit diesem Stand und liefert die gezeigten Fassungen, None heißt: kein Fenster."""
+        d = Path(tempfile.mkdtemp(prefix="wp-release-"))
+        (d / "LIESMICH.md").write_bytes(self.TEXT.encode("utf-8"))
+        (d / "config.json").write_text(config, encoding="utf-8")
+        (d / "state.json").write_text(json.dumps(state), encoding="utf-8")
+        for name, v in backups:
+            (d / "backup" / name).mkdir(parents=True)
+            (d / "backup" / name / "version.txt").write_text(v + "\n", encoding="utf-8")
+        for target, key, value in ((server, "APP_DIR", d), (server, "DATA_DIR", d), (server, "STATE_PATH", d / "state.json"),
+                                   (server, "VERSION", version), (c, "CONFIG_PATH", d / "config.json")):
+            p = mock.patch.object(target, key, value)
+            p.start()
+            self.addCleanup(p.stop)
+        self.addCleanup(setattr, server, "_release_since", None)
+        server.release_notes_start()
+        return [r["version"] for r in server.release_list(server._release_since)] if server.release_notes_pending() else None
+
+    def test_shows_all_skipped_versions(self):
+        self.assertEqual(self.start("2.4.0", {"release_seen": "2.3.9"}), ["2.4.0", "2.3.10"])
+
+    def test_pending_until_closed(self):
+        self.assertEqual(self.start("2.4.0", {"release_seen": "2.3.10"}), ["2.4.0"])
+        server.release_notes_start()
+        self.assertTrue(server.release_notes_pending())
+        server.release_notes_seen()
+        self.assertFalse(server.release_notes_pending())
+        server.release_notes_start()
+        self.assertFalse(server.release_notes_pending())
+
+    def test_fresh_installation_shows_nothing(self):
+        self.assertIsNone(self.start("2.4.0", {}, config="{}"))
+        self.assertEqual(server.state_get()["release_seen"], "2.4.0")
+
+    def test_first_update_without_stored_version(self):
+        self.assertEqual(self.start("2.4.0", {}), ["2.4.0"])
+        self.assertEqual(self.start("2.4.0", {}, backups=[("programm-20260101-080000", "2.0.0"), ("programm-20260201-080000", "2.3.9")]), ["2.4.0", "2.3.10"])
+
+    def test_same_older_and_undescribed_version(self):
+        self.assertIsNone(self.start("2.4.0", {"release_seen": "2.4.0"}))
+        self.assertIsNone(self.start("2.3.9", {"release_seen": "2.4.0"}))
+        self.assertEqual(server.state_get()["release_seen"], "2.3.9")      # nach dem Rückweg zählt das nächste Update wieder
+        self.assertIsNone(self.start("2.4.1", {"release_seen": "2.4.0"}))
+
+    def test_parse_sections(self):
+        L = server.release_notes.parse(self.TEXT)
+        self.assertEqual(L[0], {"version": "2.4.0", "intro": ["Kurz gesagt."], "items": ["**A:** eins", "zwei"]})
+        self.assertEqual((L[2]["intro"], L[2]["items"]), (["Untertitel"], ["vier"]))
+
+    def test_current_version_is_described_and_translated(self):
+        root = Path(c.__file__).resolve().parent
+        L = server.release_notes.parse((root / "LIESMICH.md").read_text(encoding="utf-8"))
+        self.assertEqual(L[0]["version"], (root / "version.txt").read_text(encoding="utf-8").strip())
+        en = (root / "web" / "i18n" / "en.js").read_text(encoding="utf-8")
+        self.assertEqual([x for x in L[0]["intro"] + L[0]["items"] if json.dumps(x, ensure_ascii=False) + ":" not in en], [], "Neuerung ohne englische Fassung in en.js")
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=1)

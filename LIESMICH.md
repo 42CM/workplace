@@ -30,6 +30,14 @@ Eng begrenzt und mit Sicherungskopie: Aufgaben abhaken, verschieben oder ins Arc
 
 work/place ist kostenlos und wird ohne Gewähr bereitgestellt. Es gibt keinen Support. Die Nutzung geschieht auf eigene Verantwortung. Soweit gesetzlich zulässig, haftet der Herausgeber nicht für Schäden oder Datenverluste. Bitte sichere deine Daten selbst. Mehr unter „Rechtliche Hinweise“. Lizenz: EUPL-1.2 (Datei LICENSE). Die ausführliche Fassung steht in der README und im Handbuch.
 
+## Neu in 2.3.1
+
+Nach einem Update siehst du beim nächsten Start auf einen Blick, was sich geändert hat.
+
+- **Fenster mit den Neuerungen:** Es öffnet sich einmal, wenn eine neue Fassung zum ersten Mal startet, auch beim Start mit Windows oder macOS. Bis du es schließt, erscheint es bei jedem Start.
+- **Übersprungene Fassungen:** Hast du mehrere Fassungen auf einmal eingespielt, stehen die früheren darunter zum Aufklappen.
+- **Später nachlesen:** Einstellungen › Über & Update › „Neuerungen ansehen“ zeigt die letzten zehn Fassungen.
+
 ## Neu in 2.3.0
 
 Stunden buchen, Änderungen vereinbaren und Rechnungen stellen: Alles geht von denselben Arbeitspaketen aus wie Planung, Angebot und Board.

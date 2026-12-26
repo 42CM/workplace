@@ -690,7 +690,7 @@ def main():
     except OSError:
         notify("work/place", "Die Adresse 127.0.0.1:%s ist belegt. Läuft die App schon?" % S.load_cfg()["port"])
         sys.exit(1)
-    hidden = "--hidden" in sys.argv
+    hidden = "--hidden" in sys.argv and not S.release_notes_pending()      # nach einem Update einmal mit Fenster, darin stehen die Neuerungen
     w, h = screen_size()
     main_win = webview.create_window(MAIN_TITLE, url, width=min(1440, w), height=min(900, h - 40), min_size=(1100, 680),
                                      hidden=hidden, text_select=True, background_color="#F1F6FA")

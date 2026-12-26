@@ -920,7 +920,7 @@ def main():
                % S.load_cfg()["port"])
         sys.exit(1)
     setup_toasts()
-    hidden = "--hidden" in sys.argv
+    hidden = "--hidden" in sys.argv and not S.release_notes_pending()      # nach einem Update einmal mit Fenster, darin stehen die Neuerungen
     STATE["maximized_once"] = not hidden
     main_win = webview.create_window(MAIN_TITLE, url, width=1440, height=900, min_size=(1100, 680), hidden=hidden,
                                      maximized=not hidden, text_select=True, background_color="#F1F6FA")
