@@ -2241,7 +2241,7 @@ def offer_act(cfg, vault, name, op, s):
             if not [a for a in v["packages"] if not a["optional"]]:
                 raise c.Conflict("Ein Angebot braucht mindestens ein Arbeitspaket.")
             o = offer.snapshot(v, plan_sender(cfg), v["offer"]["version"])
-            title = "Angebot %s %s Fassung %d" % (o["project"], o["number"], o["version"])
+            title = "Angebot %s %s Version %d" % (o["project"], o["number"], o["version"])
             rel = offer_file(vault, cfg, k, name, title, offer.blocks(o), v["plan"].get("offer_template") or "")
             try:
                 rid = project_plan.add_version(k, name, "offer", o["number"], o, o["costs"]["net"], rel)
@@ -2254,7 +2254,7 @@ def offer_act(cfg, vault, name, op, s):
             if x["kind"] != "offer":
                 raise c.Conflict("Dieses Dokument bitte neu erstellen.")
             o = x["content"]
-            rel = offer_file(vault, cfg, k, name, "Angebot %s %s Fassung %d" % (o["project"], o["number"], o["version"]), offer.blocks(o), v["plan"].get("offer_template") or "")
+            rel = offer_file(vault, cfg, k, name, "Angebot %s %s Version %d" % (o["project"], o["number"], o["version"]), offer.blocks(o), v["plan"].get("offer_template") or "")
             project_plan.set_version_file(k, name, s("id"), rel)
             return {"id": s("id"), "file": rel}
         if op == "offer_status":
@@ -2618,7 +2618,7 @@ def plan_act(cfg, req):
         if s("strand"):
             workplace.kern_read(vault, lambda k: project_plan.set_task(k, name, new, s("strand")))
         notes = True
-    elif op == "state":                         # „Stand“: steht in der Projektnotiz, frühere Fassungen in der Datenbank
+    elif op == "state":                         # „Stand“: steht in der Projektnotiz, frühere Texte in der Datenbank
         rel = workplace.kern_read(vault, lambda k: k.get("projekt", project_plan.project_id(k, name))["notiz_pfad"])
         pin = workplace.read_pin(c.read(c.safe_path(vault, rel)) or "")
         workplace.pin_save(vault, cfg, rel, pin["ziel"], pin["kern"], s("text"))
@@ -2633,8 +2633,15 @@ def plan_act(cfg, req):
     elif op == "offer_show":
         x = workplace.kern_read(vault, lambda k: project_plan.version_content(k, name, s("id")))
         return {"blocks": offer.blocks(x["content"]) if x["kind"] == "offer" else x["content"]["blocks"], "title": x["number"], "version": x["version"]}
+    elif op == "status":                        # Status oder „Pausiert“, steht nur beim Projekt
+        rel = workplace.kern_read(vault, lambda k: k.get("projekt", project_plan.project_id(k, name))["notiz_pfad"])
+        new = workplace.project_status(vault, cfg, rel, s("status"))["phase"]
+        notes = True
     elif op in BOOKING:
+        now = lambda k: k.get("projekt", project_plan.project_id(k, name))["phase"]
+        was = workplace.kern_read(vault, now)
         new = workplace.kern_read(vault, lambda k: book_act(k, name, op, s, data))
+        notes = workplace.kern_read(vault, now) != was                  # mit der ersten Buchung steht „In Arbeit“ auch im Kopf der Notiz
     elif op in INVOICING:
         new = invoice_act(cfg, vault, name, op, s, req, data)
         notes = True
@@ -2652,7 +2659,7 @@ def plan_act(cfg, req):
             tid = task_numbered(vault, name, tid)
             notes = tid not in (s("tid"), s("id"))
         tasks = plan_tasks_create(vault, cfg, name, ids) if op == "accept" else {}
-        notes = notes or bool(tasks)
+        notes = notes or op in ("accept", "undo")
 
         def write(k):
             if op == "save":
@@ -2780,7 +2787,8 @@ def check_fix(cfg, req):
         workplace.kern_sync(vault, cfg)
     else:
         run = {"release": lambda k: consistency.release(k, s("project"), s("table"), s("id"), s("field")), "clear_links": consistency.clear_links,
-               "minutes": lambda k: consistency.fix_minutes(k, s("project"), s("id")), "strand": lambda k: project_plan.merge_strands(k, s("project"), s("id"), s("into"))}.get(op)
+               "minutes": lambda k: consistency.fix_minutes(k, s("project"), s("id")), "strand": lambda k: project_plan.merge_strands(k, s("project"), s("id"), s("into")),
+               "status": lambda k: consistency.choose_status(k, s("id"), s("status"))}.get(op)
         if not run:
             raise c.Conflict("Unbekannte Aktion")
         workplace.kern_read(vault, run)

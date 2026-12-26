@@ -1,7 +1,8 @@
-"""Contracts of the projects (from 2.2.0): what is agreed with the client, on which step it stands and which deadlines apply.
+"""Contracts of the projects (from 2.2.0): what is agreed with the client and which deadlines apply.
 
 A contract belongs to one project. The first contract without a parent is the main contract: it holds the values the pages "Angebot"
-and "Vertrag" show (number of the offer, rate, cap …). Until 2.1.20 these stood in project_plan, which is no longer read for them.
+and "Vertrag" show (number of the offer, rate, cap …). It has no status of its own: the status of the project counts (project_status.py).
+Only call-offs of a framework contract and further contracts keep one, in contract.step. Until 2.1.20 these stood in project_plan, which is no longer read for them.
 Amounts leave this module only through view() and overview(), which the pages for the own use show.
 """
 import copy
@@ -9,12 +10,15 @@ import datetime as dt
 
 import offer
 import project_schema as schema
+import project_status
 
-PAGE_NAMES = ("Aufträge", "Auftrag")         # name in the menu and name of the tab in a project. Used everywhere from here, see /contract-name.js in server.py
-PAGE_NAMES_EN = ("Contracts", "Contract")
+PAGE_NAMES = ("Controlling", "Auftrag")         # name in the menu and name of the tab in a project. Used everywhere from here, see /contract-name.js in server.py
+PAGE_NAMES_EN = ("Controlling", "Contract")
 KINDS = {"fixed": "Festpreis", "packages": "Nach Paketen", "time": "Nach Aufwand", "framework": "Rahmenvertrag"}
-STEPS = {"tender": "Vergabe", "offer": "Angebot", "order": "Beauftragung", "delivery": "Leistung", "acceptance": "Abnahme", "invoice": "Rechnung", "closed": "Abschluss"}
+STEPS = {"offer": "Angebot", "order": "Beauftragt", "delivery": "In Arbeit", "acceptance": "Abgenommen", "closed": "Abgeschlossen"}      # of call-offs; "tender" and "invoice" come from older versions
+TENDER_KINDS = {"direct": "Direktauftrag", "negotiated": "Verhandlungsvergabe", "restricted": "Beschränkte Ausschreibung", "open": "Öffentliche Ausschreibung", "eu": "EU-weites Verfahren", "framework": "Abruf aus Rahmenvertrag"}
 BY_FIXED_PRICE = ("fixed", "packages")
+START = {}                  # start values for new contracts from Einstellungen › Controlling, set by server.py. Existing contracts never follow them
 
 
 def _rows(k, sql, *args):
@@ -35,8 +39,7 @@ def ensure(k, e, pid):
     c = main(k, pid)
     if c:
         return c
-    phase = k.get("projekt", pid)["phase"]
-    e.put("contract", {"id": schema.new_id("con")}, {"projekt_id": pid, "position": 1, "name": schema.MAIN_CONTRACT, "step": schema.STEP_OF_PHASE.get(phase, "offer")})
+    e.put("contract", {"id": schema.new_id("con")}, dict(START, projekt_id=pid, position=1, name=schema.MAIN_CONTRACT))
     return main(k, pid)
 
 
@@ -126,11 +129,29 @@ def minutes_per_day(k, package):
     return (of_package(k, package) or {}).get("minutes_per_day") or schema.MINUTES_PER_DAY
 
 
-def set_step(k, e, pid, step, only_forward=True):
-    """The step follows from what happened (offer sent, accepted …) and never goes back on its own."""
-    c, order = main(k, pid), list(STEPS)
-    if c and (not only_forward or order.index(step) > order.index(c["step"])):
-        e.put("contract", {"id": c["id"]}, {"step": step})
+def status_of(k, c):
+    """The status of a contract: that of the project for the main contract, its own one for all others."""
+    first = main(k, c["projekt_id"])
+    return project_status.OF_STEP[c["step"]] if first and c["id"] != first["id"] else project_status.label(k.get("projekt", c["projekt_id"]))
+
+
+def locked(k, c):
+    """Is the scope agreed? From then on packages, days and prices change through a change request only."""
+    if not c:
+        return False
+    first = main(k, c["projekt_id"])
+    if first and c["id"] == first["id"]:
+        return k.db.execute("SELECT 1 FROM document_version WHERE projekt_id = ? AND kind = 'offer' AND status = 'accepted' AND deleted IS NULL UNION SELECT 1 FROM baseline WHERE contract_id = ? AND change_id IS NOT NULL",
+                            (c["projekt_id"], c["id"])).fetchone() is not None
+    return k.db.execute("SELECT 1 FROM baseline WHERE contract_id = ?", (c["id"],)).fetchone() is not None
+
+
+def agree(k, e, c):
+    """The client said yes: the day of the order, and the rates stay as they are from now on. A new price is a new rate with a later start."""
+    if not c["ordered_on"]:
+        e.put("contract", {"id": c["id"]}, {"ordered_on": _today()})
+    for r in _rows(k, "SELECT id FROM rate WHERE contract_id = ? AND deleted IS NULL AND fixed_on IS NULL", c["id"]):
+        e.put("rate", {"id": r["id"]}, {"fixed_on": _today()})
 
 
 def view(k, v):
@@ -139,6 +160,9 @@ def view(k, v):
     out, first = [], main(k, pid)
     for c in _rows(k, "SELECT * FROM contract WHERE projekt_id = ? AND deleted IS NULL ORDER BY parent_id IS NOT NULL, position, created, id", pid):
         c["main"] = bool(first) and c["id"] == first["id"]
+        c["status"] = v["project"]["status"] if c["main"] else project_status.OF_STEP[c["step"]]
+        c["step"] = None if c["main"] else {"tender": "offer", "invoice": "acceptance"}.get(c["step"], c["step"])
+        c["locked"] = locked(k, c)
         c["contact"] = name(c["contact_id"]) or (v["plan"].get("contact") or "" if c["main"] else "")
         c["client"] = k.name_of("organisation", c["client_id"]) or v["project"]["kunde"]
         c["rates"] = [dict(r, person=name(r["person_id"])) for r in _rows(k, "SELECT * FROM rate WHERE contract_id = ? AND deleted IS NULL ORDER BY person_id IS NOT NULL, valid_from, created", c["id"])]
@@ -205,12 +229,12 @@ def overview(k, plan_view, today=None):
         p = {"project": v["project"]["name"], "project_nr": v["project"]["nr"]}
         for c in v["contracts"]:
             due = next((d for d in c["deadlines"] if not d["done_on"]), None)
-            contracts.append(dict(p, **{f: c[f] for f in ("id", "name", "main", "parent_id", "kind", "step", "client", "contact", "starts_on", "ends_on", "net_cents", "order_number")},
+            contracts.append(dict(p, **{f: c[f] for f in ("id", "name", "main", "parent_id", "kind", "status", "client", "contact", "starts_on", "ends_on", "net_cents", "order_number")},
                                   next={"name": due["name"], "due_on": due["due_on"]} if due else None, effort=v["effort"]["share"] if c["main"] else None))
             for d in c["deadlines"]:
                 if not d["done_on"]:
                     coming.append(dict(p, kind="deadline", id=d["id"], text=d["name"], due_on=d["due_on"], late=d["due_on"] < today))
-            if c["ends_on"] and c["step"] != "closed":
+            if c["ends_on"] and c["status"] != project_status.DONE:
                 coming.append(dict(p, kind="end", id=c["id"], text=c["name"], due_on=c["ends_on"], late=c["ends_on"] < today))
         latest = {}
         for x in v["versions"]:
@@ -219,9 +243,9 @@ def overview(k, plan_view, today=None):
             top = latest.setdefault(x["number"], x["version"])
             offers.append(dict(p, client=v["project"]["kunde"], newest=x["version"] == top, **{f: x[f] for f in ("id", "number", "version", "status", "issued_on", "valid_until", "total_cents", "file_path")}))
             if x["status"] == "sent" and x["valid_until"] and x["version"] == top:
-                coming.append(dict(p, kind="offer", id=x["id"], text="%s, Fassung %d" % (x["number"], x["version"]), due_on=x["valid_until"], late=x["valid_until"] < today))
+                coming.append(dict(p, kind="offer", id=x["id"], text="%s, Version %d" % (x["number"], x["version"]), due_on=x["valid_until"], late=x["valid_until"] < today))
     now = [x for x in offers if x["newest"]]
-    active = [c for c in contracts if c["step"] in ("order", "delivery", "acceptance", "invoice") and not c["parent_id"]]
+    active = [c for c in contracts if c["status"] in project_status.RUNNING + (project_status.PAUSED,) and not c["parent_id"]]
     total = lambda L, f: sum(x[f] or 0 for x in L)
     return {"contracts": contracts, "offers": offers, "coming": sorted(coming, key=lambda x: x["due_on"])[:40], "today": today,
             "figures": {"active": len(active), "active_cents": total(active, "net_cents"), "sent": sum(x["status"] == "sent" for x in now), "sent_cents": total([x for x in now if x["status"] == "sent"], "total_cents"),
@@ -232,7 +256,7 @@ def markdown(v):
     """Lines for the exported plan. Internal: the file stays in the folder of the project and says so."""
     L = []
     for c in v["contracts"]:
-        facts = ["Art: " + KINDS[c["kind"]], "Stand: " + STEPS[c["step"]], c["order_number"] and "Auftragsnummer: " + c["order_number"], c["net_cents"] and "Summe netto: " + offer.money(c["net_cents"]),
+        facts = ["Art: " + KINDS[c["kind"]], "Status: " + c["status"], c["order_number"] and "Auftragsnummer: " + c["order_number"], c["net_cents"] and "Summe netto: " + offer.money(c["net_cents"]),
                  (c["starts_on"] or c["ends_on"]) and "Laufzeit: " + " bis ".join(offer.day(x) for x in (c["starts_on"], c["ends_on"]) if x)]
         L.append("- %s: %s" % (c["name"], ", ".join(x for x in facts if x)))
         L += ["  - Frist %s: %s%s" % (offer.day(d["due_on"]), d["name"], ", erledigt" if d["done_on"] else "") for d in c["deadlines"]]

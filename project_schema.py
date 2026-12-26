@@ -120,7 +120,10 @@ NEW_COLUMNS = {
     # 2.3.0: who gets the invoice, and what an issued invoice said. snapshot and xml are the original that has to be kept.
     "contract": [("bill_name", "TEXT NOT NULL DEFAULT ''"), ("bill_unit", "TEXT NOT NULL DEFAULT ''"), ("bill_street", "TEXT NOT NULL DEFAULT ''"), ("bill_postcode", "TEXT NOT NULL DEFAULT ''"),
                  ("bill_city", "TEXT NOT NULL DEFAULT ''"), ("bill_email", "TEXT NOT NULL DEFAULT ''"), ("bill_vat_id", "TEXT NOT NULL DEFAULT ''"), ("buyer_reference", "TEXT NOT NULL DEFAULT ''"),
-                 ("vat_note", "TEXT NOT NULL DEFAULT ''")],
+                 ("vat_note", "TEXT NOT NULL DEFAULT ''"),
+                 # 2.4.0: how the client awards the contract, an attribute of the offer
+                 ("tender_kind", "TEXT NOT NULL DEFAULT ''"), ("tender_number", "TEXT NOT NULL DEFAULT ''"), ("tender_url", "TEXT NOT NULL DEFAULT ''"), ("tender_note", "TEXT NOT NULL DEFAULT ''"),],
+    "rate": [("fixed_on", "TEXT")],                 # 2.4.0: agreed since this day, see the trigger below
     "invoice": [("snapshot", "TEXT NOT NULL DEFAULT ''"), ("xml", "TEXT NOT NULL DEFAULT ''"), ("xml_path", "TEXT NOT NULL DEFAULT ''"), ("pdf_path", "TEXT NOT NULL DEFAULT ''"), ("sheet_path", "TEXT NOT NULL DEFAULT ''"), ("sent_on", "TEXT")],
     "invoice_line": [("source", "TEXT NOT NULL DEFAULT 'manual' CHECK (source IN ('time','package','payment','manual'))"), ("milestone_id", "TEXT REFERENCES milestone(id)"), ("rate_id", "TEXT REFERENCES rate(id)")],
     "baseline_package": [("optional", "INTEGER NOT NULL DEFAULT 0 CHECK (optional IN (0,1))")],
@@ -160,6 +163,8 @@ CREATE TRIGGER IF NOT EXISTS invoice_line_stays BEFORE DELETE ON invoice_line WH
   BEGIN SELECT RAISE(ABORT, 'issued invoices are frozen'); END;
 CREATE TRIGGER IF NOT EXISTS invoice_cancelled_stays BEFORE UPDATE OF status ON invoice WHEN OLD.status = 'cancelled' AND NEW.status <> 'cancelled'
   BEGIN SELECT RAISE(ABORT, 'cancelled invoices stay cancelled'); END;
+CREATE TRIGGER IF NOT EXISTS rate_agreed BEFORE UPDATE OF contract_id, label, person_id, unit, cents, valid_from, deleted ON rate WHEN OLD.fixed_on IS NOT NULL
+  BEGIN SELECT RAISE(ABORT, 'agreed rates are frozen'); END;
 CREATE TRIGGER IF NOT EXISTS baseline_frozen BEFORE UPDATE ON baseline BEGIN SELECT RAISE(ABORT, 'baselines are frozen'); END;
 CREATE TRIGGER IF NOT EXISTS baseline_package_frozen BEFORE UPDATE ON baseline_package BEGIN SELECT RAISE(ABORT, 'baselines are frozen'); END;
 """
@@ -169,7 +174,8 @@ REFUSED = {"two levels at most": "Ein Unterpaket kann keine weiteren Unterpakete
            "issued invoices are frozen": "Eine gestellte Rechnung lässt sich nicht mehr ändern. Bitte stornieren und neu erstellen.",
            "cancelled invoices stay cancelled": "Eine stornierte Rechnung bleibt storniert. Bitte eine neue Rechnung erstellen.",
            "billed entries are frozen": "Diese Buchung steht schon in einer Rechnung und lässt sich nicht mehr ändern.",
-           "baselines are frozen": "Ein festgeschriebener Plan lässt sich nicht ändern. Bitte eine neue Fassung festschreiben."}
+           "agreed rates are frozen": "Dieser Satz ist mit dem Auftrag vereinbart. Ein neuer Preis ist ein neuer Satz mit späterem Beginn.",
+           "baselines are frozen": "Ein festgeschriebener Plan lässt sich nicht ändern. Bitte eine neue Version festschreiben."}
 
 # Fields of project_plan that stand in the contract from 2.2.0 on: name in the plan → column of the contract
 MOVED = {"contract_type": "legal_form", "expenses_cents": "expenses_cents", "cap_cents": "cap_cents", "vat_percent": "vat_percent", "order_number": "order_number", "funding_code": "funding_code",
@@ -178,6 +184,10 @@ MOVED = {"contract_type": "legal_form", "expenses_cents": "expenses_cents", "cap
 MOVED_ALL = tuple(MOVED) + ("billing_type", "day_rate_cents")
 EMPTY = {"contract_type": "service", "billing_type": "effort", "vat_percent": 19}
 STEP_OF_PHASE = {"Idee": "tender", "Gespräch": "tender", "Angebot": "offer", "Beauftragt": "delivery", "aktiv": "delivery", "pausiert": "delivery", "abgeschlossen": "closed"}
+# Columns whose value stands in another place. They stay empty and only exist for older versions of the app: the name of a strand
+# (strand_id), the role of a person (beteiligt.rolle), the contact of the main contract (project_plan.contact_id).
+# time_entry.days is written along for 2.3.0 and never read, minutes count.
+RETIRED = {"work_package": ("strand",), "picture_entry": ("strand",), "team_member": ("role",), "time_entry": ("days",)}
 MAIN_CONTRACT = "Hauptauftrag"
 META = "project_model"
 
@@ -213,11 +223,21 @@ def migrate(k):
         db.execute("SELECT 1 FROM work_package WHERE strand <> '' AND strand_id IS NULL AND deleted IS NULL LIMIT 1").fetchone() or \
         db.execute("SELECT 1 FROM picture_entry WHERE strand <> '' AND strand_id IS NULL LIMIT 1").fetchone() or _plans_without_contract(db)
     if not todo:
+        if any(db.execute("SELECT 1 FROM %s LIMIT 1" % x).fetchone() for x in ("team_member WHERE role <> ''", "work_package WHERE strand <> '' AND strand_id IS NOT NULL",
+                          "picture_entry WHERE strand <> '' AND strand_id IS NOT NULL", "contract WHERE contact_id IS NOT NULL OR client_id IS NOT NULL")):
+            db.execute("BEGIN IMMEDIATE")
+            try:
+                one_place(db)
+                db.execute("COMMIT")
+            except Exception:
+                db.execute("ROLLBACK")
+                raise
         return
     db.execute("BEGIN IMMEDIATE")
     try:
         n = {"contracts": _contracts(db), "strands": _strands(db), "entries": 0, "days": 0, "minutes": 0}
         n.update(_minutes(db))
+        one_place(db)
         old = db.execute("SELECT v FROM meta WHERE k = ?", (META,)).fetchone()
         if not old:
             db.execute("INSERT INTO meta (k, v) VALUES (?, ?)", (META, json.dumps(dict(n, on=_now()), ensure_ascii=False)))
@@ -225,6 +245,24 @@ def migrate(k):
     except Exception:
         db.execute("ROLLBACK")
         raise
+
+
+def one_place(db):
+    """Every value stands in one place (rule since 2.4.0). Clears what an older version or an old entry of the log wrote a second time.
+    Where both places differ, the one counts that the project page has shown so far."""
+    for r in db.execute("SELECT projekt_id, person_id, role FROM team_member WHERE role <> ''").fetchall():
+        db.execute("INSERT OR IGNORE INTO beteiligt (projekt_id, person_id, rolle) VALUES (?, ?, '')", (r["projekt_id"], r["person_id"]))
+        db.execute("UPDATE beteiligt SET rolle = ? WHERE projekt_id = ? AND person_id = ?", (r["role"], r["projekt_id"], r["person_id"]))
+        db.execute("UPDATE team_member SET role = '' WHERE projekt_id = ? AND person_id = ?", (r["projekt_id"], r["person_id"]))
+    db.execute("UPDATE work_package SET strand = '' WHERE strand <> '' AND strand_id IS NOT NULL")
+    db.execute("UPDATE picture_entry SET strand = '' WHERE strand <> '' AND strand_id IS NOT NULL")
+    for r in db.execute("SELECT c.id, c.projekt_id, c.contact_id, c.client_id, p.kunde_id FROM contract c JOIN projekt p ON p.id = c.projekt_id WHERE (c.contact_id IS NOT NULL OR c.client_id IS NOT NULL) "
+                        "AND c.id = (SELECT id FROM contract WHERE projekt_id = c.projekt_id AND deleted IS NULL AND parent_id IS NULL ORDER BY position, created, id LIMIT 1)").fetchall():
+        if r["contact_id"] and db.execute("SELECT 1 FROM project_plan WHERE projekt_id = ?", (r["projekt_id"],)).fetchone():
+            db.execute("UPDATE project_plan SET contact_id = ? WHERE projekt_id = ?", (r["contact_id"], r["projekt_id"]))
+            db.execute("UPDATE contract SET contact_id = NULL WHERE id = ?", (r["id"],))
+        if r["client_id"] and r["client_id"] == r["kunde_id"]:
+            db.execute("UPDATE contract SET client_id = NULL WHERE id = ?", (r["id"],))
 
 
 def _plans_without_contract(db):

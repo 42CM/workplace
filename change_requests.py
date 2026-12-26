@@ -172,7 +172,7 @@ def set_status(k, project, rid, status, day="", person=""):
         L = _items(k, rid)
         if status in ("sent", "accepted") and not L:
             raise k.Error("In diesem Antrag steht noch keine Änderung.")
-        v = {"status": status}
+        v, e.agreed = {"status": status}, True
         if status == "sent" or (status == "accepted" and r["status"] == "draft"):
             for x in L:                 # from now on the client decides about exactly these values
                 now = json.dumps(_live(k, pid, x), ensure_ascii=False)
@@ -262,8 +262,11 @@ def withdraw(k, project, rid):
     raise k.Error("Der Eintrag dazu ist nicht mehr im Protokoll.")
 
 
-def may_undo(k, after):
+def may_undo(k, after, before=()):
     """Called before anything is taken back. Raises when an agreed plan has moved on since."""
+    for t, key, b in before:            # an acceptance would come back that was taken back once: another one may hold its place by now
+        if t == "baseline" and b and k.db.execute("SELECT 1 FROM baseline WHERE contract_id = ? AND version >= ? AND id <> ?", (b["contract_id"], b["version"], key["id"])).fetchone():
+            raise k.Error("Inzwischen ist etwas anderes vereinbart. Nimm zuerst diese Vereinbarung zurück.")
     for t, key, a in after:
         if t == "baseline" and a and k.db.execute("SELECT 1 FROM baseline WHERE contract_id = ? AND version > ?", (a["contract_id"], a["version"])).fetchone() and \
                 not any(x[0] == "baseline" and x[2] and x[2]["version"] > a["version"] for x in after):

@@ -1328,7 +1328,10 @@ class ProjectPlan(Basis):
         o = offer.snapshot(v, {"name": "Alex Beispiel"}, 1)
         rid = self.do(lambda k: pp.add_version(k, "Strategie", "offer", o["number"], o, o["costs"]["net"]))
         self.assertEqual(self.do(lambda k: pp.set_version_status(k, "Strategie", rid, "accepted")) or "Beauftragt", "Beauftragt")
-        self.save("work_package", {"planned_days": 5}, a)
+        with self.assertRaisesRegex(Exception, "Änderungen"):          # agreed: days change through a change request only
+            self.save("work_package", {"planned_days": 5}, a)
+        for name, days in (("Teil A", 3), ("Teil B", 2)):              # dividing the work is free
+            self.save("work_package", {"name": name, "planned_days": days, "parent_id": a})
         v = self.view()
         self.assertEqual(self.do(lambda k: pp.version_content(k, "Strategie", rid))["content"]["costs"]["net"], 235000)
         self.assertEqual(v["offer"]["difference"]["days"], 2.5)

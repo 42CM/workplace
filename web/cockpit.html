@@ -4941,8 +4941,9 @@ const PF_ART = {db: ["Datenbankdatei", "Die Datei selbst hat einen Fehler. Unter
  buchung: ["Aufwand und Beträge", "Gebuchter Aufwand passt nicht zu Paket, Satz oder Rechnung."],
  stand: ["Stand widerspricht sich", "Ein Paket oder Meilenstein gilt als fertig, darunter ist aber noch etwas offen."],
  export: ["Projektplan im Ordner veraltet", "Die lesbare Kopie des Projektplans im Projektordner ist älter als die Datenbank. „Neu schreiben“ gleicht sie an."],
- ort: ["Falscher Ordner", "Projektordner und Kunde passen nicht zusammen."], typ: ["Typ fehlt", "Die Datei sagt nicht, was sie ist (typ: im Frontmatter)."], phase: ["Unbekannte Phase", "Erlaubt sind Idee, Gespräch, Angebot, Beauftragt, pausiert, abgeschlossen."]};
-const PF_ORD = ["db", "uneins", "ids", "weg", "verweis", "entfallen", "leer", "doppelt", "ohne"];
+ ort: ["Falscher Ordner", "Projektordner und Kunde passen nicht zusammen."], typ: ["Typ fehlt", "Die Datei sagt nicht, was sie ist (typ: im Frontmatter)."], phase: ["Unbekannter Status", "Erlaubt sind Idee, Gespräch, Angebot, Beauftragt, In Arbeit, Abgenommen, Abgeschlossen und Pausiert."],
+ status: ["Welcher Status gilt?", "Bis 2.3.0 stand der Status zweimal: oben im Projekt und als Schritt beim Auftrag. Bei diesen Projekten passten beide nicht zusammen. Ein Klick entscheidet, geändert wurde bisher nichts."]};
+const PF_ORD = ["db", "status", "uneins", "ids", "weg", "verweis", "entfallen", "leer", "doppelt", "ohne"];
 async function pfLoad(){ PF.t = Date.now(); try { PF.d = await API("/api/v3/pruefung", {}); if(DB.st && DB.st.check && PF.d.issues) DB.st.check = {zeit: PF.d.zeit, funde: PF.d.issues.length, beschaedigt: !!PF.d.beschaedigt} } catch(e){ PF.d = {err: e.message} } PF.busy = 0; const n = $("#dbpn"), z = $("#dbck"); if(z && PF.d.zeit) z.textContent = dbCk(PF.d); if(n && PF.d.issues) n.textContent = PF.d.issues.length || ""; R.pruef() }
 const PF_FIX = {release: "Verknüpfung lösen", clear_links: "Verknüpfungen lösen", minutes: "Angleichen", strand: "Zusammenlegen", export: "Neu schreiben"};
 const pfTun = i => { const t = i.tun || {}, J = x => esc(JSON.stringify(x));
@@ -4950,6 +4951,7 @@ const pfTun = i => { const t = i.tun || {}, J = x => esc(JSON.stringify(x));
   : t.op === "eintrag" ? `<button class="act" data-act="dbOpen" data-arg="${esc(t.typ + "|" + (t.id || t.name))}">Bearbeiten</button>`
   : t.op === "aufraeumen" ? `<button class="act" data-act="aufrOpen">Ansehen</button>` : t.op === "aufgabe_weg" ? `<button class="act" data-act="pfWeg" data-arg="${esc(t.id)}">Austragen</button>`
   : t.op === "task_conflict" ? `<button class="act" data-act="pfFix" data-arg="${J({op: t.op, id: t.id, keep: "note"})}">Notiz gilt</button><button class="act" data-act="pfFix" data-arg="${J({op: t.op, id: t.id, keep: "database"})}">Datenbank gilt</button>`
+  : t.op === "status" ? t.states.map(x => `<button class="act" data-act="pfFix" data-arg="${J({op: t.op, id: t.id, status: x})}">„${x}“ gilt</button>`).join("")
   : t.op === "project" ? `<button class="act" data-act="pfProject" data-arg="${esc(t.name + "|" + t.page)}">Im Projekt ansehen</button>`
   : PF_FIX[t.op] ? `<button class="act" data-act="pfFix" data-arg="${J(t)}">${PF_FIX[t.op]}</button>`
   : t.op === "sicherung" ? `<button class="act" data-act="stTab" data-arg="sicher">Zur Sicherung</button>` : "" };

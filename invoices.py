@@ -401,9 +401,6 @@ def issue(k, project, rid, sender, numbering, today=None):
             e.put("invoice_line", {"id": l["id"]}, {"vat_percent": l["vat_percent"]})
         _match(k, o)
         e.put("invoice", {"id": rid}, {"number": o["number"], "status": "issued", "issued_on": o["issued_on"], "due_on": o["due_on"], "snapshot": json.dumps(o, ensure_ascii=False), "xml": e_invoice.build(o)})
-        c = P._row(k, "contract", {"id": r["contract_id"]})
-        if c["parent_id"] is None and list(contracts.STEPS).index(c["step"]) < list(contracts.STEPS).index("delivery"):
-            e.put("contract", {"id": c["id"]}, {"step": "delivery"})
         e.log(pid, P.FINAL[0], "Rechnung %s gestellt: %s" % (o["number"], o["project"]))
     return o["number"]
 

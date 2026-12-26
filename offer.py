@@ -178,7 +178,7 @@ def blocks(o):
     show = lambda part: part not in o["hide"]
     need = lambda t, missing: ["p", t] if t else ["gap", missing]
     B += [["two", [x for x in (o["client"], o["contact"]) if x], [x for x in (o["sender"].get("name"), o["sender"].get("company")) if x] +
-           ["Angebot %s, Fassung %d" % (o["number"], o["version"]), day(o["date"])]], ["title", "Angebot"], ["subtitle", o["project"]]]
+           ["Angebot %s, Version %d" % (o["number"], o["version"]), day(o["date"])]], ["title", "Angebot"], ["subtitle", o["project"]]]
     B += [["h1", "Ausgangslage und Ziel"], need(o["background"], "Ausgangslage fehlt noch."), need(o["objective"], "Ziel des Projekts fehlt noch.")]
 
     def package(a):

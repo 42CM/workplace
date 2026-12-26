@@ -244,9 +244,11 @@ def fixed_price():
     C.set_status(k, w.p, r, "sent")
     raises(k, "Kontakten", C.set_status, k, w.p, r, "accepted")
     raises(k, "schon", C.change, k, w.p, r, "work_package", b, {"planned_days": 1})
-    w.set("work_package", {"planned_days": 14}, b)                              # the plan moves while the client thinks
+    raises(k, "Änderungen", w.set, "work_package", {"planned_days": 14}, b)    # agreed: only a change request moves the days
+    raises(k, "Änderungen", w.set, "work_package", {"name": "Nebenbei"})
+    w.set("work_package", {"ends_on": day(41)}, b)                              # the plan moves while the client thinks
     raises(k, "Der Plan hat sich", C.set_status, k, w.p, r, "accepted", "", "Erika Musterfrau")
-    w.set("work_package", {"planned_days": 13.5}, b)
+    w.set("work_package", {"ends_on": day(40)}, b)
     C.set_status(k, w.p, r, "accepted", "", "Erika Musterfrau")
     v = w.view()
     B = v["contracts"][0]["baselines"]

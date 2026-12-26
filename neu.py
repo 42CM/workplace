@@ -19,6 +19,7 @@ from pathlib import Path
 
 import cockpit as c
 import daten
+import project_status
 
 TRASH_DEFAULT = "08 Lokale Dateien/Sicherungen/Cockpit-Papierkorb"
 
@@ -917,6 +918,9 @@ def extra(d, data, cfg, today, st, vault: Path):
 def PHASE(st):
     """Phase der Pipeline aus dem status-Feld der Projektnotiz: Idee, Gespräch, Angebot, Beauftragt.
     Reihenfolge der Prüfung von „weit“ nach „früh“, damit z. B. „Angebotsentwurf“ Angebot ist."""
+    s = project_status.read(st)[0]
+    if s:
+        return min(project_status.STATES.index(s), 3)      # ab „Beauftragt“ läuft das Projekt
     if re.search(r"abgelehnt|verloren|abgesagt|eingestellt", st):
         return None
     if re.search(r"beauftragt|gewonnen", st) or (re.search(r"zusage", st) and not re.search(r"ausstehend|offen|erwartet", st)):

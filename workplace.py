@@ -26,6 +26,7 @@ import daten
 import kern as K
 import neu
 import project_plan
+import project_status as ps
 import quellen
 
 INST_FILE = lambda: c.PATHS["cockpit"] + "/Institutionen.md"
@@ -976,15 +977,17 @@ def project_delete(vault, cfg, name):
 def project_status(vault, cfg, rel, status):
     if status == "zurück" and not kern_on(vault):
         status = "Beauftragt"
-    if kern_on(vault) and (status in K.PHASES or status == "zurück"):
+    if kern_on(vault) and (ps.read(status) != (None, None) or status == "zurück"):
         def act(k):
             r = next((x for x in k.rows("projekt") if x["notiz_pfad"] == rel), None)
             if not r:
                 raise c.Conflict("Projekt nicht in der Datenbank. Bitte unter Einstellungen › Datenbank abgleichen.")
-            ph = k.phase_vor_archiv(r["id"]) if status == "zurück" else status
-            return {"ok": True, "phase": ph, "id": k.save("projekt", {"phase": ph}, r["id"], "Phase: " + ph)}
+            ph = k.phase_vor_archiv(r["id"]) if status == "zurück" and r["phase"] == ps.DONE and not r["paused"] else r["phase"] if status == "zurück" else status
+            k.save("projekt", {"phase": ph}, r["id"], "Status: " + (ps.read(ph)[0] or ps.PAUSED))
+            ps.settle(k, r["id"])
+            return {"ok": True, "phase": ps.label(k.get("projekt", r["id"])), "id": r["id"]}
         return kern_write(vault, cfg, act)
-    if status not in ("Idee", "Gespräch", "Angebot", "Beauftragt", "aktiv", "pausiert", "abgeschlossen"):
+    if ps.read(status) == (None, None):
         raise c.Conflict("Unbekannter Status")
     k = "phase" if c.WORKPLACE else "status"
     return quellen._edit(vault, cfg, rel, "Projektstatus: " + status, lambda L: fm_set(L, k, "%s: %s" % (k, status)))
@@ -1534,7 +1537,7 @@ def _sync_projects(vault, cfg, k, b, notes):
                     notes.append({"art": "kern", "text": "Projekt %s hat keinen gültigen Kunden, deshalb noch kein Projektordner" % r["name"], "rel": ""})
                     continue
                 try:
-                    rel = _wp_project_files(vault, kunde, r["name"], phase=r["phase"])
+                    rel = _wp_project_files(vault, kunde, r["name"], phase=ps.label(r))
                 except c.Conflict as ex:
                     notes.append({"art": "kern", "text": "Projekt %s: %s" % (r["name"], ex), "rel": ""})
                     continue
@@ -1554,7 +1557,8 @@ def _names(v):
 
 
 def _head_vals(phase, kunde, bet):
-    return {"phase": str(phase or "").strip(), "kunde": _names(kunde or None), "beteiligte": _names(bet)}
+    # „pausiert“ aus 2.3.0 und „Pausiert“ sind dasselbe: eine andere Schreibweise ist keine Änderung von Hand
+    return {"phase": ps.label({"phase": phase}) if ps.read(phase) != (None, None) else str(phase or "").strip(), "kunde": _names(kunde or None), "beteiligte": _names(bet)}
 
 
 def _head_snap(k, pid):
@@ -1586,6 +1590,7 @@ def _head_changed(k, r, fm):
     snap = _head_snap(k, r["id"])
     if snap is None:
         return []
+    snap = dict(snap, phase=_head_vals(snap.get("phase"), "", [])["phase"])
     return [f for f in ("phase", "kunde", "beteiligte") if head[f] != db[f] and head[f] != snap.get(f)]
 
 
@@ -1654,9 +1659,12 @@ def kern_sync(vault, cfg, k=None, label="Abgleich mit der Datenbank", persist=Tr
                 fresh = time.time() - (vault / rel).stat().st_mtime < 300     # gerade von der App angelegt: keine Kopie nötig
                 bound = str(fm.get("id") or "") == r["id"]
                 hand = _head_changed(k, r, fm) if bound else []
-                if "phase" in hand and str(fm.get("phase") or "").strip() in K.PHASES:
-                    # Phase in Obsidian geändert: übernehmen statt zurückschreiben
-                    k.save("projekt", {"phase": str(fm.get("phase")).strip()}, r["id"], "Phase aus der Projektnotiz übernommen: " + r["name"])
+                if ps.same(fm.get("phase"), ps.label(r)):
+                    want["phase"] = "phase: " + str(fm.get("phase")).strip()        # nur anders geschrieben als heute: die Notiz bleibt, wie sie ist
+                if "phase" in hand and ps.read(fm.get("phase")) != (None, None):
+                    # Status in der Notiz geändert: übernehmen statt zurückschreiben
+                    k.save("projekt", {"phase": str(fm.get("phase")).strip()}, r["id"], "Status aus der Projektnotiz übernommen: " + r["name"])
+                    ps.settle(k, r["id"])
                     want.update(k.project_frontmatter(r["id"]))
                     hand.remove("phase")
                 if hand:
@@ -1939,7 +1947,7 @@ def signals(p, todos, secs, events, zus, pv, today, plan=None):
     last = max([s["date"] for s in secs] + [p.get("mtime") or ""] or [""])
     if p.get("group") == "active" and rolle not in ("mitarbeit", "experte") and last and last < (today - dt.timedelta(days=21)).isoformat():
         out.append({"k": "still", "t": "Seit drei Wochen still", "s": "Letzte Spur am %s.%s." % (last[8:10], last[5:7]),
-                    "act": "wpStatus", "arg": "pausiert", "label": "Pausieren"})
+                    "act": "wpStatus", "arg": "Pausiert", "label": "Pausieren"})
     if rolle not in ("mitarbeit", "experte") and sum(pv[-4:]) >= 2 * max(1, sum(pv[-8:-4])) and sum(pv[-4:]) >= 8:
         out.append({"k": "up", "t": "Viel Bewegung in den letzten Wochen", "s": "Mehr als doppelt so viel wie im Monat davor.",
                     "act": "", "arg": "", "label": ""})
@@ -2031,7 +2039,7 @@ def view(vault: Path, cfg, name, ui, last_visit, me=()):
     facts = {"seit": "" if seit == "9999" else seit, "kontakt": max(contact) if contact else "",
              "frist": {"d": dues[0][0], "t": dues[0][1][:80], "k": dues[0][2]} if dues else None}
     recent_docs = sorted((f for f in files if not f["dir"] and f["rel"] != plan_file), key=lambda f: f["mtime"], reverse=True)[:6]
-    return {"name": name, "title": p.get("title") or name, "kunde": p.get("kunde") or "", "status": p.get("status"), "group": p.get("group"),
+    return {"name": name, "title": p.get("title") or name, "kunde": p.get("kunde") or "", "status": p.get("status"), "phase": p.get("phase"), "paused": p.get("paused"), "group": p.get("group"),
             "label": next((x for x in ("intern", "privat") if str((c.frontmatter(text)[0] or {}).get("kennzeichen") or "").strip().lower() == x), ""),
             "rolle": c.projekt_rolle(c.frontmatter(text)[0] or {}),
             "path": main_rel, "dir": p["dir"], "is_dir": p.get("is_dir"), "tags": p.get("tags", [])[:6], "kontakte": p.get("kontakte") or [],
