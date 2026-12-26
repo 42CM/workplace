@@ -46,11 +46,12 @@ from pathlib import Path
 
 import project_plan
 import project_schema
+import project_status
 
 DB_REL = "System/kern.db"
 TYPES = ("organisation", "person", "projekt", "termin")
 ARTEN = ("kunde", "interessent", "partner", "netzwerk", "kontakt", "intern")
-PHASES = ("Idee", "Gespräch", "Angebot", "Beauftragt", "pausiert", "abgeschlossen", "aktiv")
+PHASES = project_status.CHOICES           # was sich wählen lässt; „Pausiert“ ist ein Schalter und steht in projekt.paused
 PREFIX = {"organisation": "org", "person": "per", "projekt": "prj", "termin": "ter"}
 # Lesbare laufende Nummern (P-12, O-3, K-27, T-5). Die feste ID bleibt der Schlüssel; eine Nummer wird nie neu vergeben.
 NR_PRE = {"organisation": "O", "person": "K", "projekt": "P", "termin": "T"}
@@ -107,6 +108,7 @@ SPALTEN_NEU = {
                ("fuer", "TEXT NOT NULL DEFAULT ''")],      # fuer: Schlüssel des Termins, für den diese Zeit eingeplant ist (quelle „block“)
     "aufgabe": [("frist", "TEXT NOT NULL DEFAULT ''"), ("geplant", "TEXT NOT NULL DEFAULT ''"), ("projekt_id", "TEXT"), ("person_id", "TEXT"),
                 ("spalte", "TEXT NOT NULL DEFAULT ''")],
+    "projekt": [("paused", "INTEGER NOT NULL DEFAULT 0 CHECK (paused IN (0,1))")],      # ab 2.4.0, siehe project_status.py
     "landmark": [("reason", "TEXT NOT NULL DEFAULT ''")]} | project_plan.NEW_COLUMNS
 for _t, _neu in project_schema.NEW_COLUMNS.items():        # Projekte und Aufträge (ab 2.2.0)
     SPALTEN_NEU[_t] = SPALTEN_NEU.get(_t, []) + _neu
@@ -130,7 +132,7 @@ CREATE TABLE IF NOT EXISTS person (
   notiz TEXT NOT NULL DEFAULT '', erstellt TEXT, geaendert TEXT, geloescht TEXT);
 CREATE TABLE IF NOT EXISTS projekt (
   id TEXT PRIMARY KEY, name TEXT NOT NULL CHECK (length(trim(name)) >= 2), kunde_id TEXT REFERENCES organisation(id),
-  phase TEXT NOT NULL DEFAULT 'Idee' CHECK (phase IN ('Idee','Gespräch','Angebot','Beauftragt','pausiert','abgeschlossen','aktiv')),
+  phase TEXT NOT NULL DEFAULT 'Idee' CHECK (phase IN ('Idee','Gespräch','Angebot','Beauftragt','In Arbeit','Abgenommen','Abgeschlossen','pausiert','abgeschlossen','aktiv')),
   erkennung TEXT NOT NULL DEFAULT '', notiz_pfad TEXT, erstellt TEXT, geaendert TEXT, geloescht TEXT);
 CREATE TABLE IF NOT EXISTS termin (
   id TEXT PRIMARY KEY, titel TEXT NOT NULL CHECK (length(trim(titel)) >= 2),
@@ -248,7 +250,7 @@ class Kern:
 
     def _vor_umstellung(self, p):
         """Vor einer Umstellung einmal eine Kopie der Datenbank ablegen: 2.0.89 (mehrere Organisationen je Person) und
-        2.0.91 (Aufgaben und Kalendertermine) 2.1.16 (Projektmanagement), 2.1.17 (Angebot), 2.2.0 (Stränge und Aufträge) und 2.3.0 (Buchen, Änderungen, Rechnungen). Tabellen und Spalten kommen nur dazu, vorhandene Angaben bleiben."""
+        2.0.91 (Aufgaben und Kalendertermine) 2.1.16 (Projektmanagement), 2.1.17 (Angebot), 2.2.0 (Stränge und Aufträge) 2.3.0 (Buchen, Änderungen, Rechnungen) und 2.4.0 (ein Status je Projekt, Zwischenrechnungen). Tabellen und Spalten kommen nur dazu, vorhandene Angaben bleiben."""
         if p == ":memory:":
             return
         with _lock:
@@ -267,6 +269,8 @@ class Kern:
                 ziel = Path(p).with_name("kern vor 2.2.0.db")
             elif "snapshot" not in {x[1] for x in self.db.execute("PRAGMA table_info(invoice)")}:
                 ziel = Path(p).with_name("kern vor 2.3.0.db")
+            elif "paused" not in {x[1] for x in self.db.execute("PRAGMA table_info(projekt)")}:
+                ziel = Path(p).with_name("kern vor 2.4.0.db")
             else:
                 return
             if ziel.exists():
@@ -281,6 +285,8 @@ class Kern:
 
     def _numbers(self):
         """Neue Spalten nachrüsten und alten Datensätzen in Anlage-Reihenfolge eine Nummer geben (einmalig)."""
+        if project_status.table_is_old(self.db):
+            project_status.rebuild(self.db)
         for t, neu in SPALTEN_NEU.items():
             da = {x[1] for x in self.db.execute("PRAGMA table_info(%s)" % t)}
             for name, art in neu:
@@ -288,6 +294,7 @@ class Kern:
                     self.db.execute("ALTER TABLE %s ADD COLUMN %s %s" % (t, name, art))
         self.db.executescript(project_schema.AFTER)
         project_schema.migrate(self)
+        project_status.migrate(self)
         for t in TYPES:
             cols = [r[1] for r in self.db.execute("PRAGMA table_info(%s)" % t)]
             if "nr" not in cols:
@@ -554,15 +561,8 @@ class Kern:
                 for r in self.db.execute("SELECT * FROM termin WHERE geloescht IS NULL AND quelle <> 'block'")]
 
     def phase_vor_archiv(self, rid):
-        """Phase, die ein Projekt vor dem Abschließen hatte (aus dem Protokoll). Ohne Eintrag: Beauftragt."""
-        for v, n in self.db.execute("SELECT vorher, nachher FROM protokoll WHERE ref_id = ? AND vorher IS NOT NULL AND nachher IS NOT NULL ORDER BY nr DESC", (rid,)):
-            try:
-                a, b = json.loads(v).get("phase"), json.loads(n).get("phase")
-            except (ValueError, AttributeError):
-                continue
-            if b == "abgeschlossen" and a and a != "abgeschlossen":
-                return a
-        return "Beauftragt"
+        """Status, den ein Projekt vor dem Pausieren oder Abschließen hatte (aus dem Protokoll). Ohne Eintrag: Beauftragt."""
+        return project_status.before_pause(self.db, rid) or "Beauftragt"
 
     def fuer_umziehen(self, moves):
         for alt, neu in moves:
@@ -709,6 +709,8 @@ class Kern:
                 out[f] = [self.name_of("person", x) for x in self.teilnehmende(row["id"])]
             elif f == "erkennung":
                 out[f] = as_list(row.get("erkennung"))
+            elif f == "phase":
+                out[f] = project_status.label(row)
             else:
                 out[f] = row.get(f) if row.get(f) is not None else ""
         out["geloescht"] = row.get("geloescht") or ""
@@ -763,6 +765,10 @@ class Kern:
                     raise KernFehler("E-Mail sieht nicht gültig aus: %s" % v)
                 if kind.startswith("auswahl:") and v:
                     opts = kind.split(":", 1)[1].split("|")
+                    if f == "phase":        # auch die Wörter älterer Versionen, „Pausiert“ lässt den Status stehen
+                        cols.update(project_status.values(v, self.get(typ, own_id) if own_id else None) or {})
+                        if "phase" in cols:
+                            continue
                     hit = next((o for o in opts if o.lower() == v.lower()), None)
                     if not hit:
                         raise KernFehler("%s muss eins davon sein: %s" % (LABELS.get(f, f), ", ".join(ART_LABELS.get(o, o) for o in opts)))
@@ -851,6 +857,8 @@ class Kern:
 
     def _restore(self, typ, snap):
         rid = snap["id"]
+        if typ == "projekt":
+            snap = project_status.normal(snap, self.get(typ, rid))
         cols = {k: v for k, v in snap.items() if not k.startswith("_")}
         if self.get(typ, rid):
             self.db.execute("UPDATE %s SET %s WHERE id = ?" % (typ, ", ".join("%s = ?" % k for k in cols)), list(cols.values()) + [rid])
@@ -1087,8 +1095,8 @@ class Kern:
             neben = ("geaendert", "notiz_pfad", "frueher")      # den Pfad pflegt der Abgleich, er ist keine Änderung des Menschen
             if r["typ"] == "termin" and cur and aus_kalender(cur):
                 neben += KAL_NEBEN                    # seitdem im Kalender verschoben: das stört das Zurücknehmen nicht
-            # Einträge aus älteren Fassungen kennen neue Spalten nicht: fehlend und leer ist dasselbe
-            sicht = lambda d: {k: v for k, v in d.items() if k not in neben and v not in (None, "")}
+            # Einträge aus älteren Versionen kennen neue Spalten nicht: fehlend und leer ist dasselbe
+            sicht = lambda d: {k: v for k, v in dict(d, **({"phase": project_status.label(d), "paused": ""} if "phase" in d else {})).items() if k not in neben and v not in (None, "")}
             if after and cur and sicht(cur) != sicht(after):
                 raise KernFehler("Seitdem hat sich der Datensatz wieder geändert. Nimm zuerst die späteren Änderungen zurück.")
             with self._tx():
@@ -1551,7 +1559,7 @@ class Kern:
                     elif not k or _hash(cur) != k["hash"]:
                         if trash:
                             trash(rel, "Kern-Datei von Hand geändert: " + Path(rel).stem)
-                        notes.append({"art": "hand", "text": "%s war von Hand geändert. Die Fassung liegt im Papierkorb, die Datenbank gilt. "
+                        notes.append({"art": "hand", "text": "%s war von Hand geändert. Die Version liegt im Papierkorb, die Datenbank gilt. "
                                       "Ändern bitte über Kontakte oder Einstellungen › Datenbank." % rel, "rel": rel})
                 try:
                     _write(p, text, rn)
@@ -1709,7 +1717,7 @@ class Kern:
                 kunde = link_name(fm.get("kunde"))
                 d = {"name": name, "phase": str(fm.get("phase") or fm.get("status") or "Idee"), "notiz_pfad": rel,
                      "erkennung": as_list(fm.get("termin_erkennung")), "alias": al(fm, name)}
-                if d["phase"] not in PHASES:
+                if project_status.read(d["phase"]) == (None, None):
                     rep["hinweise"].append({"datei": rel, "text": "Phase „%s“ unbekannt, als Idee übernommen" % d["phase"]})
                     d["phase"] = "Idee"
                 if kunde and self.find(kunde, "organisation")[1]:

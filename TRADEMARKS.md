@@ -5,8 +5,8 @@
 Name und Logo von Workplace (Schriftzug, Bildzeichen und App-Symbol in `assets/`) sind **nicht** Teil der Lizenz für den Quellcode (EUPL-1.2). Ausgenommen sind insbesondere die Dateien in `assets/` (icon.*, filamind-*) und `web/bilder/workplace-logo.svg`. Alle Rechte daran bleiben beim Herausgeber.
 
 - Du darfst den Quellcode nach seiner Lizenz nutzen, ändern und weitergeben.
-- Abgewandelte Fassungen müssen einen anderen Namen und ein anderes Logo tragen.
-- Der Hinweis „basiert auf Workplace“ ist erlaubt, solange er nicht den Eindruck erweckt, die abgewandelte Fassung stamme vom Herausgeber oder sei von ihm geprüft.
+- Abgewandelte Versionen müssen einen anderen Namen und ein anderes Logo tragen.
+- Der Hinweis „basiert auf Workplace“ ist erlaubt, solange er nicht den Eindruck erweckt, die abgewandelte Version stamme vom Herausgeber oder sei von ihm geprüft.
 
 ---
 

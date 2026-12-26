@@ -11,6 +11,7 @@ import invoices
 import kern as K
 import project_plan
 import project_schema as schema
+import project_status
 import strands
 import time_booking
 
@@ -109,7 +110,7 @@ def _invoices(k, names, live):
             add(r, "Die Position „%s“ weicht von den Buchungen dahinter ab." % r["text"])
     for r in _rows(k, "SELECT i.id AS invoice_id, i.number, i.snapshot, c.projekt_id FROM invoice i JOIN contract c ON c.id = i.contract_id WHERE i.deleted IS NULL AND i.status <> 'draft'"):
         total = sum(invoices.line_cents(l["quantity"], l["price_cents"]) for l in _rows(k, "SELECT * FROM invoice_line WHERE invoice_id = ? AND deleted IS NULL", r["invoice_id"]))
-        if r["projekt_id"] in live and (not r["snapshot"] or json.loads(r["snapshot"])["net_cents"] != total):
+        if r["projekt_id"] in live and (not r["snapshot"] or invoices.own_net(json.loads(r["snapshot"])) != total):
             add(r, "Die Summe der Positionen passt nicht zum festgehaltenen Inhalt.")
     try:
         invoices.no_double(k)
@@ -120,6 +121,10 @@ def _invoices(k, names, live):
 
 def _states(k, names, live):
     out = []
+    for x in project_status.cases(k):
+        text = "%s: Oben im Projekt stand „%s“, beim Auftrag „%s“. Seit 2.4.0 gibt es nur noch einen Status." % (x["name"], x["phase"], x["other"]) if x["other"] else \
+            "%s ist pausiert. Welchen Status das Projekt davor hatte, ist nicht mehr bekannt. Angenommen ist „%s“." % (x["name"], x["phase"])
+        out.append({"art": "status", "text": text, "id": x["id"], "tun": {"op": "status", "id": x["id"], "states": [x["phase"]] + ([x["other"]] if x["other"] else [])}})
     for m in _rows(k, "SELECT m.* FROM milestone m WHERE m.deleted IS NULL AND m.reached_on IS NOT NULL AND EXISTS (SELECT 1 FROM work_package w WHERE w.milestone_id = m.id AND w.deleted IS NULL AND w.optional = 0 AND w.status IN ('open','active'))"):
         if m["projekt_id"] in live:
             out.append({"art": "stand", "text": "%s: Der Meilenstein „%s“ gilt als erreicht, hat aber offene Pakete." % (names[m["projekt_id"]], m["name"]), "id": m["id"], "tun": {"op": "project", "id": m["projekt_id"], "name": names[m["projekt_id"]], "page": "packages"}})
@@ -127,6 +132,19 @@ def _states(k, names, live):
         if a["projekt_id"] in live:
             out.append({"art": "stand", "text": "%s: „%s“ gilt als fertig, hat aber offene Unterpakete." % (names[a["projekt_id"]], a["name"]), "id": a["id"], "tun": {"op": "project", "id": a["projekt_id"], "name": names[a["projekt_id"]], "page": "packages"}})
     return out
+
+
+def choose_status(k, pid, status):
+    """The two old values differed: one of them counts from now on."""
+    p = k.get("projekt", pid)
+    if not p or status not in project_status.STATES:
+        raise k.Error("Projekt nicht gefunden. Bitte neu laden.")
+    with k.lock, k._tx():
+        if status != p["phase"]:
+            e = project_plan._Edit(k)
+            e.put("projekt", {"id": pid}, {"phase": status, "geaendert": project_plan._now()})
+            e.log(pid, "geändert", "Status: " + status)
+        project_status.settle(k, pid)
 
 
 # ------------------------------------------------------------------ repairs, one click each, all in the log with undo

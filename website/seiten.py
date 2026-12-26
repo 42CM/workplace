@@ -54,7 +54,7 @@ DATEN = {
            ("Firmendaten ergänzen", "Eine Websuche über die KI, abschaltbar in den Einstellungen."),
            ("Netzwerke für Beiträge", "Nur, wenn du einen Kanal ausdrücklich verbindest."),
            ("Handy-App", "Verschlüsselte Pakete über deine eigene Webadresse, siehe unten."),
-           ("Updates", "work/place fragt GitHub nach der neuesten Fassung, ab Werk einmal am Tag. Du kannst das auf wöchentlich oder monatlich stellen oder ausschalten. Geladen und installiert wird nur nach deinem Klick. Angaben über dich oder deine Notizen werden nicht übertragen; wie bei jedem Abruf sieht GitHub deine IP-Adresse.")]),
+           ("Updates", "work/place fragt GitHub nach der neuesten Version, ab Werk einmal am Tag. Du kannst das auf wöchentlich oder monatlich stellen oder ausschalten. Geladen und installiert wird nur nach deinem Klick. Angaben über dich oder deine Notizen werden nicht übertragen; wie bei jedem Abruf sieht GitHub deine IP-Adresse.")]),
 
    ("h2", "Die Handy-App: verschlüsselt über deine eigene Webadresse", "handy"),
    ("p", "Die Handy-App ist eine Web-App. Sie liegt auf deinem eigenen Webspace, zum Beispiel unter einer Unteradresse deiner Domain. Dein Rechner und dein Handy tauschen dort Pakete aus wie über einen Briefkasten. Lesen können sie nur die beiden."),
@@ -150,7 +150,7 @@ MITMACHEN = {
   "jump": [("wie", "So kannst du helfen"), ("wunsch", "Wunschliste"), ("start", "Bevor du loslegst")],
   "blocks": [
    ("h2", "So kannst du helfen", "wie"),
-   ("ul", [("Testen und Fehler melden", "Beschreibe auf GitHub, was du getan hast, was du erwartet hast und was passiert ist. Dazu Betriebssystem und Fassung von work/place."),
+   ("ul", [("Testen und Fehler melden", "Beschreibe auf GitHub, was du getan hast, was du erwartet hast und was passiert ist. Dazu Betriebssystem und Version von work/place."),
            ("Ideen vorschlagen", "Was fehlt dir im Alltag? Eine kurze Beschreibung des Problems hilft mehr als eine fertige Lösung."),
            ("Code beitragen", "Kopie des Repositorys anlegen, ändern, als Pull Request einreichen. Kleine, klar beschriebene Änderungen lassen sich am besten prüfen."),
            ("Handbuch und Übersetzungen", "Unklare Stellen im Handbuch verbessern oder work/place in weitere Sprachen übersetzen."),
@@ -158,7 +158,7 @@ MITMACHEN = {
    ("cta", [("issues", "Fehler melden oder Idee vorschlagen"), ("repo", "Quellcode auf GitHub")]),
 
    ("h2", "Wunschliste: hier wird Hilfe gesucht", "wunsch"),
-   ("cards", [("Mac im Alltag testen", "Testen", "Die Mac-Fassung ist eine Vorschau. Installation, Start und Spickzettel prüft eine automatische Testumgebung, den Alltag auf einem echten Mac nicht. Gesucht: Menschen, die work/place auf ihrem Mac nutzen und berichten, was hakt, zum Beispiel bei Mikrofon, Tastenkürzeln oder der Menüleiste."),
+   ("cards", [("Mac im Alltag testen", "Testen", "Die Mac-Version ist eine Vorschau. Installation, Start und Spickzettel prüft eine automatische Testumgebung, den Alltag auf einem echten Mac nicht. Gesucht: Menschen, die work/place auf ihrem Mac nutzen und berichten, was hakt, zum Beispiel bei Mikrofon, Tastenkürzeln oder der Menüleiste."),
               ("Weitere KI-Modelle", "Entwickeln", "Heute arbeitet work/place nur mit §CLAUDE§. Wünschenswert sind Anbindungen an weitere Cloud-Modelle großer Anbieter und an lokale Modelle, die ganz auf dem eigenen Rechner laufen. Mit einem lokalen Modell würden auch KI-Aufträge den Rechner nicht mehr verlassen. Dafür braucht es eine Zwischenschicht, die Aufträge, Dateizugriffe und Antworten für verschiedene Modelle übersetzt, und Menschen, die die Ergebnisse vergleichen."),
               ("work/place für Teams", "Entwickeln", "Eine gemeinsame Lösung für Teams: geteilte Projekte, Kontakte und Termine, Rechte für Personen und Rollen, Abgleich ohne Datenverlust bei gleichzeitigen Änderungen. Betrieb auf einem selbst betriebenen Server oder in der Cloud, mit Verschlüsselung wie bei der Handy-App. Gesucht: Ideen zur Architektur und Erfahrung mit Synchronisation."),
               ("Handy-App auf vielen Geräten", "Testen", "Die Handy-App ist auf wenigen Geräten erprobt. Gesucht: Rückmeldungen von verschiedenen Handys und Browsern, besonders zu Kopplung, Entsperren und Diktat."),

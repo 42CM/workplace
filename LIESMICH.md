@@ -1,6 +1,6 @@
 # work/place: Installationspaket
 
-Dieser Ordner ist die Quelle der Desktop-App work/place. Hier liegen neue Fassungen; die App holt sie sich über „Nach Update suchen“. Die Anleitung für neue Nutzer steht in `README.de.md` (englisch: `README.md`).
+Dieser Ordner ist die Quelle der Desktop-App work/place. Hier liegen neue Versionen; die App holt sie sich über „Nach Update suchen“. Die Anleitung für neue Nutzer steht in `README.de.md` (englisch: `README.md`).
 
 ## Installieren
 
@@ -28,15 +28,33 @@ Eng begrenzt und mit Sicherungskopie: Aufgaben abhaken, verschieben oder ins Arc
 
 ## Rechtliche Hinweise
 
-work/place ist kostenlos und wird ohne Gewähr bereitgestellt. Es gibt keinen Support. Die Nutzung geschieht auf eigene Verantwortung. Soweit gesetzlich zulässig, haftet der Herausgeber nicht für Schäden oder Datenverluste. Bitte sichere deine Daten selbst. Mehr unter „Rechtliche Hinweise“. Lizenz: EUPL-1.2 (Datei LICENSE). Die ausführliche Fassung steht in der README und im Handbuch.
+work/place ist kostenlos und wird ohne Gewähr bereitgestellt. Es gibt keinen Support. Die Nutzung geschieht auf eigene Verantwortung. Soweit gesetzlich zulässig, haftet der Herausgeber nicht für Schäden oder Datenverluste. Bitte sichere deine Daten selbst. Mehr unter „Rechtliche Hinweise“. Lizenz: EUPL-1.2 (Datei LICENSE). Die ausführliche Version steht in der README und im Handbuch.
 
-## Neu in 2.3.1
+## Neu in 2.4.1
 
 Nach einem Update siehst du beim nächsten Start auf einen Blick, was sich geändert hat.
 
-- **Fenster mit den Neuerungen:** Es öffnet sich einmal, wenn eine neue Fassung zum ersten Mal startet, auch beim Start mit Windows oder macOS. Bis du es schließt, erscheint es bei jedem Start.
-- **Übersprungene Fassungen:** Hast du mehrere Fassungen auf einmal eingespielt, stehen die früheren darunter zum Aufklappen.
-- **Später nachlesen:** Einstellungen › Über & Update › „Neuerungen ansehen“ zeigt die letzten zehn Fassungen.
+- **Fenster mit den Neuerungen:** Es öffnet sich einmal, wenn eine neue Version zum ersten Mal startet, auch beim Start mit Windows oder macOS. Bis du es schließt, erscheint es bei jedem Start.
+- **Übersprungene Versionen:** Hast du mehrere Versionen auf einmal eingespielt, stehen die früheren darunter zum Aufklappen.
+- **Später nachlesen:** Einstellungen › Über & Update › „Neuerungen ansehen“ zeigt die letzten zehn Versionen.
+
+## Neu in 2.4.0
+
+Ein Projekt läuft jetzt in einer Reihenfolge von der ersten Idee bis zum Abschluss. Angebote, Umsatz und Rechnungen aller Projekte stehen an einem Ort, dem Controlling.
+
+- **Neue Reiter im Projekt:** Überblick, Konzept, Angebot, Auftrag, Management, Abrechnung, Evaluation und Dokumente. Umfang, Ziele und Team stehen unter „Konzept“, Arbeitspakete und Kalkulation unter „Angebot“, Stunden und Rechnungen unter „Abrechnung“. Interne Projekte zeigen „Angebot“ und „Auftrag“ nicht.
+- **Ein Status:** Idee, Gespräch, Angebot, Beauftragt, In Arbeit, Abgenommen, Abgeschlossen. Er rückt von selbst vor, wenn du ein Angebot verschickst, eine Zusage einträgst oder die erste Stunde buchst. „Pausiert“ ist ein Schalter daneben. Die Statusleiste lässt sich unter Einstellungen › Darstellung ausschalten.
+- **Zwischenrechnung und Schlussrechnung:** Zwischenrechnungen entstehen aus Arbeitspaketen, auch anteilig, oder aus gebuchten Stunden. Die Schlussrechnung führt die ganze Leistung auf und zieht jede erhaltene Zahlung einzeln ab. Was aus einer Zwischenrechnung noch offen ist, geht in die Schlussrechnung ein.
+- **Vereinbart bleibt vereinbart:** Nach der Zusage ändern sich Umfang, Preis und Sätze nur noch über „Änderungen“. Das gilt auch für bestehende Projekte mit angenommenem Angebot.
+- **Controlling statt „Aufträge“:** Offene Angebote, Auftragsbestand, noch nicht abgerechnete Leistung, Umsatz, offene Rechnungen, erwartete Zahlungen und Auslastung. Ein Klick auf eine Zahl zeigt, woraus sie besteht.
+- **Dokumente nach Jahr und Kunde:** Alle Angebote und Rechnungen unter Controlling › Dokumente, ohne Kopien. Nachweise, AGB, Angebotsvorlagen und Rechnungsvorlagen bekommen auf deinen Klick einen eigenen Ordner „Controlling“ mit Unterordnern.
+- **Einstellungen › Controlling:** Sätze und Rollen, Rundung, Gültigkeit von Angeboten, Vertragsart, Zahlungsziel, Textbausteine, Berichte und Dashboard. Sie sind Startwerte für neue Projekte, laufende Verträge ändern sich nicht. Deine Angaben für Rechnungen stehen jetzt hier.
+- **Zwischenbericht und Abschlussbericht** stehen unter „Evaluation“.
+- **Jede Angabe nur einmal:** work/place speichert jede Angabe an genau einer Stelle, alle Seiten und Dokumente lesen von dort. Doppelte Felder aus früheren Versionen sind zusammengeführt. Passten zwei Angaben nicht zusammen, fragt Einstellungen › Datenbank › Prüfung, welche gilt.
+- **„Version“ statt „Fassung“** heißt es jetzt überall.
+- **Sicherung vor der Umstellung:** Beim ersten Start legt work/place eine Kopie der Datenbank ab (`System/kern vor 2.4.0.db`).
+- **Zurück auf 2.3.0:** work/place beenden und `Installieren.cmd` (macOS: `Installieren (Mac).command`) aus dem Paket von 2.3.0 starten, Deinstallieren ist nicht nötig. Deine Daten bleiben. 2.3.0 kennt keine Schlussrechnung: Sie erscheint dort mit der vollen Summe, und die Prüfung kann eine Abweichung melden. Soll alles auf den Stand davor, zusätzlich im Ordner `System` die Dateien `kern.db`, `kern.db-wal` und `kern.db-shm` beiseitelegen und `kern vor 2.4.0.db` in `kern.db` umbenennen.
+- **Noch nicht enthalten:** Gantt und Netzplan folgen in der nächsten größeren Version.
 
 ## Neu in 2.3.0
 
@@ -51,7 +69,7 @@ Stunden buchen, Änderungen vereinbaren und Rechnungen stellen: Alles geht von d
 - **Vor der ersten Rechnung:** Einstellungen › Rechnungen ausfüllen. Die Angaben bleiben in der `config.json` auf deinem Rechner. Eine gestellte Rechnung enthält eine Kopie davon, in der Datenbank und in ihren Dateien.
 - **Sicherung vor der Umstellung:** Beim ersten Start legt work/place eine Kopie der Datenbank ab (`System/kern vor 2.3.0.db`).
 - **Zurück auf 2.2.0:** work/place beenden und `Installieren.cmd` (macOS: `Installieren (Mac).command`) aus dem Paket von 2.2.0 starten, Deinstallieren ist nicht nötig. Deine Daten bleiben, auch Buchungen und Rechnungen aus 2.3.0. 2.2.0 zeigt Rechnungen und Änderungsanträge nicht an, sie sind nach dem nächsten Update wieder da. Soll alles auf den Stand davor, zusätzlich im Ordner `System` die Dateien `kern.db`, `kern.db-wal` und `kern.db-shm` beiseitelegen und `kern vor 2.3.0.db` in `kern.db` umbenennen. Gestellte Rechnungen stehen dann nur noch in den beiseitegelegten Dateien und im Ordner des Auftrags.
-- **Noch nicht enthalten:** Gantt und Netzplan folgen in der nächsten größeren Fassung. Rechnungen im Format ZUGFeRD und Rechnungen mit Steuerschuld des Empfängers im Ausland gibt es nicht.
+- **Noch nicht enthalten:** Gantt und Netzplan folgen in der nächsten größeren Version. Rechnungen im Format ZUGFeRD und Rechnungen mit Steuerschuld des Empfängers im Ausland gibt es nicht.
 
 ## Neu in 2.2.0
 
@@ -63,10 +81,10 @@ Die Projektseite ist neu aufgebaut. Alles zu einem Projekt steht auf einer Seite
 - **Team:** Frei zusammenstellbar aus den Kontakten: eigene Leute, Partner und Personen beim Kunden. Bei sehr ähnlichen Namen fragt work/place nach.
 - **Offene Punkte:** Die Aufgaben aller Projekte und die Pipeline stehen jetzt auf „Heute“ in eigenen Reitern. Der Menüpunkt „Aufgaben“ entfällt.
 - **Prüfung:** Einstellungen › Datenbank › Prüfung findet Verknüpfungen auf Gelöschtes, doppelte Stränge, unpassende Buchungen und Widersprüche im Stand. Die meisten Funde behebt ein Klick.
-- **Sicherung vor der Umstellung:** Beim ersten Start legt work/place eine Kopie der Datenbank ab (`System/kern vor 2.2.0.db`). Vorhandene Pläne, Angebote, Buchungen und Dateien bleiben erhalten. Fassung 2.1.20 kann die umgestellte Datenbank weiter lesen.
+- **Sicherung vor der Umstellung:** Beim ersten Start legt work/place eine Kopie der Datenbank ab (`System/kern vor 2.2.0.db`). Vorhandene Pläne, Angebote, Buchungen und Dateien bleiben erhalten. Version 2.1.20 kann die umgestellte Datenbank weiter lesen.
 - **Zurück auf 2.1.20:** work/place beenden und `Installieren.cmd` (macOS: `Installieren (Mac).command`) aus dem Paket von 2.1.20 starten, Deinstallieren ist nicht nötig. Deine Daten bleiben, auch was seit der Umstellung dazugekommen ist. Soll alles auf den Stand davor, zusätzlich im Ordner `System` die Dateien `kern.db`, `kern.db-wal` und `kern.db-shm` beiseitelegen und `kern vor 2.2.0.db` in `kern.db` umbenennen.
 - **Umbenannt:** Die vier Bilder aus „Projektbild“ stehen jetzt unter „Evaluation“ › „Ansichten“.
-- **Noch nicht enthalten:** Buchen in Stunden, Rechnungen, Nachweise, Gantt und Netzplan folgen in späteren Fassungen.
+- **Noch nicht enthalten:** Buchen in Stunden, Rechnungen, Nachweise, Gantt und Netzplan folgen in späteren Versionen.
 
 ## Neu in 2.1.20
 
@@ -87,21 +105,21 @@ In der Zeitreise stellst du bei „Wochen“ und „Meilensteine“ ein, wie sch
 
 ## Neu in 2.1.18
 
-Updates kommen jetzt ohne Einstellung von GitHub, und work/place sieht selbst nach, ob es eine neue Fassung gibt.
+Updates kommen jetzt ohne Einstellung von GitHub, und work/place sieht selbst nach, ob es eine neue Version gibt.
 
-- **Nach Update suchen:** work/place fragt GitHub nach der neuesten Fassung, lädt sie, prüft sie auf Vollständigkeit und spielt sie ein. Bisher musste zuerst ein Ordner als Update-Quelle eingetragen sein.
-- **Eigener Ordner bleibt möglich:** Er hat Vorrang, wenn dort eine neuere Fassung liegt. Sonst fragt work/place GitHub, auch wenn es den Ordner nicht mehr gibt.
+- **Nach Update suchen:** work/place fragt GitHub nach der neuesten Version, lädt sie, prüft sie auf Vollständigkeit und spielt sie ein. Bisher musste zuerst ein Ordner als Update-Quelle eingetragen sein.
+- **Eigener Ordner bleibt möglich:** Er hat Vorrang, wenn dort eine neuere Version liegt. Sonst fragt work/place GitHub, auch wenn es den Ordner nicht mehr gibt.
 - **Automatisch nachsehen:** täglich, wöchentlich oder monatlich, einstellbar unter Einstellungen › Über & Update, auch ganz abschaltbar. Ab Werk täglich.
-- **Hinweis statt Überraschung:** Eine neue Fassung steht oben rechts unter „Braucht dich“ und kommt einmal als Mitteilung, nicht während einer Besprechung. Installiert wird erst nach deinem Klick.
+- **Hinweis statt Überraschung:** Eine neue Version steht oben rechts unter „Braucht dich“ und kommt einmal als Mitteilung, nicht während einer Besprechung. Installiert wird erst nach deinem Klick.
 - **Datenschutz:** Angaben über dich oder deine Notizen gehen nicht an GitHub, nur die IP-Adresse ist wie bei jedem Abruf sichtbar.
 - **Klare Meldung:** Ist GitHub nicht erreichbar oder das Paket beschädigt, sagt work/place das und ändert nichts.
-- **Einmal von Hand:** Fassungen vor 2.1.18 ohne Update-Quelle kennen den neuen Weg noch nicht. Dort das neue Paket einmal herunterladen, entpacken und „Installieren.cmd“ starten (Mac: „Installieren (Mac).command“). Einstellungen und Daten bleiben.
+- **Einmal von Hand:** Versionen vor 2.1.18 ohne Update-Quelle kennen den neuen Weg noch nicht. Dort das neue Paket einmal herunterladen, entpacken und „Installieren.cmd“ starten (Mac: „Installieren (Mac).command“). Einstellungen und Daten bleiben.
 
 ## Neu in 2.1.17
 
 Das Projektmanagement begleitet ein Projekt jetzt vom Angebot bis zum Abschlussbericht. Gepflegt wird weiter nur eine Liste, die Arbeitspakete.
 
-- **Angebot und Kosten:** Aus Paketen, Tagen, Tagessatz und Sachkosten entsteht das Angebot. work/place nennt vor dem Versand fehlende Angaben und speichert jede Fassung als Word-Datei, auf Wunsch in deiner Vorlage. Weicht der Plan später vom angenommenen Angebot ab, steht das im Fenster. Das Budget des Kunden ist vom eigenen Honorar getrennt.
+- **Angebot und Kosten:** Aus Paketen, Tagen, Tagessatz und Sachkosten entsteht das Angebot. work/place nennt vor dem Versand fehlende Angaben und speichert jede Version als Word-Datei, auf Wunsch in deiner Vorlage. Weicht der Plan später vom angenommenen Angebot ab, steht das im Fenster. Das Budget des Kunden ist vom eigenen Honorar getrennt.
 - **Aufwand:** Ein gesprochener Satz genügt, um geleistete Tage festzuhalten. Du siehst, was noch nötig ist und ob das Vereinbarte reicht. Der Leistungsnachweis entsteht als Word-Datei.
 - **Logbuch:** Risiken, Entscheidungen, Änderungen und offene Fragen stehen an einem Ort. Aus einer Änderung wird ein Änderungsantrag und nach der Bestätigung ein Arbeitspaket. Die KI sucht auf Wunsch nach Lücken im Plan.
 - **Evaluation:** Messwerte im Verlauf, eine Auswertung mit vier Fragen, Erfahrungen für das nächste Projekt und ein Abschlussbericht als Word-Datei. Die KI bereitet auf Wunsch einen Entwurf vor.
@@ -130,7 +148,7 @@ Jedes Projekt bekommt ein Projektmanagement in einem eigenen Fenster.
 
 Zeitreise, Projektweg und Spiel zeigen nur noch Momente, die du auch verstehst.
 
-- **Bessere Auswahl:** Reine Dateinamen, Bruchstücke und Verweise fehlen. Von einem Dokument mit mehreren Fassungen steht nur die jüngste da, die Kapitel eines Buches zählen als ein Moment.
+- **Bessere Auswahl:** Reine Dateinamen, Bruchstücke und Verweise fehlen. Von einem Dokument mit mehreren Versionen steht nur die jüngste da, die Kapitel eines Buches zählen als ein Moment.
 - **Warum dieser Moment?** Jeder Moment sagt, warum er ausgewählt ist, und zeigt den Satz aus deiner Notiz. Die KI gibt unklaren Zeilen einen verständlichen Titel. Sie beginnt damit jetzt auch, wenn du die Zeitreise öffnest, höchstens 25 Läufe am Tag.
 - **Projektweg in einem Stück:** erst durch die Landschaft, dann auf den Berg. Der Gipfel ist heute, bei kurzen wie bei langen Projekten. Oben zeigt das Fernrohr die Ziele des Projekts als Inseln. Sie kommen aus dem Feld „Ziel“ der Pinnwand oder dem Abschnitt „Ziel“ der Projektnotiz.
 - **Meilensteine:** keine Linien mehr unter den Himmelskörpern, die Schrift bleibt bis zum Ende des Flugs lesbar, lange Titel stehen zweizeilig.
@@ -210,7 +228,7 @@ Gründliche Durchsicht: Fehler behoben, Englisch vollständiger, schneller auf g
 - **Radar:** Ohne Notizen erklärt die Ansicht Beziehungen, wie sie sich füllt. Der Abgleich mit dem LinkedIn-Export beschreibt jetzt jeden Schritt.
 - **Schneller:** Wissensnetz und Verlaufsleiste öffnen bei vielen Notizen flüssiger.
 - **Anzeige:** Bei einer Störung zeigt die Statusanzeige zusätzlich, wie viele Sachen auf dich warten. Kleine Schriften sind jetzt mindestens 12 Pixel groß, „1 Projekt“ und „1 Person“ stehen in der Einzahl.
-- **Herunterladen:** Der Download auf der Website ist jetzt immer die letzte fertige Fassung.
+- **Herunterladen:** Der Download auf der Website ist jetzt immer die letzte fertige Version.
 
 ## Neu in 2.1.5
 
@@ -386,7 +404,7 @@ Die Datenbank ist jetzt die eine Quelle für alle Einträge: Aufgaben, Termine, 
 - **Handy-App, Projekte:** Jedes Projekt hat einen Knopf „Notiz einsprechen“. Die Notiz landet in der Daily Note mit Verweis auf das Projekt, die KI überträgt Aufgaben, Zusagen und Entscheidungen in die Projektnotiz. Notizen zu Personen und Kunden verweisen auf die Kontaktkarte und erscheinen dort.
 - **Handy-App, Personen:** Im Reiter Kunden gibt es jetzt auch deine Personen von A bis Z mit Suche. Ein Tipp zeigt Funktion, Organisationen, Telefon und E-Mail (anrufen und schreiben), letzten Kontakt, Projekte und offene Zusagen. Abschalten unter Einstellungen › Handy.
 - **Handy-App:** Getippter Text geht beim Abgleich nicht mehr verloren. Nach einer Notiz kehrt die App zu der Stelle zurück, an der du sie gestartet hast.
-- **Einmal nötig:** Das Webspace-Paket neu erstellen und hochladen (Einstellungen › Handy), sonst zeigt das Handy die alte Fassung. Die Kopplung bleibt.
+- **Einmal nötig:** Das Webspace-Paket neu erstellen und hochladen (Einstellungen › Handy), sonst zeigt das Handy die alte Version. Die Kopplung bleibt.
 
 ## Neu in 2.0.89
 
@@ -410,7 +428,7 @@ Kontakte sind neu gebaut: Die einzelne Person ist der Bezugspunkt, alles steht i
 Der Editor ist neu gestaltet, für Präsentationen, Textdokumente, PDF und Notizen.
 
 - **Eine Leiste mit sechs Menüs:** Grundlage, Prüfen, Überarbeiten, Folien, Umwandeln und Vorbereiten klappen als Karte auf. Jedes Werkzeug hat ein Zeichen und einen kurzen Satz dazu. Die zuletzt genutzten Werkzeuge liegen rechts in der Leiste.
-- **Ansichten für Folien und Seiten:** Einzeln, Zu zweit, Fortlaufend, Übersicht, Roter Faden (nur die Überschriften) und Vergleich mit einer früheren Fassung. Die Größe lässt sich ändern, work/place merkt sich die Ansicht je Dokumentart.
+- **Ansichten für Folien und Seiten:** Einzeln, Zu zweit, Fortlaufend, Übersicht, Roter Faden (nur die Überschriften) und Vergleich mit einer früheren Version. Die Größe lässt sich ändern, work/place merkt sich die Ansicht je Dokumentart.
 - **Folien ziehen:** In der Übersicht ordnest du Folien mit der Maus neu. Vorher legt work/place eine Kopie in den Papierkorb, Merkzettel ziehen mit.
 - **Stelle zeigen:** Auf eine Stelle im Dokument klicken und sagen, was dort anders sein soll.
 - **Fällt auf:** Der Editor nennt Folien mit viel Text, fehlende oder doppelte Überschriften, lange Sätze, fehlende Sprechernotizen und offene Kommentare, jeweils mit einem Knopf. Dafür braucht er keine KI.
@@ -432,7 +450,7 @@ Der Editor ist neu gestaltet, für Präsentationen, Textdokumente, PDF und Notiz
 
 ## Neu in 2.0.86
 
-Diese Fassung behebt Fehler aus einer ausführlichen Testreihe mit echter Mausbedienung.
+Diese Version behebt Fehler aus einer ausführlichen Testreihe mit echter Mausbedienung.
 
 - **Obergrenze für Sicherungen:** Unter Einstellungen › Sicherung › Höchstens belegen gibst du Gigabyte vor. work/place rechnet aus, wie viele Sicherungen hineinpassen, und löscht die ältesten zuerst, volle vor Notiz-Sicherungen. „Mindestens behalten“ geht vor.
 - **Klicks treffen immer das Richtige:** Wechselst du zügig zwischen Projekten und Seiten, zeigt work/place das zuletzt gewählte Ziel. Ein Doppelklick auf „Erledigt“ hakt nur eine Aufgabe ab. Bei Filtern wirken Sammelknöpfe nur auf die sichtbaren Aufgaben. „Zurück“ führt zur vorigen Karte.
@@ -459,7 +477,7 @@ Diese Fassung behebt Fehler aus einer ausführlichen Testreihe mit echter Mausbe
 - **Jede Aufgabe gibt es nur einmal:** Steht dieselbe offene Aufgabe in der Daily Note und im Projekt, in zwei Gesprächsnotizen oder in mehreren Daily Notes, meldet das „Braucht dich“ oben rechts. Die Vorschau zeigt jeden Fall. Nach „Jetzt aufräumen“ bleibt die Aufgabe nur an ihrer Heimat (Projekt vor Gespräch vor Daily Note), die anderen Zeilen werden Verweise ohne Kästchen, etwa `- ↪ Angebot schicken → [[! Projekt]] 🆔 A-12`. Hat nur eine Kopie ein Datum, wandert es zur Heimat. Ist die Aufgabe im Projekt schon erledigt, wird die offene Zeile in der Daily Note zum Verweis „erledigt“.
 - **Feste IDs:** Jede offene Aufgabe in Projekten, Gesprächsnotizen und Daily Notes bekommt eine ID aus der Datenbank (`🆔 A-123`, nie doppelt). Doppelt vergebene IDs werden neu vergeben. Die Datenbank führt das Verzeichnis: wo jede Aufgabe zu Hause ist und ob sie erledigt ist. Die Inhalte bleiben Markdown. Board-Spalten wandern mit.
 - **Sicher:** Vor dem Aufräumen liegt eine Kopie jeder betroffenen Notiz im Papierkorb, „Zurücknehmen“ dort stellt alle wieder her. Checklisten in Vorlagen und anderen Projektnotizen bleiben unberührt.
-- **Keine neuen Doppelungen:** Die KI-Aufträge (Sprachnotizen, Diktat, Eingang) schreiben eine Projekt-Aufgabe nur noch an eine Stelle und in der Daily Note nur einen Verweis. Wer eigene Fassungen dieser Aufträge im Datenordner hat, übernimmt die neue Regel von Hand.
+- **Keine neuen Doppelungen:** Die KI-Aufträge (Sprachnotizen, Diktat, Eingang) schreiben eine Projekt-Aufgabe nur noch an eine Stelle und in der Daily Note nur einen Verweis. Wer eigene Versionen dieser Aufträge im Datenordner hat, übernimmt die neue Regel von Hand.
 
 ## Neu in 2.0.82
 
@@ -559,21 +577,21 @@ Diese Fassung behebt Fehler aus einer ausführlichen Testreihe mit echter Mausbe
 
 ## Neu in 2.0.64
 
-- **Werkzeugleiste im Dokument-Fenster** mit sechs Reitern statt der Schnellaufträge. Grundlage: Quellen für die KI wählen, Merkzettel an Seiten bzw. Folien, Kommentare der Datei einzeln oder alle einarbeiten, Sprechernotizen zeigen. Prüfen (nur Antwort, keine Änderung): Zahlen gegen Quellen, Sprache nach den Schreibregeln, Wie Zielgruppe lesen, Gegen Vorlage, Barrierefreiheit, Lücken. Ändern: Kürzen, Rechtschreibung, Sachlicher, Einheitlich, Aus letztem Gespräch, Kommentare und Merkzettel einarbeiten. Folien: verschieben, aus- und einblenden, doppeln, Sprechernotizen schreiben. Umwandeln: Übersetzen als Kopie, als Präsentation bzw. Textdokument neu anlegen, Fassungen vergleichen. Vorbereiten: Probevortrag mit Zeitmessung und Rückmeldung, erwartete Fragen, Begleit-E-Mail zum Kopieren.
+- **Werkzeugleiste im Dokument-Fenster** mit sechs Reitern statt der Schnellaufträge. Grundlage: Quellen für die KI wählen, Merkzettel an Seiten bzw. Folien, Kommentare der Datei einzeln oder alle einarbeiten, Sprechernotizen zeigen. Prüfen (nur Antwort, keine Änderung): Zahlen gegen Quellen, Sprache nach den Schreibregeln, Wie Zielgruppe lesen, Gegen Vorlage, Barrierefreiheit, Lücken. Ändern: Kürzen, Rechtschreibung, Sachlicher, Einheitlich, Aus letztem Gespräch, Kommentare und Merkzettel einarbeiten. Folien: verschieben, aus- und einblenden, doppeln, Sprechernotizen schreiben. Umwandeln: Übersetzen als Kopie, als Präsentation bzw. Textdokument neu anlegen, Versionen vergleichen. Vorbereiten: Probevortrag mit Zeitmessung und Rückmeldung, erwartete Fragen, Begleit-E-Mail zum Kopieren.
 - **Leserrollen (Kaltleser):** Unter Einstellungen › Leserrollen legst du Rollen mit Name und Blickwinkel selbst an (sieben Voreinstellungen). Im Dokument-Fenster wählst du eine oder mehrere; der Bericht erscheint mit einem Reiter je Rolle, die Funde hängen an ihrer Seite bzw. Folie, „Übernehmen“ macht daraus einen Änderungsauftrag. Der Bericht liegt zusätzlich als Notiz neben der Datei.
 - **Ausgeblendete Folien** zeigt die Vorschau als gestreiftes Feld; die übrigen Folien behalten ihre richtige Nummer.
 
 ## Neu in 2.0.63
 
 - **Chat mit der KI im Dokument-Fenster:** Verlauf je Datei mit allen Aufträgen und Antworten (bleibt nach einem Neustart), Umschalter „Ändern“ oder „Nur fragen“ (die KI antwortet, ohne die Datei anzufassen), Schnellaufträge (Kürzen, Rechtschreibung, Sachlicher, Einheitlich, Zusammenfassen, Prüfen), Einsprechen zuerst, Tippen mit Strg+Enter.
-- **Vorher und nachher:** Nach einer Änderung zeigt „Vorher ansehen“ die alte und die neue Fassung nebeneinander. Zurücknehmen geht für jede Änderung, von der neuesten an.
+- **Vorher und nachher:** Nach einer Änderung zeigt „Vorher ansehen“ die alte und die neue Version nebeneinander. Zurücknehmen geht für jede Änderung, von der neuesten an.
 - **Werkzeuge im Fenster:** im Programm öffnen, im Ordner zeigen, als PDF ablegen, blättern mit den Pfeiltasten.
 - **Dokument in eigenem Fenster:** Neben „Mit KI ändern“ öffnet „Eigenes Fenster“ das Dokument-Fenster zusätzlich als eigenes Programmfenster (Windows und Mac), zum Beispiel für einen zweiten Bildschirm. Die Ansicht im Projekt bleibt, wie sie ist.
 
 ## Neu in 2.0.62
 
 - **Vorschau für Textdokumente und Präsentationen:** Im Projekt zeigt work/place .docx, .pptx (auch .doc, .ppt, .odt, .odp, .rtf) Seite für Seite bzw. Folie für Folie. Die Vorschau entsteht als PDF im Datenordner (`vorschau/`), nie im Vault: unter Windows mit dem installierten Office-Programm, sonst per Befehl `soffice`. Ohne beides zeigt work/place den Text je Seite bzw. Folie.
-- **Dokument-Fenster mit „Mit KI ändern“:** Der Knopf in der Leiste des offenen Dokuments öffnet ein großes Fenster mit allen Seiten bzw. Folien. Einzelne oder mehrere anhaken, Änderung einsprechen (oder tippen), „Ändern lassen“. Die KI bearbeitet die Datei an ihrem Platz und behält Design und Layout. Vorher liegt eine Kopie im Papierkorb, „Vorige Fassung wiederherstellen“ holt sie zurück. Geht für .docx, .pptx und Notizen.
+- **Dokument-Fenster mit „Mit KI ändern“:** Der Knopf in der Leiste des offenen Dokuments öffnet ein großes Fenster mit allen Seiten bzw. Folien. Einzelne oder mehrere anhaken, Änderung einsprechen (oder tippen), „Ändern lassen“. Die KI bearbeitet die Datei an ihrem Platz und behält Design und Layout. Vorher liegt eine Kopie im Papierkorb, „Vorige Version wiederherstellen“ holt sie zurück. Geht für .docx, .pptx und Notizen.
 - **Neues Paket:** `pypdfium2` für die Seitenbilder. „Nach Update suchen“ installiert es automatisch nach.
 - **work/place für den Mac (Vorschau):** `install.sh` (oder Doppelklick auf „Installieren (Mac).command“) baut Workplace.app im Programme-Ordner des Benutzers, mit Hauptfenster, Spickzettel immer oben, Symbol in der Menüleiste, Tastenkürzeln ⌃⌥ Leertaste/N/C/H, Mitteilungen und Autostart. Daten liegen in `~/Library/Application Support/Workplace`. Kalender über ICS-Link.
 - **Plattformneutraler Kern:** Dateien und Ordner öffnen sich im Finder, Zwischenablage, Anmeldung der KI im Terminal, Sprache „automatisch“ folgt macOS, Tastenkürzel in der Oberfläche als ⌃⌥ und ⌘.
@@ -631,7 +649,7 @@ Diese Fassung behebt Fehler aus einer ausführlichen Testreihe mit echter Mausbe
 ## Neu in 2.0.54
 
 - **Sicherung ohne Reste:** Die halbfertige ZIP entsteht jetzt im Temp-Ordner von Windows und kommt erst fertig in den Sicherungsordner. Bisher lag sie als „….zip.teil“ direkt dort. Brach die Sicherung ab (App beendet, Update, Rechner aus), blieb sie liegen, und der Cloud-Dienst lud halbe Dateien hoch. Schlägt eine Sicherung fehl, räumt sie ihre Zwischendatei weg und versucht es erst eine Stunde später wieder. Bisher war das alle 30 Sekunden.
-- **Alte Reste aussortieren:** Liegen noch „.teil“-Dateien aus älteren Fassungen im Sicherungsordner, schlägt work/place vor, sie zusammen mit alten Sicherungen nach „Aussortiert“ zu verschieben. Gelöscht wird nichts.
+- **Alte Reste aussortieren:** Liegen noch „.teil“-Dateien aus älteren Versionen im Sicherungsordner, schlägt work/place vor, sie zusammen mit alten Sicherungen nach „Aussortiert“ zu verschieben. Gelöscht wird nichts.
 - **Spickzettel zuckt nicht mehr:** Die Größe richtete sich nach einer Momentaufnahme mitten in einer Größenänderung. Dabei kamen Faktoren wie 24 oder 0,2 heraus, und das Fenster sprang hin und her. Jetzt gilt in solchen Fällen die Bildschirm-Skalierung. Ohne eingerichteten Vault zeigt der Spickzettel einen ruhigen Hinweis, statt ständig zwischen „Lese Kalender“ und leerem Inhalt zu wechseln.
 
 ## Neu in 2.0.53
@@ -831,7 +849,7 @@ Diese Fassung behebt Fehler aus einer ausführlichen Testreihe mit echter Mausbe
 ## Neu in 2.0.25
 
 - **Einstellungen › Darstellung:** fünf Design-Sets mit eigenem Piktogramm-Set. Klassisch (das bisherige Blau mit feinen Linien-Symbolen), Siebdruck (Papier, schwarze Kante, gelbe Flächen mit Hand-Linie), Sanft (Rosé und Flieder, zarte Linie auf weichem Punkt), Nüchtern (Grau, schmale Umrisse ohne Fläche, ein Akzent) und Natur (Sand und Moos, kräftige Linie auf einem Blatt). Wirkt sofort und wird gespeichert (`theme` in config.json).
-- **Dunkel:** eigener Schalter für jedes Set (`theme_dark`). Erste Fassung: Flächen und Schrift werden umgekehrt, Fotos, Avatare und Piktogramme bleiben, wie sie sind.
+- **Dunkel:** eigener Schalter für jedes Set (`theme_dark`). Erste Version: Flächen und Schrift werden umgekehrt, Fotos, Avatare und Piktogramme bleiben, wie sie sind.
 - **Kontakte:** Im neuen Stil gibt es keine bunten Kanten mehr. Buchstaben-Kacheln und Personen-Kreise nehmen die Farben des Sets an.
 - Farben im ganzen Programm hängen an den Set-Variablen statt an festen Blautönen.
 
@@ -972,7 +990,7 @@ Ergebnis einer vollständigen Prüfung (Backend, Oberfläche, Arbeitsabläufe):
 ## Neu in 2.0.8
 
 - Aufgaben ist jetzt ein Board für alles: links Ideen und Anfragen/Angebote (farbige Karten), rechts deine Aufgaben in eigenen Spalten, ganz rechts immer „Erledigt“.
-- Zahlenleiste oben: offen (davon in Arbeit), erledigt diese Woche, überfällig, Durchlaufzeit, Verteilung je Kunde. Die Zeiten zählen ab dieser Fassung mit.
+- Zahlenleiste oben: offen (davon in Arbeit), erledigt diese Woche, überfällig, Durchlaufzeit, Verteilung je Kunde. Die Zeiten zählen ab dieser Version mit.
 - Spalten bekommen eine feste Rolle („in Arbeit“, „wartet“) und auf Wunsch eine Grenze, die nur warnt.
 - Gruppieren nach Kunde oder Projekt, Filter „nur mit Frist“. „Beauftragt“ macht aus einer Anfrage ein Projekt mit Schreibtisch.
 - Claude schlägt Aufgaben vor (Datei `System/Board-Vorschläge.md`, beschrieben in `System/Claude-Zugang.md`). Sie erscheinen gestrichelt und werden erst mit „Annehmen“ zur Aufgabe.
@@ -1086,7 +1104,7 @@ Fehlerbehebung nach einem Gesamttest aller Funktionen. Keine neuen Funktionen.
 
 - **Sicherungen:** Das Aufräumen alter Einzelkopien im Ordner `backup` stolperte über die Programmsicherungen der Updates. Etwa 30 Tage nach einem Update wären Erfassen, Abhaken und Diktat ausgefallen. Aufgeräumt werden jetzt nur noch eigene Einzelkopien, nach dem Datum im Namen. Frische Kopien älterer Notizen bleiben erhalten, Profilbilder werden nie gelöscht. Lange Notizpfade führen nicht mehr zu WinError 3.
 - **Nur im Vault:** Die Pfadprüfung vergleicht jetzt Ordner statt Textanfänge. Ein Nachbarordner wie „Vault2“ ist nicht mehr erreichbar, Folgenotizen und Werkstatt-Ablagen bleiben im Vault.
-- **Updates:** Versionsnummern werden als Zahlen verglichen (1.10.0 ist neuer als 1.9.0). Eingespielt wird nur eine neuere Fassung. Ohne Update-Quelle gibt es eine klare Meldung. Bricht ein Update ab, wird die Sicherung zurückgespielt. `.git` und Daten werden nicht mitkopiert.
+- **Updates:** Versionsnummern werden als Zahlen verglichen (1.10.0 ist neuer als 1.9.0). Eingespielt wird nur eine neuere Version. Ohne Update-Quelle gibt es eine klare Meldung. Bricht ein Update ab, wird die Sicherung zurückgespielt. `.git` und Daten werden nicht mitkopiert.
 - **Robuster beim Lesen:** Ein Tippfehler im Datum (z. B. `📅 2026-12-32` oder eine Daily Note `2026-02-30.md`) legt das Cockpit nicht mehr lahm. Kann der Vault nicht gelesen werden, zeigt die Ampel das. Frontmatter-Listen ohne Einrückung, Dateien in Windows-Kodierung, `~~~`-Codeblöcke und gleich benannte Projekte bei verschiedenen Kunden werden richtig gelesen. Im Dezember landen „bis 15.01.“, „KW 2“ und „Ende Januar“ im richtigen Jahr. Die Pipeline zeigt „Beauftragt“. Der Themenradar zählt die laufende Woche mit.
 - **Kalender:** Andere Zeitzonen, `DURATION` und lange Ganztagstermine (z. B. Urlaub seit Wochen) stimmen. Eine frische calendar.ics ohne Online-Kalender färbt die Ampel nicht mehr rot.
 - **Einstellungen:** Uhrzeiten, Arbeitszeit, Zahlen und Ordner werden geprüft, bevor sie gespeichert werden. Ein falscher Wert hält den Zeitplaner nicht mehr an. Ordnerangaben bleiben beim Teil-Speichern erhalten. Der Assistent übernimmt die eigene Arbeitszeit und zeigt seine Fehlermeldungen sichtbar.

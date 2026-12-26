@@ -1,10 +1,10 @@
 """Startet work/place auf einer Wegwerf-Kopie, damit Klick- und Aufgabentests nie einen echten Ordner berühren.
 
-Aufruf: python werkzeuge/tests/teststand.py <arbeitsordner> [--port 8801] [--vorlage <ordner>] [--neu] [--seen <fassung>]
+Aufruf: python werkzeuge/tests/teststand.py <arbeitsordner> [--port 8801] [--vorlage <ordner>] [--neu] [--seen <version>]
 
 Ohne --vorlage entsteht der Beispiel-Workplace mit erfundenen Namen (workplace_demo.py) samt Zusatzdaten für die Tests.
 Mit --vorlage wird <ordner>/vault und <ordner>/data (config.json, state.json, aliases.json) kopiert; die Vorlage bleibt unverändert.
-Mit --seen gilt diese Fassung als zuletzt gezeigt, dann erscheint das Fenster mit den Neuerungen wie nach einem Update.
+Mit --seen gilt diese Version als zuletzt gezeigt, dann erscheint das Fenster mit den Neuerungen wie nach einem Update.
 Mit --neu ist noch nichts eingerichtet, wie direkt nach der Installation (für ersterstart.js).
 
 Im Teststand gilt immer: kein Netz, kein Mikrofon (Diktat liefert den Text aus <arbeitsordner>/diktat.txt), keine echte KI (ein Platzhalter-Programm antwortet), nichts wird in Word, Obsidian oder

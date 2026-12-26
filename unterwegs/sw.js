@@ -13,7 +13,7 @@ self.addEventListener("activate", e => {
 self.addEventListener("fetch", e => {
   const u = new URL(e.request.url);
   if (e.request.method !== "GET" || u.origin !== location.origin || u.pathname.endsWith("api.php")) return;
-  // Erst das Netz (neue Fassung sofort), ohne Netz die gespeicherte Hülle
+  // Erst das Netz (neue Version sofort), ohne Netz die gespeicherte Hülle
   e.respondWith(fetch(e.request).then(r => {
     if (r.ok) { const k = r.clone(); caches.open(CACHE).then(c => c.put(e.request, k)); }
     return r;

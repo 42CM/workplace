@@ -720,7 +720,7 @@ def _():
         post("/api/todo", path=t["path"], line=t["line"], raw=t["raw"], target="done")
     except Nein:
         pass
-    ist("Text der neuen Fassung", glatt(zeile("aufgabe", t["tid"])["text"]), "Zugleich Nummer 1 neu")
+    ist("Text der neuen Version", glatt(zeile("aufgabe", t["tid"])["text"]), "Zugleich Nummer 1 neu")
     ist("eine Zeile", len(aufgabe_in_notiz(t["tid"])), 1)
 
 
@@ -898,8 +898,8 @@ def _():
     ist("übernommen und verworfen", [len(v["packages"]), len(v["suggestions"])], [2, 0])
     # Angebot, Aufwand, Logbuch, Auswertung und Ansichten
     plan("save", table="project_plan", data={"day_rate_cents": 90000}); f = plan("offer_fix")["new"]
-    ist("Fassung als Word im Projektordner", (V / f["file"]).is_file(), True)
-    ist("Stand der Fassung", [plan("offer_status", id=f["id"], status="sent") and None, plan("view")["versions"][0]["status"]], [None, "sent"])
+    ist("Version als Word im Projektordner", (V / f["file"]).is_file(), True)
+    ist("Stand der Version", [plan("offer_status", id=f["id"], status="sent") and None, plan("view")["versions"][0]["status"]], [None, "sent"])
     pid = plan("view")["packages"][0]["id"]
     plan("save", table="time_entry", data={"package_id": pid, "worked_on": tag(0), "days": "0,5", "activity": "Leitfaden Probe"})
     ist("Aufwand in der Datei", steht("Leitfaden Probe"), True)

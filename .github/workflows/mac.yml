@@ -1,5 +1,5 @@
 name: Mac-Prüfung
-# Prüft die Mac-Fassung auf einem echten macOS-Rechner von GitHub: Installation mit install.sh,
+# Prüft die Mac-Version auf einem echten macOS-Rechner von GitHub: Installation mit install.sh,
 # Start der App (Hauptfenster, Spickzettel, Menüleiste), Antwort des lokalen Servers, Bildschirmfoto als Ergebnis.
 on:
   workflow_dispatch:
@@ -60,12 +60,15 @@ jobs:
         run: |
           python3 -m pip install -q --disable-pip-version-check numpy Pillow pypdfium2 cryptography segno python-pptx python-docx
           python3 werkzeuge/tests/modeltest.py
+          python3 werkzeuge/tests/flowtest.py
+          python3 werkzeuge/tests/billingtest.py
+          python3 werkzeuge/tests/storagetest.py
           python3 werkzeuge/tests/teststand.py /tmp/inbox --port 8802 >/tmp/inbox.log 2>&1 &
           for i in $(seq 1 60); do curl -s -m 2 http://127.0.0.1:8802/ >/dev/null && break; sleep 2; done
           python3 werkzeuge/tests/inboxlauf.py http://127.0.0.1:8802 /tmp/inbox || { tail -n 40 /tmp/inbox.log; exit 1; }
       - name: Update von GitHub laden und einspielen
         run: |
-          # „force“ spielt die neueste veröffentlichte Fassung auch dann ein, wenn sie nicht neuer ist als dieser Stand
+          # „force“ spielt die neueste veröffentlichte Version auch dann ein, wenn sie nicht neuer ist als dieser Stand
           D="$HOME/Library/Application Support/Workplace"; U=http://127.0.0.1:8765
           curl -s -m 60 "$U/api/update" | tee /tmp/update.json; echo
           if grep -q '"error"' /tmp/update.json; then echo "::warning::Update nicht geprüft"; exit 0; fi     # geteilte Rechner erreichen manchmal das Abfragelimit

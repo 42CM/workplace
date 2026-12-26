@@ -10,7 +10,7 @@ from offer import day, days, money, num
 
 QUESTIONS = (("goal_answer", "Wurden die Ziele erreicht?"), ("effect_answer", "Was hat sich dadurch verändert?"),
              ("economy_answer", "Stehen Aufwand und Nutzen in einem guten Verhältnis?"), ("lasting_answer", "Was bleibt nach dem Projekt bestehen?"))
-KINDS = {"interim": "Zwischenauswertung", "final": "Abschlussbericht", "follow_up": "Nachbetrachtung"}
+KINDS = {"interim": "Zwischenbericht", "final": "Abschlussbericht", "follow_up": "Nachbetrachtung"}
 
 
 def _head(v, sender, title, lines):
@@ -55,11 +55,30 @@ def goal_state(g, reached):
     return "erreicht" if all(reached(i) for i in I) else "teilweise erreicht" if any(reached(i) for i in I) else "noch nicht erreicht"
 
 
+def interim_title(ev):
+    """Name of an interim report. The period tells several of them apart."""
+    p = " bis ".join(day(ev[f]) for f in ("period_from", "period_to") if ev.get(f))
+    return KINDS["interim"] + (" " + p if p else " vom " + day(ev["evaluated_on"]) if ev.get("evaluated_on") else "")
+
+
+def of_period(v, a, b):
+    """The same plan as it concerns a period: values up to its end, and what was finished, reached and decided in it."""
+    a, b = a or "", b or "9"
+    into, done = (lambda d: bool(d) and a <= d <= b), lambda p: p["status"] in ("done", "approved") and (p["done_on"] or p["approved_on"] or "") <= b
+    return dict(v, goals=[dict(g, indicators=[dict(i, values=[w for w in i["values"] if w["measured_on"] <= b]) for i in g["indicators"]]) for g in v["goals"]],
+                packages=[p if done(p) else dict(p, status="active") for p in v["packages"] if not done(p) or into(p["done_on"] or p["approved_on"]) or not (p["done_on"] or p["approved_on"])],
+                milestones=[m if m["reached_on"] and m["reached_on"] <= b else dict(m, reached_on=None) for m in v["milestones"] if not m["reached_on"] or m["reached_on"] >= a],
+                log=[x for x in v["log"] if x["kind"] == "decision" and into(x["confirmed_on"] or x["recorded_on"])])
+
+
 def final_report(v, ev, sender, reached, today=None):
-    """Goals with measured values, results, milestones, decisions and the answers of the evaluation."""
+    """Goals with measured values, results, milestones, decisions and the answers of the evaluation. An interim report comes from the same data."""
     ev = ev or {}
+    interim = ev.get("kind") == "interim"
+    if interim and (ev.get("period_from") or ev.get("period_to")):
+        v = of_period(v, ev.get("period_from"), ev.get("period_to"))
     when = ev.get("evaluated_on") or (today or dt.date.today()).isoformat()
-    B = _head(v, sender, KINDS[ev.get("kind") or "final"], ["Stand " + day(when)])
+    B = _head(v, sender, KINDS[ev.get("kind") or "final"], ["Stand " + day(when)] + (["Zeitraum " + " bis ".join(day(ev[f]) for f in ("period_from", "period_to") if ev.get(f))] if interim and (ev.get("period_from") or ev.get("period_to")) else []))
     if v["plan"].get("background") or v["plan"].get("objective"):
         B.append(["h1", "Ausgangslage und Ziel"])
         B += [["p", v["plan"][f]] for f in ("background", "objective") if v["plan"].get(f)]
@@ -85,7 +104,8 @@ def final_report(v, ev, sender, reached, today=None):
     if dec:
         B += [["h1", "Entscheidungen"], ["table", ["Datum", "Entscheidung"], [[day(x["confirmed_on"] or x["recorded_on"]), x["text"]] for x in sorted(dec, key=lambda x: x["confirmed_on"] or x["recorded_on"])], 0, []]]
     for f, q in QUESTIONS:
-        B += [["h1", q], ["p", ev[f]] if ev.get(f) else ["gap", "Antwort fehlt noch."]]
+        if ev.get(f) or not interim:            # an interim report shows only what somebody answered
+            B += [["h1", q], ["p", ev[f]] if ev.get(f) else ["gap", "Antwort fehlt noch."]]
     if ev.get("show_lessons") and ev.get("lessons_answer"):
         B += [["h1", "Erfahrungen aus dem Projekt"], ["p", ev["lessons_answer"]]]
     return B

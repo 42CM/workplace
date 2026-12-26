@@ -17,6 +17,8 @@ import sqlite3
 import time
 from pathlib import Path
 
+import project_status
+
 TYPES = ("organisation", "person", "projekt", "termin", "notiz", "gespraech", "daily", "klaeren", "projektplan")
 SKIP_DIRS = {".git", ".obsidian", ".trash", ".claude", "node_modules", "Papierkorb"}
 FM_RE = re.compile(r"^---\s*\n(.*?)\n---\s*(?:\n|$)", re.S)
@@ -27,7 +29,6 @@ SCHED_RE = re.compile(r"⏳\s*(\d{4}-\d{2}-\d{2})")
 DONE_RE = re.compile(r"✅\s*(\d{4}-\d{2}-\d{2})")
 MARK_RE = re.compile(r"\s*🆔\s*[A-Za-z0-9_-]+|\s*(?:⏳|📅|✅|🛫)\s*\d{4}-\d{2}-\d{2}|\s*#zusage\b|\s+(?:an|von)\s+\[\[[^\]]+\]\]")
 DECIDE_RE = re.compile(r"^\s*[-*]\s+Entschieden\s+(\d{1,2}\.\d{1,2}\.(?:\d{2,4})?)\s*:\s*(.+)$", re.I)
-PHASES = ("Idee", "Gespräch", "Angebot", "Beauftragt", "pausiert", "abgeschlossen")
 
 
 # ======================================================================= Lesen
@@ -37,6 +38,28 @@ DAILY = "Tage"          # Ordner der Daily Notes („01 Daily Notes“ im bisher
 
 def vault_layout():
     return PROJ != "Projekte"
+
+
+def project_records(root):
+    """Projects as the database holds them, {id: {"name", "status", "phase", "paused", "kunde", "beteiligte"}}. The head of a project note is only
+    an output of these values, so every page that lists projects takes them from here. {} without a database."""
+    f = Path(root) / "System" / "kern.db"
+    if not f.is_file():
+        return {}
+    try:
+        db = sqlite3.connect(f.as_uri() + "?mode=ro", uri=True, timeout=5)
+        try:
+            db.row_factory = sqlite3.Row
+            org = {r["id"]: r["name"] for r in db.execute("SELECT id, name FROM organisation WHERE geloescht IS NULL")}
+            who = {}
+            for r in db.execute("SELECT b.projekt_id, p.name FROM beteiligt b JOIN person p ON p.id = b.person_id WHERE p.geloescht IS NULL ORDER BY b.rowid"):
+                who.setdefault(r["projekt_id"], []).append(r["name"])
+            return {r["id"]: {"name": r["name"], "status": project_status.label(dict(r)), "phase": project_status.read(r["phase"])[0] or r["phase"], "paused": project_status.label(dict(r)) == project_status.PAUSED,
+                              "kunde": org.get(r["kunde_id"], ""), "beteiligte": who.get(r["id"], [])} for r in db.execute("SELECT * FROM projekt WHERE geloescht IS NULL")}
+        finally:
+            db.close()
+    except (sqlite3.Error, ValueError):
+        return {}
 
 
 def _infer_typ(rel, stem):
@@ -186,6 +209,7 @@ class Index:
 
     # ------------------------------------------------------------------ Laden
     def _load(self):
+        records = {} if vault_layout() else project_records(self.root)
         for p in _walk(self.root):
             rel = p.relative_to(self.root).as_posix()
             if rel.startswith("System/") or rel == "CLAUDE.md":
@@ -209,6 +233,10 @@ class Index:
             datei = nm
             if typ == "projekt" and fm.get("id") and str(fm.get("projektname") or "").strip():      # in der Datenbank umbenannt
                 nm = str(fm["projektname"]).strip()
+            r = records.get(str(fm.get("id"))) if typ == "projekt" else None
+            if r:
+                nm = r["name"]
+                fm.update(phase=r["status"], kunde="[[%s]]" % r["kunde"] if r["kunde"] else "", beteiligte=["[[%s]]" % x for x in r["beteiligte"]])
             it = {"rel": rel, "name": nm, "typ": typ, "fm": fm, "body": body, "off": off,
                   "mtime": dt.datetime.fromtimestamp(st.st_mtime).isoformat(timespec="minutes"),
                   "alias": list(dict.fromkeys(str(a) for a in as_list(fm.get("aliases")) + as_list(fm.get("alias"))))}
@@ -504,7 +532,7 @@ class Index:
                     ko = self.items[it["kunde"]]
                     if folder and key(folder.strip(" .")) not in {key(str(n).strip(" .")) for n in [ko["name"]] + ko.get("alias", [])}:   # Ordner ohne Punkt am Ende (Windows)
                         self._issue("ort", "Projekt liegt im Ordner %s, Kunde ist aber %s" % (folder, self.items[it["kunde"]]["name"]), it["rel"])
-                if it["phase"] and it["phase"] not in PHASES:
+                if it["phase"] and project_status.read(it["phase"]) == (None, None):
                     self._issue("phase", "Unbekannte Phase „%s“ bei %s" % (it["phase"], it["name"]), it["rel"])
         for s in ([] if vault_layout() else self.sections):    # im bisherigen Vault wären das Hunderte Hinweise
             if not s["linked"] and s["text"] and s["h"].lower() not in ("notizen", "privat", "allgemein"):

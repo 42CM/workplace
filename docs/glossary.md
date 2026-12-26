@@ -57,8 +57,15 @@ The rule covers names only. Interface texts are still needed in German and Engli
 | `package_task.parent_nr`, `package_meeting` | subtask (UI: „Unteraufgabe“), meeting („Termin“) | a task below another task of the same package; an appointment that belongs to a package |
 | `overview`, `report` in `project_plan.py` | overview, report | progress of all projects for status page and calendar; facts of one plan for documents |
 | `project_schema.py` | tables of the project data and the steps from 2.1 to 2.2 and 2.3 | creates tables and columns, moves contracts, strands and minutes once |
-| `contract`, `contracts.py`, `web/contracts.js` | contract (UI: „Auftrag“, menu item „Aufträge“) | agreement with a client: step, term, folder, deadlines; the name in the interface is `PAGE_NAMES` |
-| `step` of a contract | award (UI: „Vergabe“), offer, order („Beauftragung“), delivery („Leistung“), acceptance („Abnahme“), invoice, closing | the seven steps of a contract |
+| `contract`, `contracts.py`, `web/contracts.js` | contract (UI: „Auftrag“, menu item „Controlling“) | agreement with a client: term, folder, deadlines; the name in the interface is `PAGE_NAMES` |
+| `project_status.py`, `phase`, `paused` | status (UI: „Status“, „Statusleiste“, „Pausiert“) | the one status of a project, from idea to closing; paused is a switch |
+| `step` of a contract | status of a call-off | only for call-offs of a framework contract, the main contract follows the project |
+| `controlling.py` | controlling (UI: „Controlling“) | figures over all projects, documents by year and client, start values for new projects |
+| `backlog`, `utilisation` | order backlog (UI: „Auftragsbestand“), utilisation („Auslastung“) | agreed and not yet invoiced; booked hours compared with a target |
+| `kind` of an `invoice` | interim, final or single invoice (UI: „Zwischenrechnung“, „Schlussrechnung“, „Einzelrechnung“) | the final invoice deducts every payment received |
+| `own_text` | own wording of an invoice line | otherwise a draft follows the name of the package |
+| `tender_kind` | award procedure (UI: „Vergabe“) | how the client awards the contract, part of the offer |
+| storage rule | „Speicherregel“ | every value in one field, every file in one place, see [storage.md](storage.md) |
 | `strands.py`, `strand` | strand (UI: „Strang“) | a thread within a project with role, status, packages and tasks |
 | `valid_fact` | agreement (UI: „Was jetzt gilt“, „Festlegung“) | decision, terms, responsibility or open question that applies right now |
 | `board.py`, `web/project-board.js` | board (UI: „Board“) | packages or tasks as cards in columns |
@@ -69,7 +76,7 @@ The rule covers names only. Interface texts are still needed in German and Engli
 | `baseline`, `target`, `planned_days` | baseline (UI: „Ausgangswert“), target („Zielwert“), person-days („Personentage“) | fields of indicator and work package |
 | `objective` | goal of the project (UI: „Ziel des Projekts“) | the one sentence shared by the plan and the pin board |
 | `offer.py`, `web/project-window.*` | offer (UI: „Angebot“), costing („Kalkulation“) | price from days, daily rate and expenses; the text of the offer and of the time sheet |
-| `document_version` | version (UI: „Fassung“) | an offer, change request, time sheet or report as it was when it was saved |
+| `document_version` | version (UI: „Version“) | an offer, change request, time sheet or report as it was when it was saved |
 | `time_entry`, `effort` | effort (UI: „Aufwand“), time sheet („Leistungsnachweis“) | days worked per package, and what is still needed |
 | `time_booking.py`, `web/reporting.js` | booking of hours (UI: „Reporting“) | duration, rounding, week and month, reading of a spoken sentence |
 | `kind` of a `work_package` | package (UI: „Arbeitspaket“), category („Kategorie“) | one tree for offer, board and booking; hours are booked on the lowest level |

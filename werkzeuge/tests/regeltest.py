@@ -24,6 +24,7 @@ import aufgaben  # noqa: E402
 import beispiel  # noqa: E402
 import bilanz  # noqa: E402
 import cockpit as c  # noqa: E402
+import controlling  # noqa: E402
 import daten  # noqa: E402
 import einrichtung  # noqa: E402
 import einsortieren as es  # noqa: E402
@@ -42,6 +43,7 @@ import quellenvorschlag as qv  # noqa: E402
 import server  # noqa: E402
 import topics  # noqa: E402
 import unterwegs  # noqa: E402
+import vorlagen  # noqa: E402
 import vorschlag  # noqa: E402
 import workplace  # noqa: E402
 
@@ -1328,7 +1330,10 @@ class ProjectPlan(Basis):
         o = offer.snapshot(v, {"name": "Alex Beispiel"}, 1)
         rid = self.do(lambda k: pp.add_version(k, "Strategie", "offer", o["number"], o, o["costs"]["net"]))
         self.assertEqual(self.do(lambda k: pp.set_version_status(k, "Strategie", rid, "accepted")) or "Beauftragt", "Beauftragt")
-        self.save("work_package", {"planned_days": 5}, a)
+        with self.assertRaisesRegex(Exception, "Änderungen"):          # agreed: days change through a change request only
+            self.save("work_package", {"planned_days": 5}, a)
+        for name, days in (("Teil A", 3), ("Teil B", 2)):              # dividing the work is free
+            self.save("work_package", {"name": name, "planned_days": days, "parent_id": a})
         v = self.view()
         self.assertEqual(self.do(lambda k: pp.version_content(k, "Strategie", rid))["content"]["costs"]["net"], 235000)
         self.assertEqual(v["offer"]["difference"]["days"], 2.5)
@@ -1790,7 +1795,7 @@ class Quellenvorschlaege(Basis):
 
 
 class Arbeitsbilanz(unittest.TestCase):
-    """Einträge zählen nur mit festem Datum, Dokumente nur einmal je Fassung."""
+    """Einträge zählen nur mit festem Datum, Dokumente nur einmal je Version."""
     HEUTE = dt.date(2026, 1, 14)
 
     def setUp(self):
@@ -2291,6 +2296,27 @@ class TopicsAndRegions(unittest.TestCase):
                 self.assertIn(x, new)
 
 
+class SharedFolder(unittest.TestCase):
+    """The folder for terms, evidence and templates is found again and never lies outside the vault."""
+
+    def test_place(self):
+        for projects, others, want in (("Projekte", (), "Controlling"), ("03 Projekte", ("04 Personen", "05 Ressourcen"), "06 Controlling"),
+                                       ("03 Projekte", ("05 Ressourcen",), "04 Controlling"), ("03 Projekte", ("04 Personen", "09 Controlling"), "09 Controlling")):
+            with tempfile.TemporaryDirectory() as t, mock.patch.dict(c.PATHS, projects=projects):
+                for n in (projects,) + others:
+                    (Path(t) / n).mkdir()
+                self.assertEqual(vorlagen.shared_dir(Path(t), {}), want)
+                self.assertFalse((Path(t) / want).exists() and want not in others)
+                (Path(t) / want).mkdir(exist_ok=True)
+                self.assertEqual(vorlagen.shared_dir(Path(t), {}), want)
+                self.assertEqual(vorlagen.shared_dir(Path(t), {"app": {"controlling": {"folder": "\\Büro\\Unterlagen\\"}}}), "Büro/Unterlagen")
+
+    def test_only_in_the_vault(self):
+        for v in ("../weg", "C:/Unterlagen", "a/../../b"):
+            with self.assertRaises(ValueError):
+                controlling.clean({"folder": v})
+
+
 class GithubUpdate(unittest.TestCase):
     """„Nach Update suchen“ ohne eingetragene Quelle brach mit „Keine Update-Quelle eingestellt“ ab."""
 
@@ -2409,17 +2435,17 @@ class GithubUpdate(unittest.TestCase):
             with self.assertRaises(gu.UpdateError):
                 gu.download(rel, server.DATA_DIR)
             self.assertFalse((server.DATA_DIR / "update").exists())
-        self.data = self.package("98.0.0")      # Inhalt passt nicht zur angekündigten Fassung
+        self.data = self.package("98.0.0")      # Inhalt passt nicht zur angekündigten Version
         with self.assertRaises(gu.UpdateError):
             gu.download(gu.latest(), server.DATA_DIR)
 
 
 class ReleaseNotes(unittest.TestCase):
-    """Neuerungen nach einem Update: genau einmal, mit allen übersprungenen Fassungen, nicht nach einer frischen Installation."""
+    """Neuerungen nach einem Update: genau einmal, mit allen übersprungenen Versionen, nicht nach einer frischen Installation."""
     TEXT = "# Titel\r\n\r\n## Neu in 2.4.0\r\n\r\nKurz gesagt.\r\n\r\n- **A:** eins\r\n- zwei\r\n\r\n## Neu in 2.3.10\r\n- drei\r\n## Neu in 2.3.9: Untertitel\r\n- vier\r\n## Lizenz\r\n- fünf\r\n"
 
     def start(self, version, state, config='{"vault_path": "/tmp/x"}', backups=()):
-        """Startet mit diesem Stand und liefert die gezeigten Fassungen, None heißt: kein Fenster."""
+        """Startet mit diesem Stand und liefert die gezeigten Versionen, None heißt: kein Fenster."""
         d = Path(tempfile.mkdtemp(prefix="wp-release-"))
         (d / "LIESMICH.md").write_bytes(self.TEXT.encode("utf-8"))
         (d / "config.json").write_text(config, encoding="utf-8")
@@ -2472,7 +2498,7 @@ class ReleaseNotes(unittest.TestCase):
         L = server.release_notes.parse((root / "LIESMICH.md").read_text(encoding="utf-8"))
         self.assertEqual(L[0]["version"], (root / "version.txt").read_text(encoding="utf-8").strip())
         en = (root / "web" / "i18n" / "en.js").read_text(encoding="utf-8")
-        self.assertEqual([x for x in L[0]["intro"] + L[0]["items"] if json.dumps(x, ensure_ascii=False) + ":" not in en], [], "Neuerung ohne englische Fassung in en.js")
+        self.assertEqual([x for x in L[0]["intro"] + L[0]["items"] if json.dumps(x, ensure_ascii=False) + ":" not in en], [], "Neuerung ohne Übersetzung in en.js")
 
 
 if __name__ == "__main__":

@@ -141,16 +141,23 @@ def gaps(v):
             out.append([t, "order", "f-plan-" + f])
     if not p.get("day_rate_cents"):
         out.append(["Tagessatz", "costs", "f-plan-day_rate_cents"])
-    if not p.get("offer_valid_until"):
-        out.append(["Gültig bis", "contract", "f-plan-offer_valid_until"])
+    if not p.get("offer_valid_until") and not VALID_DAYS:
+        out.append(["Gültig bis", "tender", "f-plan-offer_valid_until"])
     for f, t in (("planned_days", "Personentage"), ("result", "Ergebnis"), ("done_when", "„Fertig, wenn“")):
         L = [a for a in v["packages"] if not a[f]]
         if L:
             out.append(["%s bei %s" % (t, "einem Paket" if len(L) == 1 else "%d Paketen" % len(L)), "packages", "f-%s-%s" % (L[0]["id"], f)])
     c = v["costs"]
     if c["fixed"] and c["payments"] and c["payment_percent"] != 100:
-        out.append(["Zahlungen ergeben %s %%" % num(c["payment_percent"]), "contract", "payments"])
+        out.append(["Zahlungen ergeben %s %%" % num(c["payment_percent"]), "costs", "payments"])
     return out
+
+
+VALID_DAYS = 0              # how long a new offer counts when the project says nothing, from Einstellungen › Controlling (controlling.apply)
+
+
+def valid_until(day):
+    return (dt.date.fromisoformat(day) + dt.timedelta(days=VALID_DAYS)).isoformat() if VALID_DAYS else ""
 
 
 def snapshot(v, sender, version, today=None):
@@ -162,7 +169,7 @@ def snapshot(v, sender, version, today=None):
                 who.setdefault(n, next((x["role"] or x["position"] or "" for x in v["people"] if x["name"] == n), ""))
     keep = ("id", "number", "name", "description", "result", "done_when", "client_input", "out_of_scope", "starts_on", "ends_on")
     price = {r["id"]: r for r in v["costs"]["rows"]}
-    return {"number": p.get("offer_number") or v["offer"]["number"], "version": version, "date": p.get("offer_date") or (today or dt.date.today()).isoformat(), "valid_until": p.get("offer_valid_until") or "",
+    return {"number": p.get("offer_number") or v["offer"]["number"], "version": version, "date": p.get("offer_date") or (today or dt.date.today()).isoformat(), "valid_until": p.get("offer_valid_until") or valid_until(p.get("offer_date") or (today or dt.date.today()).isoformat()),
             "sender": sender, "client": v["project"]["kunde"], "contact": p.get("contact") or "", "project": v["project"]["name"], "hide": [x for x in str(p.get("offer_hide") or "").split(",") if x in PARTS],
             "contract_type": p.get("contract_type") or "service", "billing_type": p.get("billing_type") or "effort", "team": [{"name": n, "role": r} for n, r in who.items()],
             "packages": [dict({f: a[f] for f in keep}, optional=bool(a["optional"]), days=a["planned_days"], sum=price[a["id"]]["sum"]) for a in of_main(v)],
@@ -178,7 +185,7 @@ def blocks(o):
     show = lambda part: part not in o["hide"]
     need = lambda t, missing: ["p", t] if t else ["gap", missing]
     B += [["two", [x for x in (o["client"], o["contact"]) if x], [x for x in (o["sender"].get("name"), o["sender"].get("company")) if x] +
-           ["Angebot %s, Fassung %d" % (o["number"], o["version"]), day(o["date"])]], ["title", "Angebot"], ["subtitle", o["project"]]]
+           ["Angebot %s, Version %d" % (o["number"], o["version"]), day(o["date"])]], ["title", "Angebot"], ["subtitle", o["project"]]]
     B += [["h1", "Ausgangslage und Ziel"], need(o["background"], "Ausgangslage fehlt noch."), need(o["objective"], "Ziel des Projekts fehlt noch.")]
 
     def package(a):

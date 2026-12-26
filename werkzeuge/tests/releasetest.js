@@ -9,8 +9,8 @@ const seen = () => JSON.parse(fs.readFileSync(path.join(DIR, "data", "state.json
  const open = async () => { await p.goto(URL_); await p.waitForFunction(() => { try { return !!S && $("#ldr").classList.contains("off") } catch(e){ return false } }, null, {timeout: 60000}) };
  const win = p.locator("#dlg .relh"), lang = l => p.evaluate(x => API("/api/settings", {app: {lang: x}}), l), shown = () => p.evaluate(() => $("#ovl").classList.contains("on"));
  await open(); await win.waitFor({timeout: 10000}); const version = await p.evaluate(async () => (await API("/api/settings")).version), text = await p.innerText("#dlg");
- ok("Das Fenster nennt die neue und die vorige Fassung", text.includes("Neu in work/place " + version) && text.includes("von 2.2.0 auf " + version), text);
- ok("Übersprungene Fassungen stehen darunter, 2.2.0 nicht", await p.evaluate(() => { const t = $$("#dlg details summary").map(x => x.textContent); return t.includes("Fassung 2.3.0") && !t.includes("Fassung 2.2.0") }));
+ ok("Das Fenster nennt die neue und die vorige Version", text.includes("Neu in work/place " + version) && text.includes("von 2.2.0 auf " + version), text);
+ ok("Übersprungene Versionen stehen darunter, 2.2.0 nicht", await p.evaluate(() => { const t = $$("#dlg details summary").map(x => x.textContent); return t.includes("Version 2.3.0") && !t.includes("Version 2.2.0") }));
  ok("Hervorhebungen sind formatiert", !(await p.evaluate(() => $("#dlg").textContent)).includes("**") && await p.locator("#dlg .rel li b").count() > 0);
  await p.screenshot({path: path.join(OUT, "release-de.png")});
  await p.locator("#dlg details summary").first().click(); await p.waitForTimeout(200); ok("Der Knopf bleibt sichtbar", await p.locator('#dlg .bb [data-act="dlgClose"]').isVisible()); await p.screenshot({path: path.join(OUT, "release-open.png")});
@@ -20,6 +20,6 @@ const seen = () => JSON.parse(fs.readFileSync(path.join(DIR, "data", "state.json
  await p.click('#dlg .bb [data-act="dlgClose"]'); await p.waitForTimeout(800); ok("Geschlossen heißt gesehen", seen() === version, seen());
  await p.evaluate(() => load(true)); await p.waitForTimeout(1200); ok("Kein zweites Mal in derselben Sitzung", !(await shown()));
  await lang("de"); await open(); await p.waitForTimeout(1200); ok("Kein zweites Mal nach dem Neuladen", !(await shown()));
- await p.evaluate(() => { stTab = "ueber"; go("einstellungen") }); await p.click('[data-act="relNotes"]'); await win.waitFor(); ok("Einstellungen zeigen die letzten zehn Fassungen", await p.locator("#dlg details").count() === 9);
+ await p.evaluate(() => { stTab = "ueber"; go("einstellungen") }); await p.click('[data-act="relNotes"]'); await win.waitFor(); ok("Einstellungen zeigen die letzten zehn Versionen", await p.locator("#dlg details").count() === 9);
  await p.keyboard.press("Escape"); await p.waitForTimeout(200); ok("Esc schließt", !(await shown()));
  await b.close(); console.log(errors ? errors + " Fehler" : "Alles in Ordnung"); process.exit(errors ? 1 : 0) })().catch(e => { console.error(e); process.exit(1) });

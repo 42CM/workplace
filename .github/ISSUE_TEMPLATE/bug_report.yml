@@ -29,7 +29,7 @@ body:
   - type: input
     id: version
     attributes:
-      label: work/place version / Fassung
+      label: work/place version / Version
       description: "Settings › About & update / Einstellungen › Über & Update"
     validations:
       required: true

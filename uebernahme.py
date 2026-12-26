@@ -22,10 +22,10 @@ import cockpit as c
 import daten
 import kern as K
 
-PHASE_MAP = {"aktiv": "Beauftragt", "beauftragt": "Beauftragt", "laufend": "Beauftragt", "angebot": "Angebot", "idee": "Idee",
-             "gespräch": "Gespräch", "pausiert": "pausiert", "ruht": "pausiert", "abgeschlossen": "abgeschlossen",
-             "erledigt": "abgeschlossen", "archiv": "abgeschlossen", "done": "abgeschlossen", "fertig": "abgeschlossen",
-             "active": "Beauftragt", "offen": "Idee", "gelegentlich": "Beauftragt"}
+PHASE_MAP = {"aktiv": "In Arbeit", "beauftragt": "Beauftragt", "laufend": "In Arbeit", "in arbeit": "In Arbeit", "angebot": "Angebot", "idee": "Idee",
+             "gespräch": "Gespräch", "pausiert": "Pausiert", "ruht": "Pausiert", "abgenommen": "Abgenommen", "abgeschlossen": "Abgeschlossen",
+             "erledigt": "Abgeschlossen", "archiv": "Abgeschlossen", "done": "Abgeschlossen", "fertig": "Abgeschlossen",
+             "active": "In Arbeit", "offen": "Idee", "gelegentlich": "Beauftragt"}
 # Typ in Institutionen.md → Beziehung in der Datenbank
 ART_MAP = {"kommune": "kunde", "kreis": "kunde", "land": "kunde", "bund": "kunde", "kunde": "kunde", "partner": "partner",
            "netzwerk": "netzwerk", "verband": "netzwerk", "firma": "partner", "unternehmen": "partner", "team": "intern",

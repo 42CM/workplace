@@ -8,7 +8,7 @@ HEAD = re.compile(r"^## Neu in (\d+(?:\.\d+)*)\s*(?::\s*(.*))?$")
 
 
 def parse(text):
-    """Text von LIESMICH.md -> [{"version", "intro": [Absätze], "items": [Punkte]}], neueste Fassung zuerst."""
+    """Text von LIESMICH.md -> [{"version", "intro": [Absätze], "items": [Punkte]}], neueste Version zuerst."""
     out, cur = [], None
     for line in text.splitlines():
         m = HEAD.match(line)
@@ -27,7 +27,7 @@ def parse(text):
 
 
 def between(sections, key, since, upto):
-    """Alle Fassungen nach `since` bis einschließlich `upto`. Ohne `since` nur `upto` selbst. `key` macht Nummern vergleichbar."""
+    """Alle Versionen nach `since` bis einschließlich `upto`. Ohne `since` nur `upto` selbst. `key` macht Nummern vergleichbar."""
     if not since:
         return [s for s in sections if key(s["version"]) == key(upto)]
     return [s for s in sections if key(since) < key(s["version"]) <= key(upto)]

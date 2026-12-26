@@ -61,8 +61,11 @@ import project_picture
 import release_notes
 import consistency
 import contracts
+import controlling
+import project_finance
 import project_plan
 import project_schema
+import project_status
 import project_reports
 import secrets
 import social
@@ -126,7 +129,7 @@ APP_DEFAULTS = {
     "prep_auto": True, "prep_evening": "17:30", "prep_from": "06:30", "prep_until": "21:00",
     "whisper_model": "small", "claude_target": "cowork", "hotkeys_on": True,
     "update_source": "",
-    "update_every": "daily",    # wie oft work/place selbst nach einer neuen Fassung sieht: daily, weekly, monthly oder off. Installiert wird nur auf Klick
+    "update_every": "daily",    # wie oft work/place selbst nach einer neuen Version sieht: daily, weekly, monthly oder off. Installiert wird nur auf Klick
     "routines": {},
     # Profil und Gewohnheiten (bei der Einrichtung gesetzt)
     "user_name": "", "user_role": "",
@@ -135,6 +138,8 @@ APP_DEFAULTS = {
     "style_file": "", "daily_subfolders": True,
     # Vorlagen und Werkstatt
     # Rechnungen (ab 2.3.0): eigene Angaben, Steuernummer und Bankverbindung stehen nur hier in der lokalen config.json
+    "controlling": {},          # Einstellungen › Controlling, Felder und Startwerte in controlling.py
+    "status_bar": True,         # Statusleiste oben im Projekt; aus: Auswahlfeld neben dem Projektnamen
     "invoice_sender": {}, "invoice_format": "JJJJ-NNN", "invoice_start": 1, "invoice_start_year": 0,
     "company": "", "tpl_dir": "", "tpl_roles": {}, "doc_pdf": True, "doc_model": "sonnet",
     "no_client_folders": ["Eigene Projekte", "Intern", "Privat"],
@@ -1173,7 +1178,7 @@ _claude = {"status": "unbekannt", "checked": None, "message": "", "checking": Fa
 # Die Prüfung läuft in zwei Schritten (ab 2.0.70):
 # 1. „claude auth status“ antwortet in Sekunden und ohne Internet: Ist das Programm da, ist jemand angemeldet?
 # 2. Ein kurzer Testlauf fragt die KI wirklich. Erst wenn sie antwortet, steht „bereit“ in der App.
-# Ältere Fassungen des KI-Programms kennen Schritt 1 nicht, dann zählt nur der Testlauf.
+# Ältere Versionen des KI-Programms kennen Schritt 1 nicht, dann zählt nur der Testlauf.
 KI_FEHLER = [
     (r"usage limit|rate.?limit|limit reached|quota|weekly limit|hour limit", "fehler",
      "Das Nutzungslimit des Claude-Abos ist gerade erreicht. Später läuft es von selbst weiter."),
@@ -1463,7 +1468,7 @@ def claude_login():
     vault = load_cfg()["vault_path"]
     if _claude.get("auth_cmd") is None:
         _claude["auth_cmd"] = ki_auth_status(exe) is not None
-    neu = bool(_claude.get("auth_cmd"))     # neuere Fassungen: „claude auth login“ öffnet direkt den Browser
+    neu = bool(_claude.get("auth_cmd"))     # neuere Versionen: „claude auth login“ öffnet direkt den Browser
     if IS_WIN:
         # Eine kleine Befehlsdatei vermeidet Probleme mit Anführungszeichen in Pfaden mit Leerzeichen
         bat = DATA_DIR / "logs" / "claude-anmelden.cmd"
@@ -1494,7 +1499,7 @@ def claude_login():
         a = ki_auth_status(exe)
         if a is not None:
             return bool(a.get("loggedIn"))
-        claude_check(block=True)            # alte Fassung: nur der Testlauf zeigt die Anmeldung
+        claude_check(block=True)            # alte Version: nur der Testlauf zeigt die Anmeldung
         return _claude["status"] == "ok"
     _ki_wait("login", angemeldet, 3 if neu else 30, 10 * 60)
 
@@ -1516,7 +1521,7 @@ def enqueue(kind, payload, front=False):
 
 
 def routine_prompt(name):
-    """Eigene Fassung im Datenordner (routinen/) hat Vorrang vor der mitgelieferten."""
+    """Eigene Version im Datenordner (routinen/) hat Vorrang vor der mitgelieferten."""
     if not re.fullmatch(r"[A-Za-z0-9_-]{1,60}", str(name)):
         raise c.Conflict("Unbekannte Routine")
     own = DATA_DIR / "routinen" / (name + ".md")
@@ -1578,7 +1583,7 @@ def prep_prompt_for(e, renew=False):
             "PROJEKT": e.get("project") or "–", "PERSONEN": ", ".join(e.get("persons") or []) or "–",
             "HINWEISE": ("\n".join("- " + hint_line(h) for h in hs) or "Keine.") + kunden_kontext(e),
             "VORHANDEN": ("Liegt in `%s/Briefings/` schon eine Vorbereitung mit `termin: %s`, lies sie und lege eine "
-                          "neue, aktualisierte Fassung an. Die alte Datei bleibt unverändert." % (c.PATHS["cockpit"], e["start"][:16])) if renew else
+                          "neue, aktualisierte Version an. Die alte Datei bleibt unverändert." % (c.PATHS["cockpit"], e["start"][:16])) if renew else
                          ("Liegt in `%s/Briefings/` (inkl. Unterordner) schon eine Datei mit `termin: %s` im Frontmatter, "
                           "brich ab und antworte „Vorbereitung existiert schon“." % (c.PATHS["cockpit"], e["start"][:16])),
             "ZUSATZ": " (aktualisiert %s)" % dt.datetime.now().strftime("%d.%m. %H%M") if renew else ""}
@@ -2107,7 +2112,7 @@ def contract_files(vault, v):
 
 
 def plan_view(cfg, vault, name, look=None):
-    ui = ui_get(wait=False) or {}
+    ui, start = ui_get(wait=False) or {}, controlling.apply(cfg)
 
     def read(k):
         v = project_plan.view(k, name)
@@ -2129,6 +2134,9 @@ def plan_view(cfg, vault, name, look=None):
         at = look if isinstance(look, dict) else {}
         v["look"] = time_booking.look(v, str(at.get("day") or ""), str(at.get("person") or ""))
         v["next_number"] = invoices.next_number(k, invoice_numbers(cfg))
+        if not v["contracts"]:                  # nobody has to create a contract first, the pages show an empty one
+            v["contracts"], v["main"] = [contracts.blank(k, v)], {"id": contracts.BLANK, "kind": "time", "minutes_per_day": 480, "rounding_minutes": 15}
+            v["finance"] = project_finance.view(v)
         return project_plan.review(k, v)
     v = workplace.kern_read(vault, read)
     if not v["plan"].get("objective") and v["plan"].get("objective_note") is None and v["project"]["path"]:      # vor dem ersten Eintrag: Ziel von der Pinnwand zeigen
@@ -2137,9 +2145,12 @@ def plan_view(cfg, vault, name, look=None):
         except (OSError, c.Conflict):
             pass
     v["preview"] = offer.blocks(offer.snapshot(v, plan_sender(cfg), v["offer"]["version"]))
-    v["report"] = project_reports.final_report(v, v["evaluations"][0] if v["evaluations"] else None, plan_sender(cfg), project_plan.reached)
+    v["report"] = project_reports.final_report(v, next((x for x in v["evaluations"] if x["kind"] != "interim"), None), plan_sender(cfg), project_plan.reached)
+    v["interim_reports"] = {x["id"]: {"title": project_reports.interim_title(x), "blocks": project_reports.final_report(v, x, plan_sender(cfg), project_plan.reached)} for x in v["evaluations"] if x["kind"] == "interim"}
     v["templates"] = [{"rel": f["rel"], "name": f["name"]} for f in offer_templates(vault, cfg, v["project"]["kunde"])]
     v["me"] = (cfg["app"].get("user_name") or "").strip()
+    v["start"] = {"valid_days": start["valid_days"], "texts": start["texts"]}
+    v["internal"] = workplace.label_of(vault, v["project"]["path"]) != ""
     v["folders"] = contract_files(vault, v)
     own = invoice_sender(cfg)
     v["invoice_setup"] = {"missing": [g["text"] for g in invoices.gaps(invoices.EMPTY | {"seller": own}) if g["at"] == "sender"], "small_business": own["small_business"]}
@@ -2200,7 +2211,7 @@ def offer_templates(vault, cfg, client=""):
     """Word templates for the offer: the own ones first, then those of the client."""
     tpl = vorlagen.status(vault, cfg, client)
     L = [f for part in ("own", "kunde") for f in (tpl.get(part) or {}).get("files") or [] if f["rel"].lower().endswith((".dotx", ".docx"))]
-    return sorted(L, key=lambda f: f["role"] != "angebot" and "angebot" not in f["name"].lower())
+    return sorted(L, key=lambda f: f["role"] != "angebot" and "angebot" not in f["rel"].lower())
 
 
 def offer_file(vault, cfg, k, name, title, blocks, template="", folder="", text=None):
@@ -2242,7 +2253,7 @@ def offer_act(cfg, vault, name, op, s):
             if not [a for a in v["packages"] if not a["optional"]]:
                 raise c.Conflict("Ein Angebot braucht mindestens ein Arbeitspaket.")
             o = offer.snapshot(v, plan_sender(cfg), v["offer"]["version"])
-            title = "Angebot %s %s Fassung %d" % (o["project"], o["number"], o["version"])
+            title = "Angebot %s %s Version %d" % (o["project"], o["number"], o["version"])
             rel = offer_file(vault, cfg, k, name, title, offer.blocks(o), v["plan"].get("offer_template") or "")
             try:
                 rid = project_plan.add_version(k, name, "offer", o["number"], o, o["costs"]["net"], rel)
@@ -2255,7 +2266,7 @@ def offer_act(cfg, vault, name, op, s):
             if x["kind"] != "offer":
                 raise c.Conflict("Dieses Dokument bitte neu erstellen.")
             o = x["content"]
-            rel = offer_file(vault, cfg, k, name, "Angebot %s %s Fassung %d" % (o["project"], o["number"], o["version"]), offer.blocks(o), v["plan"].get("offer_template") or "")
+            rel = offer_file(vault, cfg, k, name, "Angebot %s %s Version %d" % (o["project"], o["number"], o["version"]), offer.blocks(o), v["plan"].get("offer_template") or "")
             project_plan.set_version_file(k, name, s("id"), rel)
             return {"id": s("id"), "file": rel}
         if op == "offer_status":
@@ -2268,8 +2279,10 @@ def offer_act(cfg, vault, name, op, s):
                     raise c.Conflict("Eintrag nicht gefunden. Bitte neu laden.")
                 kind, number, title, B = "change", "Änderung %d" % x["number"], "Änderungsantrag %d %s" % (x["number"], v["project"]["name"]), project_reports.change_request(v, x, who)
             else:
-                ev = v["evaluations"][0] if v["evaluations"] else None
-                kind, number = "final", project_reports.KINDS[(ev or {}).get("kind") or "final"]
+                ev = next((x for x in v["evaluations"] if x["id"] == s("id") or not s("id") and x["kind"] != "interim"), None)
+                if s("id") and not ev:
+                    raise c.Conflict("Bericht nicht gefunden. Bitte neu laden.")
+                kind, number = "final", project_reports.interim_title(ev) if ev and ev["kind"] == "interim" else project_reports.KINDS[(ev or {}).get("kind") or "final"]
                 title, B = "%s %s" % (number, v["project"]["name"]), project_reports.final_report(v, ev, who, project_plan.reached)
             rel = offer_file(vault, cfg, k, name, title, B, tpl)
             return {"id": project_plan.add_version(k, name, kind, number, {"blocks": B}, None, rel), "file": rel}
@@ -2287,7 +2300,7 @@ def offer_act(cfg, vault, name, op, s):
 
 
 BOOKING = ("book", "book_copy")
-INVOICING = ("invoice_new", "invoice_edit", "invoice_line", "invoice_drop", "invoice_issue", "invoice_cancel", "invoice_pay", "invoice_sent", "invoice_files", "invoice_pdf")
+INVOICING = ("invoice_new", "invoice_edit", "invoice_amounts", "invoice_line", "invoice_drop", "invoice_issue", "invoice_cancel", "invoice_pay", "invoice_sent", "invoice_files", "invoice_pdf")
 REQUESTS = ("request_new", "request_edit", "request_drop", "request_status", "request_withdraw", "request_word")
 EVIDENCE = ("evidence_save", "evidence_remove", "evidence_use")
 
@@ -2318,6 +2331,13 @@ def book_act(k, name, op, s, data):
     return {"id": new, "note": note}
 
 
+def invoice_template(cfg, vault):
+    """The Word file from the folder „Rechnungsvorlagen“ an invoice is written into: the one changed last. "" writes a plain page."""
+    d = shared_folder(cfg, vault, "invoice_templates")
+    L = [f for f in d.iterdir() if f.is_file() and f.suffix.lower() in (".docx", ".dotx") and not f.name.startswith(("~$", "."))] if d.is_dir() else []
+    return max(L, key=lambda f: f.stat().st_mtime).relative_to(vault).as_posix() if L else ""
+
+
 def invoice_files(vault, cfg, k, name, rid):
     """Word file, electronic invoice and timesheet of an issued invoice, from its frozen content. Existing files stay, missing ones are written again."""
     pid = project_plan.project_id(k, name)
@@ -2327,7 +2347,11 @@ def invoice_files(vault, cfg, k, name, rid):
     missing = lambda f: not r[f] or not (vault / r[f]).is_file()
     made = {}
     if missing("file_path"):
-        made["file_path"] = offer_file(vault, cfg, k, name, ("Stornorechnung " if o.get("cancels") else "Rechnung ") + title, invoices.blocks(o), folder=folder)
+        head = ("Stornorechnung" if o.get("cancels") else invoices.KINDS[o["kind"]] if o.get("kind", "single") != "single" else "Rechnung") + " " + title
+        try:
+            made["file_path"] = offer_file(vault, cfg, k, name, head, invoices.blocks(o), invoice_template(cfg, vault), folder=folder)
+        except c.Conflict:              # a template Word cannot use must not stop an issued invoice
+            made["file_path"] = offer_file(vault, cfg, k, name, head, invoices.blocks(o), folder=folder)
     if missing("xml_path"):
         made["xml_path"] = offer_file(vault, cfg, k, name, "E-Rechnung " + title, None, folder=folder, text=r["xml"])
     if sheet and missing("sheet_path"):
@@ -2342,9 +2366,12 @@ def invoice_act(cfg, vault, name, op, s, req, data):
         rid = s("id")
         if op == "invoice_new":
             keys = [str(x) for x in req["keys"]] if isinstance(req.get("keys"), list) else None
-            return {"id": invoices.create(k, name, s("contract"), s("source"), s("from"), s("to"), keys, invoice_sender(cfg)["small_business"])}
+            return {"id": invoices.create(k, name, s("contract"), s("source"), s("from"), s("to"), keys, invoice_sender(cfg)["small_business"], s("kind") or "single",
+                                           req.get("shares") if isinstance(req.get("shares"), dict) else None, [str(x) for x in req["entries"]] if isinstance(req.get("entries"), list) else None)}
         if op == "invoice_edit":
             return {"id": invoices.edit(k, name, rid, data) or rid}
+        if op == "invoice_amounts":
+            return {"id": invoices.take_over(k, name, rid) or rid}
         if op == "invoice_line":
             return {"id": rid, "line": invoices.edit_line(k, name, rid, s("line"), data)}
         if op == "invoice_drop":
@@ -2413,9 +2440,33 @@ def evidence_act(vault, op, s, req, data, name=""):
     return workplace.kern_read(vault, run)
 
 
-def evidence_dir(vault):
-    """Files of evidence belong to no project, so they have a folder of their own."""
-    return vault / c.PATHS["cockpit"] / ("Evidence" if ui_lang() == "en" else "Nachweise")
+def shared_folder(cfg, vault, key):
+    """One of the folders for all projects (controlling.FOLDERS). They lie in one folder of their own (vorlagen.shared_dir)."""
+    return vault / vorlagen.shared_dir(vault, cfg) / dict(controlling.FOLDERS)[key]
+
+
+def evidence_dir(cfg, vault):
+    """Files of evidence belong to no project. New ones go to the shared folder as soon as it exists, earlier ones stay where they are."""
+    d = shared_folder(cfg, vault, "evidence")
+    return d if d.is_dir() else vault / c.PATHS["cockpit"] / ("Evidence" if ui_lang() == "en" else "Nachweise")
+
+
+def shared_folders(cfg, vault):
+    """The folders for all projects with their files. Nothing is created here."""
+    def files(d):
+        return [{"name": f.name, "path": f.relative_to(vault).as_posix(), "day": dt.date.fromtimestamp(f.stat().st_mtime).isoformat(), "word": f.suffix.lower() in (".docx", ".dotx")}
+                for f in sorted(d.iterdir(), key=lambda f: f.name.casefold()) if f.is_file() and not f.name.startswith((".", "~$"))][:200] if d.is_dir() else []
+    out = [{"key": x, "name": n, "path": shared_folder(cfg, vault, x).relative_to(vault).as_posix(), "exists": shared_folder(cfg, vault, x).is_dir(), "files": files(shared_folder(cfg, vault, x))} for x, n in controlling.FOLDERS]
+    return {"base": vorlagen.shared_dir(vault, cfg), "ready": all(x["exists"] for x in out), "of": out}
+
+
+def shared_folders_make(cfg, vault):
+    """Create the missing folders. Only on a click of the person; existing files are never moved."""
+    for x, _ in controlling.FOLDERS:
+        d = shared_folder(cfg, vault, x)
+        if not c.inside(vault, d):
+            raise c.Conflict("Der gemeinsame Ordner liegt nicht im Vault. Bitte unter Einstellungen › Controlling › Ordner prüfen.")
+        d.mkdir(parents=True, exist_ok=True)
 
 
 def task_key(t):
@@ -2560,6 +2611,18 @@ def plan_act(cfg, req):
     data = req.get("data") if isinstance(req.get("data"), dict) else {}
     ids = [str(x) for x in req.get("ids") or []] if isinstance(req.get("ids"), list) else []
     new, notes = None, False
+    controlling.apply(cfg)
+    if s("id").startswith(contracts.START_ID):          # a start value for a rate, shown before there is a contract
+        def first_rate(k):
+            L = project_plan._rows(k, "SELECT id FROM rate WHERE contract_id = ? AND deleted IS NULL ORDER BY created, rowid", main_contract(k, name))
+            i = int(s("id")[len(contracts.START_ID):] or 0)
+            return L[i]["id"] if i < len(L) else ""
+        req = dict(req, id=workplace.kern_read(vault, first_rate))
+        s = lambda key: str(req.get(key) or "")
+    if contracts.BLANK in (s("contract"), data.get("contract_id"), data.get("parent_id")) or s("id") == contracts.BLANK:      # first value for a project without a contract
+        first = workplace.kern_read(vault, lambda k: main_contract(k, name))
+        req, data = dict(req, **{f: first for f in ("id", "contract") if req.get(f) == contracts.BLANK}), {f: first if f in ("contract_id", "parent_id") and x == contracts.BLANK else x for f, x in data.items()}
+        s = lambda key: str(req.get(key) or "")
     if op == "view":
         if _aufr["sig"] is None:
             aufr_summary(vault)
@@ -2571,7 +2634,7 @@ def plan_act(cfg, req):
             return {"parsed": time_booking.understand(s("text"), L, sorted({r["name"] for r in k.rows("person")}, key=len, reverse=True))}
         return workplace.kern_read(vault, parse)
     if op == "invoice_propose":
-        return workplace.kern_read(vault, lambda k: invoices.propose(k, project_plan.view(k, name), s("contract"), s("source"), s("from"), s("to"), invoice_sender(cfg)["small_business"]))
+        return workplace.kern_read(vault, lambda k: invoices.propose(k, project_plan.view(k, name), s("contract"), s("source"), s("from"), s("to"), invoice_sender(cfg)["small_business"], s("kind") or "single"))
     if op == "invoice_show":
         return workplace.kern_read(vault, lambda k: invoices.show(k, name, s("id"), invoice_sender(cfg), invoice_numbers(cfg)))
     if op == "request_show":
@@ -2619,7 +2682,7 @@ def plan_act(cfg, req):
         if s("strand"):
             workplace.kern_read(vault, lambda k: project_plan.set_task(k, name, new, s("strand")))
         notes = True
-    elif op == "state":                         # „Stand“: steht in der Projektnotiz, frühere Fassungen in der Datenbank
+    elif op == "state":                         # „Stand“: steht in der Projektnotiz, frühere Texte in der Datenbank
         rel = workplace.kern_read(vault, lambda k: k.get("projekt", project_plan.project_id(k, name))["notiz_pfad"])
         pin = workplace.read_pin(c.read(c.safe_path(vault, rel)) or "")
         workplace.pin_save(vault, cfg, rel, pin["ziel"], pin["kern"], s("text"))
@@ -2634,8 +2697,15 @@ def plan_act(cfg, req):
     elif op == "offer_show":
         x = workplace.kern_read(vault, lambda k: project_plan.version_content(k, name, s("id")))
         return {"blocks": offer.blocks(x["content"]) if x["kind"] == "offer" else x["content"]["blocks"], "title": x["number"], "version": x["version"]}
+    elif op == "status":                        # Status oder „Pausiert“, steht nur beim Projekt
+        rel = workplace.kern_read(vault, lambda k: k.get("projekt", project_plan.project_id(k, name))["notiz_pfad"])
+        new = workplace.project_status(vault, cfg, rel, s("status"))["phase"]
+        notes = True
     elif op in BOOKING:
+        now = lambda k: k.get("projekt", project_plan.project_id(k, name))["phase"]
+        was = workplace.kern_read(vault, now)
         new = workplace.kern_read(vault, lambda k: book_act(k, name, op, s, data))
+        notes = workplace.kern_read(vault, now) != was                  # mit der ersten Buchung steht „In Arbeit“ auch im Kopf der Notiz
     elif op in INVOICING:
         new = invoice_act(cfg, vault, name, op, s, req, data)
         notes = True
@@ -2653,7 +2723,7 @@ def plan_act(cfg, req):
             tid = task_numbered(vault, name, tid)
             notes = tid not in (s("tid"), s("id"))
         tasks = plan_tasks_create(vault, cfg, name, ids) if op == "accept" else {}
-        notes = notes or bool(tasks)
+        notes = notes or op in ("accept", "undo")
 
         def write(k):
             if op == "save":
@@ -2711,6 +2781,12 @@ def team_person(vault, name, data, anyway):
     return workplace.kern_read(vault, run)
 
 
+def main_contract(k, name):
+    """The main contract of a project, created without any value when there is none. An empty one says the same as none, so it is no step to undo."""
+    with k.lock, k._tx():
+        return contracts.ensure(k, project_plan._Edit(k), project_plan.project_id(k, name))["id"]
+
+
 def contract_folder(vault, name, rid, path):
     """Ordner eines Auftrags festlegen. Ohne Pfad entsteht „Auftrag“ im Projektordner, vorhandene Dateien bleiben, wo sie sind."""
     def run(k):
@@ -2738,22 +2814,33 @@ def contract_folder(vault, name, rid, path):
     return workplace.kern_read(vault, run)
 
 
-def contracts_overview(cfg):
-    """Menüpunkt mit allen Aufträgen, Angeboten und Fristen."""
+def internal_projects(vault):
+    """Names of the projects marked as internal or private. The mark stands in the note of the project."""
+    L = workplace.kern_read(vault, lambda k: [tuple(r) for r in k.db.execute("SELECT name, notiz_pfad FROM projekt WHERE geloescht IS NULL AND notiz_pfad <> ''")])
+    return {name for name, rel in L if workplace.label_of(vault, rel)}
+
+
+def contracts_overview(cfg, req=None):
+    """Menüpunkt „Controlling“: Kennzahlen, Angebote, Aufträge, Rechnungen und Dokumente aller Projekte."""
+    req, start = req or {}, controlling.apply(cfg)
     vault = Path(cfg["vault_path"])
     if not workplace.kern_on(vault):
         raise c.Conflict("Diese Seite braucht die Datenbank. Einrichten unter Einstellungen › Datenbank.")
-    r = workplace.kern_read(vault, lambda k: contracts.overview(k, project_plan.view))
+    skip = internal_projects(vault)
+    r = workplace.kern_read(vault, lambda k: contracts.overview(k, project_plan.view, skip=skip))
     r.update(workplace.kern_read(vault, lambda k: {"billing": invoices.overview(k), "proof": evidence.overview(k)}))
     for x in r["offers"] + r["proof"]["evidence"]:
         x["file"] = bool(x["file_path"]) and (vault / x["file_path"]).is_file()
     for x in r["billing"]["invoices"]:
+        x["files"] = {f: x[f + "_path"] for f in ("file", "xml", "pdf", "sheet") if x[f + "_path"] and (vault / x[f + "_path"]).is_file()}
         if x["state"] in ("open", "part", "late") and x["due_on"]:
             r["coming"].append({"kind": "invoice", "id": x["id"], "text": x["number"], "due_on": x["due_on"], "late": x["state"] == "late", "project": x["project"]})
     for x in r["proof"]["evidence"]:
         if x["state"] in ("soon", "expired"):
             r["coming"].append({"kind": "evidence", "id": x["id"], "text": x["name"], "due_on": x["valid_until"], "late": x["state"] == "expired", "project": x["uses"][0]["project"] if x["uses"] else ""})
+    r["board"] = controlling.dashboard(r, start, dt.date.today().isoformat(), str(req.get("year") or ""), str(req.get("client") or ""), str(req.get("status") or ""))
     r["coming"] = sorted(r["coming"], key=lambda x: x["due_on"])[:40]
+    r["documents"], r["folders"] = controlling.documents(r), shared_folders(cfg, vault)
     r["invoice_setup"] = [g["text"] for g in invoices.gaps(invoices.EMPTY | {"seller": invoice_sender(cfg)}) if g["at"] == "sender"]
     return r
 
@@ -2781,7 +2868,8 @@ def check_fix(cfg, req):
         workplace.kern_sync(vault, cfg)
     else:
         run = {"release": lambda k: consistency.release(k, s("project"), s("table"), s("id"), s("field")), "clear_links": consistency.clear_links,
-               "minutes": lambda k: consistency.fix_minutes(k, s("project"), s("id")), "strand": lambda k: project_plan.merge_strands(k, s("project"), s("id"), s("into"))}.get(op)
+               "minutes": lambda k: consistency.fix_minutes(k, s("project"), s("id")), "strand": lambda k: project_plan.merge_strands(k, s("project"), s("id"), s("into")),
+               "status": lambda k: consistency.choose_status(k, s("id"), s("status"))}.get(op)
         if not run:
             raise c.Conflict("Unbekannte Aktion")
         workplace.kern_read(vault, run)
@@ -2882,7 +2970,7 @@ def ampel():
         red.append({"text": "Ansicht nicht aktuell, der Vault konnte zuletzt nicht gelesen werden: " + _ui["error"][:140],
                     "action": "", "label": ""})
     if update_waiting(cfg):
-        yellow.append({"text": "Fassung %s von work/place liegt bereit." % update_waiting(cfg), "action": "update", "label": "Ansehen"})
+        yellow.append({"text": "Version %s von work/place liegt bereit." % update_waiting(cfg), "action": "update", "label": "Ansehen"})
     st = state_get()
     if st.get("last_fail") and st["last_fail"].get("at", "") >= (now - dt.timedelta(hours=24)).isoformat():
         red.append({"text": "Routine gescheitert: " + st["last_fail"].get("text", "")[:120], "action": "", "label": ""})
@@ -3501,7 +3589,7 @@ def backup_rotation(cfg):
                 keep.add(n)
     if items:
         keep.add(items[0][1])
-    rest = [] if _bk["running"] else sorted(f.name for f in d.glob("*Sicherung *.teil") if f.name.startswith(eigen) and time.time() - f.stat().st_mtime > 3600)   # abgebrochene Läufe älterer Fassungen
+    rest = [] if _bk["running"] else sorted(f.name for f in d.glob("*Sicherung *.teil") if f.name.startswith(eigen) and time.time() - f.stat().st_mtime > 3600)   # abgebrochene Läufe älterer Versionen
     return sorted(keep), [n for _, n in items if n not in keep] + rest
 
 
@@ -5292,7 +5380,7 @@ def office_ki_done(j, p):
     o["msg"] = m[-1][1].strip()[:400] if m else ""
     if not after:
         o["status"] = "fertig"
-        o["msg"] = "Die Datei liegt nach dem Auftrag nicht mehr an ihrer Stelle. „Zurücknehmen“ stellt die Fassung von vorher wieder her."
+        o["msg"] = "Die Datei liegt nach dem Auftrag nicht mehr an ihrer Stelle. „Zurücknehmen“ stellt die Version von vorher wieder her."
     elif j["status"] == "failed" and after != o.get("before"):
         o["status"] = "fertig"
         o["msg"] = ("Der Auftrag ist abgebrochen (%s), die Datei wurde aber schon verändert. Bitte prüfen oder zurücknehmen."
@@ -5467,7 +5555,7 @@ def office_umwandeln(vault, cfg, rel, ziel, quellen=()):
     out = office.uebersetzt_name(f.with_suffix("." + ziel), "Präsentation" if ziel == "pptx" else "Text")
     orel = out.relative_to(vault).as_posix()
     qs = [q for q in dict.fromkeys(str(x) for x in (quellen or [])) if c.inside(vault, vault / q) and (vault / q).is_file()][:8]
-    vorl = [q for q in qs if re.search(r"\.(potx|pptx|dotx|docx)$", q, re.I) and "/Vorlagen/" in "/" + q]
+    vorl = [q for q in qs if re.search(r"\.(potx|pptx|dotx|docx)$", q, re.I) and re.search(r"/(Angebotsv|V)orlagen/", "/" + q)]
     tech = ("python-pptx (falls nötig `pip install python-pptx`). Eine Kernaussage je Folie, höchstens fünf Stichpunkte, Sprechernotizen mit den Details."
             if ziel == "pptx" else "python-docx (falls nötig `pip install python-docx`). Gegliedert mit Überschriften, ganze Sätze, Tabellen wo sinnvoll.")
     prompt = ("Erstelle aus der Datei „%s“ eine neue %s und speichere sie genau unter „%s“. Die Ausgangsdatei bleibt unverändert. %s"
@@ -5503,7 +5591,7 @@ def office_ki_undo(vault, cfg, rel, eid=""):
     cand = [e for e in st["verlauf"] if e.get("trash") and e.get("status") == "fertig" and not e.get("undone")]
     e = next((x for x in cand if x["id"] == eid), None) if eid else (cand[-1] if cand else None)
     if not e:
-        raise c.Conflict("Keine offene Sicherung zu dieser Änderung gefunden. Ältere Fassungen liegen im Papierkorb.")
+        raise c.Conflict("Keine offene Sicherung zu dieser Änderung gefunden. Ältere Versionen liegen im Papierkorb.")
     if st["status"] in ("wartet", "läuft"):
         raise c.Conflict("Die KI arbeitet noch an der Datei.")
     newer = [x for x in cand if x["at"] > e["at"]]
@@ -5960,7 +6048,7 @@ def uw_text(d, text):
 
 def uw_ton_lesen(f):
     """Aufnahme vom Handy (m4a, webm, ogg) in 16-kHz-Mono für die Spracherkennung. Eigene Dekodierung, weil
-    faster-whisper beim Öffnen Schalter an PyAV übergibt, die neuere PyAV-Fassungen nicht mehr kennen."""
+    faster-whisper beim Öffnen Schalter an PyAV übergibt, die neuere PyAV-Versionen nicht mehr kennen."""
     import av
     import numpy as np
     teile = []
@@ -7212,7 +7300,7 @@ _update_try = {"at": 0.0, "busy": False}
 
 
 def update_due(cfg, now):
-    """Ist die nächste selbsttätige Suche nach einer neuen Fassung fällig?"""
+    """Ist die nächste selbsttätige Suche nach einer neuen Version fällig?"""
     days = UPDATE_DAYS.get(cfg["app"].get("update_every"))
     if not days or _update_try["busy"] or time.time() - _update_try["at"] < 3600:      # nach einem Fehler erst in einer Stunde wieder
         return False
@@ -7238,13 +7326,13 @@ def update_look(now):
 
 
 def update_waiting(cfg):
-    """Nummer der neueren Fassung, die die selbsttätige Suche gefunden hat, sonst ''."""
+    """Nummer der neueren Version, die die selbsttätige Suche gefunden hat, sonst ''."""
     v = (state_get().get("update_auto") or {}).get("version")
     return v if v and cfg["app"].get("update_every") in UPDATE_DAYS and version_key(v) > version_key(VERSION) else ""
 
 
 def tick_update(cfg, data, now):
-    """Nach dem eingestellten Abstand nachsehen. Eine neue Fassung wird einmal gemeldet, nie von selbst installiert."""
+    """Nach dem eingestellten Abstand nachsehen. Eine neue Version wird einmal gemeldet, nie von selbst installiert."""
     if update_due(cfg, now):
         _update_try.update(at=time.time(), busy=True)
         threading.Thread(target=update_look, args=(now,), daemon=True).start()
@@ -7252,7 +7340,7 @@ def tick_update(cfg, data, now):
     v = update_waiting(cfg)
     if v and (state_get().get("update_auto") or {}).get("told") != v and not in_meeting(data, now):
         state_update(lambda s: s["update_auto"].__setitem__("told", v))
-        push_msg("Update verfügbar", "Fassung %s liegt bereit. Installiert wird sie erst nach deinem Klick." % v, "update")
+        push_msg("Update verfügbar", "Version %s liegt bereit. Installiert wird sie erst nach deinem Klick." % v, "update")
 
 
 def scheduler():
@@ -8075,7 +8163,7 @@ def settings_view():
         "calendar_ics_set": bool(cfg.get("calendar_url")),
         "version": VERSION, "program_dir": str(APP_DIR), "data_dir": str(DATA_DIR),
         "claude": dict(_claude), "rec_ok": ok, "rec_msg": msg, "autostart": HOOKS["autostart_state"](),
-        "hotkeys": HOOKS["hotkeys_state"](), "leser_start": LESER_START}
+        "hotkeys": HOOKS["hotkeys_state"](), "leser_start": LESER_START, "controlling_form": controlling.form(cfg)}
 
 
 def ws_list(cfg):
@@ -8279,6 +8367,14 @@ def settings_save(req):
                 v = invoices.clean_sender(v if isinstance(v, dict) else {})
             except ValueError as ex:
                 raise c.Conflict(str(ex))
+            for f, own in (("name", "user_name"), ("company", "company")):      # Name und Firma stehen im Profil, hier nur eine Abweichung
+                if v[f] == str(req["app"].get(own, A.get(own)) or "").strip():
+                    v[f] = ""
+        elif k == "controlling":
+            try:
+                v = controlling.clean(dict((A.get(k) or {}), **(v if isinstance(v, dict) else {})))
+            except (ValueError, TypeError) as ex:
+                raise c.Conflict(str(ex))
         elif k == "invoice_format":
             try:
                 v = invoices.check_format(v)
@@ -8296,6 +8392,10 @@ def settings_save(req):
             raise c.Conflict("Text zu lang")
         elif isinstance(dv, str) and k not in ("prep_evening", "prep_from", "prep_until", "whisper_model", "claude_target", "lunch", "backup_every", "backup_scope", "backup_time", "backup_dir", "open_with", "tpl_dir", "doc_model"):
             v = "" if v is None else str(v)
+        if k in ("user_name", "company") and str(v or "").strip() != str(A.get(k) or "").strip():      # der gleiche alte Wert bei den Rechnungen war keine Abweichung
+            f, old = "name" if k == "user_name" else "company", dict(patch.get("invoice_sender") or A.get("invoice_sender") or {})
+            if old.get(f) and old[f] == str(A.get(k) or "").strip():
+                patch["invoice_sender"] = dict(old, **{f: ""})
         patch[k] = v
         if k == "invoice_start":
             if not 1 <= v <= 10 ** 9:
@@ -8410,7 +8510,7 @@ def setup_needed():
 
 
 def version_key(v):
-    """'1.10.0' -> (1, 10, 0, 1). Vorabfassungen ('1.9.0-beta') zählen weniger als die fertige Fassung."""
+    """'1.10.0' -> (1, 10, 0, 1). Vorabversionen ('1.9.0-beta') zählen weniger als die fertige Version."""
     v = str(v or "").strip("\ufeff \t\r\n").lstrip("vV")
     core, _, pre = v.partition("-")
     nums = []
@@ -8423,7 +8523,7 @@ def version_key(v):
 
 
 def update_check():
-    """Sucht eine neuere Fassung: zuerst im eigenen Ordner, falls einer eingetragen ist, sonst auf GitHub.
+    """Sucht eine neuere Version: zuerst im eigenen Ordner, falls einer eingetragen ist, sonst auf GitHub.
     Liegt im Ordner nichts Neueres oder fehlt er, fragt work/place ebenfalls GitHub. So hilft auch der alte
     Installationsordner weiter, den install.sh bis 2.1.17 als Quelle eingetragen hat."""
     raw = str(load_cfg()["app"].get("update_source") or "").strip()
@@ -8457,11 +8557,11 @@ def update_check_folder(src):
             "newer": bool(v and version_key(v) > version_key(VERSION))}
 
 
-_release_since = None      # Fassung vor dem Update, solange das Fenster mit den Neuerungen noch aussteht ("" = unbekannt), sonst None
+_release_since = None      # Version vor dem Update, solange das Fenster mit den Neuerungen noch aussteht ("" = unbekannt), sonst None
 
 
 def release_notes_start():
-    """Beim Start: Läuft eine neuere Fassung als beim letzten Mal, zeigt die Oberfläche einmal die Neuerungen.
+    """Beim Start: Läuft eine neuere Version als beim letzten Mal, zeigt die Oberfläche einmal die Neuerungen.
     Eine frische Installation bekommt das Fenster nicht, dort führt der Assistent."""
     global _release_since
     _release_since = None
@@ -8480,7 +8580,7 @@ def release_notes_start():
 
 
 def release_before():
-    """Vor 2.3.1 merkte sich work/place die Fassung nicht. Nach einem Update liegt die alte aber als Kopie im Sicherungsordner."""
+    """Vor 2.4.1 merkte sich work/place die Version nicht. Nach einem Update liegt die alte aber als Kopie im Sicherungsordner."""
     for d in sorted((DATA_DIR / "backup").glob("programm-*"), reverse=True):
         try:
             v = (d / "version.txt").read_text(encoding="utf-8-sig").strip()
@@ -8491,7 +8591,7 @@ def release_before():
 
 
 def release_list(since, count=0):
-    """Neuerungen seit einer Fassung. Mit count die letzten Fassungen, unabhängig davon, was schon gezeigt wurde."""
+    """Neuerungen seit einer Version. Mit count die letzten Versionen, unabhängig davon, was schon gezeigt wurde."""
     L = release_notes.parse((APP_DIR / "LIESMICH.md").read_text(encoding="utf-8-sig"))
     return L[:count] if count else release_notes.between(L, version_key, since, VERSION)
 
@@ -8583,7 +8683,7 @@ class Handler(c.Handler):
             if path in ("/project-window.js", "/project-window.css", "/project-board.js", "/project-desk.js", "/project-desk.css", "/contracts.js", "/reporting.js", "/billing.js", "/project-picture.js", "/project-picture.css"):
                 return self.send(200, (c.WEB_DIR / path[1:]).read_bytes(), ("text/css" if path.endswith("css") else "application/javascript") + "; charset=utf-8")
             if path == "/contract-name.js":
-                return self.send(200, ("window.CONTRACT_NAME = %s;" % json.dumps(contracts.PAGE_NAMES_EN if ui_lang() == "en" else contracts.PAGE_NAMES, ensure_ascii=False)).encode("utf-8"), "application/javascript; charset=utf-8")
+                return self.send(200, ("window.CONTRACT_NAME = %s; window.STATES = %s; window.PAUSED = %s;" % tuple(json.dumps(x, ensure_ascii=False) for x in (contracts.PAGE_NAMES_EN if ui_lang() == "en" else contracts.PAGE_NAMES, project_status.STATES, project_status.PAUSED))).encode("utf-8"), "application/javascript; charset=utf-8")
             if path == "/api/ui":
                 # Nach einer Aktion läuft der Neuaufbau schon (want > have): nicht noch einen zweiten erzwingen, nur auf den laufenden warten.
                 # Das halbiert die Wartezeit nach Anlegen, Archivieren usw.
@@ -8594,7 +8694,7 @@ class Handler(c.Handler):
                 if data is None:
                     return self.send(500, json.dumps({"error": _ui["error"] or "Daten nicht verfügbar"}, ensure_ascii=False))
                 CFG = load_cfg(); A = CFG["app"]
-                return self.send(200, json.dumps(dict(data, eingang=inbox_jetzt(data), aufr=aufr_summary(Path(CFG["vault_path"])) if CFG.get("vault_path") else None, ver=_ui.get("have", 0), built_at=int(_ui.get("built", 0) * 1000), ampel=ampel(), workday=[CFG.get("workday_start", 8), CFG.get("workday_end", 18)], app=dict({k: A[k] for k in ("prep_evening", "prep_auto", "claude_target", "user_name", "user_role", "doc_hint_pptx", "doc_hint_docx", "avatar", "avatar_anim", "avatar_every", "avatar_eyes", "avatar_icon", "avatar_me", "photo_anim", "photo_ring", "setup_done", "energy", "theme", "theme_dark", "theme_farben", "lang", "stamm_web", "logo_anim")}, web_filled=state_get().get("web_filled", {}), lang_eff=ui_lang(A), photo=(DATA_DIR / "profilbild.jpg").exists(), photo_rand=(DATA_DIR / "profilbild-rand.jpg").exists(), face=(DATA_DIR / "gesicht.png").exists(), logo=firmenlogo_stand(), setup_needed=setup_needed(), release_notes=release_notes_pending(), ws=ws_badge(CFG), beispiel=beispiel_info(CFG), open_with=open_with(CFG), obsidian=obsidian_installed(), lunch=A.get("lunch", ""), kunde_ruhig=state_get().get("kunde_ruhig", []), kunde_status=state_get().get("kunde_status", {}), kunde_wv={k: v for k, v in state_get().get("kunde_wv", {}).items() if v > dt.date.today().isoformat()}, workplace=c.WORKPLACE, company=A.get("company", ""), kanban=kanban_get(), wp_recent=[n for n in state_get().get("wp_recent", []) if n in {p["name"] for p in workplace.project_list(data)}][:5], ft=FILE_TOKEN)), ensure_ascii=False))
+                return self.send(200, json.dumps(dict(data, eingang=inbox_jetzt(data), aufr=aufr_summary(Path(CFG["vault_path"])) if CFG.get("vault_path") else None, ver=_ui.get("have", 0), built_at=int(_ui.get("built", 0) * 1000), ampel=ampel(), workday=[CFG.get("workday_start", 8), CFG.get("workday_end", 18)], app=dict({k: A[k] for k in ("prep_evening", "prep_auto", "claude_target", "user_name", "user_role", "doc_hint_pptx", "doc_hint_docx", "avatar", "avatar_anim", "avatar_every", "avatar_eyes", "avatar_icon", "avatar_me", "photo_anim", "photo_ring", "setup_done", "energy", "theme", "theme_dark", "theme_farben", "lang", "stamm_web", "logo_anim", "status_bar")}, web_filled=state_get().get("web_filled", {}), lang_eff=ui_lang(A), photo=(DATA_DIR / "profilbild.jpg").exists(), photo_rand=(DATA_DIR / "profilbild-rand.jpg").exists(), face=(DATA_DIR / "gesicht.png").exists(), logo=firmenlogo_stand(), setup_needed=setup_needed(), release_notes=release_notes_pending(), ws=ws_badge(CFG), beispiel=beispiel_info(CFG), open_with=open_with(CFG), obsidian=obsidian_installed(), lunch=A.get("lunch", ""), kunde_ruhig=state_get().get("kunde_ruhig", []), kunde_status=state_get().get("kunde_status", {}), kunde_wv={k: v for k, v in state_get().get("kunde_wv", {}).items() if v > dt.date.today().isoformat()}, workplace=c.WORKPLACE, company=A.get("company", ""), kanban=kanban_get(), wp_recent=[n for n in state_get().get("wp_recent", []) if n in {p["name"] for p in workplace.project_list(data)}][:5], ft=FILE_TOKEN)), ensure_ascii=False))
             if path == "/api/float":
                 return self.send(200, json.dumps(float_data(), ensure_ascii=False))
             if path == "/api/status":
@@ -8679,8 +8779,12 @@ class Handler(c.Handler):
                     if not d or not workplace.kern_read(Path(cfg0["vault_path"]), lambda k: k.db.execute("SELECT 1 FROM contract WHERE folder = ? AND deleted IS NULL", (d,)).fetchone()):
                         raise c.Conflict("Dieser Ordner gehört zu keinem Auftrag.")
                     base = Path(cfg0["vault_path"]) / d
+                elif kind == "shared":          # AGB, Vorlagen: Ordner für alle Projekte, erst nach „Ordner anlegen“
+                    if d not in dict(controlling.FOLDERS) or not shared_folder(cfg0, Path(cfg0["vault_path"]), d).is_dir():
+                        raise c.Conflict("Diesen Ordner gibt es noch nicht. Bitte zuerst anlegen.")
+                    base = shared_folder(cfg0, Path(cfg0["vault_path"]), d)
                 elif kind == "evidence":
-                    base = evidence_dir(Path(cfg0["vault_path"]))
+                    base = evidence_dir(cfg0, Path(cfg0["vault_path"]))
                 else:
                     base = project_docs_dir(cfg0, d) if d else None
                 if base is not None and not c.inside(Path(cfg0["vault_path"]), base):
@@ -9178,11 +9282,13 @@ class Handler(c.Handler):
             if path == "/api/v3/plan":       # Fenster „Projektmanagement“
                 return ok(plan_act(load_cfg(), req))
             if path == "/api/v3/contracts":  # Menüpunkt mit allen Aufträgen
-                if req.get("op"):       # evidence can be kept without a project
+                if req.get("op") == "folders":
+                    shared_folders_make(load_cfg(), vault)
+                elif req.get("op"):       # evidence can be kept without a project
                     if req["op"] not in EVIDENCE[:2]:
                         raise c.Conflict("Unbekannte Aktion")
                     evidence_act(vault, req["op"], lambda x: str(req.get(x) or ""), req, req.get("data") if isinstance(req.get("data"), dict) else {})
-                return ok(contracts_overview(load_cfg()))
+                return ok(contracts_overview(load_cfg(), req))
             if path == "/api/v3/check/fix":  # Einstellungen › Datenbank › Prüfung: einen Fund beheben
                 return ok(check_fix(load_cfg(), req))
             if path == "/api/v3/picture":    # Fenster „Projektbild“
@@ -9452,7 +9558,7 @@ class Handler(c.Handler):
                 if not u["available"]:
                     raise c.Conflict("Kein Update gefunden in " + u["source"])
                 if not u["newer"] and not req.get("force"):
-                    raise c.Conflict("Fassung %s ist nicht neuer als die installierte %s" % (u["available"], u["installed"]))
+                    raise c.Conflict("Version %s ist nicht neuer als die installierte %s" % (u["available"], u["installed"]))
                 try:
                     folder = update_folder(u)
                 except github_update.UpdateError as ex:

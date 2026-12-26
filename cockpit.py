@@ -23,6 +23,7 @@ from pathlib import Path
 
 import certificates
 import daten
+import project_status
 import topics
 
 certificates.use_system()
@@ -458,6 +459,7 @@ def load_projects(vault: Path, today):
             entries += [(sub, top.name) for sub in subs]     # Ebene 1 Kunde, Ebene 2 Projekt
         elif main_note(top):
             entries.append((top, None))                      # Ordnernotiz statt „! “-Notiz
+    records = daten.project_records(vault) if WORKPLACE else {}
     for entry, kunde in entries:
         try:
             if entry.is_dir():
@@ -475,11 +477,13 @@ def load_projects(vault: Path, today):
             fm, body = frontmatter(text)
             if WORKPLACE and fm.get("id") and str(fm.get("projektname") or "").strip():     # in der Datenbank umbenannt, Ordner heißt noch wie vorher
                 name = str(fm["projektname"]).strip()
+            rec = records.get(str(fm.get("id") or ""))      # mit Datenbank gelten Name, Status, Kunde und Beteiligte von dort
+            name = rec["name"] if rec else name
             tags = as_list(fm.get("tags"))
-            status = str(fm.get("phase") or fm.get("status") or "–").strip() or "–"
-            group = "done" if status.lower() in ("done", "abgeschlossen") else \
-                "paused" if status.lower() == "pausiert" else \
-                "occasional" if "gelegentlich" in tags else "active"
+            status = rec["status"] if rec else str(fm.get("phase") or fm.get("status") or "–").strip() or "–"
+            if WORKPLACE and not rec and project_status.read(status) != (None, None):
+                status = project_status.label({"phase": status})
+            group = {"done": "done", "paused": "paused"}.get(project_status.group(status)) or ("occasional" if "gelegentlich" in tags else "active")
             todos, done = [], 0
             for f in todo_files:
                 o, d = parse_todos(read(f), f.relative_to(vault).as_posix(), name,
@@ -500,13 +504,13 @@ def load_projects(vault: Path, today):
             projects.append({
                 "name": name, "title": h1(body, name), "path": main.relative_to(vault).as_posix(),
                 # im Workplace gilt der Kunde aus dem Projektkopf (Datenbank), nicht der Ordnername („Musterstadt (Stadt)“)
-                "kunde": (daten.link_target(str(fm.get("kunde"))) if WORKPLACE and fm.get("kunde") else kunde) or kunde,
+                "kunde": (rec["kunde"] if rec else daten.link_target(str(fm.get("kunde"))) if WORKPLACE and fm.get("kunde") else kunde) or kunde,
                 "ordner": kunde, "dir": (entry if is_dir else entry.parent).relative_to(vault).as_posix(),
-                "status": status, "group": group, "is_dir": is_dir,
+                "status": status, "phase": rec["phase"] if rec else status, "paused": group == "paused", "group": group, "is_dir": is_dir,
                 "label": next((x for x in ("intern", "privat") if str(fm.get("kennzeichen") or "").strip().lower() == x), ""),
                 "rolle": projekt_rolle(fm),
                 "tags": [t for t in tags if t != "projekt"],
-                "kontakte": [daten.link_target(x) for x in as_list(fm.get("beteiligte"))] if WORKPLACE else as_list(fm.get("kontakte")),
+                "kontakte": list(rec["beteiligte"]) if rec else [daten.link_target(x) for x in as_list(fm.get("beteiligte"))] if WORKPLACE else as_list(fm.get("kontakte")),
                 "todos": todos, "done": done, "last_talk": last_talk, "talks": len(talks),
                 "mtime": dt.datetime.fromtimestamp(max((m for _, m in all_files), default=main.stat().st_mtime)).date().isoformat(),
                 "slides": [{"name": p.name, "path": p.relative_to(vault).as_posix(),

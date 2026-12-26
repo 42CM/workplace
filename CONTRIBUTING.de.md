@@ -9,7 +9,7 @@ Fehlerberichte, Ideen und Code sind willkommen, auf Deutsch oder Englisch. Diese
 - work/place wird von einer Person betreut: dem Inhaber dieses Repositorys, [42CM](https://github.com/42CM). Er allein entscheidet, was nach `main` kommt.
 - Meldungen (Issues) und Änderungsvorschläge (Pull Requests) werden gesammelt geprüft, in der Regel etwa einmal im Monat. Das ist ein Richtwert und keine Zusage.
 - Es gibt keinen Support und keinen Anspruch auf Antwort, Fehlerbehebung oder Übernahme.
-- Ein Vorschlag kann auch bei gutem Code abgelehnt werden, zum Beispiel weil er nicht zur Ausrichtung der App passt oder schwer zu pflegen wäre. Die Lizenz erlaubt dir, deine Fassung als Fork weiterzuführen. Ein Fork braucht einen eigenen Namen und ein eigenes Logo, siehe [`TRADEMARKS.md`](TRADEMARKS.md).
+- Ein Vorschlag kann auch bei gutem Code abgelehnt werden, zum Beispiel weil er nicht zur Ausrichtung der App passt oder schwer zu pflegen wäre. Die Lizenz erlaubt dir, deine Version als Fork weiterzuführen. Ein Fork braucht einen eigenen Namen und ein eigenes Logo, siehe [`TRADEMARKS.md`](TRADEMARKS.md).
 
 ## Fehler melden und Ideen vorschlagen
 
@@ -42,9 +42,9 @@ Gute Einstiegsstellen sind `find_claude`, `claude_env` und `start_claude_job` in
    python werkzeuge/datenschutz_pruefung.py
    ```
 
-5. Führe die Regeltests aus, sie brauchen keine Oberfläche: `python werkzeuge/tests/regeltest.py`. Die übrigen Tests beschreibt [`werkzeuge/tests/README.md`](werkzeuge/tests/README.md).
+5. Führe die Regeltests aus, sie brauchen keine Oberfläche: `python werkzeuge/tests/regeltest.py` und `python werkzeuge/tests/storagetest.py`. Der zweite prüft, dass jede Angabe nur an einer Stelle steht, siehe [`docs/storage.md`](docs/storage.md). Die übrigen Tests beschreibt [`werkzeuge/tests/README.md`](werkzeuge/tests/README.md).
 6. Windows und macOS müssen beide weiter funktionieren, sie nutzen denselben Code. Schreib dazu, auf welchem System du getestet hast.
-7. Texte der Oberfläche brauchen eine deutsche und eine englische Fassung. Wenn du nur eine der beiden Sprachen kannst, schreib das in den Vorschlag.
+7. Texte der Oberfläche brauchen eine deutsche und eine englische Version. Wenn du nur eine der beiden Sprachen kannst, schreib das in den Vorschlag.
 8. Gib neuen Dateien, Funktionen, Variablen und Einstellungen englische Namen. Bestehende deutsche Namen, der Datenordner und die Dateinamen darin bleiben, benenne sie also bitte nicht um. Die Wörterliste [`docs/glossary.md`](docs/glossary.md) übersetzt die wichtigsten deutschen Begriffe.
 9. Lass `version.txt` unverändert. Die Versionsnummer vergibt der Betreuer.
 10. Nenne jede neue Abhängigkeit und jeden übernommenen fremden Code mit Lizenz.

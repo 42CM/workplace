@@ -11,7 +11,7 @@ PROFILE = "urn:fdc:peppol.eu:2017:poacc:billing:01:1.0"
 CAC, CBC = "urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2", "urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2"
 UBL = "urn:oasis:names:specification:ubl:schema:xsd:Invoice-2"
 UNIT = {"hour": "HUR", "day": "DAY", "piece": "C62"}
-INVOICE, CORRECTION = "380", "384"
+INVOICE, CORRECTION, PARTIAL = "380", "384", "326"
 
 
 def _amount(cents):
@@ -51,8 +51,12 @@ def build(o):
     _add(root, "cbc:ID", o["number"])
     _add(root, "cbc:IssueDate", o["issued_on"])
     _add(root, "cbc:DueDate", o["due_on"] or "")
-    _add(root, "cbc:InvoiceTypeCode", CORRECTION if o.get("cancels") else INVOICE)
-    for t in (o.get("reason") and "Stornierung: " + o["reason"], o["note"]):
+    _add(root, "cbc:InvoiceTypeCode", CORRECTION if o.get("cancels") else PARTIAL if o.get("kind") == "interim" else INVOICE)
+    money = lambda cents: _amount(cents).replace(".", ",") + " EUR"
+    paid = ["Zwischenrechnung %s vom %s: erhalten netto %s, Umsatzsteuer %s, brutto %s" % (d["number"], ".".join(reversed(d["issued_on"].split("-"))), money(d["paid_net_cents"]), money(d["paid_vat_cents"]), money(d["paid_cents"]))
+            for d in o.get("deductions") or []]
+    for t in (o.get("reason") and "Stornierung: " + o["reason"], "Schlussrechnung über die gesamte Leistung. Abgezogen sind: %s." % "; ".join(paid) if paid else "",
+              o.get("services") and "Leistungen des Auftrags: " + ", ".join(o["services"]), o["note"]):
         _add(root, "cbc:Note", t or "")
     _add(root, "cbc:DocumentCurrencyCode", "EUR")
     _add(root, "cbc:BuyerReference", b.get("reference") or o["order_number"] or b["name"])
@@ -66,6 +70,10 @@ def build(o):
         d = _add(root, "cac:BillingReference/cac:InvoiceDocumentReference")
         _add(d, "cbc:ID", o["cancels"]["number"])
         _add(d, "cbc:IssueDate", o["cancels"]["issued_on"])
+    for x in (o.get("deductions") or []) if not o.get("cancels") else []:
+        d = _add(root, "cac:BillingReference/cac:InvoiceDocumentReference")
+        _add(d, "cbc:ID", x["number"])
+        _add(d, "cbc:IssueDate", x["issued_on"])
     # seller
     p = _add(root, "cac:AccountingSupplierParty/cac:Party")
     _add(p, "cbc:EndpointID", s["email"], schemeID="EM")
@@ -122,8 +130,9 @@ def build(o):
             _add(g, "cbc:TaxExemptionReason", o["exempt"])
         _add(g, "cac:TaxScheme/cbc:ID", "VAT")
     t = _add(root, "cac:LegalMonetaryTotal")
-    for tag, cents in (("LineExtensionAmount", "net_cents"), ("TaxExclusiveAmount", "net_cents"), ("TaxInclusiveAmount", "gross_cents"), ("PayableAmount", "gross_cents")):
-        _add(t, "cbc:" + tag, _amount(o[cents]), currencyID="EUR")
+    for tag, cents in (("LineExtensionAmount", "net_cents"), ("TaxExclusiveAmount", "net_cents"), ("TaxInclusiveAmount", "gross_cents"), ("PrepaidAmount", "prepaid_cents"), ("PayableAmount", "due_cents")):
+        if cents in o or cents == "due_cents":
+            _add(t, "cbc:" + tag, _amount(o.get(cents, o["gross_cents"])), currencyID="EUR")
     for i, l in enumerate(o["lines"], 1):
         n = _add(root, "cac:InvoiceLine")
         _add(n, "cbc:ID", str(i))

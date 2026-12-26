@@ -186,7 +186,9 @@ class World:
         if do == "new":
             c = self.one("contract", p)
             row = P._row(k, "contract", {"id": c}) or {"kind": "time"}
-            invoices.create(k, p, c, r.choice(invoices.ways(row)))
+            kind, way = r.choice(["single", "interim", "interim", "interim", "final"]), r.choice(invoices.ways(row) + ("all",))
+            lines = invoices.propose(k, P.view(k, p), c, way, kind=kind)["lines"]
+            invoices.create(k, p, c, way, kind=kind, keys=[x["key"] for x in lines] if r.random() < .5 else None, shares={x["key"]: r.choice([20, 33.33, 50, x["share_max"]]) for x in lines if x["share_max"]})
         elif do in ("issue", "line", "drop", "edit") and drafts:
             x = r.choice(drafts)
             lines = [l["id"] for l in invoices._lines(k, x)]
@@ -250,7 +252,7 @@ class World:
             assert (k.aufgabe(t["tid"])["status"] == "erledigt") == t["done"], "Haken von %s" % t["tid"]
             for c in v["contracts"]:
                 for b in c["baselines"]:
-                    assert b["version"] == c["baselines"].index(b) + 1, "Lücke in den Fassungen des Plans"
+                    assert b["version"] == c["baselines"].index(b) + 1, "Lücke in den Versionen des Plans"
             for i in v["invoices"]:
                 invoices.show(k, p, i["id"], SENDER, {"format": "JJ-NNN", "start": 1})
         numbers = [x["number"] for x in rows(k, "SELECT number FROM invoice WHERE number <> '' ORDER BY rowid")]
