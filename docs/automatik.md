@@ -51,6 +51,7 @@ work/place denkt mit. Es bereitet Dinge vor, auf die du selbst noch nicht gekomm
 | Handy | alle paar Minuten | Diktate aus dem Handy-Ordner deines Cloud-Dienstes übernehmen | dein Handy-Ordner |
 | Logo zeigt den Zustand | laufend | Das Zeichen oben rechts bewegt sich je nach Lage: zuhören (mit rotem Aufnahme-Punkt), mitdenken, vorbereiten, gespeichert, neuer Hinweis, Aha (höchstens einmal am Tag), laden, Diktat vom Handy übernommen, Pause (dreimal atmen, dann Ruhe), keine Verbindung. Der Funkelstern im KI-Verlauf zeigt wie überall in der App: Hier arbeitet die KI oder ein Vorschlag der KI wartet. Abschaltbar unter Einstellungen › Darstellung › „Bewegtes Logo“ | Statusanzeige, Aufnahme, Kalender |
 | Suche nach Updates | ab Werk täglich, wahlweise wöchentlich, monatlich oder aus | Fragt GitHub nach der neuesten Fassung und meldet eine neue unter „Braucht dich“ und einmal als Mitteilung. Geladen und installiert wird nur nach deinem Klick | GitHub, auf Wunsch zuerst ein eigener Ordner |
+| Neuerungen nach einem Update | einmal beim ersten Start einer neuen Fassung | Öffnet work/place mit einem Fenster, das die Änderungen seit der vorigen Fassung zeigt, auch beim automatischen Start. Es erscheint, bis du es schließt | `LIESMICH.md` im Programmordner |
 | Erinnerungen | vor Terminen | kurzer Hinweis, in Besprechungen still | Kalender |
 
 Automatiken mit KI schicken den Auftrag und die dafür gelesenen Notizen an Anthropic. Siehe [Welche Daten deinen Rechner verlassen](../README.de.md#welche-daten-deinen-rechner-verlassen).

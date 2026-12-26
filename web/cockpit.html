@@ -689,6 +689,7 @@ body.kirun .avs .avring{stroke:#3b82f6;animation:avpulse 1.1s ease-in-out infini
 .dlg{background:#fff;border-radius:14px;box-shadow:0 30px 60px -20px rgba(15,27,51,.5);padding:20px 22px;width:min(560px,92vw);max-height:86vh;overflow:auto}
 .dlg h3{margin:0 0 6px;font-size:17px}.dlg p{margin:6px 0;font-size:14px}
 .dlg .bb{display:flex;gap:8px;justify-content:flex-end;margin-top:16px;flex-wrap:wrap;position:sticky;bottom:-20px;background:#fff;padding:10px 0 4px;margin-bottom:-4px}
+.dlg.relw{width:min(680px,94vw)}.relh{display:flex;gap:14px;align-items:center;margin-bottom:8px}.relh h3{margin:0;font-size:20px}.relh p{margin:2px 0 0}.rel p{line-height:1.5}.rel ul{margin:8px 0 0;padding-left:20px}.rel li{margin:0 0 8px;font-size:14px;line-height:1.5}.rel code{font-size:13px;background:#eef3fa;border-radius:4px;padding:1px 4px}details.rel{border-top:1px solid #edf1f7;padding:10px 0}details.rel summary{cursor:pointer;font-weight:700;font-size:14px}
 .dlg textarea{width:100%;min-height:130px;font:14px "Segoe UI",system-ui;border:1px solid #d5e0f0;border-radius:9px;padding:8px}
 .wave{display:flex;gap:3px;align-items:center;height:70px;justify-content:center;margin:14px 0}.wave i{width:5px;border-radius:3px;background:var(--grad);height:8px;transition:height .12s}
 #toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);display:flex;flex-direction:column;gap:6px;z-index:400;align-items:center}
@@ -1767,7 +1768,8 @@ async function load(force){ const my = ++loadSeq; if(force){ SK.d = null; loadN+
  const wl = force || !S; if(wl){ WM.load++; wmPaint() }
  try { const N = await API("/api/ui" + (force ? "?force=1" : "")); if(my < loadHave) return; loadHave = my; zusRein(N); S = N; TODAY = S.today; done.clear(); applyGone(); if(S.app && S.app.theme){ FARBEN = S.app.theme_farben || {}; applyTheme(S.app.theme, S.app.theme_dark) } wmStill(); render(); $("#ldr").classList.add("off");
   faceSync();
-  if(!$("#wiz").classList.contains("on") && (store.get("wizlang", 0) || store.get("wizstep", "") || (S.app && S.app.setup_needed && Date.now() - store.get("wizlater", 0) > 864e5))) wizOpen(true) }
+  if(!$("#wiz").classList.contains("on") && (store.get("wizlang", 0) || store.get("wizstep", "") || (S.app && S.app.setup_needed && Date.now() - store.get("wizlater", 0) > 864e5))) wizOpen(true);
+  relAuto() }
  catch(e){ if(!S){ $("#ldr").innerHTML = `${wmHTML("off", 64)}<h2 style="color:var(--ink);margin:0">work/place</h2><div class="err">${esc(e.message)}</div><div style="display:flex;gap:8px"><button class="hbtn" onclick="location.reload()">Erneut versuchen</button><button class="hbtn p" data-act="wizStart">Einrichtung starten</button></div>`; if(!$("#wiz").classList.contains("on") && /kein Vault|Vault-Ordner|nicht gefunden/i.test(e.message) && Date.now() - store.get("wizlater", 0) > 864e5) wizOpen() } else fail(e) }
  finally { if(wl){ WM.load = Math.max(0, WM.load - 1); wmPaint() } if(force && --loadN <= 0){ loadN = 0; if(apiSlow <= 0) document.body.classList.remove("sync") } } }
 let softT = null;
@@ -3926,7 +3928,7 @@ function dlgEsc(){ if(nvDirty()) return nvAsk("close");
  const voll = [...$$("#dlg textarea, #dlg input")].some(i => /^(textarea|text|email|url|tel)$/.test(i.type) && !i.closest(".vsvoice") && i.value.trim() && i.value !== i.defaultValue) || $$("#dlg .pw input[type=hidden]").some(i => i.value !== i.dataset.alt);
  if(RC.tipp && voll) return dlgAsk("Dein Text ist noch nicht gespeichert.", `<button class="bigbtn" data-act="nvAskKeep">Weiter schreiben</button> <button class="hbtn" data-act="dlgWeg">Verwerfen</button>`);
  dlgCloseNow() }
-const dlgCloseNow = () => { dlgSperre(0); $("#ovl").classList.remove("on"); $("#dlg").classList.remove("nvw"); RC.tipp = false; if(!/^(transcribing|loading)$/.test(RC.st || "")) clearInterval(RC.poll); clearTimeout(IW.tm); clearTimeout(ZW.tm); if(typeof MIC !== "undefined" && MIC.st === 1 && micInDialog()){ MIC.st = 0; MIC.id = null; API("/api/rec/stop", {cancel: true}).catch(() => {}).then(() => API("/api/rec/reset", {})).catch(() => {}) } else if(typeof MIC !== "undefined" && MIC.st === 2 && micInDialog()) MIC.weg = true }   /* wird noch verschriftet: das Ergebnis verwerfen */;
+const dlgCloseNow = () => { relClosed(); dlgSperre(0); $("#ovl").classList.remove("on"); $("#dlg").classList.remove("nvw"); RC.tipp = false; if(!/^(transcribing|loading)$/.test(RC.st || "")) clearInterval(RC.poll); clearTimeout(IW.tm); clearTimeout(ZW.tm); if(typeof MIC !== "undefined" && MIC.st === 1 && micInDialog()){ MIC.st = 0; MIC.id = null; API("/api/rec/stop", {cancel: true}).catch(() => {}).then(() => API("/api/rec/reset", {})).catch(() => {}) } else if(typeof MIC !== "undefined" && MIC.st === 2 && micInDialog()) MIC.weg = true }   /* wird noch verschriftet: das Ergebnis verwerfen */;
 /* Während des Speicherns nimmt der Dialog nichts an, sonst ginge Nachgetipptes verloren */
 function dlgSperre(an){ $("#dlg").inert = !!an; $("#dlg").classList.toggle("wartet", !!an) }
 /* Offener Dialog: Tab und Tastenkürzel bleiben darin; danach steht der Fokus wieder auf dem Knopf, der ihn geöffnet hat */
@@ -6131,7 +6133,7 @@ R.einstellungen = async () => {
   + fr("Hinweis ohne Vorlage: Textdokument", "", `<input type="text" id="s_hd" value="${esc(A.doc_hint_docx)}">`)
   + fr("PDF-Export", "über das installierte Office-Programm. Im work/place und unter „Dokument erstellen“ an jedem Dokument", `<span class="mute">PDF entsteht neben der Datei, nichts wird überschrieben</span>`) }
  if(stTab === "ueber") b = `<div class="about">${wmHTML("rest", 60)}<div><b class="wpname">work<span class="wsl">/</span>place</b><span>entwickelt von Christian Mainka · <a href="#" data-act="ext" data-arg="https://www.christian-mainka.de">www.christian-mainka.de</a></span><span>Website: <a href="#" data-act="ext" data-arg="https://www.workplace-app.de">www.workplace-app.de</a></span><span>Quellcode: <a href="#" data-act="ext" data-arg="https://github.com/42CM/workplace">github.com/42CM/workplace</a></span></div></div>`
-  + fr("Version", "", `<b>${esc(SET.version)}</b> <button class="hbtn" data-act="stUp" style="margin-left:10px">Nach Update suchen</button> <span id="upres" style="margin-left:8px"></span>`)
+  + fr("Version", "", `<b>${esc(SET.version)}</b> <button class="hbtn" data-act="stUp" style="margin-left:10px">Nach Update suchen</button> <button class="hbtn" data-act="relNotes" style="margin-left:4px">Neuerungen ansehen</button> <span id="upres" style="margin-left:8px"></span>`)
   + fr("Automatisch nach Updates suchen", "Gibt es eine neue Fassung, bekommst du einen Hinweis. Installiert wird erst, wenn du klickst.", `<select id="s_uev" style="width:auto">${[["daily", "täglich"], ["weekly", "wöchentlich"], ["monthly", "monatlich"], ["off", "aus, nur auf Klick"]].map(([v, t]) => `<option value="${v}" ${A.update_every === v ? "selected" : ""}>${t}</option>`).join("")}</select>`)
   + fr("Lizenz", "Name und Logo sind nicht Teil der Lizenz", `<span>Open Source unter der EUPL-1.2 (European Union Public Licence)</span>`)
   + fr("Rechtliche Hinweise", "kostenlos, ohne Support, ohne Gewähr", `<button class="hbtn" data-act="hbGo" data-arg="rechtliches">${ic("shield")}Rechtliche Hinweise lesen</button>`)
@@ -6678,6 +6680,26 @@ Object.assign(ACT, {
 
  export: async () => { try { const r = await API("/api/v2/export", {}); $("#expres").innerHTML = `Fertig: <code>${esc(r.path)}</code> (${r.files} Dateien). Ohne Einstellungen, Kalender-Links, Bilder und Notizen.` } catch(e){ fail(e) } } });
 
+/* ================= Neuerungen nach einem Update (release_notes.py) =================
+   Einmal beim ersten Start einer neuen Fassung, später jederzeit unter Einstellungen › Über & Update. Als gelesen gilt es erst, wenn das Fenster geschlossen wird. */
+const REL = {open: false, busy: false, done: false};
+const relLine = s => esc((window.t || String)(s)).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/`(.+?)`/g, "<code>$1</code>");
+const relBody = r => `<div data-noi18n>${r.intro.map(x => `<p>${relLine(x)}</p>`).join("")}${r.items.length ? `<ul>${r.items.map(x => `<li>${relLine(x)}</li>`).join("")}</ul>` : ""}</div>`;
+function relAuto(){ if(S.app && S.app.release_notes && !REL.done && !REL.open && !DW_SOLO && RG.n < 0 && !$("#wiz").classList.contains("on") && !$("#ovl").classList.contains("on")) relShow(false) }
+async function relShow(all){ if(REL.busy) return; REL.busy = true;
+ try { const d = await API("/api/v2/release_notes" + (all ? "?all=1" : "")), [top, ...older] = d.releases;
+  if(!all && $("#ovl").classList.contains("on")) return;   /* inzwischen ist ein anderes Fenster offen: beim nächsten Laden */
+  if(!top){ if(all) toast("Zu dieser Fassung liegen keine Neuerungen vor."); return }
+  const german = window.LANG && window.LANG !== "de" && d.releases.some(r => r.intro.concat(r.items).some(x => t(x) === x));
+  dlg(`<div class="relh">${wmHTML("rest", 44)}<div><h3>Neu in work/place ${esc(top.version)}</h3>${all ? "" : `<p class="mute small">${d.since ? `Das Update von ${esc(d.since)} auf ${esc(d.version)} ist installiert.` : "Das Update ist installiert."}</p>`}</div></div>
+  ${german ? `<p class="mute small">Einige Texte gibt es nur auf Deutsch.</p>` : ""}<div class="rel">${relBody(top)}</div>
+  ${older.length ? `<p class="mute small" style="margin-top:14px">${all ? "Frühere Fassungen" : "Auch neu seit deinem letzten Update"}</p>${older.map(r => `<details class="rel"><summary>Fassung ${esc(r.version)}</summary>${relBody(r)}</details>`).join("")}` : ""}
+  <div class="bb"><button class="hbtn" data-act="ext" data-arg="https://www.workplace-app.de/${window.LANG === "en" ? "en/changes.html" : "neu.html"}">Alle Fassungen auf der Website</button><button class="bigbtn" data-act="dlgClose">Alles klar</button></div>`);
+  $("#dlg").classList.add("relw"); REL.open = !all }
+ catch(e){ if(all) fail(e) } finally { REL.busy = false } }
+function relClosed(){ $("#dlg").classList.remove("relw"); if(!REL.open) return; REL.open = false; REL.done = true; API("/api/v2/release_notes/seen", {}).catch(() => {}) }
+ACT.relNotes = () => relShow(true);
+
 /* ================= Beispiel und Rundgang (beispiel.py) =================
    p: Seite, z: Stelle, die der Rahmen zeigt, t/s: Text. Der Rundgang bedient nichts von selbst, jede Station zeigt eine echte Seite. */
 const RG = {n: -1, tm: 0};
@@ -6805,14 +6827,15 @@ const HB = [
     ["Leere Ordner", "Wandern nach dem Einsortieren in den Papierkorb.", "Leere Ordner im Inbox Upload: Hat die KI beim Einsortieren alle Dateien aus einem Ordner verschoben, legt work/place den leeren Ordner danach in den Papierkorb. Ordner, die gerade erst entstanden sind, bleiben liegen."],
     ["Alte Sicherungen", "Werden nur gelöscht, wenn du es einschaltest.", "Alte Sicherungen: Auf Wunsch löscht work/place sie nach deinen Fristen, für volle Sicherungen und reine Notiz-Sicherungen getrennt einstellbar, und nach einer Obergrenze in Gigabyte (Einstellungen › Sicherung). Das geschieht erst, wenn eine neue Sicherung gelungen ist, und die jüngsten bleiben immer. Ab Werk ist das Löschen ausgeschaltet. Gelöschte Sicherungen kommen nicht in den Papierkorb."]]]],
   v: "Gespeichert wird erst nach deiner Zustimmung. Notizen und Dokumente löscht work/place nie: Was weg soll, landet im Papierkorb, jede Änderung steht im Protokoll. Einzige Ausnahme sind alte Sicherungs-Dateien, wenn du das Löschen in den Einstellungen selbst einschaltest."},
- {id: "updates", t: "Updates", i: "upd", w: "Eine neue Fassung holst du mit zwei Klicks: rechter Mausklick auf das Symbol von work/place neben der Uhr, dann „Nach Update suchen“.",
+ {id: "updates", t: "Updates", i: "upd", img: "updates", w: "Eine neue Fassung holst du mit zwei Klicks: rechter Mausklick auf das Symbol von work/place neben der Uhr, dann „Nach Update suchen“.",
   s: ["Der schnelle Weg: Unter Windows liegt das Symbol rechts unten neben der Uhr, manchmal hinter dem kleinen Pfeil nach oben. Auf dem Mac liegt es oben in der Menüleiste. Gibt es eine neuere Fassung, installiert work/place sie sofort und startet neu. Sonst sagt eine Meldung, dass du die neueste hast.",
    "Der Weg über die Einstellungen: Unter Einstellungen › Über & Update steht deine Fassung. „Nach Update suchen“ zeigt, ob es eine neuere gibt. Installiert wird hier erst, wenn du „Jetzt aktualisieren“ klickst.",
    "Woher neue Fassungen kommen: von GitHub, wo der Quellcode von work/place liegt. Du musst dafür nichts einstellen. work/place lädt das Paket, prüft es auf Vollständigkeit und spielt es ein.",
    "Von Hand geht es auch: neues Paket entpacken und „Installieren.cmd“ doppelklicken, auf dem Mac „Installieren (Mac).command“. Deinstallieren ist nicht nötig. Wer neue Fassungen aus einem eigenen Ordner holen möchte, trägt ihn unter Einstellungen › Über & Update ein. Liegt dort nichts Neueres, fragt work/place GitHub.",
    "Keine Verbindung: Meldet die Suche „GitHub ist gerade nicht erreichbar“, obwohl das Internet geht, blockiert meist ein Virenschutz oder eine Firewall. Bis 2.1.19 lag es auf neuen Windows-Rechnern oft an einem fehlenden Zertifikat. Dann hilft es, das neue Paket einmal von Hand einzuspielen.",
    "Was gleich bleibt: deine Notizen, die Datenbank, Einstellungen, Bilder und Sicherungen. Ersetzt wird nur das Programm. Vorher legt work/place eine Kopie der alten Fassung an. Bricht das Update ab, spielt es diese Kopie zurück.",
-   "Wann es Neues gibt: work/place sieht täglich nach und sagt dir Bescheid, oben rechts unter „Braucht dich“ und mit einer Mitteilung. Installiert wird erst nach deinem Klick. Unter Einstellungen › Über & Update stellst du auf wöchentlich oder monatlich um oder schaltest die Suche aus. Alle Neuerungen stehen auf der Website www.workplace-app.de unter „Neuigkeiten“."],
+   "Wann es Neues gibt: work/place sieht täglich nach und sagt dir Bescheid, oben rechts unter „Braucht dich“ und mit einer Mitteilung. Installiert wird erst nach deinem Klick. Unter Einstellungen › Über & Update stellst du auf wöchentlich oder monatlich um oder schaltest die Suche aus. Alle Neuerungen stehen auf der Website www.workplace-app.de unter „Neuigkeiten“.",
+   "Was neu ist: Startet work/place nach einem Update zum ersten Mal, zeigt ein Fenster die Änderungen der neuen Fassung. Hast du Fassungen übersprungen, stehen sie darunter zum Aufklappen. Bis du das Fenster schließt, erscheint es bei jedem Start. Später findest du es unter Einstellungen › Über & Update über „Neuerungen ansehen“."],
   mn: {"t": "Rechter Mausklick auf das Symbol neben der Uhr", "z": ["Workplace öffnen", "Aufnahme starten", "Gedanke festhalten", "", "Neu laden", "Nach Update suchen", "Einstellungen", "Beenden"]},
   v: "Notizen und Datenbank gehören nicht zum Programm. Deshalb kann ein Update sie nicht überschreiben."},
  {id: "lernen", t: "Mit der Zeit klüger", i: "bulb", w: "work/place wird mit jedem Tag nützlicher, an dem du es fütterst. Am Anfang kennt es nur Kalender und Notizordner, nach einigen Wochen deine Kunden, Gespräche und Gewohnheiten.",
@@ -7239,7 +7262,7 @@ const HB = [
    "Benutzen: Im Editor unter Prüfen › „Wie Zielgruppe lesen“ eine oder mehrere Rollen anhaken."],
   v: ""},
  {id: "st-ueber", t: "Einstellungen › Über & Update", i: "upd", img: "st-ueber", st: "ueber", w: "Welche Fassung läuft, wie du sie erneuerst und wo Programm und Daten liegen.",
-  s: ["Version: Die Nummer deiner Fassung. „Nach Update suchen“ fragt auf GitHub nach. Gibt es eine neuere, erscheint „Jetzt aktualisieren“.",
+  s: ["Version: Die Nummer deiner Fassung. „Nach Update suchen“ fragt auf GitHub nach. Gibt es eine neuere, erscheint „Jetzt aktualisieren“. „Neuerungen ansehen“ zeigt, was sich in den letzten zehn Fassungen geändert hat.",
    "Automatisch nach Updates suchen: täglich, wöchentlich, monatlich oder aus. Gibt es eine neue Fassung, bekommst du einen Hinweis. Installiert wird erst nach deinem Klick.",
    "Lizenz: work/place ist Open Source unter der EUPL-1.2. Name und Logo gehören nicht zur Lizenz.",
    "Rechtliche Hinweise: Öffnet das Kapitel mit den Hinweisen zu Support, Haftung und KI.",

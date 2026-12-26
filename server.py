@@ -58,6 +58,7 @@ import office
 import offer
 import plan_ai
 import project_picture
+import release_notes
 import consistency
 import contracts
 import project_plan
@@ -8456,6 +8457,55 @@ def update_check_folder(src):
             "newer": bool(v and version_key(v) > version_key(VERSION))}
 
 
+_release_since = None      # Fassung vor dem Update, solange das Fenster mit den Neuerungen noch aussteht ("" = unbekannt), sonst None
+
+
+def release_notes_start():
+    """Beim Start: Läuft eine neuere Fassung als beim letzten Mal, zeigt die Oberfläche einmal die Neuerungen.
+    Eine frische Installation bekommt das Fenster nicht, dort führt der Assistent."""
+    global _release_since
+    _release_since = None
+    try:
+        seen = str(state_get().get("release_seen") or "")
+        if seen and version_key(seen) == version_key(VERSION):
+            return
+        if version_key(seen) < version_key(VERSION) and (seen or raw_app_config()[1]):
+            since = seen or release_before()
+            if release_list(since):
+                _release_since = since
+                return
+        release_notes_seen()
+    except Exception:
+        traceback.print_exc()      # ohne Neuerungen startet die App trotzdem
+
+
+def release_before():
+    """Vor 2.3.1 merkte sich work/place die Fassung nicht. Nach einem Update liegt die alte aber als Kopie im Sicherungsordner."""
+    for d in sorted((DATA_DIR / "backup").glob("programm-*"), reverse=True):
+        try:
+            v = (d / "version.txt").read_text(encoding="utf-8-sig").strip()
+        except (OSError, UnicodeDecodeError):
+            continue
+        return v if version_key(v) < version_key(VERSION) else ""
+    return ""
+
+
+def release_list(since, count=0):
+    """Neuerungen seit einer Fassung. Mit count die letzten Fassungen, unabhängig davon, was schon gezeigt wurde."""
+    L = release_notes.parse((APP_DIR / "LIESMICH.md").read_text(encoding="utf-8-sig"))
+    return L[:count] if count else release_notes.between(L, version_key, since, VERSION)
+
+
+def release_notes_pending():
+    return _release_since is not None
+
+
+def release_notes_seen():
+    global _release_since
+    state_update(lambda s: s.__setitem__("release_seen", VERSION))
+    _release_since = None
+
+
 def update_folder(u):
     """Ordner mit den neuen Programmdateien. Bei GitHub wird das Paket dafür erst geladen und geprüft."""
     return str(github_update.download(u["release"], DATA_DIR)) if u.get("release") else u["source"]
@@ -8544,7 +8594,7 @@ class Handler(c.Handler):
                 if data is None:
                     return self.send(500, json.dumps({"error": _ui["error"] or "Daten nicht verfügbar"}, ensure_ascii=False))
                 CFG = load_cfg(); A = CFG["app"]
-                return self.send(200, json.dumps(dict(data, eingang=inbox_jetzt(data), aufr=aufr_summary(Path(CFG["vault_path"])) if CFG.get("vault_path") else None, ver=_ui.get("have", 0), built_at=int(_ui.get("built", 0) * 1000), ampel=ampel(), workday=[CFG.get("workday_start", 8), CFG.get("workday_end", 18)], app=dict({k: A[k] for k in ("prep_evening", "prep_auto", "claude_target", "user_name", "user_role", "doc_hint_pptx", "doc_hint_docx", "avatar", "avatar_anim", "avatar_every", "avatar_eyes", "avatar_icon", "avatar_me", "photo_anim", "photo_ring", "setup_done", "energy", "theme", "theme_dark", "theme_farben", "lang", "stamm_web", "logo_anim")}, web_filled=state_get().get("web_filled", {}), lang_eff=ui_lang(A), photo=(DATA_DIR / "profilbild.jpg").exists(), photo_rand=(DATA_DIR / "profilbild-rand.jpg").exists(), face=(DATA_DIR / "gesicht.png").exists(), logo=firmenlogo_stand(), setup_needed=setup_needed(), ws=ws_badge(CFG), beispiel=beispiel_info(CFG), open_with=open_with(CFG), obsidian=obsidian_installed(), lunch=A.get("lunch", ""), kunde_ruhig=state_get().get("kunde_ruhig", []), kunde_status=state_get().get("kunde_status", {}), kunde_wv={k: v for k, v in state_get().get("kunde_wv", {}).items() if v > dt.date.today().isoformat()}, workplace=c.WORKPLACE, company=A.get("company", ""), kanban=kanban_get(), wp_recent=[n for n in state_get().get("wp_recent", []) if n in {p["name"] for p in workplace.project_list(data)}][:5], ft=FILE_TOKEN)), ensure_ascii=False))
+                return self.send(200, json.dumps(dict(data, eingang=inbox_jetzt(data), aufr=aufr_summary(Path(CFG["vault_path"])) if CFG.get("vault_path") else None, ver=_ui.get("have", 0), built_at=int(_ui.get("built", 0) * 1000), ampel=ampel(), workday=[CFG.get("workday_start", 8), CFG.get("workday_end", 18)], app=dict({k: A[k] for k in ("prep_evening", "prep_auto", "claude_target", "user_name", "user_role", "doc_hint_pptx", "doc_hint_docx", "avatar", "avatar_anim", "avatar_every", "avatar_eyes", "avatar_icon", "avatar_me", "photo_anim", "photo_ring", "setup_done", "energy", "theme", "theme_dark", "theme_farben", "lang", "stamm_web", "logo_anim")}, web_filled=state_get().get("web_filled", {}), lang_eff=ui_lang(A), photo=(DATA_DIR / "profilbild.jpg").exists(), photo_rand=(DATA_DIR / "profilbild-rand.jpg").exists(), face=(DATA_DIR / "gesicht.png").exists(), logo=firmenlogo_stand(), setup_needed=setup_needed(), release_notes=release_notes_pending(), ws=ws_badge(CFG), beispiel=beispiel_info(CFG), open_with=open_with(CFG), obsidian=obsidian_installed(), lunch=A.get("lunch", ""), kunde_ruhig=state_get().get("kunde_ruhig", []), kunde_status=state_get().get("kunde_status", {}), kunde_wv={k: v for k, v in state_get().get("kunde_wv", {}).items() if v > dt.date.today().isoformat()}, workplace=c.WORKPLACE, company=A.get("company", ""), kanban=kanban_get(), wp_recent=[n for n in state_get().get("wp_recent", []) if n in {p["name"] for p in workplace.project_list(data)}][:5], ft=FILE_TOKEN)), ensure_ascii=False))
             if path == "/api/float":
                 return self.send(200, json.dumps(float_data(), ensure_ascii=False))
             if path == "/api/status":
@@ -8555,6 +8605,8 @@ class Handler(c.Handler):
                 return self.send(200, json.dumps(settings_view(), ensure_ascii=False))
             if path == "/api/update":
                 return self.send(200, json.dumps(update_check(), ensure_ascii=False))
+            if path == "/api/v2/release_notes":
+                return self.send(200, json.dumps({"version": VERSION, "since": _release_since or "", "releases": release_list(_release_since or "", 10 if q.get("all") else 0)}, ensure_ascii=False))
             if path == "/api/v2/avatar":
                 f = DATA_DIR / "profilbild.jpg"
                 if q.get("rand") and (DATA_DIR / "profilbild-rand.jpg").exists():
@@ -9222,6 +9274,9 @@ class Handler(c.Handler):
                 return ok(ws_switch(str(req.get("path") or "")))
             if path == "/api/v2/setup/caltest":
                 return ok(einrichtung.caltest(str(req.get("url") or "")))
+            if path == "/api/v2/release_notes/seen":
+                release_notes_seen()
+                return ok()
             if path == "/api/v2/setup/done":
                 save_cfg_patch({"setup_done": True})
                 return ok()
@@ -9459,6 +9514,7 @@ class Handler(c.Handler):
 
 
 def start_server():
+    release_notes_start()      # vor keep_theme: danach steht in jeder config.json etwas
     keep_theme()
     keep_reader_roles()
     cfg = load_cfg()

@@ -1,9 +1,10 @@
 """Startet work/place auf einer Wegwerf-Kopie, damit Klick- und Aufgabentests nie einen echten Ordner berühren.
 
-Aufruf: python werkzeuge/tests/teststand.py <arbeitsordner> [--port 8801] [--vorlage <ordner>] [--neu]
+Aufruf: python werkzeuge/tests/teststand.py <arbeitsordner> [--port 8801] [--vorlage <ordner>] [--neu] [--seen <fassung>]
 
 Ohne --vorlage entsteht der Beispiel-Workplace mit erfundenen Namen (workplace_demo.py) samt Zusatzdaten für die Tests.
 Mit --vorlage wird <ordner>/vault und <ordner>/data (config.json, state.json, aliases.json) kopiert; die Vorlage bleibt unverändert.
+Mit --seen gilt diese Fassung als zuletzt gezeigt, dann erscheint das Fenster mit den Neuerungen wie nach einem Update.
 Mit --neu ist noch nichts eingerichtet, wie direkt nach der Installation (für ersterstart.js).
 
 Im Teststand gilt immer: kein Netz, kein Mikrofon (Diktat liefert den Text aus <arbeitsordner>/diktat.txt), keine echte KI (ein Platzhalter-Programm antwortet), nichts wird in Word, Obsidian oder
@@ -193,7 +194,7 @@ def office_dateien(ordner: Path):
     d.save(str(ordner / "Teststand Protokoll.docx"))
 
 
-def aufbauen(ziel: Path, port: int, vorlage=None, neu=False):
+def aufbauen(ziel: Path, port: int, vorlage=None, neu=False, seen=""):
     if ziel.exists() and any(ziel.iterdir()) and not (ziel / "teststand.txt").exists():
         sys.exit("Der Arbeitsordner ist nicht leer und kein Teststand: %s" % ziel)
     shutil.rmtree(ziel, ignore_errors=True)
@@ -221,6 +222,11 @@ def aufbauen(ziel: Path, port: int, vorlage=None, neu=False):
              update_source="", update_every="off", prep_auto=False, stamm_web=False, workspaces=[], tpl_dir="", lang="de")
     a["routines"] = {k: dict(r, on=False) for k, r in (a.get("routines") or {}).items() if isinstance(r, dict)}
     (ziel / "data" / "config.json").write_text(json.dumps(cfg, ensure_ascii=False, indent=1), encoding="utf-8")
+    # Die Neuerungen nach einem Update prüft releasetest.js, die übrigen Tests sollen das Fenster nicht vorfinden
+    st = ziel / "data" / "state.json"
+    zustand = json.loads(st.read_text(encoding="utf-8")) if st.exists() else {}
+    zustand["release_seen"] = seen or (CODE / "version.txt").read_text(encoding="utf-8").strip()
+    st.write_text(json.dumps(zustand, ensure_ascii=False, indent=1), encoding="utf-8")
     ki = ziel / "bin" / "claude"
     ki.write_text(KI, encoding="utf-8")
     ki.chmod(ki.stat().st_mode | stat.S_IXUSR)
@@ -293,9 +299,10 @@ def main():
     ap.add_argument("--port", type=int, default=8801)
     ap.add_argument("--vorlage")
     ap.add_argument("--neu", action="store_true")
+    ap.add_argument("--seen", default="")
     o = ap.parse_args()
     ziel = Path(o.ordner).resolve()
-    aufbauen(ziel, o.port, o.vorlage, o.neu)
+    aufbauen(ziel, o.port, o.vorlage, o.neu, o.seen)
     tot = "http://127.0.0.1:9"
     os.environ.update(BRIEFING_DATA=str(ziel / "data"), HOME=str(ziel / "home"), USERPROFILE=str(ziel / "home"), APPDATA=str(ziel / "home"), TMP=str(ziel / "tmp"), TEMP=str(ziel / "tmp"),
                       PATH=str(ziel / "bin") + os.pathsep + os.environ.get("PATH", ""),
