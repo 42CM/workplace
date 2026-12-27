@@ -17,7 +17,7 @@ RULE = """
 - Der Text der Aufgabe ist kurz: Gegenstand und Tätigkeit, höchstens zwölf Wörter. Herkunft, Begründung und Anmerkungen gehören nicht hinein."""
 RULE_COMMITMENTS = """
 - In `Zusagen.md` steht eine nötige Anmerkung in einem eigenen Feld direkt nach dem Text: `… · Hinweis: <Anmerkung> · bis TT.MM. · seit TT.MM. · [[Quelle]]`.
-- Enthält ein offener Eintrag in `Zusagen.md` mehrere Aufgaben, teile ihn jetzt in einzelne Zeilen auf. Person, Frist, „seit“ und Quelle bleiben in jeder Zeile gleich. Es geht dabei keine Aufgabe verloren, auch nicht wegen der Obergrenze."""
+- Diese Regel gilt nur für neue Einträge. Teile vorhandene Einträge nicht auf, das macht der Nutzer mit einem Klick in work/place."""
 JOBS = {"morgenbriefing", "diktat", "sprachnotizen", "eingang"}
 
 HINT = re.compile(r"\s*·\s*Hinweis:\s*(.+?)(?=\s+·\s|\s*$)")

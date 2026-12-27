@@ -38,7 +38,7 @@ work/place ist kostenlos und wird ohne Gewähr bereitgestellt. Es gibt keinen Su
 - **Ansichten im kleinen Menü:** Heute, Board, Nach Datum, Nach Kunden, Nach Projekten. Alle Ansichten lesen dieselben Aufgaben. Was du in einer abhakst, ist in allen erledigt.
 - **Pipeline bei den Projekten:** Ideen, Gespräche und Angebote stehen jetzt unter Projekte › Pipeline. „Beauftragt“ fragt dort vor dem Umwandeln nach.
 - **Zusammengepackte Aufgaben aufteilen:** Stehen mehrere Aufgaben in einer Zeile, erscheint „Aufteilen“. work/place schlägt die Teile vor, du änderst sie bei Bedarf, auch per Sprache. Person, Frist und Quelle bleiben bei jeder Aufgabe. „Rückgängig“ stellt die Zeile wieder her.
-- **Eine Aufgabe je Zeile:** Die KI schreibt aus Diktaten, Sprachnotizen, dem Brain Dump und für die Liste der Zusagen nur noch eine Aufgabe je Zeile. Beim nächsten Morgenbriefing teilt sie zusammengepackte Zusagen auf. Das gilt auch für eigene Aufträge im Datenordner.
+- **Eine Aufgabe je Zeile:** Die KI schreibt aus Diktaten, Sprachnotizen, dem Brain Dump und für die Liste der Zusagen nur noch eine Aufgabe je Zeile. Vorhandene Einträge bleiben, wie sie sind, bis du sie selbst aufteilst. Das gilt auch für eigene Aufträge im Datenordner.
 - **Zusage ändern:** Wer den Text einer Zusage ändert, behält Person, „seit“ und Quelle in der Zeile. Vorher gingen sie dabei verloren.
 
 ## Neu in 2.5.1

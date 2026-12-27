@@ -1185,7 +1185,7 @@ OHNE_EINTRAG = {
     "Zeigt nur an oder sucht": "/api/v3/daily/suche /api/v3/daily/today /api/v2/trash /api/v2/aufgaben/plan /api/v2/hinweis /api/v3/ids",
     "Dateien und Dokumente, keine Einträge": "/api/v2/office/* /api/v2/file /api/v2/export /api/v2/pdf /api/v2/werk/* /api/v2/inbox/upload /api/v2/eingang/* /api/v2/trash/archive",
     "Handy: Kopplung und Übertragung (Inhalt oben im Fall „Handy“ geprüft)": "/api/v2/mobil/* /api/v2/unterwegs/*",
-    "Texte ohne eigenen Eintrag: Tagesfokus, Beiträge, News, Veranstaltungen, Tageshinweis": """/api/v2/focus /api/v2/beitraege* /api/v2/social/* /api/news/refresh
+    "Texte ohne eigenen Eintrag: abgehakte Vorbereitung, Beiträge, News, Veranstaltungen, Tageshinweis": """/api/v2/focus /api/v2/beitraege* /api/v2/social/* /api/news/refresh
         /api/event /api/v2/hinweis/set""",
     "Braucht die echte KI, Ergebnis wird erst mit einem oben geprüften Klick übernommen": "/api/prep/now /api/v2/radar/frage* /api/v2/radar/linkedin /api/v2/vorschlag/regionen",
 }
