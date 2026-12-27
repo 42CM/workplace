@@ -2,8 +2,8 @@
 
 Steht dieselbe offene Aufgabe an mehreren Stellen (Daily Note und Projekt, Projekt und Gesprächsnotiz,
 mehrere Daily Notes), bleibt sie nur an ihrer Heimat als Aufgabe stehen. Die anderen Zeilen werden zu
-Verweisen ohne Kästchen („- ↪ Text → [[Heimat]] 🆔 A-12“). Offene Aufgaben ohne ID bekommen eine aus der
-Datenbank (A-123, nie doppelt). Inhalte bleiben Markdown, die Datenbank führt nur das Verzeichnis.
+Verweisen ohne Kästchen („- ↪ Text → [[Heimat]] 🆔 A-12“). Eine neue Zeile ohne ID wird einmal in die Datenbank
+übernommen und bekommt ihre Nummer (A-123, nie doppelt). Danach gilt die Datenbank, siehe tasks_note.py.
 
 Nichts geht verloren: Vor dem Schreiben liegt jede berührte Datei als Kopie im Papierkorb-Ordner,
 „Zurücknehmen“ im Papierkorb stellt alle Dateien wieder her.
@@ -11,7 +11,6 @@ Nichts geht verloren: Vor dem Schreiben liegt jede berührte Datei als Kopie im 
 import datetime as dt
 import os
 import re
-import unicodedata
 from pathlib import Path
 
 import cockpit as c
@@ -140,78 +139,6 @@ def scan(vault: Path, cfg):
     for t in out:
         t["ruht"] = t["pdir"] in ruht
     return out
-
-
-def fuer_datenbank(rows, projekte, personen, spalten=None):
-    """Zeilen aus scan() für das Verzeichnis in der Datenbank. projekte: [(id, Pfad der Projektnotiz, Namen)], personen: {name: id}
-    (klein geschrieben, auch Zweitnamen), spalten: Board-Zuordnung {„id:A-12“: Spalte}."""
-    ordner = {str(pf).rsplit("/", 1)[0]: pid for pid, pf, *_ in projekte if pf and "/" in str(pf)}
-    namen = {}
-    for pid, pf, *n in projekte:
-        for x in [re.sub(r"^!\s*", "", Path(str(pf or "")).stem)] + list(n[0] if n else []):
-            namen.setdefault(re.sub(r"\s+", " ", x).strip().casefold(), pid)
-    out = []
-    for t in rows:
-        if not t["tid"]:
-            continue
-        per = None
-        for z, name in re.findall(r"\[\[([^\]|]+)(?:\|([^\]]*))?\]\]", unicodedata.normalize("NFC", t["raw"])):
-            per = personen.get(z.rsplit("/", 1)[-1].strip().casefold()) or personen.get((name or "").strip().casefold())
-            if per:
-                break
-        pid = ordner.get(t["pdir"] or "")
-        if not pid and not t["pdir"]:       # Tagesnotiz: Aufgaben unter der Überschrift eines Projekts gehören zu ihm
-            pid = next((namen[x] for x in (re.sub(r"\s+", " ", unicodedata.normalize("NFC", b)).strip().casefold() for b in t.get("bezug") or []) if x in namen), None)
-        m = re.search(r"⏳\s*(\d{4}-\d{2}-\d{2})", t["raw"])
-        out.append({"tid": t["tid"], "path": t["path"], "text": t["text"], "done": not t["open"], "frist": frist(t["raw"]),
-                    "geplant": m.group(1) if m else "", "projekt_id": pid, "person_id": per,
-                    "spalte": (spalten or {}).get("id:" + t["tid"], "")})
-    return out
-
-
-def verbleib(vault: Path, rows, projekte_weg=()):
-    """Antwort für Kern.task_sync: Was geschah mit einer Aufgabe, deren Zeile nicht mehr als Aufgabe gefunden wird?"""
-    gleich, texte = {}, {}
-    for t in rows:
-        if t["tid"] and len(t["key"]) >= MIN_LEN:
-            gleich.setdefault(t["key"], set()).add(t["tid"])
-
-    def fn(x):
-        tid = "A-%d" % x["nr"]
-        if x["pfad"] not in texte:
-            try:
-                p = c.safe_path(vault, x["pfad"])
-                texte[x["pfad"]] = c.read(p) if p.is_file() else ""
-            except Exception:
-                texte[x["pfad"]] = ""
-        for l in texte[x["pfad"]].split("\n"):
-            m = c.TID_RE.search(l)
-            if m and m.group(1) == tid:
-                if re.search(r"(?<!\S)#archiv\b", l):
-                    return "archiviert"
-                if REF_RE.match(l):
-                    return "ersetzt" if "✅" not in l else "erledigt"
-                k = c.TASK_RE.match(l)
-                if k and k.group(2) == "-":
-                    return "abgesagt"
-        if x["projekt_id"] in projekte_weg:     # mit dem Projekt in den Papierkorb gewandert, kommt mit ihm zurück
-            return "gelöscht"
-        key = norm("- [ ] " + (x["text"] or ""))
-        return "ersetzt" if gleich.get(key, set()) - {tid} else None
-    return fn
-
-
-def finde(vault: Path, cfg, tid, pfad=""):
-    """Zeile einer Aufgabe über ihre ID: zuerst in der bekannten Notiz, sonst in allen."""
-    if pfad:
-        try:
-            p = c.safe_path(vault, pfad)
-            for t in (zeilen(c.read(p), pfad) if p.is_file() else []):
-                if t["tid"] == tid:
-                    return t
-        except Exception:
-            pass
-    return next((t for t in scan(vault, cfg) if t["tid"] == tid), None)
 
 
 def _linkable(a, b):
@@ -429,50 +356,35 @@ def _merge_dates(home_raw, refs):
     return home_raw.rstrip() + add
 
 
-def _kkey(t):
-    return ("id:" + t["tid"]) if t.get("tid") else t["path"] + "|" + t["text"]
-
-
-def apply(vault: Path, cfg, task_ids, kanban_map=None):
-    """Plan neu berechnen (nie dem Browser vertrauen) und umsetzen. task_ids(rows) liefert neue IDs aus der Datenbank.
-    kanban_map: Board-Spalten (Schlüssel „id:A-12“ oder „Pfad|Text“); die Spalte wandert mit zur ID bzw. Heimat."""
-    p = plan(vault, cfg)
+def apply(vault: Path, cfg, create, fill, rests=lambda t: True, rows=None):
+    """Plan berechnen und umsetzen. create(Zeile, Wortlaut) legt die Aufgabe an und gibt ihre Nummer, fill(Nummer, Wortlaut) ergänzt ein Datum,
+    das nur eine Kopie hatte. rests(Zeile) ist falsch, solange jemand in der Notiz schreibt: Diese Gruppe kommt beim nächsten Mal dran."""
+    p = plan(vault, cfg, rows)
+    p["groups"] = [g for g in p["groups"] if all(rests(t) for t in [g["home"]] + g["refs"])]
+    p["ohne_id"] = [t for t in p["ohne_id"] if rests(t)]
     heim = {(g["home"]["path"], g["home"]["line"]) for g in p["groups"]}
     ohne = [t for t in p["ohne_id"] if (t["path"], t["line"]) not in heim]
-    need = [g["home"] for g in p["groups"] if not g["home"]["tid"] and not g["done"]] + ohne
-    ids = task_ids([(t["path"], t["text"]) for t in need]) if need else []
-    new_tid = {(t["path"], t["line"]): tid for t, tid in zip(need, ids)}
     edits = {}            # path -> {line: (expected_raw, new_raw)}
-    km, moved = kanban_map or {}, {}
-
-    def carry(src_list, tid):
-        if not tid:
-            return
-        for t in src_list:
-            col = km.get(_kkey(t)) or km.get(t["path"] + "|" + t["text"])
-            if col and "id:" + tid not in km:
-                moved["id:" + tid] = col
-                return
-
     def put(t, new):
         if new != t["raw"]:
             edits.setdefault(t["path"], {})[t["line"]] = (t["raw"], new)
 
     for g in p["groups"]:
         h = g["home"]
-        tid = h["tid"] or new_tid.get((h["path"], h["line"]))
+        tid = h["tid"]
         if not g["done"]:
-            nh = h["raw"] if h["tid"] else _add_tid(h["raw"], tid)
-            put(h, _merge_dates(nh, g["refs"]))
+            full = _merge_dates(h["raw"], g["refs"])
+            if not tid:
+                tid = create(h, full)
+            elif full != h["raw"]:
+                fill(tid, full)
+            put(h, full if h["tid"] else _add_tid(full, tid))
         for r in g["refs"]:
             put(r, _ref_line(r["raw"], h, tid, g["done"], r["path"] == h["path"]))
-        if not g["done"]:
-            carry([h] + g["refs"], tid)
     for t in ohne:
-        put(t, _add_tid(t["raw"], new_tid[(t["path"], t["line"])]))
-        carry([t], new_tid[(t["path"], t["line"])])
+        put(t, _add_tid(t["raw"], create(t, t["raw"])))
     if not edits:
-        return {"changed": 0, "files": 0, "summary": summary(p), "kanban": {}}
+        return {"changed": 0, "files": 0, "trash": "", "summary": summary(p)}
     folder = neu._trash_dir(vault, cfg, "Aufgaben aufgeräumt")
     copies, restore, skipped, n = [], [], [], 0
     with c._write_lock:
@@ -500,5 +412,4 @@ def apply(vault: Path, cfg, task_ids, kanban_map=None):
                                "when": dt.datetime.now().isoformat(timespec="seconds"),
                                "changes": [], "skipped": skipped, "copies": copies, "restore": restore,
                                "undone": None, "error": None})
-    return {"changed": n, "files": len(copies), "skipped": len(skipped), "trash": folder.name,
-            "summary": summary(p), "ids": len(ids), "kanban": moved}
+    return {"changed": n, "files": len(copies), "skipped": len(skipped), "trash": folder.name, "summary": summary(p)}

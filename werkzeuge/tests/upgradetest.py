@@ -301,6 +301,8 @@ def with_tasks(db):
     task(12, "Diese Woche", spalte="woche")
     task(13, "Angebot liefern")
     task(14, "Steckbriefe zur Verstetigung an die Stadt liefern", projekt_id="prj-1")
+    task(15, "#zusage an %s: Protokoll schicken" % "Erika Musterfrau", person_id="per-1")
+    task(16, "#zusage von %s Zahlen liefern" % "Erika Musterfrau", person_id="per-1")
     put(db, "package_task", aufgabe_nr=9, package_id="pkg-1", position=1)
     put(db, "package_task", aufgabe_nr=10, package_id="pkg-1", position=2, parent_nr=9)
     put(db, "task_strand", aufgabe_nr=11, strand_id="str-1")
@@ -330,9 +332,11 @@ def tasks():
             assert got == {1: ("offen", *none, 0), 2: ("in Arbeit", "prj-1", None, None, None, 0), 3: ("wartet", *none, 0), 4: ("freigegeben", "prj-1", None, None, None, 0), 5: ("erledigt", *none, 0),
                            6: ("offen", *none, 0), 7: ("offen", *none, 1), 8: ("entfallen", *none, 0), 9: ("offen", "prj-1", "pkg-1", None, None, 0), 10: ("offen", "prj-1", "pkg-1", None, 9, 0),
                            11: ("offen", "prj-1", None, "str-1", None, 0), 12: ("offen", *none, 0), 13: ("offen", *none, 0), 14: ("offen", "prj-1", None, None, None, 0),
+                           15: ("offen", *none, 0), 16: ("wartet", *none, 0),
                            31: ("in Arbeit", "prj-1", None, None, None, 0), 32: ("offen", "prj-1", None, None, None, 0)}, got
             assert q("SELECT text, frist, log_id FROM aufgabe WHERE log_id IS NOT NULL ORDER BY nr") == [("Vertretung klären", "2026-12-20", "log-20"), ("", "2026-12-22", "log-21")]
-            assert q("SELECT * FROM task_person ORDER BY aufgabe_nr") == [(2, "per-1", "about"), (31, "per-1", "does")]
+            assert q("SELECT * FROM task_person ORDER BY aufgabe_nr") == [(2, "per-1", "about"), (15, "per-1", "gets"), (16, "per-1", "does"), (31, "per-1", "does")]
+            assert q("SELECT text FROM aufgabe WHERE nr IN (15, 16) ORDER BY nr") == [("Protokoll schicken",), ("Zahlen liefern",)]
             assert q("SELECT * FROM meeting_project") == [("ter-1", "prj-1", 1)]
             assert q("SELECT path FROM document ORDER BY path") == [("Daily/a.md",), ("Nachweise/Haftpflicht.pdf",), ("Projekte/A.md",)]
             assert q("SELECT d.path FROM projekt p JOIN document d ON d.id = p.document_id") == q("SELECT d.path FROM aufgabe a JOIN document d ON d.id = a.document_id WHERE a.nr = 2") == [("Projekte/A.md",)]

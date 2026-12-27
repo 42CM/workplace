@@ -9,6 +9,7 @@ What stood in files next to the database (Zusagen.md, Veranstaltungen.md …) is
 The text of the new tables is frozen here. upgradetest.py compares it with schema.py.
 """
 import json
+import re
 
 import project_basics
 
@@ -101,10 +102,26 @@ def state_of(r):
     return OF_BOARD.get(r["state"]) or OF_COLUMN.get(r["spalte"], "offen"), False          # „fehlt“ stays open: only people know
 
 
+def promise(text, names):
+    """„#zusage an Kim Muster: Bericht“ is ("Bericht", "gets"), with „von“ it is "does". names: how this person is written. No promise: (text, "about")."""
+    m = re.search(r"(?<!\S)#zusage\b\s*(?:(an|von)\s+)?", text)
+    if not m:
+        return text, "about"
+    rest = text[m.end():]
+    name = next((n for n in sorted(names, key=len, reverse=True) if rest.casefold().startswith(n.casefold())), "")
+    if not m.group(1) or not name:                   # nobody to assign it to: only the sign goes, the words stay
+        return re.sub(r"\s+", " ", text[:m.start()] + re.sub(r"^#zusage\s*", "", text[m.start():])).strip() or text, "about"
+    left = re.sub(r"\s+", " ", text[:m.start()] + " " + re.sub(r"^\s*[:,–-]\s*", "", rest[len(name):])).strip()
+    return left or text, "gets" if m.group(1) == "an" else "does"
+
+
 def tasks(db, U, rep, now):
     pack = {r["aufgabe_nr"]: r for r in _rows(db, "SELECT t.*, w.projekt_id, w.deleted FROM package_task t JOIN work_package w ON w.id = t.package_id")}
     strand = {r["aufgabe_nr"]: r["strand_id"] for r in _rows(db, "SELECT * FROM task_strand")}
     have = {t: {r["id"] for r in _rows(db, "SELECT id FROM " + t)} for t in ("projekt", "person", "strand")}
+    called = {r["id"]: [r["name"]] for r in _rows(db, "SELECT id, name FROM person")}
+    for r in _rows(db, "SELECT name, ref_id FROM alias WHERE typ = 'person'"):
+        called.get(r["ref_id"], []).append(r["name"])
     people = []
     for r in _rows(db, "SELECT * FROM aufgabe ORDER BY nr"):
         lost = lambda what, value: rep["left"].append({"what": what, "of": "A-%d %s" % (r["nr"], r["text"][:80]), "value": value})
@@ -124,21 +141,24 @@ def tasks(db, U, rep, now):
             lost("Notiz und Datenbank sagten Verschiedenes, es gilt die Datenbank", json.loads(r["conflict"]))
         if r["status"] == "fehlt":
             lost("Aufgabe steht in keiner Notiz mehr und bleibt offen", "bitte abhaken oder löschen, wenn sie nicht mehr gebraucht wird")
+        text, role = promise(r["text"], called.get(r["person_id"], ()))
+        if role == "does" and status == "offen":
+            status = "wartet"
         done = (r["erledigt"] or r["gesehen"] or r["erstellt"] or now) if status in CLOSED else None
         parent = p["parent_nr"] if p and (pack.get(p["parent_nr"]) or {}).get("package_id") == p["package_id"] else None
-        _put(db, "aufgabe_new", nr=r["nr"], text=r["text"], status=status, projekt_id=pid, package_id=p["package_id"] if p else None, strand_id=s, parent_nr=parent,
+        _put(db, "aufgabe_new", nr=r["nr"], text=text, status=status, projekt_id=pid, package_id=p["package_id"] if p else None, strand_id=s, parent_nr=parent,
              document_id=document(db, r["pfad"], now), frist=r["frist"], geplant=r["geplant"], spalte=r["spalte"] if status not in CLOSED else "",
              board_position=r["board_position"] or (p["position"] if p else 0), priority=r["priority"], erstellt=r["erstellt"], erledigt=done, geaendert=r["gesehen"],
              geloescht=(r["gesehen"] or now) if binned else None)
         if r["person_id"] in have["person"]:
-            people.append((r["nr"], r["person_id"]))
+            people.append((r["nr"], r["person_id"], role))
         elif r["person_id"]:
             lost("Person einer Aufgabe, die es nicht mehr gibt", r["person_id"])
     db.execute("DROP TABLE package_task")
     db.execute("DROP TABLE task_strand")
     U.swap(db, "aufgabe")
-    for nr, per in people:                    # came from a link in the text: who is meant to do it was never said
-        _put(db, "task_person", aufgabe_nr=nr, person_id=per, role="about")
+    for nr, per, role in people:              # a link in the text without „#zusage“: who is meant to do it was never said
+        _put(db, "task_person", aufgabe_nr=nr, person_id=per, role=role)
 
 
 def add_task(db, now, person=None, role="does", **v):

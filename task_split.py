@@ -150,9 +150,9 @@ def split(vault, cfg, rel, line, raw, texts, note=""):
     ids = ([tid.group(1)] if tid else []) + (workplace.task_ids(vault, [(rel, x) for x in texts[1:]]) if tid else [])
     rows = []
     for i, x in enumerate(texts):
-        x = workplace._text_mit_verweisen(body, x)
+        x = workplace.with_links(body, x)
         if note and not i:
-            n = workplace._text_mit_verweisen(body, note)
+            n = workplace.with_links(body, note)
             x += " · Hinweis: " + n.replace(" · ", ", ") if kind == "commitment" else " (" + n + ")"
         rows.append(head + x + rest + (" 🆔 " + ids[i] if ids else ""))
 
@@ -176,7 +176,7 @@ def edit_commitment(vault, cfg, rel, line, raw, text=None, due=None):
         if len(text) < 2:
             raise c.Conflict("Bitte einen Text eintragen")
         h = HINT.search(body)
-        body = workplace._text_mit_verweisen(body, text) + (h.group(0) if h and "Hinweis:" not in text else "")
+        body = workplace.with_links(body, text) + (h.group(0) if h and "Hinweis:" not in text else "")
     if due is not None:
         if due and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", due):
             raise c.Conflict("Datum bitte als JJJJ-MM-TT")

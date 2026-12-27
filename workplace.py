@@ -686,7 +686,7 @@ def task_ids(vault, rows):
     return [c.new_tid() for _ in rows]
 
 
-def _text_mit_verweisen(body, text):
+def with_links(body, text):
     """Das Eingabefeld zeigt die Aufgabe ohne Zeichen. Verweise und Fettschrift, deren Wortlaut stehen blieb, kommen zurück,
     ebenso was das Feld gar nicht zeigt (#hold, ➕ Datum)."""
     fest = []           # fertige Stücke stehen als Platzhalter im Text, damit nichts zweimal ersetzt wird
@@ -727,7 +727,7 @@ def task_edit(vault, cfg, rel, line_no, raw, text, due=None):
             raise c.Conflict("Keine Aufgabe")
         body = m.group(4)
         marks = "".join(x.group(0) for x in MARKS.finditer(body))
-        keep = MARKS.sub("", body).rstrip() if text is None else _text_mit_verweisen(body, text)
+        keep = MARKS.sub("", body).rstrip() if text is None else with_links(body, text)
         if due is not None:
             marks = re.sub(r"\s*📅\s*\d{4}-\d{2}-\d{2}", "", marks) + ((" 📅 " + due) if due else "")
         tid = re.search(r"\s*🆔\s*[A-Za-z0-9_-]+", marks)
@@ -761,7 +761,7 @@ def task_delete(vault, cfg, rel, line_no, raw):
     return quellen._edit(vault, cfg, rel, "Aufgabe gelöscht: " + raw.strip()[:40], fn)
 
 
-def _aufgabe_einsetzen(lines, block):
+def put_task(lines, block):
     """Aufgabe (mit Unterzeilen) ans Ende des Abschnitts Aufgaben setzen, wie task_add."""
     r = section_range(lines, "Aufgaben") or section_range(lines, "Nächste Schritte") or section_range(lines, "Offene Punkte")
     if not r:
@@ -798,7 +798,7 @@ def task_save(vault, cfg, t, text=None, due=None, plan=None, person=None, status
         m = c.TASK_RE.match(l)
         box, body = m.group(2), m.group(4)
         marks = "".join(x.group(0) for x in MARKS.finditer(body))
-        keep = MARKS.sub("", body).rstrip() if text is None else _text_mit_verweisen(body, text)
+        keep = MARKS.sub("", body).rstrip() if text is None else with_links(body, text)
         if person is not None:
             alt, neu_p = person
             if alt and not neu_p:       # am Ende hat work/place den Verweis angehängt: ganz weg, außer der Satz braucht ihn („Rückruf bei …“)
@@ -846,7 +846,7 @@ def task_save(vault, cfg, t, text=None, due=None, plan=None, person=None, status
         block = [neu_z.strip()] + [" " * (ein(l) - tief) + l.strip() for l in L1[i + 1:n]]
         # Aus der Daily Note bleibt ein Verweis zurück, damit der Tag nachvollziehbar bleibt
         rest = [aufgaben._ref_line(neu_z, {"path": ziel}, t["tid"], False, False)] if t["kind"] == "daily" else []
-        N1, N2 = L1[:i] + rest + L1[n:], _aufgabe_einsetzen(L2, block)
+        N1, N2 = L1[:i] + rest + L1[n:], put_task(L2, block)
         folder = neu._trash_dir(vault, cfg, label)
         f1, f2 = neu._keep_copy(vault, folder, t["path"]), neu._keep_copy(vault, folder, ziel)
         c.write_text(p2, ("\r\n" if crlf2 else "\n").join(N2), bom2)      # erst einsetzen, dann entfernen: bei einem Abbruch doppelt statt weg
