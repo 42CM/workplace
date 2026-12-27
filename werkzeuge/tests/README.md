@@ -2,6 +2,24 @@
 
 Alle Tests laufen auf einer Wegwerf-Kopie, nie auf einem echten Vault. Der Teststand hat kein Netz, kein Mikrofon und keine echte KI. Die Klicktests brauchen Node.js mit Playwright.
 
+## Alles auf einmal: der Volltest
+
+```
+python werkzeuge/tests/watch.py <ergebnisordner>              alle Tests, vier gleichzeitig
+python werkzeuge/tests/watch.py <ergebnisordner> fields -j 2  nur diese, der Anfang des Namens genügt
+python werkzeuge/tests/watch.py <ergebnisordner> --check      Stand ansehen, von außen und jederzeit
+```
+
+`watch.py` gibt jedem Test einen eigenen Teststand. Bleibt ein Test zehn Minuten ohne Fortschritt oder antwortet sein Teststand zwei Minuten nicht, startet es nur diesen Test neu. Steht er danach am selben Prüfpunkt wieder, ist das ein Fund. Derselbe Aufruf mit demselben Ordner setzt einen abgebrochenen Lauf fort. Das Ergebnis steht in `report.md`. Ändert sich der Code während des Laufs, gilt das Ergebnis nicht.
+
+Der Volltest läuft zu festen Zeitpunkten, etwa vor einer größeren Version, nicht bei jeder Änderung. Vor einem Volltest zeigt die Prüfliste, was seit der letzten Version dazugekommen ist:
+
+```
+node werkzeuge/tests/coverage.js --compare v2.4.1
+```
+
+## Einzelne Tests
+
 ```
 python werkzeuge/tests/regeltest.py
 python werkzeuge/tests/modeltest.py
@@ -10,7 +28,10 @@ python werkzeuge/tests/flowtest.py
 python werkzeuge/tests/storagetest.py
 python werkzeuge/tests/teststand.py <arbeitsordner> --port 8801
 node werkzeuge/tests/rueckfalltest.js http://127.0.0.1:8801 <arbeitsordner> <ergebnisordner>
-node werkzeuge/tests/klicktest.js http://127.0.0.1:8801 <ergebnisordner>
+node werkzeuge/tests/klicktest.js http://127.0.0.1:8801 <ergebnisordner>      # --limit 0 klickt jeden Knopf ohne Obergrenze
+node werkzeuge/tests/displaytest.js http://127.0.0.1:8801 <ergebnisordner>
+python werkzeuge/tests/updatetest.py <ergebnisordner> --from v2.4.1
+python werkzeuge/tests/watchtest.py
 node werkzeuge/tests/aufgabentest.js http://127.0.0.1:8801 <arbeitsordner> <ergebnisordner>
 python werkzeuge/tests/kreislauf.py http://127.0.0.1:8801 <arbeitsordner>
 node werkzeuge/tests/seitentest.js http://127.0.0.1:8801 <arbeitsordner> <ergebnisordner>
@@ -36,7 +57,11 @@ node werkzeuge/tests/inboxtest.js http://127.0.0.1:8801 <arbeitsordner> <ergebni
 |---|---|
 | `regeltest.py` | Regeln ohne Oberfläche: doppelte Aufgaben, Zurücknehmen, Sicherungen löschen, Verweise (unter einer Sekunde) |
 | `rueckfalltest.js` | Fehler, die schon einmal aufgetreten sind, mit verzögerten Antworten nachgestellt |
-| `klicktest.js` | Wege zwischen allen Seiten, Knöpfe, Dialoge und Zufallsklicks (`--teil`, `--schritte`, `--start`) |
+| `klicktest.js` | Wege zwischen allen Seiten, Knöpfe, Dialoge und Zufallsklicks (`--teil`, `--schritte`, `--start`). Ohne Angabe höchstens 30 Knöpfe je Dialog, mit `--limit 0` alle. `--ohne` lässt Seiten weg |
+| `displaytest.js` | Darstellung: jede Seite und jedes Fenster in allen Design-Sets, auf Englisch und in mehreren Breiten und Schriftgrößen. Meldet zu schwachen Kontrast (auch unter der Maus), Schrift unter 12 px, abgeschnittene oder überstehende Texte, seitliches Verschieben, deutsche Reste und Auswahlfelder, deren Wert sich mit der Sprache ändert. Prüft vorher an absichtlich kaputten Elementen, ob er sie findet. Teile mit `--part design`, `size` oder `english` (je rund drei Minuten). Ausnahmen stehen mit Grund in `display-exempt.json` |
+| `updatetest.py` | Update: füllt einen Teststand mit der alten Version, startet darauf die neue und vergleicht jeden Eintrag, jede Datei und jede Einstellung. Dazu hartes Beenden mitten im Update, ein zweiter Start und das Zurückspielen einer neuen und einer alten Sicherung. Ohne `--from` die letzten beiden Versionen (rund drei Minuten). Braucht die Versions-Tags aus Git |
+| `watch.py`, `status.js` | Volltest unter Aufsicht, siehe oben. Über `status.js` melden die Tests ihren Fortschritt |
+| `watchtest.py` | Prüft die Aufsicht selbst: hängende Tests, stumme Teststände, Abbruch der Aufsicht und Fortsetzen (unter einer Minute) |
 | `aufgabentest.js` | Abhaken, Verschieben, Sammelaktionen und Zurücknehmen, verglichen mit den Notizen auf der Platte |
 | `kreislauf.py` | Hinein: Jeder Weg, etwas zu ändern (Seiten, Sprache, Notiz in einem anderen Programm, KI, CSV), danach Vergleich von Datenbank, Notiz und allen Ansichten. Am Ende prüft er sich selbst: Jeder Aufruf der Oberfläche muss geprüft oder mit Grund ausgenommen sein |
 | `seitentest.js` | Zurück: Alle Einträge der Datenbank bekommen neue Namen, danach muss jede Seite und Unterseite den neuen Namen zeigen, nach „Rückgängig“ wieder den alten (rund fünf Minuten) |
@@ -55,7 +80,7 @@ node werkzeuge/tests/inboxtest.js http://127.0.0.1:8801 <arbeitsordner> <ergebni
 | `projectboardtest.js` | Board mit Maus und Tastatur, Karte mit Kriterien, Stränge, Team mit Nachfrage bei ähnlichen Namen, Auftrag mit Ordner, Dateien und Fristen (unter einer Minute) |
 | `projectdesktest.js` | Projektseite: Lage, Stränge und offene Punkte, Auftrag, Ordneransicht, Reiter mit dem Projektmanagement, Projektwahl, Menüpunkt mit allen Aufträgen, Prüfseite mit gestörten Verweisen (unter zwei Minuten) |
 | `selecttest.js` | Auswahlfelder der ganzen App: wählt in jedem Feld jede Möglichkeit, zeichnet die Seite neu und prüft, ob die Wahl stehen bleibt. Einstellungen und Status werden zusätzlich nach dem Neuladen geprüft (unter acht Minuten) |
-| `coverage.js` | Prüfliste aller Knöpfe und Felder: hält fest, was ein Lauf mit Maus oder Tastatur bedient hat, und nennt alles, was noch fehlt. Aufruf und Einbau stehen am Anfang der Datei |
+| `coverage.js` | Prüfliste aller Knöpfe und Felder: hält fest, was ein Lauf mit Maus oder Tastatur bedient hat, und nennt alles, was noch fehlt. `--compare <version>` zeigt neue und entfallene Bedienelemente gegenüber einer früheren Version. Aufruf und Einbau stehen am Anfang der Datei |
 | `projectoffertest.js` | Angebot und Kosten, Versionen als Word, Aufwand, Logbuch, Änderungsantrag, Messwerte, Auswertung, Erfahrungen, Abschlussbericht: bedienen und mit Datenbank und Dateien vergleichen (unter zwei Minuten) |
 | `projectpicturetest.js` | Ansichten: Linienplan, Matrix, Netzwerk, Relief, Verlauf, Strang ändern, Ebenen, und dass die Präsentation weder Namen noch Vertrauliches noch Beträge zeigt (unter zwei Minuten) |
 | `focustest.js` | Fokus auf „Heute“: Menü, abhaken und zurücknehmen, auslassen, eigenen Fokus wählen, Notiz, Aufgabe ändern, Dokument, Sprung ins Projekt, auf Deutsch und Englisch (unter einer Minute) |
