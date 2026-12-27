@@ -1,11 +1,12 @@
-"""Brings a database of an older version to the state of schema.py. Runs once, when 2.6.0 or later opens it for the first time.
+"""Brings a database of an older version to the state of schema.py. Runs once, when this version opens it for the first time.
 
 The whole way happens in one transaction: with an error the database is exactly what it was. Before the first step a copy is stored
-next to it ("kern vor 2.6.0.db"). Afterwards the numbers of records before and after are compared. A value that has no field any more and
+next to it ("kern vor 2.7.0.db"). Afterwards the numbers of records before and after are compared. A value that has no field any more and
 is not empty comes back in report["left"], so that nothing disappears without being named.
 
   1. older()       versions up to 2.5: missing tables and columns, contracts, strands, minutes, the one status of a project
   2. foundation()  2.6.0: employers with a period, one team, one log, one place for the terms of a contract
+  3. upgrade_tasks 2.7.0: one state for a task, people with their part, meetings, files
 
 The text of the old tables is frozen here on purpose, nothing else in the app knows them. Uses only Python and SQLite.
 """
@@ -14,15 +15,17 @@ import json
 import os
 import re
 import sqlite3
+import sys
 from pathlib import Path
 
 import project_basics
 import project_status
 import schema
+import upgrade_tasks
 
-BACKUP = "kern vor 2.6.0"
+BACKUP = "kern vor 2.7.0"
 LOOK = "look_"                    # meta: what a project note held when it was last compared, one entry for each project
-NOTE = "upgrade_260"                 # meta: when it ran, the name of the copy, what was brought together, last entry of the log before it
+NOTE = "upgrade_270"                 # meta: when it ran, the name of the copy, what was brought together, last entry of the log before it
 new_id, minutes_of, MINUTES_PER_DAY = project_basics.new_id, project_basics.minutes_of, project_basics.MINUTES_PER_DAY
 
 OLD_SCHEMA = """
@@ -216,71 +219,6 @@ CREATE TABLE IF NOT EXISTS valid_fact (
   id TEXT PRIMARY KEY, projekt_id TEXT NOT NULL REFERENCES projekt(id), strand_id TEXT REFERENCES strand(id), position INTEGER NOT NULL DEFAULT 0,
   kind TEXT NOT NULL DEFAULT 'decision' CHECK (kind IN ('decision','frame','document','role','question')), text TEXT NOT NULL CHECK (length(trim(text)) >= 2), valid_from TEXT, ended_on TEXT,
   source TEXT NOT NULL DEFAULT '', created TEXT, changed TEXT, deleted TEXT);
-"""
-
-# Indexes and triggers of 2.6.0
-RULES = """
-CREATE INDEX i_contract_project ON contract(projekt_id);
-CREATE INDEX i_criterion_package ON criterion(package_id);
-CREATE INDEX i_criterion_task ON criterion(aufgabe_nr);
-CREATE INDEX i_invoice_contract ON invoice(contract_id);
-CREATE INDEX i_invoice_line ON invoice_line(invoice_id);
-CREATE INDEX i_log_project ON log_entry(projekt_id, kind);
-CREATE INDEX i_measure_indicator ON measurement(indicator_id, measured_on);
-CREATE INDEX i_package_meeting ON package_meeting(package_id);
-CREATE INDEX i_package_parent ON work_package(parent_id);
-CREATE INDEX i_package_project ON work_package(projekt_id);
-CREATE INDEX i_package_strand ON work_package(strand_id);
-CREATE INDEX i_package_task ON package_task(package_id);
-CREATE INDEX i_rate_contract ON rate(contract_id);
-CREATE INDEX i_state_project ON current_state(projekt_id, stated_on);
-CREATE INDEX i_strand_project ON strand(projekt_id);
-CREATE INDEX i_time_invoice ON time_entry(invoice_line_id);
-CREATE INDEX i_time_package ON time_entry(package_id);
-CREATE INDEX i_zugehoerig_org ON zugehoerig(organisation_id);
-CREATE UNIQUE INDEX u_invoice_number ON invoice(number) WHERE number <> '';
-CREATE UNIQUE INDEX u_org_name ON organisation(name COLLATE NOCASE) WHERE geloescht IS NULL;
-CREATE UNIQUE INDEX u_organisation_nr ON organisation(nr) WHERE nr IS NOT NULL;
-CREATE UNIQUE INDEX u_per_name ON person(name COLLATE NOCASE) WHERE geloescht IS NULL;
-CREATE UNIQUE INDEX u_person_nr ON person(nr) WHERE nr IS NOT NULL;
-CREATE UNIQUE INDEX u_prj_name ON projekt(name COLLATE NOCASE) WHERE geloescht IS NULL;
-CREATE UNIQUE INDEX u_projekt_nr ON projekt(nr) WHERE nr IS NOT NULL;
-CREATE UNIQUE INDEX u_ter_kal ON termin(kalender_id) WHERE geloescht IS NULL AND kalender_id IS NOT NULL AND kalender_id <> '';
-CREATE UNIQUE INDEX u_termin_nr ON termin(nr) WHERE nr IS NOT NULL;
-CREATE UNIQUE INDEX u_zugehoerig_main ON zugehoerig(person_id) WHERE main = 1;
-CREATE UNIQUE INDEX u_zugehoerig_now ON zugehoerig(person_id, organisation_id) WHERE ends_on IS NULL;
-CREATE TRIGGER document_version_frozen BEFORE UPDATE OF content, total_cents, number, version, issued_on, valid_until ON document_version
-  WHEN OLD.status <> 'draft' BEGIN SELECT RAISE(ABORT, 'sent versions are frozen'); END;
-CREATE TRIGGER package_two_levels_new BEFORE INSERT ON work_package WHEN NEW.parent_id IS NOT NULL
-  AND (NEW.parent_id = NEW.id OR EXISTS (SELECT 1 FROM work_package p WHERE p.id = NEW.parent_id AND (p.parent_id IS NOT NULL OR p.projekt_id <> NEW.projekt_id)))
-  BEGIN SELECT RAISE(ABORT, 'two levels at most'); END;
-CREATE TRIGGER package_two_levels BEFORE UPDATE OF parent_id ON work_package WHEN NEW.parent_id IS NOT NULL
-  AND (NEW.parent_id = NEW.id OR EXISTS (SELECT 1 FROM work_package p WHERE p.id = NEW.parent_id AND (p.parent_id IS NOT NULL OR p.projekt_id <> NEW.projekt_id))
-       OR EXISTS (SELECT 1 FROM work_package c WHERE c.parent_id = NEW.id AND c.deleted IS NULL))
-  BEGIN SELECT RAISE(ABORT, 'two levels at most'); END;
-CREATE TRIGGER invoice_frozen BEFORE UPDATE OF contract_id, number, issued_on, due_on, period_from, period_to, cancels_id, deleted ON invoice
-  WHEN OLD.status <> 'draft' BEGIN SELECT RAISE(ABORT, 'issued invoices are frozen'); END;
-CREATE TRIGGER invoice_kind_frozen BEFORE UPDATE OF kind ON invoice WHEN OLD.status <> 'draft' BEGIN SELECT RAISE(ABORT, 'issued invoices are frozen'); END;
-CREATE TRIGGER invoice_no_way_back BEFORE UPDATE OF status ON invoice WHEN OLD.status <> 'draft' AND NEW.status = 'draft'
-  BEGIN SELECT RAISE(ABORT, 'issued invoices are frozen'); END;
-CREATE TRIGGER invoice_line_frozen BEFORE UPDATE ON invoice_line WHEN (SELECT status FROM invoice WHERE id = OLD.invoice_id) <> 'draft'
-  BEGIN SELECT RAISE(ABORT, 'issued invoices are frozen'); END;
-CREATE TRIGGER invoice_line_late BEFORE INSERT ON invoice_line WHEN (SELECT status FROM invoice WHERE id = NEW.invoice_id) <> 'draft'
-  BEGIN SELECT RAISE(ABORT, 'issued invoices are frozen'); END;
-CREATE TRIGGER time_entry_billed BEFORE UPDATE OF package_id, person_id, worked_on, minutes, activity, billable, rate_id, invoice_line_id, deleted ON time_entry
-  WHEN OLD.invoice_line_id IS NOT NULL AND (SELECT i.status FROM invoice_line l JOIN invoice i ON i.id = l.invoice_id WHERE l.id = OLD.invoice_line_id) IN ('issued','paid')
-  BEGIN SELECT RAISE(ABORT, 'billed entries are frozen'); END;
-CREATE TRIGGER invoice_content_frozen BEFORE UPDATE OF snapshot, xml ON invoice WHEN OLD.status <> 'draft'
-  BEGIN SELECT RAISE(ABORT, 'issued invoices are frozen'); END;
-CREATE TRIGGER invoice_stays BEFORE DELETE ON invoice WHEN OLD.status <> 'draft' BEGIN SELECT RAISE(ABORT, 'issued invoices are frozen'); END;
-CREATE TRIGGER invoice_line_stays BEFORE DELETE ON invoice_line WHEN (SELECT status FROM invoice WHERE id = OLD.invoice_id) <> 'draft'
-  BEGIN SELECT RAISE(ABORT, 'issued invoices are frozen'); END;
-CREATE TRIGGER invoice_cancelled_stays BEFORE UPDATE OF status ON invoice WHEN OLD.status = 'cancelled' AND NEW.status <> 'cancelled'
-  BEGIN SELECT RAISE(ABORT, 'cancelled invoices stay cancelled'); END;
-CREATE TRIGGER rate_agreed BEFORE UPDATE OF contract_id, label, person_id, unit, cents, valid_from, deleted ON rate WHEN OLD.fixed_on IS NOT NULL
-  BEGIN SELECT RAISE(ABORT, 'agreed rates are frozen'); END;
-CREATE TRIGGER baseline_frozen BEFORE UPDATE ON baseline BEGIN SELECT RAISE(ABORT, 'baselines are frozen'); END;
-CREATE TRIGGER baseline_package_frozen BEFORE UPDATE ON baseline_package BEGIN SELECT RAISE(ABORT, 'baselines are frozen'); END;
 """
 
 CONTRACT = {"contract_type": "legal_form", "expenses_cents": "expenses_cents", "cap_cents": "cap_cents", "vat_percent": "vat_percent", "order_number": "order_number", "funding_code": "funding_code",
@@ -675,8 +613,7 @@ def foundation(db):
     log(db, rep)
     plan(db, rep)
     packages(db, rep)
-    for r in rows(db, "SELECT d.text, d.due_on, d.done_on, o.name AS owner, p.name FROM contract_duty d JOIN contract c ON c.id = d.contract_id JOIN projekt p ON p.id = c.projekt_id LEFT JOIN person o ON o.id = d.owner_id"):
-        rep["left"].append({"what": "Pflicht aus einem Auftrag", "of": r["name"], "value": ", ".join([r["text"]] + [w + str(v) for w, v in (("zuständig ", r["owner"]), ("bis ", r["due_on"]), ("erledigt am ", r["done_on"])) if v])})
+    rep["duties"] = rows(db, "SELECT d.text, d.due_on, d.done_on, d.owner_id, d.created, c.projekt_id FROM contract_duty d JOIN contract c ON c.id = d.contract_id ORDER BY d.created, d.id")      # become tasks in the next step
     db.execute("DROP TABLE contract_duty")
     after = _numbers(db)
     checks = [(t, n, after[t]) for t, n in before.items()] + [
@@ -735,10 +672,14 @@ def run(db, path=""):
                 return None
             for r in rows(db, "SELECT name, type FROM sqlite_master WHERE type IN ('index','trigger') AND sql IS NOT NULL"):
                 db.execute("DROP %s %s" % (r["type"].upper(), r["name"]))
-            older(db)
-            rep = foundation(db)
-            for sql in statements(RULES):
-                db.execute(sql)
+            rep = {"double": {}, "new": {}, "left": []}
+            if one(db, "PRAGMA user_version") < 260:
+                older(db)
+                rep = foundation(db)
+            upgrade_tasks.move(db, sys.modules[__name__], rep, _now())
+            for sql in statements(re.sub(r"(?m)^--.*\n", "", schema.SCHEMA)):          # the tables are there, indexes and triggers come anew
+                if not sql.startswith("CREATE TABLE"):
+                    db.execute(sql)
             rep.update(on=_now(), copy=copy, last=one(db, "SELECT max(nr) FROM protokoll") or 0)
             db.execute("INSERT OR REPLACE INTO meta (k, v) VALUES (?, ?)", (NOTE, json.dumps(rep, ensure_ascii=False)))
             db.execute("DELETE FROM meta WHERE k = 'project_model'")
@@ -760,6 +701,6 @@ def run(db, path=""):
 
 
 def note(db):
-    """What the change to 2.6.0 did, {} for a database that was built new."""
+    """What the last change of the database did, {} for a database that was built new."""
     r = db.execute("SELECT v FROM meta WHERE k = ?", (NOTE,)).fetchone()
     return json.loads(r[0]) if r else {}
