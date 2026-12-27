@@ -64,8 +64,7 @@ def remove(k, rid):
         r, e = P._row(k, "evidence", {"id": rid}), P._Edit(k)
         if not r or r["deleted"]:
             raise k.Error("Nachweis nicht gefunden. Bitte neu laden.")
-        for u in P._rows(k, "SELECT * FROM evidence_use WHERE evidence_id = ?", rid):
-            e.put("evidence_use", {"evidence_id": rid, "contract_id": u["contract_id"]}, None)
+        P._release(k, e, "evidence", rid)
         e.put("evidence", {"id": rid}, {"deleted": P._now()})
         e.log(rid, "gelöscht", "Nachweis gelöscht: %s. Die Datei bleibt." % r["name"])
 

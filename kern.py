@@ -44,6 +44,7 @@ import unicodedata
 import uuid
 from pathlib import Path
 
+import project_log
 import project_plan
 import project_schema
 import project_status
@@ -92,7 +93,7 @@ FIELDS = {
 TYPE_LABELS = {"organisation": "Organisation", "person": "Person", "projekt": "Projekt", "termin": "Termin"}
 LABELS = {"id": "ID", "name": "Name", "art": "Beziehung", "kurz": "Kürzel", "alias": "Weitere Namen", "region": "Region", "ort": "Ort",
           "adresse": "Adresse", "website": "Website", "telefon": "Telefon", "email": "E-Mail", "notiz": "Notiz", "organisation": "Organisation",
-          "funktion": "Funktion", "status": "Status", "kunde": "Kunde", "phase": "Phase", "beteiligte": "Beteiligte", "erkennung": "Termin-Stichwörter",
+          "funktion": "Funktion", "status": "Status", "kunde": "Kunde", "phase": "Status", "beteiligte": "Beteiligte", "erkennung": "Termin-Stichwörter",
           "notiz_pfad": "Projektnotiz", "titel": "Titel", "beginn": "Beginn", "ende": "Ende", "projekt": "Projekt", "teilnehmende": "Teilnehmende",
           "kalender_id": "Kalender-ID", "nr": "Nr.", "weitere": "Weitere Organisationen", "text": "Aufgabe", "frist": "Frist", "geplant": "Geplant für",
           "person": "Person", "spalte": "Spalte", "kundenstatus": "Kundenstatus", "wiedervorlage": "Wiedervorlage", "mitbringen": "Ich bringe ein",
@@ -352,6 +353,7 @@ class Kern:
         felder = ("pfad", "text", "status", "frist", "geplant", "projekt_id", "person_id", "spalte")
         with _lock, self._tx():
             alt = {x["nr"]: dict(x) for x in self.db.execute("SELECT * FROM aufgabe")}
+            moved = []                      # (Nummer, vorher, nachher) für das Logbuch der Projekte
             for tid, L in seen.items():
                 if len(L) > 1:
                     doppelt.append({"tid": tid, "pfade": [x["path"] for x in L]})
@@ -370,9 +372,11 @@ class Kern:
                 if o is None:       # von Hand geschrieben: aufnehmen, Nummer gilt ab jetzt als vergeben
                     neu.update(nr=nr, erstellt=t, gesehen=t, erledigt=t if f["done"] else None)
                     self.db.execute("INSERT INTO aufgabe (%s) VALUES (%s)" % (", ".join(neu), ", ".join("?" * len(neu))), list(neu.values()))
+                    moved.append((nr, None, neu))
                 elif any(o[k] != v for k, v in neu.items()):
                     neu.update(gesehen=t, erledigt=(o["erledigt"] or t) if neu["status"] == "erledigt" else None)
                     self.db.execute("UPDATE aufgabe SET %s WHERE nr = ?" % ", ".join("%s = ?" % k for k in neu), list(neu.values()) + [nr])
+                    moved.append((nr, None if o["projekt_id"] is None and o["gesehen"] == o["erstellt"] else o, dict(o, **neu)))
             offen = [x for x in alt.values() if x["status"] == "offen"]
             weg = [x for x in offen if "A-%d" % x["nr"] not in seen]
             if len(weg) > max(20, len(offen) // 2):     # Projektordner gerade nicht erreichbar: nicht alles für verschwunden halten
@@ -381,6 +385,11 @@ class Kern:
                 neu_st = (klaeren(x) if klaeren else None) or "fehlt"
                 if neu_st != x["status"]:
                     self.db.execute("UPDATE aufgabe SET status = ? WHERE nr = ?", (neu_st, x["nr"]))
+                    moved.append((x["nr"], x, dict(x, status=neu_st)))
+            if sum(1 for _, o, _n in moved if o is None) > 30:      # erstes Einlesen: Der Bestand ist keine Neuigkeit
+                moved = [m for m in moved if m[1] is not None]
+            for m in moved:
+                self.task_log(*m)
             hi = self.db.execute("SELECT max(nr) FROM aufgabe").fetchone()[0] or 0
             m = self.db.execute("SELECT v FROM meta WHERE k = 'nr_aufgabe'").fetchone()
             if hi > (int(m[0]) if m and str(m[0]).isdigit() else 0):
@@ -419,6 +428,29 @@ class Kern:
         if "spalte" in erlaubt and r["state"] in ("open", "active", "waiting"):
             erlaubt["state"] = ""           # siehe task_sync
         self.db.execute("UPDATE aufgabe SET %s WHERE nr = ?" % ", ".join("%s = ?" % k for k in erlaubt), list(erlaubt.values()) + [r["nr"]])
+        self.task_log(r["nr"], r, dict(r, **erlaubt))
+
+    def task_log(self, nr, old, new):
+        """What happened to a task of a project, for the log of that project (project_log.py). Wherever the change came from: every way
+        to change a task passes task_sync or aufgabe_setzen. old=None: new. Only fields people know count, the column of a board does not."""
+        look = lambda x: {f: x.get(f) or "" for f in project_log.TASK_FIELDS + ("projekt_id",)} if x else None
+        a, b = look(old), look(new)
+        if a == b or not ((a or {}).get("projekt_id") or b["projekt_id"]):
+            return
+        said, home = b["text"], b["projekt_id"]
+        if b["status"] == "gelöscht":
+            action, text = "gelöscht", "Aufgabe gelöscht: "
+        elif b["status"] not in ("offen", "erledigt") or (a and a["status"] not in ("offen", "erledigt")):
+            return                          # archiviert, ersetzt, gerade nicht zu finden: keine Änderung am Projekt
+        elif a is None:
+            action, text = "angelegt", "Aufgabe angelegt: "
+        elif a["projekt_id"] != home:
+            action, text = "geändert", "Aufgabe gehört jetzt zu „%s“: " % self.name_of("projekt", home) if home else "Aufgabe gehört zu keinem Projekt mehr: "
+        elif a["status"] != b["status"]:
+            action, text = "geändert", "Aufgabe erledigt: " if b["status"] == "erledigt" else "Aufgabe wieder geöffnet: "
+        else:
+            action, text = "geändert", "Aufgabe geändert: "
+        self._log("aufgabe", "A-%d" % nr, action, (text + said)[:300], {**(a or {"projekt_id": home}), "papierkorb": "", "spalte": None}, b)
 
     # ------------------------------------------------------------------ Kalender
     # Jeder Termin aus dem Kalender bekommt eine Zeile mit fester Nummer (T-…). Zeit, Titel und Ort gibt der Kalender vor,
@@ -443,7 +475,7 @@ class Kern:
                 nimm(e, r, "kid")
         genau = {}
         for x in rows:
-            genau.setdefault((x["beginn"], fold(x["titel"])), []).append(x)
+            genau.setdefault((x["beginn"], fold(clean(x["titel"], 120))), []).append(x)
         for e in E:
             if not e.get("ok"):
                 r = next((x for x in genau.get((e["beginn"], fold(e["titel"])), []) if x["id"] in frei), None)
@@ -541,8 +573,9 @@ class Kern:
                  "status": "eingeplant"} for r in self.db.execute("SELECT * FROM termin WHERE quelle = 'block' AND geloescht IS NULL AND length(beginn) > 10 ORDER BY beginn")]
 
     def block_neu(self, datum, start, ende, titel, fuer="", projekt=""):
+        titel = re.sub(r"^Arbeitsblock: ", "Arbeitsblock ", titel)        # so heißen alle, das Umbenennen des Projekts erkennt sie daran
         for b in self.bloecke():
-            if (b["date"], b["start"], fold(b["title"])) == (datum, start, fold(clean(trenn(titel), 120))):
+            if (b["date"], b["start"], fold(b["title"])) == (datum, start, fold(clean_line(titel, 120))):
                 return b["id"]
         with _lock:
             daten = {"titel": titel, "beginn": "%sT%s" % (datum, start), "ende": "%sT%s" % (datum, ende)}
@@ -666,9 +699,9 @@ class Kern:
     def aliases(self, rid):
         return [r["name"] for r in self.db.execute("SELECT name FROM alias WHERE ref_id = ? ORDER BY name", (rid,))]
 
-    def name_of(self, typ, rid):
+    def name_of(self, typ, rid, deleted=False):
         r = self.get(typ, rid) if rid else None
-        return (r["titel"] if typ == "termin" else r["name"]) if r and not r["geloescht"] else ""
+        return (r["titel"] if typ == "termin" else r["name"]) if r and (deleted or not r["geloescht"]) else ""
 
     def beteiligte(self, pid):
         return [r["person_id"] for r in self.db.execute(
@@ -726,18 +759,28 @@ class Kern:
         if typ not in TYPES:
             raise KernFehler("Unbekannter Typ: %s" % typ)
 
-    def _name_taken(self, name, own_id=None):
+    def _name_owner(self, name, own_id=None):
         """Namen (und Aliasse) sind über alle Typen hinweg eindeutig, damit [[Name]] immer genau eins meint."""
         for t in ("organisation", "person", "projekt"):
-            r = self.db.execute("SELECT id FROM %s WHERE fold(name) = ? AND geloescht IS NULL AND id IS NOT ?" % t,
+            r = self.db.execute("SELECT * FROM %s WHERE fold(name) = ? AND geloescht IS NULL AND id IS NOT ?" % t,
                                 (fold(name), own_id)).fetchone()
             if r:
-                return t
+                return t, r
         for a in self.db.execute("SELECT typ, ref_id FROM alias WHERE fold(name) = ? AND ref_id IS NOT ?", (fold(name), own_id)).fetchall():
             r = self.get(a["typ"], a["ref_id"])
             if r and not r["geloescht"]:
-                return a["typ"]
-        return None
+                return a["typ"], r
+        return None, None
+
+    def _name_taken(self, name, own_id=None):
+        return self._name_owner(name, own_id)[0]
+
+    def name_taken_text(self, name, own_id=None):
+        """Meldung zu einem vergebenen Namen. Ein früherer Name steht in keiner Liste, deshalb nennt sie dann den heutigen."""
+        t, r = self._name_owner(name, own_id)
+        if t and fold(r["name"]) != fold(name):
+            return "„%s“ ist ein früherer oder weiterer Name von „%s“ (%s). Entferne ihn dort unter „Auch bekannt als“, dann ist er wieder frei." % (name, r["name"], TYPE_LABELS[t])
+        return "Den Namen „%s“ gibt es schon (als %s)." % (name, TYPE_LABELS[t]) if t else ""
 
     def _ref(self, typ, value, field):
         value = link_name(value)
@@ -760,7 +803,9 @@ class Kern:
                 continue
             v = data[f]
             if kind in ("text", "email", "datumzeit") or kind.startswith("auswahl"):
-                v = clean_text(v) if f in MEHRZEILIG else (clean(trenn(v) if f == "titel" or typ == "projekt" else v, 120) if f in ("name", "titel") else clean_line(v, 300))
+                v = clean_text(v) if f in MEHRZEILIG else clean_line(v, 120) if f == "titel" else (clean(trenn(v) if typ == "projekt" else v, 120) if f == "name" else clean_line(v, 300))
+                if f in ("name", "titel") and len(v) == 1:
+                    raise KernFehler("%s braucht mindestens zwei Zeichen" % LABELS.get(f, f))
                 if kind == "email" and v and not EMAIL_RE.match(v):
                     raise KernFehler("E-Mail sieht nicht gültig aus: %s" % v)
                 if kind.startswith("auswahl:") and v:
@@ -774,6 +819,9 @@ class Kern:
                         raise KernFehler("%s muss eins davon sein: %s" % (LABELS.get(f, f), ", ".join(ART_LABELS.get(o, o) for o in opts)))
                     v = hit
                 if kind == "datumzeit" and v:
+                    de = re.match(r"(\d{1,2})\.(\d{1,2})\.(\d{4})(?:[ T]+(\d{1,2}):(\d\d)(?::\d\d)?)?$", v)      # so speichert Excel eine exportierte CSV
+                    if de:
+                        v = "%s-%02d-%02d" % (de[3], int(de[2]), int(de[1])) + ("T%02d:%s" % (int(de[4]), de[5]) if de[4] else "")
                     v = v.replace(" ", "T")[:16]
                     try:
                         dt.datetime.fromisoformat(v) if len(v) > 10 else dt.date.fromisoformat(v)
@@ -809,11 +857,11 @@ class Kern:
                 cols[f] = v or None
         name_col = "titel" if typ == "termin" else "name"
         if name_col in cols:
-            cols[name_col] = clean(cols[name_col], 120)
-            if typ != "termin":
-                t = self._name_taken(cols[name_col], own_id)
+            if typ != "termin":         # ein Termintitel ist kein Dateiname und behält alle Zeichen
+                cols[name_col] = clean(cols[name_col], 120)
+                t = self.name_taken_text(cols[name_col], own_id)
                 if t:
-                    raise KernFehler("Den Namen „%s“ gibt es schon (als %s). Namen müssen eindeutig sein; ergänze z. B. den Ort." % (cols[name_col], TYPE_LABELS[t]))
+                    raise KernFehler(t + " Namen müssen eindeutig sein; ergänze z. B. den Ort.")
             if typ == "person" and len(cols["name"].split()) < 2:
                 raise KernFehler("Bitte Vor- und Nachnamen eintragen")
         if al is not None:
@@ -1033,13 +1081,30 @@ class Kern:
         if typ == "organisation":
             return ([("Projekt", r["name"]) for r in self.db.execute("SELECT name FROM projekt WHERE kunde_id = ? AND geloescht IS NULL ORDER BY name", (rid,))] +
                     [("Person", r["name"]) for r in self.db.execute("SELECT name FROM person WHERE geloescht IS NULL AND (organisation_id = ? OR id IN "
-                                                                     "(SELECT person_id FROM zugehoerig WHERE organisation_id = ?)) ORDER BY name", (rid, rid))])
+                                                                     "(SELECT person_id FROM zugehoerig WHERE organisation_id = ?)) ORDER BY name", (rid, rid))] +
+                    [("Auftrag", r["name"]) for r in self.db.execute("SELECT c.name FROM contract c JOIN projekt p ON p.id = c.projekt_id WHERE c.client_id = ? AND c.deleted IS NULL "
+                                                                     "AND p.geloescht IS NULL ORDER BY c.name", (rid,))] +
+                    [("Nachweis", r["name"]) for r in self.db.execute("SELECT name FROM evidence WHERE organisation_id = ? AND deleted IS NULL ORDER BY name", (rid,))])
         if typ == "projekt":
             return ([("Termin", r["titel"]) for r in self.db.execute("SELECT titel FROM termin WHERE projekt_id = ? AND geloescht IS NULL", (rid,))] +
                     [("Arbeitspaket", r["name"]) for r in self.db.execute("SELECT name FROM work_package WHERE projekt_id = ? AND deleted IS NULL ORDER BY position", (rid,))])
         if typ == "person":
-            return [("Arbeitspaket", n) for n in project_plan.packages_of(self, rid)]
+            return [("Arbeitspaket", n) for n in project_plan.packages_of(self, rid)] + [("Buchung", n) for n in project_plan.booked_in(self, rid)]
         return []
+
+    def _not_in_use(self, typ, old):
+        """Verständliche Meldung, wenn an einer Organisation oder Person noch etwas hängt."""
+        used = self.users(typ, old["id"]) if typ in ("organisation", "person") else []
+        liste = lambda L: ", ".join(L[:6]) + (" und %d weitere" % (len(L) - 6) if len(L) > 6 else "")
+        packs, booked = ([n for a, n in used if a == x] for x in ("Arbeitspaket", "Buchung"))
+        if packs:
+            raise KernFehler("„%s“ ist noch für offene Arbeitspakete verantwortlich: %s. Bitte sie zuerst im Fenster „Projektmanagement“ jemand anderem geben." % (
+                old["name"], liste(["„%s“" % n for n in packs])))
+        if booked:
+            raise KernFehler("„%s“ hat gebuchte Stunden in %s und bleibt deshalb erhalten. Bitte stattdessen beim Kontakt den Status „ehemalig“ wählen." % (old["name"], liste(["„%s“" % n for n in booked])))
+        if used:
+            raise KernFehler("„%s“ hat noch %s. Bitte diese zuerst einer anderen Organisation zuordnen oder löschen. Soll die Organisation nur nicht mehr aktiv sein, wähl beim Kunden den Status „Ehemalig“." % (
+                old["name"], liste(["%s %s" % u for u in used])))
 
     def delete(self, typ, rid, text="", force=False):
         """Nur markieren. Verweise anderer Datensätze bleiben stehen und lassen sich mit Rückgängig wieder herstellen.
@@ -1050,13 +1115,8 @@ class Kern:
                 raise KernFehler("Datensatz nicht gefunden")
             if typ == "termin" and aus_kalender(old) and not old["entfallen"]:
                 raise KernFehler("Dieser Termin kommt aus deinem Kalender. Bitte dort löschen, work/place markiert ihn dann als entfallen.")
-            used = self.users(typ, rid) if typ in ("organisation", "person") else []
-            if used and not force and typ == "person":
-                raise KernFehler("„%s“ ist noch für offene Arbeitspakete verantwortlich: %s. Bitte sie zuerst im Fenster „Projektmanagement“ jemand anderem geben." % (
-                    old["name"], ", ".join("„%s“" % u[1] for u in used[:6]) + (" und %d weitere" % (len(used) - 6) if len(used) > 6 else "")))
-            if used and not force:
-                raise KernFehler("„%s“ hat noch %s. Bitte diese zuerst einer anderen Organisation zuordnen oder löschen." % (
-                    old["name"], ", ".join("%s %s" % u for u in used[:6]) + (" und %d weitere" % (len(used) - 6) if len(used) > 6 else "")))
+            if not force:
+                self._not_in_use(typ, old)
             if not text:
                 text = "Gelöscht: " + self._label(typ, rid)
             self.db.execute("UPDATE %s SET geloescht = ?, geaendert = ? WHERE id = ?" % typ, (now(), now(), rid))
@@ -1115,8 +1175,11 @@ class Kern:
                         self._aliases_free(before.get("_alias"), r["ref_id"])
                     if r["typ"] == "termin" and cur and not aus_kalender(cur):
                         before["frueher"] = _frueher(cur, before["beginn"], before["titel"])
+                    if before.get("geloescht") and cur and not cur["geloescht"]:      # ein Zurückholen zurücknehmen löscht wieder
+                        self._not_in_use(r["typ"], cur)
                     self._restore(r["typ"], before)
                 else:   # war neu angelegt: zurücknehmen = als gelöscht markieren
+                    self._not_in_use(r["typ"], cur)
                     self.db.execute("UPDATE %s SET geloescht = ? WHERE id = ?" % r["typ"], (now(), r["ref_id"]))
                 self.db.execute("UPDATE protokoll SET zurueck = ? WHERE nr = ?", (now(), r["nr"]))
                 self._log(r["typ"], r["ref_id"], "zurückgenommen", "Zurückgenommen: " + r["text"], cur, self._snapshot(r["typ"], r["ref_id"]))
@@ -1212,9 +1275,11 @@ class Kern:
         P = self.rows("person")
         voll = lambda p: sum(bool(p[f]) for f in ("organisation_id", "funktion", "email", "telefon", "notiz"))
         belegt = lambda p: p["organisation_id"] or p["funktion"] or p["email"]
-        out = []
+        out, first = [], {}       # nur gleiche Vornamen vergleichen, jeder mit jedem dauert bei 1.500 Kontakten Sekunden
+        for i, p in enumerate(P):
+            first.setdefault(name_parts(p["name"])[0], []).append(i)
         for i, a in enumerate(P):
-            for b in P[i + 1:]:
+            for b in (P[n] for n in first[name_parts(a["name"])[0]] if n > i):
                 if namen_aehnlich(a["name"], b["name"], leer=not (belegt(a) and belegt(b)),
                                   gleiche_org=bool(a["organisation_id"]) and a["organisation_id"] == b["organisation_id"]):
                     out.append((a, b) if voll(a) < voll(b) else (b, a))
@@ -1264,7 +1329,7 @@ class Kern:
     def protokoll(self, limit=100):
         """Jüngste Einträge zuerst; „geht“ sagt, ob sich der Eintrag hier zurücknehmen lässt."""
         out = []
-        for r in self.db.execute("SELECT nr, zeit, quelle, typ, ref_id, aktion, text, zurueck, vorher FROM protokoll ORDER BY nr DESC LIMIT ?", (limit,)):
+        for r in self.db.execute("SELECT nr, zeit, quelle, typ, ref_id, aktion, text, zurueck, vorher FROM protokoll WHERE typ <> 'aufgabe' OR nachher IS NULL ORDER BY nr DESC LIMIT ?", (limit,)):
             r = dict(r)
             v = r.pop("vorher")
             if r["typ"] == "aufgabe":
@@ -1420,7 +1485,7 @@ class Kern:
                 continue        # Kalendertermine und eingeplante Zeiten bleiben in der Datenbank, sonst lägen Hunderte Dateien im Ordner Termine
             v = self.view("termin", r)
             b = r["beginn"]
-            base = "%s %s%s" % (b[:10], b[11:16].replace(":", "") + " " if len(b) > 10 else "", safe_file(r["titel"]))
+            base = "%s %s%s" % (b[:10], b[11:16].replace(":", "") + " " if len(b) > 10 else "", safe_file(trenn(r["titel"])))
             rel = "Termine/%s/%s.md" % (b[:4], base)
             if rel.lower() in seen_l:       # gleicher Titel zur gleichen Zeit: ID anhängen
                 rel = "Termine/%s/%s (%s).md" % (b[:4], base, r["id"])
@@ -1774,13 +1839,16 @@ class Kern:
 TITEL_RX = re.compile(r"\b(prof|dr|ing|dipl|med|jur|phil|h\.?\s?c|mag|frau|herr|herrn)\b\.?", re.I)
 
 
+def name_parts(n):
+    """Vorname und Nachname ohne Titel in Vergleichsschreibweise, zwei leere Texte bei nur einem Wort."""
+    w = fold(re.sub(r"[.,]", " ", TITEL_RX.sub(" ", str(n or "")))).split()
+    return (w[0], " ".join(w[1:])) if len(w) > 1 else ("", "")
+
+
 def namen_aehnlich(a, b, leer=False, gleiche_org=False):
     """Meinen zwei Schreibweisen wohl dieselbe Person? Gleicher Vorname und fast gleicher Nachname. Klingt der Nachname nur
     ähnlich (typischer Hörfehler beim Diktat), zählt das nur, wenn ein Eintrag leer ist oder beide zur selben Organisation gehören."""
-    def teile(n):
-        w = fold(re.sub(r"[.,]", " ", TITEL_RX.sub(" ", str(n or "")))).split()
-        return (w[0], " ".join(w[1:])) if len(w) > 1 else ("", "")
-    (va, na), (vb, nb) = teile(a), teile(b)
+    (va, na), (vb, nb) = name_parts(a), name_parts(b)
     if not va or va != vb or not na or not nb:
         return False
     q_ = difflib.SequenceMatcher(None, na, nb).ratio()

@@ -30,6 +30,29 @@ Eng begrenzt und mit Sicherungskopie: Aufgaben abhaken, verschieben oder ins Arc
 
 work/place ist kostenlos und wird ohne Gewähr bereitgestellt. Es gibt keinen Support. Die Nutzung geschieht auf eigene Verantwortung. Soweit gesetzlich zulässig, haftet der Herausgeber nicht für Schäden oder Datenverluste. Bitte sichere deine Daten selbst. Mehr unter „Rechtliche Hinweise“. Lizenz: EUPL-1.2 (Datei LICENSE). Die ausführliche Version steht in der README und im Handbuch.
 
+## Neu in 2.5.0
+
+Die Projektseite ist neu geordnet: Alle Projekte sind sichtbar, jede Seite hat ihre Knöpfe zum Einsprechen und für die KI, und das Logbuch schreibt mit.
+
+- **Favoritenreihe und „Alle Projekte“:** Oben auf jeder Projektseite stehen deine Favoriten mit Namen, ein Klick wechselt das Projekt. „Alle Projekte“ öffnet eine Übersicht mit Status, offenen Aufgaben und nächstem Termin, geordnet nach Kunde, Status, Favoriten oder zuletzt geöffnet.
+- **Neun Seiten im Projekt:** Überblick, Auftrag, Board, Zeitplan, Notizen, Logbuch, Abrechnung, Evaluation und Dokumente. Konzept, Angebot, Vertrag und Team stehen zusammen unter „Auftrag“, die Ansichten Linienplan, Matrix, Netzwerk und Relief unter „Zeitplan“.
+- **Status als Auswahlfeld:** Er steht neben den „Eckdaten“. Die Statusleiste und ihre Einstellung entfallen.
+- **Überblick mit Stand:** „Wo stehen wir?“, „Braucht dich“, „Zuletzt geschehen“ und „Menschen“ auf einer Seite. Die eigene Seite „Stand“ entfällt.
+- **Notizen:** Gespräche, Daily Notes und Projektnotizen zu einem Projekt an einem Ort, mit Filter und Suche. Die Dateien bleiben, wo sie sind.
+- **Logbuch als Verlauf:** Änderungen am Projekt stehen mit altem und neuem Wert dabei, gekennzeichnet mit „automatisch“. Ab dieser Version gehören auch angelegte, geänderte und erledigte Aufgaben dazu.
+- **Einsprechen überall gleich:** Links steht immer der rote Knopf mit Mikrofon, die zweite Zeile nennt das Ziel.
+- **KI auf jeder Seite:** Zum Beispiel „Pakete vorschlagen“, „Lücken suchen“, „Engpässe suchen“, „Aufgaben herausziehen“, „Zeitraum zusammenfassen“ und „Stunden aus dem Kalender vorschlagen“. Übernommen wird nur, was du bestätigst.
+- **Auswahlfelder behalten deine Wahl:** Im Team blieb „Vorschlag“ stehen, auch wenn du ihn gewählt hattest. Das ist behoben, auch halb ausgefüllte Zeilen bleiben beim Aktualisieren stehen.
+- **Kopfzeile:** „Projekte“ steht wieder groß mit Symbol oben, das Fragezeichen auf allen Seiten ganz rechts.
+- **Rechnungen und Festpreis:** Eine Leistung lässt sich nicht mehr zweimal abrechnen, auch wenn du zwischen Teilzahlungen und Arbeitspaketen wechselst. „PDF“, „E-Rechnung (XML)“ und Dateien unter Controlling › Dokumente öffnen sich wieder.
+- **Rückgängig nimmt nur deine letzte Änderung zurück:** Vorher konnte der Knopf eine ältere, fremde Änderung treffen.
+- **Präsentation der Ansichten:** Namen von Personen außerhalb des Projektteams und nicht freigegebene Entscheidungen erscheinen dort nicht mehr.
+- **Notizen gehen nicht verloren:** Eingesprochenes landet immer beim gewählten Termin, auch bei zwei Terminen im selben Projekt. „Verweis“ im Editor behält deinen Text, und Dialoge behalten ihre Eingaben, wenn das Speichern scheitert.
+- **Löschen mit Rücksicht:** Personen und Organisationen mit gebuchten Stunden, Aufträgen oder Rechnungen lassen sich nicht mehr löschen. work/place nennt den Grund.
+- **Viele Kontakte:** Auch mit 1.500 Kontakten bleiben die Seiten nach einer Änderung schnell.
+- **Handy-App:** Nachrichten ohne Netz kommen vollständig und nur einmal an, angefangener Text bleibt nach dem Sperren stehen. Dafür das Webspace-Paket unter Einstellungen einmal neu erstellen und hochladen. Die Kopplung bleibt bestehen.
+- **Englische Oberfläche:** Rund 300 fehlende Übersetzungen sind ergänzt.
+
 ## Neu in 2.4.0
 
 Ein Projekt läuft jetzt in einer Reihenfolge von der ersten Idee bis zum Abschluss. Angebote, Umsatz und Rechnungen aller Projekte stehen an einem Ort, dem Controlling.

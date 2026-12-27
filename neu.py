@@ -699,16 +699,8 @@ def prepplan(events, today, cfg, slots, horizon=21):
     return out
 
 
-def todo_in_project(t, p):
-    """Gehört die Aufgabe zu diesem Projekt? Bei Projektordnern über den Pfad, damit gleich benannte
-    Projekte verschiedener Kunden (z. B. zweimal „Website“) nicht vermischt werden."""
-    if p.get("is_dir") and p.get("dir"):
-        return (t.get("path") or "").startswith(p["dir"].rstrip("/") + "/")
-    return t.get("project") == p["name"] and (t.get("path") or "") == p.get("path")
-
-
 def kunde_of(t, projects):
-    hit = next((p for p in projects if todo_in_project(t, p)), None)
+    hit = next((p for p in projects if c.todo_in_project(t, p)), None)
     if hit:
         return hit.get("kunde")
     names = [p for p in projects if p["name"] == t.get("project")]
@@ -818,7 +810,7 @@ def inbox_vorschlaege(vault: Path, st):
 def inbox_teil(vault: Path, inbox, st):
     """Alles, was die Inbox-Seite zeigt. Liste und Zähler kommen aus dem Ordner, Vorschläge nur zu dem, was wirklich dort liegt."""
     return {"voice": inbox.get("voice_pending", ""), "voice_path": inbox.get("voice_path"),
-            "braindump": inbox.get("braindump", []), "braindump_path": inbox.get("braindump_path"),
+            "braindump": inbox.get("braindump", []), "braindump_path": inbox.get("braindump_path"), "klaeren": inbox.get("klaeren", []), "klaeren_path": inbox.get("klaeren_path"),
             "upload": inbox.get("upload", []), "upload_top": inbox.get("upload_top", []), "upload_files": inbox.get("upload_files", 0), "upload_all": inbox.get("upload_all", []),
             "vorschlag": inbox_vorschlaege(vault, st), "upload_dir": c.PATHS["inbox"] + "/Inbox Upload",
             "ergebnis": aufr_stand(vault, st)}
@@ -872,11 +864,11 @@ def extra(d, data, cfg, today, st, vault: Path):
         kind = "angebot" if ("angebot" in tl or "akquise" in tl or phase in (1, 2, 3)) else \
             "idee" if ("idee" in tl or phase == 0 or p["group"] == "paused") else None
         if kind:
-            ptodos = [t for t in todos if todo_in_project(t, p)]
+            ptodos = c.open_tasks(todos, p)
             ptodos.sort(key=lambda t: (t["col"] not in ("today", "week"), t.get("sched") or t.get("due") or "9999", t["line"]))
             pipe.append({"kind": kind, "name": p["name"], "kunde": p.get("kunde"), "status": p.get("status"),
                          "phase": phase if phase is not None else (2 if kind == "angebot" else 0),
-                         "path": p["path"], "mtime": p.get("mtime"), "open": len(ptodos), "last_talk": p.get("last_talk"),
+                         "path": p["path"], "mtime": p.get("mtime"), "open": p["open"], "last_talk": p.get("last_talk"),
                          "todos": [tf(t) for t in ptodos[:6]]})
     for s in d["speaking"].get("planned", []):
         pipe.append({"kind": "vortrag", "name": s["title"], "kunde": s.get("ort"), "status": s["date"], "path": None, "mtime": None, "open": 0})
@@ -886,7 +878,7 @@ def extra(d, data, cfg, today, st, vault: Path):
     inbox = d["inbox"]
     nn = news_names(d["news"].get("kunden") or [])
     return {
-        "boardT": [tf(t) for t in todos if not re.search(r"(?<!\S)#zusage\b", (t.get("raw") or "") + " " + (t.get("text") or ""))],   # Zusagen stehen im Schreibtisch, nicht als Karten
+        "boardT": [tf(t) for t in todos if not c.owed_to_me(t.get("raw"))],   # wie c.open_tasks: Zusagen anderer sind keine Aufgabe von dir
         "aeltere": d.get("aeltere") or 0, "daily_tage": d.get("daily_tage") or 21,
         "prepplan": focus_done_prep(prepplan(d["events"], today, cfg, slots), st),
         "slots": [s for s in slots if s.get("status") != "verworfen" and s["date"] >= today.isoformat()],
@@ -1177,7 +1169,7 @@ def kunden_details(kunden, d, cfg):
                 out = [{"name": q["name"], "funktion": q["funktion"], "inst": "", "inst_name": o_["name"], "roles": [], "src": "kunde", "status": q["status"],
                         "project": "", "n": len(ix.items[q["rel"]].get("kontakte") or []), "last": q["letzter"], "rel": q["rel"]} for q in ov["personen"]] + \
                       [{"name": q["name"], "funktion": q["funktion"], "inst": q["org"], "inst_name": q["org"], "roles": [], "src": "projekt", "status": q["status"],
-                        "project": ", ".join(q["via"]), "n": 0, "last": q["letzter"], "rel": q["rel"]} for q in ov["extern"]]
+                        "project": ", ".join(q["via"]), "projects": q["via"], "n": 0, "last": q["letzter"], "rel": q["rel"]} for q in ov["extern"]]
                 k["codes"] = []
                 by = {}
                 for sc in ov["abschnitte"]:
@@ -1188,9 +1180,9 @@ def kunden_details(kunden, d, cfg):
                     for pr in sc["personen"]:
                         if ix.items[pr]["name"] not in n["kontakte"]:
                             n["kontakte"].append(ix.items[pr]["name"])
-                notes = list(by.values())[:10]
+                notes = list(by.values())
                 k["notes"] = notes
-        k["people"] = out[:30]
+        k["people"] = out
         # Zusagen (Zusagen.md) dieses Kunden und „Vereinbart“ ohne Doppelungen mit Aufgaben und Zusagen
         names = {q["name"].lower() for q in out}
         zus = []
@@ -1222,14 +1214,14 @@ def kunden_details(kunden, d, cfg):
                     talks.append({"date": m.group(1) if m else "", "title": re.sub(r"^\d{4}-\d{2}-\d{2}\s*[–-]?\s*", "", f.stem),
                                   "path": f.relative_to(vault).as_posix(), "project": p["name"]})
         talks.sort(key=lambda t: t["date"], reverse=True)
-        k["talks"] = talks[:8]
+        k["talks"] = talks
         if ov is not None:
             ix = c.LAST["ix"]
             k["inst_names"] = [", ".join(x for x in (ART_NAMES.get(ov["art"], ov["art"]), ov["region"], ov["kurz"]) if x)]
             k["org"] = {f: ov.get(f, "") for f in ix.ORG_FIELDS + ("name", "rel", "notiz", "letzter")}
             k["zus"] = [{"mine": t["mine"], "person": ix.items[t["person"]]["name"] if t["person"] else "", "text": t["text"], "due": t["due"],
-                         "since": None, "src": t["path"]} for t in ov["aufgaben"] if t["zusage"]][:8]
-            k["vereinbart"] = [{"t": d_["text"], "d": _de_iso(d_["datum"]), "kind": "entscheidung"} for d_ in ov["entscheidungen"]][:8]
+                         "since": None, "src": t["path"]} for t in ov["aufgaben"] if t["zusage"]]
+            k["vereinbart"] = [{"t": d_["text"], "d": _de_iso(d_["datum"]), "kind": "entscheidung"} for d_ in ov["entscheidungen"]]
         if ov is None:
             k["inst_names"] = [(insts.get("inst") or {}).get(i, {}).get("name") or i for i in (k.get("inst") or [])]
     return kunden

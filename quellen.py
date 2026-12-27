@@ -91,8 +91,8 @@ def sources(vault: Path):
             if not g(cells, "quelle"):
                 continue
             st = g(cells, "status")
-            out.append({"line": i + 1, "raw": raw, "section": t["section"], "name": c.clean_md(g(cells, "quelle")),
-                        "art": g(cells, "art").lower(), "url": url.group(0) if url else "", "bezug": c.clean_md(g(cells, "bezug")),
+            out.append({"line": i + 1, "raw": raw, "section": t["section"], "name": c.clean_md(g(cells, "quelle").replace("\\|", "|")),
+                        "art": g(cells, "art").lower(), "url": url.group(0) if url else "", "bezug": c.clean_md(g(cells, "bezug").replace("\\|", "|")),
                         "rhythmus": g(cells, "rhythmus"), "status": st, "on": st.strip().lower() not in OFF})
     sections = [t["section"] for t in _tables(lines)]
     return {"items": out, "sections": sections, "path": _rel_news()}
@@ -150,12 +150,17 @@ def _insert_source(lines, section, name, art, url, bezug):
     lines.insert((t["rows"][-1][0] if t["rows"] else t["hline"] + 1) + 1, row)
 
 
+def _has_url(lines, url):
+    """Steht genau diese Adresse schon drin? Eine längere Adresse derselben Seite zählt nicht."""
+    return url.rstrip("/)") in {u.rstrip("/)") for l in lines for u in re.findall(r"https?://[^\s|>\]]+", l)}
+
+
 def source_add(vault: Path, cfg, section, name, art, url, bezug):
     name, url, bezug = name.strip(), url.strip(), bezug.strip()
     _source_checked(name, art, url)
 
     def fn(lines):
-        if any(url in l for l in lines):
+        if _has_url(lines, url):
             raise c.Conflict("Diese Adresse steht schon in den Quellen")
         _insert_source(lines, section, name, art, url, bezug)
         return lines
@@ -225,7 +230,7 @@ def ev_feeds(vault: Path):
     if s is not None:
         for i in range(s + 1, e):
             for u in re.findall(r"https?://[^\s)>\]]+", lines[i]):
-                label = re.sub(r"https?://\S+|[-*\[\]()<>]", " ", lines[i]).strip(" :·-")
+                label = re.sub(r"https?://\S+|[*\[\]()<>]", " ", re.sub(r"^\s*[-*+]\s+", "", lines[i])).strip(" :·-")
                 out.append({"line": i + 1, "raw": lines[i], "url": u, "label": re.sub(r"\s+", " ", label)[:60]})
     return {"items": out, "path": _rel_ev(), "has_section": s is not None}
 
@@ -237,7 +242,7 @@ def ev_feed_add(vault: Path, cfg, url, label=""):
     url = url.replace("webcal://", "https://", 1)
 
     def fn(lines):
-        if any(url in l for l in lines):
+        if _has_url(lines, url):
             raise c.Conflict("Dieser Feed steht schon drin")
         s, e = _feeds_block(lines)
         row = "- %s%s" % ((label.strip() + ": ") if label.strip() else "", url)

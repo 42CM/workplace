@@ -274,8 +274,9 @@ def unbooked(v, today=None, now=None):
     """Appointments of the last 14 days without a booking. Only a hint: an appointment never books itself."""
     today = dt.date.fromisoformat(today) if today else dt.date.today()
     now, have, out = now or dt.datetime.now().isoformat(timespec="minutes"), {t["termin_id"] for t in v["entries"]}, []
+    at = {t["started_at"][:16] for t in v["entries"] if t["started_at"]}         # booked by hand or from a suggestion for exactly this time
     for m, a in [(m, a) for a in v["packages"] for m in a["meetings"]] + [(m, None) for m in v["meetings"]]:
-        if len(m["start"]) < 16 or not m["end"] or m["id"] in have or m["end"][:16] > now[:16] or m["start"][:10] < (today - dt.timedelta(days=14)).isoformat():
+        if len(m["start"]) < 16 or not m["end"] or m["id"] in have or m["start"][:16] in at or m["end"][:16] > now[:16] or m["start"][:10] < (today - dt.timedelta(days=14)).isoformat():
             continue
         n = int((dt.datetime.fromisoformat(m["end"][:16]) - dt.datetime.fromisoformat(m["start"][:16])).total_seconds() // 60)
         if 0 < n <= DAY_MINUTES:

@@ -31,11 +31,11 @@ def view(v):
                          "plan_cents": plan, "worked_cents": worked, "done_cents": done, "forecast_cents": soon, "late": bool(days) and offer.total([a["spent_days"], left]) > days})
         bills = [r for r in v["invoices"] if r["contract_id"] == c["id"] and r["status"] in ("issued", "paid") and not r["cancels_id"]]
         add = lambda f: sum(r[f] for r in rows)
-        side = v["costs"]["side"] if c["main"] else 0
+        side = offer.side(v) if c["main"] else 0
         value = c["net_cents"] if c["net_cents"] is not None else add("plan_cents") or None
         x = {"id": c["id"], "name": c["name"], "kind": c["kind"], "main": c["main"], "parent_id": c["parent_id"], "agreed_cents": value, "rows": rows, "side_cents": side, "plan_days": offer.total(r["plan_days"] for r in rows), "days": offer.total(r["days"] for r in rows),
              "worked_cents": add("worked_cents"), "done_cents": add("done_cents"), "forecast_cents": (value or 0) if c["kind"] == "fixed" else add("forecast_cents") + side, "billed_cents": sum(r["net_cents"] for r in bills),
-             "draft_cents": sum(r["net_cents"] for r in v["invoices"] if r["contract_id"] == c["id"] and r["status"] == "draft"), "open_cents": sum(r["open_cents"] for r in bills), "late_cents": sum(r["open_cents"] for r in bills if r["state"] == "late")}
+             "paid_net_cents": sum(r["paid_net_cents"] for r in bills), "draft_cents": sum(r["net_cents"] for r in v["invoices"] if r["contract_id"] == c["id"] and r["status"] == "draft"), "open_cents": sum(r["open_cents"] for r in bills), "late_cents": sum(r["open_cents"] for r in bills if r["state"] == "late")}
         x["unbilled_cents"] = max(0, x["done_cents"] - x["billed_cents"])
         x["over_cents"] = max(0, x["forecast_cents"] - value) if value and c["kind"] != "fixed" else 0
         # a fixed price: what a day brings in the end, compared with the calculated rate

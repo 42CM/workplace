@@ -30,7 +30,13 @@ def money(cents):
 
 
 def num(n):
-    return "" if n is None else ("%g" % round(n, 2)).replace(".", ",")
+    return "" if n is None else ("%.12g" % round(n, 2)).replace(".", ",")
+
+
+def typed(x):
+    """A number as people type it, for float(): „1.234,5“ means 1234.5 and „1.000“ a thousand, like in the fields for amounts."""
+    x = str(x).strip() if not isinstance(x, str) else re.sub(r"\s", "", x)
+    return (x.replace(".", "") if re.fullmatch(r"[-+]?[1-9]\d{0,2}(\.\d{3})+(,\d*)?", x) else x).replace(",", ".")
 
 
 def days(n):
@@ -56,6 +62,11 @@ def of_main(v):
 def price(a, rate):
     """What a package costs: its agreed price, otherwise days at the rate plus expenses."""
     return a["price_cents"] if a.get("price_cents") is not None else whole(_dec(a["planned_days"]) * rate) + (a["expenses_cents"] or 0)
+
+
+def side(v):
+    """Extra costs of the whole project: as agreed with the client, before that as calculated."""
+    return ((v["accepted"] or {}).get("costs") or v["costs"])["side"] or 0
 
 
 def costs(v):
@@ -143,6 +154,8 @@ def gaps(v):
         out.append(["Tagessatz", "costs", "f-plan-day_rate_cents"])
     if not p.get("offer_valid_until") and not VALID_DAYS:
         out.append(["Gültig bis", "tender", "f-plan-offer_valid_until"])
+    elif p.get("offer_valid_until") and p["offer_valid_until"] < (p.get("offer_date") or dt.date.today().isoformat()):
+        out.append(["„Gültig bis“ liegt vor dem Angebotsdatum", "tender", "f-plan-offer_valid_until"])
     for f, t in (("planned_days", "Personentage"), ("result", "Ergebnis"), ("done_when", "„Fertig, wenn“")):
         L = [a for a in v["packages"] if not a[f]]
         if L:

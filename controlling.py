@@ -22,7 +22,7 @@ AREAS = (
         ("roles", "roles", [], "Weitere Rollen", "zum Beispiel Projektleitung oder Assistenz, jede mit eigenem Satz", None))),
     ("hours", "Stunden und Rundung", "Startwerte für neue Projekte.", (
         ("minutes_per_day", "hours", 480, "Stunden je Tag", "so viele Stunden zählen als ein Personentag", None),
-        ("rounding_minutes", "choice", 15, "Buchungen runden", "aufgerundet wird jede einzelne Buchung", {1: "Auf die Minute", 15: "Auf 15 Minuten", 30: "Auf 30 Minuten", 60: "Auf volle Stunden"}))),
+        ("rounding_minutes", "choice", 15, "Buchungen runden", "Jede Buchung wird auf den nächsten Schritt gerundet, mindestens auf einen.", {1: "Auf die Minute", 15: "Auf 15 Minuten", 30: "Auf 30 Minuten", 60: "Auf volle Stunden"}))),
     ("offers", "Angebote", "Startwerte für neue Angebote. Eine festgehaltene Version ändert sich nicht.", (
         ("valid_days", "number", 0, "Gültigkeit in Tagen", "ab dem Angebotsdatum; leer heißt: im Projekt eintragen", None),)),
     ("contracts", "Verträge und AGB", "Startwerte für neue Verträge. Die AGB liegen unter Controlling › Dokumente.", (
@@ -61,6 +61,8 @@ def clean(values):
             elif kind == "choice":
                 v = next((o for o in options if str(o) == str(v)), default)
             elif kind == "roles":
+                if any(not str(x.get("cents") or 0).replace(".", "", 1).isdigit() for x in _dicts(v) if _text(x.get("label"), 80)):
+                    raise ValueError("„%s“: Jeder Satz braucht eine Zahl." % name)
                 v = [{"label": _text(x.get("label"), 80), "unit": "hour" if x.get("unit") == "hour" else "day", "cents": max(0, round(float(x.get("cents") or 0)))} for x in _dicts(v) if _text(x.get("label"), 80)][:20]
             elif kind == "texts":
                 v = [{"title": _text(x.get("title"), 80) or _text(x.get("text"), 40), "text": str(x.get("text") or "").strip()[:4000]} for x in _dicts(v) if str(x.get("text") or "").strip()][:50]
@@ -122,6 +124,11 @@ def open_offers(r):
     return [_rec(o, "%s, Version %d" % (o["number"], o["version"]), o["total_cents"], "versions", due_on=o["valid_until"]) for o in r["offers"] if o["newest"] and o["status"] == "sent"]
 
 
+def _agreed(finance, x):
+    """What is agreed for a contract that has none above it. A framework contract without a sum of its own counts its call-offs."""
+    return x["agreed_cents"] or _sum([y for y in finance if y["parent_id"] == x["id"]], "agreed_cents") or None
+
+
 def backlog(r):
     """Agreed and not yet billed, per running main contract. Call-offs count with their framework contract. Contracts without a sum stand in the list without an amount."""
     out = []
@@ -132,7 +139,7 @@ def backlog(r):
             if x["parent_id"]:
                 continue
             subs = [y for y in p["finance"] if y["parent_id"] == x["id"]]
-            agreed = x["agreed_cents"] or _sum(subs, "agreed_cents") or None
+            agreed = _agreed(p["finance"], x)
             billed = x["billed_cents"] + _sum(subs, "billed_cents")
             out.append(_rec(p, x["name"], max(0, agreed - billed) if agreed else None, "finance", agreed_cents=agreed, billed_cents=billed))
     return out
@@ -144,7 +151,7 @@ def unbilled(r):
 
 
 def open_invoices(r):
-    return [_rec(x, x["number"], x["open_cents"], x["id"], due_on=x["due_on"], late=x["state"] == "late") for x in r["billing"]["invoices"] if x["open_cents"]]
+    return [_rec(x, x["number"], x["open_cents"], x["id"], due_on=x["due_on"], late=x["state"] == "late") for x in r["billing"]["invoices"] if x["open_cents"] > 0]
 
 
 def counted(r):
@@ -174,7 +181,7 @@ def plan_actual(r):
     out = []
     for p in r["projects"]:
         days, spent = offer.total(x["plan_days"] for x in p["finance"]), offer.total(x["days"] for x in p["finance"])
-        agreed = _sum([x for x in p["finance"] if not x["parent_id"]], "agreed_cents")
+        agreed = sum(_agreed(p["finance"], x) or 0 for x in p["finance"] if not x["parent_id"])
         if p["ordered"] and (days or spent):
             out.append({"project": p["project"], "client": p["client"], "plan_days": days, "days": spent, "agreed_cents": agreed or None, "worked_cents": _sum(p["finance"], "worked_cents"), "billed_cents": _sum(p["finance"], "billed_cents"),
                         "forecast_cents": _sum(p["finance"], "forecast_cents"), "over": bool(days) and spent > days or any(x["over_cents"] for x in p["finance"])})

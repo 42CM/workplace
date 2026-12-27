@@ -516,8 +516,10 @@ def links_of(text):
 
 def link_add(vault, cfg, rel, title, url):
     """Webadresse als „- [Titel](Adresse)“ unter „## Links“ in die Projektnotiz (vorher Kopie in den Papierkorb)."""
-    url = str(url or "").strip()
-    if not re.match(r"^https?://[^\s)]+$", url):
+    url = str(url or "").strip().replace("(", "%28").replace(")", "%29")       # eine Klammer beendet den Verweis in der Notiz
+    if re.match(r"^[^\s/:]+\.[^\s/:]{2,}(?:[/:?#]\S*)?$", url):                    # ohne „https://“ davor
+        url = "https://" + url
+    if not re.match(r"^https?://\S+$", url):
         raise c.Conflict("Bitte eine Webadresse mit http:// oder https:// angeben.")
     title = re.sub(r"[\[\]\n\r]+", " ", str(title or "")).strip() or re.sub(r"^https?://(www\.)?", "", url).split("/")[0]
     line = "- [%s](%s)" % (title, url)
@@ -784,6 +786,8 @@ def task_save(vault, cfg, t, text=None, due=None, plan=None, person=None, status
         keep = MARKS.sub("", body).rstrip() if text is None else _text_mit_verweisen(body, text)
         if person is not None:
             alt, neu_p = person
+            if alt and not neu_p:       # am Ende hat work/place den Verweis angehängt: ganz weg, außer der Satz braucht ihn („Rückruf bei …“)
+                keep = re.sub(r"(?i)(?<!\ban)(?<!\bbei)(?<!\bmit)(?<!\bvon)(?<!\bfür)(?<!\bzu)(?<!\bdurch)(?<!\bund)(?<!\boder)(?<!\büber)(?<![,:])\s+\[\[(?:[^\]|]*/)?%s(?:\|[^\]]*)?\]\]$" % re.escape(alt), "", keep)
             if alt:
                 # ohne neuen Namen bleibt der alte als Text stehen, sonst fehlte mitten im Satz ein Wort
                 keep = re.sub(r"\[\[(?:[^\]|]*/)?%s(?:\|([^\]]*))?\]\]" % re.escape(alt), lambda m: ("[[%s]]" % neu_p) if neu_p else (m.group(1) or alt), keep, count=1)
@@ -897,6 +901,7 @@ def _wp_project_files(vault, kunde, name, ziel="", phase="Idee"):
 
 
 _new_lock = threading.Lock()
+_sync_lock = threading.RLock()          # siehe kern_sync
 
 
 def project_new(vault, cfg, kunde, name, ziel=""):
@@ -912,9 +917,9 @@ def project_new(vault, cfg, kunde, name, ziel=""):
             raise c.Conflict("Bitte einen Kunden wählen")
         if kern_on(vault):
             with K.Kern(vault) as k:
-                t = k._name_taken(name)
+                t = k.name_taken_text(name)
                 if t:
-                    raise c.Conflict("Den Namen „%s“ gibt es schon (als %s). Projektnamen müssen eindeutig sein." % (name, K.TYPE_LABELS[t]))
+                    raise c.Conflict(t + " Projektnamen müssen eindeutig sein.")
                 hit = k.find(kunde_raw, "organisation")[1] or k.find(kunde, "organisation")[1]
             if not hit:
                 raise c.Conflict("Die Organisation „%s“ gibt es noch nicht. Bitte zuerst unter Kontakte › Organisationen anlegen "
@@ -923,7 +928,7 @@ def project_new(vault, cfg, kunde, name, ziel=""):
             with _new_lock:     # gleichzeitige Anfragen: nie zwei Ordner für denselben Namen
                 with K.Kern(vault) as k:
                     if k._name_taken(name):
-                        raise c.Conflict("Den Namen „%s“ gibt es schon. Projektnamen müssen eindeutig sein." % name)
+                        raise c.Conflict(k.name_taken_text(name) + " Projektnamen müssen eindeutig sein.")
                 kd = base / kunde_dir(vault, kunde)
                 existed = {p.name for p in kd.iterdir()} if kd.is_dir() else set()
                 rel = _wp_project_files(vault, kunde, name, ziel)
@@ -1638,6 +1643,7 @@ def kern_sync(vault, cfg, k=None, label="Abgleich mit der Datenbank", persist=Tr
     if not k:
         return []
     notes = []
+    _sync_lock.acquire()        # Zwei Abgleiche gleichzeitig: Der langsamere schriebe einen alten Stand in die Notiz, der danach wie von Hand geändert aussieht
     b = _Bin(vault, cfg, label)
     try:
         _sync_objectives(vault, cfg, k, notes)      # schreibt selbst in Notizen, deshalb vor der Schreibsperre
@@ -1653,6 +1659,9 @@ def kern_sync(vault, cfg, k=None, label="Abgleich mit der Datenbank", persist=Tr
         for r in k.rows("projekt"):
             rel = r["notiz_pfad"]
             if not rel or not (vault / rel).is_file():
+                continue
+            r = k.get("projekt", r["id"])       # Stand von jetzt: Bis hierher kann eine andere Änderung gespeichert sein
+            if not r or r["geloescht"]:
                 continue
             want = k.project_frontmatter(r["id"])
 
@@ -1674,6 +1683,7 @@ def kern_sync(vault, cfg, k=None, label="Abgleich mit der Datenbank", persist=Tr
                     # Status in der Notiz geändert: übernehmen statt zurückschreiben
                     k.save("projekt", {"phase": str(fm.get("phase")).strip()}, r["id"], "Status aus der Projektnotiz übernommen: " + r["name"])
                     ps.settle(k, r["id"])
+                    r = k.get("projekt", r["id"])
                     want.update(k.project_frontmatter(r["id"]))
                     hand.remove("phase")
                 if hand:
@@ -1681,7 +1691,7 @@ def kern_sync(vault, cfg, k=None, label="Abgleich mit der Datenbank", persist=Tr
                                   "Ändern bitte im Schreibtisch oder unter Kontakte." % (r["name"], ", ".join(hand)), "rel": rel})
                 quellen._edit(vault, cfg, rel, "Projektnotiz an die Datenbank angebunden: " + r["name"], fn,
                               trash=bool(hand) or (not bound and not fresh))
-                _head_snap_set(k, k.get("projekt", r["id"]))
+                _head_snap_set(k, r)            # was geschrieben ist, nicht was seitdem gespeichert wurde
             except Exception as ex:
                 notes.append({"art": "kern", "text": "Projektkopf %s nicht geschrieben: %s" % (rel, ex), "rel": rel})
         notes = [n for n in notes if n]
@@ -1691,7 +1701,10 @@ def kern_sync(vault, cfg, k=None, label="Abgleich mit der Datenbank", persist=Tr
         except Exception:
             pass
     finally:
-        b.finish()
+        try:
+            b.finish()
+        finally:
+            _sync_lock.release()
         if own:
             k.close()
     return notes
@@ -2018,7 +2031,7 @@ def view(vault: Path, cfg, name, ui, last_visit, me=()):
     todos = [{"id": t.get("id"), "text": t["text"], "path": t["path"], "line": t["line"], "raw": t["raw"], "due": t.get("due"), "sched": t.get("sched"),
               "source": t.get("source"), "col": t.get("col"), "tid": t.get("tid")} for t in ui.get("boardT") or [] if t.get("project") == name and not (c.WORKPLACE and "#zusage" in (t.get("raw") or ""))]
     if p.get("group") not in (None, "active", "occasional"):    # pausiert oder abgeschlossen: steht nicht im Board, im Schreibtisch aber schon
-        todos = []
+        todos = [t for t in todos if t["source"] == "Daily Note"]
         for rel, src in [(main_rel, "Hauptnotiz")] + [(n["rel"], n["title"]) for n in notes if n.get("kind") == "gespraech"]:
             L, _ = c.parse_todos(c.read(vault / rel) or "", rel, name, src, today)
             todos += [{"id": t.get("id"), "text": t["text"], "path": t["path"], "line": t["line"], "raw": t["raw"], "due": t.get("due"), "sched": t.get("sched"),

@@ -115,6 +115,8 @@ if "mit QUELLEN: beginnt" in auftrag:     # Quellensuche: feste Antwort mit gute
         "event": [e("Verband Beispiel", "termine"), e("Verein ohne Termine", "leer.ics")],
         "thema": [{"name": "Datenkultur", "begriffe": ["Datenkultur", "Datenkompetenz"], "grund": "Kommt in Projekten vor."}]}, ensure_ascii=False))
     sys.exit(0)
+if "Antworte nur mit dem Wort OK" in " ".join(a):      # Prüfung der Verbindung: Ohne diese Antwort gilt die KI als gestört und ihre Knöpfe sind gesperrt
+    print("OK"); sys.exit(0)
 print("Testlauf ohne KI: nichts geändert.")
 '''
 
