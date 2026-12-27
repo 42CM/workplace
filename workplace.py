@@ -1746,8 +1746,8 @@ def institutions_once(vault, k):
     names = [("Person", x[0], "person") for x in c.md_table(body, "Personen") if x[0]] + [("Organisation", x[1], "organisation") for x in c.md_table(body, "Institutionen") if len(x) > 1 and x[1]]
     new = ["%s %s" % (word, n) for word, n, t in names if not k.find(n, t)[1]]
     if new:
-        k.hinweise_add([{"art": "kern", "text": "%d Einträge stehen nur in %s, nicht in den Kontakten: %s%s. Bitte bei Bedarf unter Kontakte anlegen, die Datei wird nicht mehr gelesen." % (
-            len(new), INST_FILE(), ", ".join(new[:15]), " und weitere" if len(new) > 15 else ""), "rel": INST_FILE()}])
+        k.hinweise_add([{"art": "kern", "text": "%s nur in %s, nicht in den Kontakten: %s%s. Bitte bei Bedarf unter Kontakte anlegen, die Datei wird nicht mehr gelesen." % (
+            "1 Eintrag steht" if len(new) == 1 else "%d Einträge stehen" % len(new), INST_FILE(), ", ".join(new[:15]), " und weitere" if len(new) > 15 else ""), "rel": INST_FILE()}])
     k.db.execute("INSERT INTO meta (k, v) VALUES ('institutions_seen', ?)", (str(len(new)),))
 
 

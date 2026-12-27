@@ -8603,6 +8603,7 @@ window.I18N.en = {
 ["Projektnotiz (.+) nicht gelesen: (.+)", "Project note $1 could not be read: $2"],
 ["Projekt (.+): (.+) in der Notiz von Hand geändert\\. Es gilt, was in work/place steht, die Version der Notiz liegt im Papierkorb\\. Ändern bitte auf der Projektseite\\.", "Project $1: {{$2}} changed by hand in the note. What work/place shows applies, the version of the note is in the bin. Please make changes on the project page."],
 ["(\\d+) Einträge stehen nur in (.+), nicht in den Kontakten: (.+)\\. Bitte bei Bedarf unter Kontakte anlegen, die Datei wird nicht mehr gelesen\\.", "$1 entries are only in $2, not in the contacts: $3. Please add them under Contacts if needed, the file is no longer read."],
+["1 Eintrag steht nur in (.+), nicht in den Kontakten: (.+)\\. Bitte bei Bedarf unter Kontakte anlegen, die Datei wird nicht mehr gelesen\\.", "1 entry is only in $1, not in the contacts: $2. Please add it under Contacts if needed, the file is no longer read."],
 ["Umstellung auf 2\\.6\\.0, (.+): (.+) \\((.+)\\)", "Change to 2.6.0, $1: {{$2}} ($3)"],
 ["Die Umstellung der Datenbank hat nicht geklappt \\((.+)\\)\\. Es wurde nichts geändert\\.", "The database could not be converted ($1). Nothing was changed."],
 ["„(.+)“ hat (gebuchte Stunden|gestellte Rechnungen|gebuchte Stunden und gestellte Rechnungen) und bleibt deshalb erhalten\\. Mit dem Status „(.+)“ verschwindet es aus den laufenden Projekten\\.", "“$1” has {{$2}} and is therefore kept. With the status “{{$3}}” it disappears from the current projects."],

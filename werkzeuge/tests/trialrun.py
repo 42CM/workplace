@@ -48,16 +48,20 @@ for f in VAULT.rglob("*"):
     if any(p in (".git", ".trash", "node_modules") for p in rel.parts):
         continue
     t = tpl / "vault" / rel
-    if f.is_dir():
-        t.mkdir(parents=True, exist_ok=True)
-    elif f.suffix.lower() in (".db", ".db-journal", ".db-wal", ".db-shm"):
-        continue
-    else:
-        t.parent.mkdir(parents=True, exist_ok=True)
-        if f.suffix.lower() in TEXT:
-            shutil.copy2(f, t); n["Textdateien"] += 1
+    try:
+        if f.is_dir():
+            t.mkdir(parents=True, exist_ok=True)
+        elif f.suffix.lower() in (".db", ".db-journal", ".db-wal", ".db-shm"):
+            continue
         else:
-            t.touch(); os.utime(t, (f.stat().st_mtime,) * 2); n["Platzhalter"] += 1
+            t.parent.mkdir(parents=True, exist_ok=True)
+            if f.suffix.lower() in TEXT:
+                shutil.copy2(f, t); n["Textdateien"] += 1
+            else:
+                when = f.stat().st_mtime
+                t.touch(); os.utime(t, (when, when)); n["Platzhalter"] += 1
+    except OSError:          # Windows without long paths, or a link without a target
+        n["ohne Ziel" if f.is_symlink() and not f.exists() else "zu lang" if max(len(str(f)), len(str(t))) > 247 else "nicht lesbar"] += 1
 src = sqlite3.connect((VAULT / "System" / "kern.db").as_uri() + "?mode=ro", uri=True)
 dst = sqlite3.connect(str(tpl / "vault" / "System" / "kern.db"))
 src.backup(dst); src.close(); dst.close()
@@ -66,6 +70,9 @@ for f in ("config.json", "state.json", "aliases.json"):
     if (DATA / f).is_file():
         shutil.copy2(DATA / f, tpl / "data" / f)
 say("Kopiert: %d Textdateien, %d Platzhalter, Datenbank" % (n["Textdateien"], n["Platzhalter"]))
+skipped = {k: n[k] for k in ("zu lang", "ohne Ziel", "nicht lesbar") if n[k]}
+if skipped:
+    say("Nicht in der Probe: " + ", ".join("%d %s" % (k, {"zu lang": "Pfad zu lang", "ohne Ziel": "Verweis ohne Ziel"}.get(w, w)) for w, k in skipped.items()))
 
 os.environ["LOCALAPPDATA"] = str(OUT / "local")          # auch hier findet die Probe keine echte KI
 work = OUT / "stand"

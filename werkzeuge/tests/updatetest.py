@@ -84,6 +84,8 @@ def planned(d, old, new):
         if t == "zugehoerig" and (a["funktion"] or "") in ("", *(r["funktion"] for r in rows(t, person_id=a["person_id"], organisation_id=a["organisation_id"]))):
             return "Eintrag mit eigener Nummer"
         return ""
+    if (t, col) == ("meta", "v") and key == '["hinweise"]' and all(x in json.loads(b) for x in json.loads(a)):
+        return "Neuer Hinweis in der Datenprüfung"
     if (t, col) == ("aufgabe", "gesehen"):
         return "Zeitpunkt des letzten Abgleichs"
     if t == "person" and col in ("organisation_id", "funktion") and (not a or any(r[col] == a for r in rows("zugehoerig", person_id=row["id"]))):
