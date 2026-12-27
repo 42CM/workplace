@@ -54,6 +54,8 @@ The rule covers names only. Interface texts are still needed in German and Engli
 | `plan_ai.py` | AI for the project plan | prompt and reading of the answer |
 | `work_package`, `milestone` | work package (UI: „Arbeitspaket“), milestone („Meilenstein“) | section of the work with its own result; a date by which packages are done |
 | `journey`, `plan_marks` | the project plan as the interactive views need it | goals, milestones and packages for project trail, telescope, time travel and game |
+| `task_split.py` | split tasks (UI: „Aufteilen“) | turns one line with several tasks into one line each, keeps person, due date and source |
+| `allTasks`, `bView` | all tasks, view (UI: „Board“, „Nach Datum“, „Nach Kunden“, „Nach Projekten“) | the one list all task views read; `wait` marks what others owe the user (UI: „Du wartest auf“) |
 | `package_task.parent_nr`, `package_meeting` | subtask (UI: „Unteraufgabe“), meeting („Termin“) | a task below another task of the same package; an appointment that belongs to a package |
 | `overview`, `report` in `project_plan.py` | overview, report | progress of all projects for status page and calendar; facts of one plan for documents |
 | `project_schema.py` | tables of the project data and the steps from 2.1 to 2.2 and 2.3 | creates tables and columns, moves contracts, strands and minutes once |

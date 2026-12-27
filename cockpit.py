@@ -1846,7 +1846,8 @@ def load_zusagen(vault: Path):
         since = re.search(r"seit\s+(\d{1,2}\.\d{1,2}\.(?:\d{2,4})?)", rest)
         due = re.search(r"(?:bis|fällig)\s+(\d{1,2}\.\d{1,2}\.(?:\d{2,4})?)", rest)
         txt = clean_md(re.sub(r"\s*·\s*(seit|bis|fällig)\s+[\d.]+", "", WIKI_RE.sub("", rest))).strip(" ·")
-        items.append({"done": m.group(1) != " ", "mine": mine, "person": b if mine else a, "text": txt,
+        txt, _, note = (x.strip() for x in re.sub(r"\s*·\s*Hinweis:\s*", "\0", txt, count=1).partition("\0"))
+        items.append({"done": m.group(1) != " ", "mine": mine, "person": b if mine else a, "text": txt, "note": note,
                       "since": since.group(1) if since else None, "due": due.group(1) if due else None,
                       "src": src.group(1) if src else None, "path": f.relative_to(vault).as_posix(),
                       "line": i + 1 + off, "raw": line,

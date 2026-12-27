@@ -1023,6 +1023,19 @@ def _():
     ist("Zusage wieder offen", zeile("aufgabe", re.search(r"A-\d+", z["raw"]).group(0))["status"], "offen")
 
 
+@fall("Aufgaben: eine Zeile mit mehreren Aufgaben aufteilen, Rückgängig")
+def _():
+    z = next(x for x in ui()["zusall"] if "Unterlagen schicken" in x["raw"]); nr, wer = re.search(r"A-\d+", z["raw"]).group(0), re.search(r"#zusage an \[\[[^\]]+\]\]", z["raw"]).group(0)
+    ist("Eine Aufgabe, nichts zu teilen", (post("/api/v2/task/parts", raw=z["raw"])["parts"], z["tasks"]), ([z["title"]], 0))
+    r = post("/api/v2/task/split", path=z["path"], line=z["line"], raw=z["raw"], parts=["Unterlagen schicken", "Raum für Mira buchen"]); ui()
+    neue = next((r for r in rows("aufgabe", True) if r["text"].startswith("Raum für Mira buchen")), {})
+    ist("Zweite Aufgabe in der Datenbank", (neue.get("nr") not in (None, "", nr), neue.get("status"), neue.get("projekt"), neue.get("frist")), (True, "offen", zeile("aufgabe", nr)["projekt"], zeile("aufgabe", nr)["frist"]))
+    ist("Person steht in beiden Zeilen", [wer in x for x in r["rows"]], [True, True])
+    post("/api/v2/undo", id=r["trash"]); ui()
+    ist("Rückgängig: wieder eine Zeile", (len(aufgabe_in_notiz(nr)), z["raw"] in lies(z["path"]), aufgabe_in_notiz(neue.get("nr", "A-0"))), (1, True, []))
+    ist("Rückgängig: zweite Aufgabe gilt als gelöscht", (zeile("aufgabe", neue["nr"]) or {}).get("status"), "gelöscht")
+
+
 @fall("Radar und Themen: Aufgabe aus einem Fund, Region")
 def _():
     post("/api/v2/radar/task", text="Aufgabe aus dem Radar", project="Förderantrag"); post("/api/v2/radar/task", text="Radar ohne Projekt", project="")

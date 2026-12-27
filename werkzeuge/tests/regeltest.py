@@ -2779,5 +2779,72 @@ class ReleaseNotes(unittest.TestCase):
         self.assertEqual([x for x in L[0]["intro"] + L[0]["items"] if json.dumps(x, ensure_ascii=False) + ":" not in en], [], "Neuerung ohne Übersetzung in en.js")
 
 
+
+class TaskSplit(unittest.TestCase):
+    """2.5.2: Eine Zeile mit mehreren Aufgaben ließ sich nur im Ganzen abhaken."""
+    LUMP = "- [ ] **Ich → Alex Beispiel:** Botschaft ausarbeiten (Diktat vom 20.12., dazu Strategie für Musterstadt und E-Mail an Muster; Wortlaut nicht mehr belegt) · bis 24.12. · seit 20.12. · [[Tage/2026-12-20]]"
+
+    def vault(self, line, rel="System/Briefings/Zusagen.md"):
+        v = Path(tempfile.mkdtemp())
+        (v / rel).parent.mkdir(parents=True)
+        (v / rel).write_text("# Liste\n\n" + line + "\n- [ ] Danach\n", encoding="utf-8")
+        return v, rel, lambda: (v / rel).read_text(encoding="utf-8").split("\n")
+
+    def test_suggestions(self):
+        S = lambda t: server.task_split.suggest(t)[0]
+        self.assertEqual(server.task_split.parts(self.LUMP), {"parts": ["Botschaft ausarbeiten", "Strategie für Musterstadt", "E-Mail an Muster"], "note": "Diktat vom 20.12.; Wortlaut nicht mehr belegt"})
+        self.assertEqual(S("Web-App als Datei und Strategie als PDF schicken, Folgetermin in drei Wochen vereinbaren"), ["Web-App als Datei und Strategie als PDF schicken", "Folgetermin in drei Wochen vereinbaren"])
+        self.assertEqual(S("Folien schicken; Raum buchen"), ["Folien schicken", "Raum buchen"])
+        for one in ("Folien und Tabelle schicken, danach prüft Erika kritisch", "Daten prüfen, auswerten und aufbereiten", "Mit Anna, Jan und Lisa die Folien durchgehen",
+                    "Papier schreiben, um den Vorschlag zu erklären", "Workshop vorbereiten (Rollen, Gremien, Raum buchen)", "Nach dem Status fragen, kurzer Abgleich zu dritt", "Rückruf", ""):
+            self.assertLess(len(S(one)), 2, one)
+
+    def test_commitment_keeps_person_dates_and_source(self):
+        v, rel, L = self.vault(self.LUMP)
+        p = server.task_split.parts(self.LUMP)
+        r = server.task_split.split(v, {}, rel, 3, self.LUMP, p["parts"], p["note"])
+        tail = " · bis 24.12. · seit 20.12. · [[Tage/2026-12-20]]"
+        self.assertEqual(L()[2:6], ["- [ ] **Ich → Alex Beispiel:** Botschaft ausarbeiten · Hinweis: Diktat vom 20.12.; Wortlaut nicht mehr belegt" + tail,
+                                    "- [ ] **Ich → Alex Beispiel:** Strategie für Musterstadt" + tail, "- [ ] **Ich → Alex Beispiel:** E-Mail an Muster" + tail, "- [ ] Danach"])
+        with mock.patch.dict(c.PATHS, {"cockpit": "System"}):
+            z = c.load_zusagen(v)["items"]
+        self.assertEqual([(x["text"], x["note"], x["due"]) for x in z][:2], [("Botschaft ausarbeiten", "Diktat vom 20.12.; Wortlaut nicht mehr belegt", "24.12."), ("Strategie für Musterstadt", "", "24.12.")])
+        self.assertEqual(server.task_split.view(z[0]["text"] + " · Hinweis: " + z[0]["note"])["tasks"], 0)      # danach nicht noch einmal vorschlagen
+        neu.trash_undo(v, {}, r["trash"])
+        self.assertEqual(L()[2:4], [self.LUMP, "- [ ] Danach"])
+
+    def test_task_keeps_marks_links_and_subtasks(self):
+        raw = "- [ ] Folien an [[Erika Musterfrau|Erika]] schicken, Raum buchen #zusage an [[Alex Beispiel]] 📅 2026-12-24 🆔 A-7"
+        v, rel, L = self.vault(raw + "\n    - [ ] Unterpunkt", "Projekte/P.md")
+        with mock.patch.object(server.workplace, "task_ids", return_value=["A-8"]):
+            server.task_split.split(v, {}, rel, 3, raw, ["Folien an Erika schicken", "Raum buchen"])
+        self.assertEqual(L()[2:6], ["- [ ] Folien an [[Erika Musterfrau|Erika]] schicken #zusage an [[Alex Beispiel]] 📅 2026-12-24 🆔 A-7", "    - [ ] Unterpunkt",
+                                    "- [ ] Raum buchen #zusage an [[Alex Beispiel]] 📅 2026-12-24 🆔 A-8", "- [ ] Danach"])
+
+    def test_refusals_change_nothing(self):
+        v, rel, L = self.vault(self.LUMP)
+        before = L()
+        for raw, parts in ((self.LUMP, ["nur eine", " "]), (self.LUMP.replace("[ ]", "[x]"), ["a b", "c d"]), (self.LUMP + " neu", ["a b", "c d"]), ("Text", ["a b", "c d"])):
+            self.assertRaises(c.Conflict, server.task_split.split, v, {}, rel, 3, raw, parts)
+        self.assertEqual(L(), before)
+
+    def test_changed_commitment_keeps_the_rest(self):
+        v, rel, L = self.vault(self.LUMP)
+        server.task_split.edit_commitment(v, {}, rel, 3, self.LUMP, "Botschaft senden", "2027-01-07")
+        self.assertEqual(L()[2], "- [ ] **Ich → Alex Beispiel:** Botschaft senden · bis 07.01.2027 · seit 20.12. · [[Tage/2026-12-20]]")
+
+    def test_rule_reaches_own_job_texts(self):
+        own = server.DATA_DIR / "routinen"
+        own.mkdir(parents=True, exist_ok=True)
+        (own / "morgenbriefing.md").write_text("Eigener Auftrag", encoding="utf-8")
+        try:
+            t = server.routine_prompt("morgenbriefing")
+        finally:
+            (own / "morgenbriefing.md").unlink()
+        self.assertTrue(t.startswith("Eigener Auftrag") and "Eine Aufgabe je Zeile" in t and "teile ihn jetzt" in t)
+        self.assertNotIn("teile ihn jetzt", server.routine_prompt("diktat"))
+        self.assertNotIn("Eine Aufgabe je Zeile", server.routine_prompt("wochenabschluss"))
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=1)

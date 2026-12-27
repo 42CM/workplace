@@ -95,7 +95,7 @@ const griff = async (wo, d) => { const hs = await page.$$(wo + " [data-act]," + 
 
 async function zustaende(){
  const st = await page.evaluate(() => ({set: ST_GROUPS.flatMap(g => g[1]), hb: HB.map(x => x.id), proj: (S.pipeline || []).map(p => p.name || p.project).filter(Boolean).slice(0, 3), pages: PAGES.filter(p => !p.wp || S.app.workplace).map(p => p.id), rad: typeof RADV !== "undefined" ? RADV.map(v => v[0]) : []}));
- const Z = []; for(const p of st.pages){ if(p === "kontakte") Z.push(["kontakte", "p"], ["kontakte", "o"], ["kontakte", "l"]); else if(p === "radar") st.rad.forEach(r => Z.push(["radar", "radView:" + r])); else if(p === "bilanz") ["kern", "zeit", "bilanz"].forEach(r => Z.push(["bilanz", "bilV:" + r])); else if(p === "board") Z.push(["board", "bView:kanban"], ["board", "bView:datum"]); else if(p === "themen") Z.push(["themen", "thV:karte"], ["themen", "thV:trend"]); else Z.push([p, ""]) }
+ const Z = []; for(const p of st.pages){ if(p === "kontakte") Z.push(["kontakte", "p"], ["kontakte", "o"], ["kontakte", "l"]); else if(p === "radar") st.rad.forEach(r => Z.push(["radar", "radView:" + r])); else if(p === "bilanz") ["kern", "zeit", "bilanz"].forEach(r => Z.push(["bilanz", "bilV:" + r])); else if(p === "board") Z.push(["board", "bView:kanban"], ["board", "bView:datum"], ["board", "bView:client"], ["board", "bView:project"]); else if(p === "themen") Z.push(["themen", "thV:karte"], ["themen", "thV:trend"]); else Z.push([p, ""]) }
  st.proj.forEach(p => Z.push(["wp", p])); st.set.forEach(s => Z.push(["einstellungen", s])); st.hb.forEach(s => Z.push(["handbuch", s])); Z.push(["papierkorb", ""]);
  return Z.filter(z => !OHNE.includes(z[0])).filter(z => !NUR.length || NUR.some(n => n === z[0] || n === z[0] + "|" + z[1])) }
 

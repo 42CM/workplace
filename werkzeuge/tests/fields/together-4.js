@@ -1,14 +1,13 @@
 /* Feldtest Zusammenspiel, Teil 4: Bedienelemente, deren Name erst in der laufenden App entsteht und die deshalb lange in keiner Prüfliste standen:
-   Menü am Fokus, zweite Reiterzeile, Zeitblock aus einer Aufgabe, Schalter in den Einstellungen, fehlende Angaben einer Organisation, Pause und Hilfe im Spiel. */
+   ausgewählte Aufgabe, zweite Reiterzeile, Zeitblock aus einer Aufgabe, Schalter in den Einstellungen, fehlende Angaben einer Organisation, Pause und Hilfe im Spiel. */
 const fs = require("fs"), path = require("path");
 (async () => {
 const S = await require("./settings-lib.js")("together-4"), {T, page, ok, until, wait, tab, tog, save, val} = S, {click, part} = T, A = (a, g) => `[data-act="${a}"]` + (g === undefined ? "" : `[data-arg="${g}"]`), seen = s => page.locator(s).locator("visible=true").count();
 
-await part("Menü am Fokus: Dokument und Projekt", async () => {
- await T.go("heute"); const x = await page.evaluate(() => { const c = focusCandidates().find(c => c.kind === "task" && c.project); return c && {key: c.key, title: c.title, project: c.project} }); if(!ok("Eine Aufgabe mit Projekt steht an", !!x)) return;
- await page.evaluate(k => ACT.focusPick(k), x.key); ok("Sie ist der Fokus", await until(() => page.evaluate(k => S.focus_ref === k, x.key)));
- await click(".fseg"); await click(".focusm " + A("focusDoc")); ok("Dokument-Fenster nennt die Aufgabe", await until(async () => (await val("aufT") || "").includes(x.title), 20000), await val("aufT")); await page.evaluate(() => dlgCloseNow());
- await click(".fseg"); await click(".focusm " + A("focusProject")); ok("Sprung ins Projekt der Aufgabe", await until(() => page.evaluate(n => PAGE === "wp" && WP.v && WP.v.name === n, x.project), 20000)) });
+await part("Ausgewählte Aufgabe: Dokument und Projekt", async () => {
+ await T.go("heute"); const x = await page.evaluate(() => { const c = todayItems().find(c => c.kind === "todo" && c.proj); return c && {id: c.id, title: c.title || c.text, project: c.proj} }); if(!ok("Eine Aufgabe mit Projekt steht an", !!x)) return;
+ await click(A("tsel", x.id)); await click("#v-heute .hero " + A("taskDoc")); ok("Dokument-Fenster nennt die Aufgabe", await until(async () => (await val("aufT") || "").includes(x.title), 20000), await val("aufT")); await page.evaluate(() => dlgCloseNow());
+ await T.go("heute"); await click(A("tsel", x.id)); await click("#v-heute .hero " + A("wpGo")); ok("Sprung ins Projekt der Aufgabe", await until(() => page.evaluate(n => PAGE === "wp" && WP.v && WP.v.name === n, x.project), 20000)) });
 
 await part("Zweite Reiterzeile: Personen, Organisationen, Lücken", async () => {
  await T.go("kontakte", "p"); const L = await page.$$eval(".subtabs.row2 " + A("subTab"), L => L.map(e => e.dataset.arg)); ok("Mehrere Reiter", L.length > 1, L);

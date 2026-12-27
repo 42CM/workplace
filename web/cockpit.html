@@ -115,10 +115,12 @@ svg.ic{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.9;str
 .ctile em{display:block;font-style:normal;font-size:12px;font-weight:700;letter-spacing:.08em;color:#fff;background:var(--grad);padding:3px 0}
 .ctile b{display:block;font-size:28px;line-height:1.15;padding-top:3px;color:var(--ink)}.ctile small{display:block;font-size:12px;color:var(--mut);padding:0 4px 5px;white-space:nowrap}
 .hmid{min-width:0}.hmid .gr{font-size:13px;color:#4a5b78;font-weight:600}.hmid .gr span{color:var(--mut);font-weight:400}
-.hmid .fl{display:flex;align-items:center;gap:10px;margin-top:4px}.hmid .fl em{font-style:normal;font-size:12px;font-weight:700;color:#fff;background:var(--grad);border-radius:6px;padding:2px 8px;flex:none}
-.hmid .fl span{font-size:18px;font-weight:650;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.hmid .fl span{white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4;line-height:1.35}.fseg{cursor:pointer;color:inherit;text-decoration:none;border-radius:6px;border-bottom:1.5px dotted color-mix(in srgb,var(--g2) 55%,transparent)}.fseg:hover{color:var(--g2);border-bottom-style:solid}.fseg i{font-style:normal}
-.wppm.focusm{width:310px}.fnh{margin:0 0 8px;font-weight:600}.fpk{display:flex;flex-direction:column;gap:4px;max-height:300px;overflow:auto}.fpk button{all:unset;box-sizing:border-box;cursor:pointer;display:flex;align-items:center;gap:9px;padding:8px 10px;border-radius:9px;border:1px solid var(--line);font-size:13.5px}.fpk button:hover,.fpk button.on{border-color:var(--g2);background:color-mix(in srgb,var(--g2) 6%,transparent)}.fpk svg{width:16px;height:16px;flex:none}.fpk span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.fpk small{flex:none;color:var(--mut);font-size:12px}
+.hmid .gr{font-size:21px;color:var(--ink);font-weight:700}.hday{margin:2px 0 0;font-size:14px;color:var(--mut)}
+.fck{all:unset;box-sizing:border-box;flex:none;width:21px;height:21px;border-radius:6px;border:2px solid #7f92b5;background:var(--card,#fff);display:grid;place-items:center;cursor:pointer;color:var(--g2)}.fck svg{width:14px;height:14px;opacity:0}.fck:hover{border-color:var(--g2)}.fck:hover svg{opacity:1}
+.trow .tt{all:unset;box-sizing:border-box;flex:1 1 auto;min-width:0;font-size:14.5px;font-weight:600;line-height:1.35;color:var(--ink);overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}button.tt{cursor:pointer}button.tt:hover{color:var(--g2)}button.tt:focus-visible{outline:2px solid var(--g2);outline-offset:2px;border-radius:4px}
+#fsnote{font-weight:400;margin-top:4px}.fsrow{display:flex;gap:7px;align-items:center;margin-bottom:7px}.fsrow input{flex:1}.fsrow .micb span{display:none}.fsrow .ibtn{flex:none}
+.tri{flex:none;width:21px;display:grid;place-items:center}.trow .late,.sl .late,.bgs .over{color:#b42318;font-weight:600}
+.fnh{margin:0 0 8px;font-weight:600}.fnote{margin:0 0 6px;padding:0 10px;font-size:12.5px;line-height:1.4;color:var(--mut)}.fpk{display:flex;flex-direction:column;gap:4px;max-height:300px;overflow:auto}.fpk button{all:unset;box-sizing:border-box;cursor:pointer;display:flex;align-items:center;gap:9px;padding:8px 10px;border-radius:9px;border:1px solid var(--line);font-size:13.5px}.fpk button:hover,.fpk button.on{border-color:var(--g2);background:color-mix(in srgb,var(--g2) 6%,transparent)}.fpk svg{width:16px;height:16px;flex:none}.fpk span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.fpk small{flex:none;color:var(--mut);font-size:12px}
 .hst{display:flex;gap:8px;position:relative;z-index:1}.hst div{background:#ffffffcc;border-radius:11px;padding:7px 12px;min-width:74px;box-shadow:0 0 0 1px #e3eaf5}.hst b{display:block;font-size:18px;line-height:1.1}.hst span{font-size:12px;color:var(--mut)}
 .focus .dt{font-size:13px;color:var(--mut);font-weight:600;white-space:nowrap;padding-right:16px;border-right:1px solid #d5e0f0}.focus .dt b{display:block;font-size:22px;color:var(--ink);line-height:1.1}
 .focus .fs{display:flex;align-items:center;gap:12px;flex:1;background:#fff;border-radius:12px;padding:10px 14px;box-shadow:0 0 0 1px var(--ring);border-left:5px solid var(--g2)}
@@ -155,7 +157,7 @@ select{font:13px "Segoe UI",system-ui,sans-serif;border:1px solid #d5e0f0;border
 a.lnk,.lnk{color:var(--g2);cursor:pointer;text-decoration:none;font-size:13px}button.lnk{background:none;border:0;padding:0;font-family:inherit;text-align:left}.lnk:hover{text-decoration:underline}
 /* Heute */
 .hg{display:grid;grid-template-columns:260px minmax(0,1fr) minmax(330px,26%);gap:16px;align-items:start}
-@media (max-width:1180px){.hg{grid-template-columns:240px minmax(0,1fr)}.hg>.todo{grid-column:1/-1}}
+@media (max-width:1180px){.hg{grid-template-columns:240px minmax(0,1fr)}}
 .ag{display:flex;flex-direction:column}
 .ev{all:unset;box-sizing:border-box;display:grid;grid-template-columns:44px 22px minmax(0,1fr);gap:6px;padding:7px 6px;border-radius:8px;cursor:pointer;width:100%;color:#33476b}
 .ev:hover{background:#eaf0f8}.ev:focus-visible{outline:2px solid var(--g2)}
@@ -184,7 +186,12 @@ a.lnk,.lnk{color:var(--g2);cursor:pointer;text-decoration:none;font-size:13px}bu
 ul.td{list-style:none;margin:8px 0 0;padding:0}
 ul.td li{display:grid;grid-template-columns:18px minmax(0,1fr) auto;gap:8px;align-items:start;padding:7px 2px;border-top:1px solid #eef2f7;font-size:13.5px;color:#24365a}
 ul.td li .ic{color:var(--leise);margin-top:1px;width:16px;height:16px}
-.pnl.todo ul.td li{grid-template-columns:18px minmax(0,1fr)}.pnl.todo ul.td li>.acts{grid-column:2;display:flex;flex-wrap:wrap;gap:6px;margin-top:2px}   /* Knöpfe unter den Text: die Spalte bleibt lesbar */
+.pnl.todo h4{margin:14px 0 0;font-size:13px;font-weight:650;color:var(--mut);display:flex;align-items:center;gap:8px}.pnl.todo h4 .cnt{margin-left:0}.pnl.todo ul.td{margin:2px 0 0}
+.pnl.todo ul.td li.trow{display:flex;align-items:center;gap:6px 11px;min-height:40px;padding:5px 6px;margin:0 -6px}.pnl.todo li.trow:first-child{border-top-color:transparent}.pnl.todo li.trow.sel{background:color-mix(in srgb,var(--g2) 9%,transparent);border-radius:9px}
+.trow>small{display:flex!important;gap:12px;flex:0 1 auto;max-width:48%;font-size:12.5px;white-space:nowrap;min-width:0}.trow>small span{overflow:hidden;text-overflow:ellipsis}.trow>small em{font-style:normal;flex:none}.trow .act{flex:none}
+.tlater{display:flex;align-items:center;gap:12px;margin:14px 0 2px;padding:10px 12px;border-radius:10px;background:var(--soft,#f3f6fb)}.tlater span{flex:1;font-size:13.5px}.tlater small{display:block;color:var(--mut);font-size:12.5px}
+.cbn svg{width:15px;height:15px}.bgs{display:flex;gap:10px;margin:-2px 0 6px}.bgrp .ph{min-width:0}.bgrp .ph .lnk{overflow:hidden;text-overflow:ellipsis}.bmr{margin:8px 0 2px}
+@media(max-width:1500px){.trow{flex-wrap:wrap}.trow .tt{flex:1 1 calc(100% - 180px)!important}.trow>small{flex:1 0 100%;max-width:100%;margin-left:32px}.trow>small+.act{margin-left:32px}}
 ul.td small{display:block;font-size:12px;color:var(--leise)}
 ul.td li.alt{background:#f3f6fb;border-radius:8px;border-top-color:transparent;margin-top:6px;padding:8px 6px}
 ul.td .acts{display:flex;gap:4px;align-self:center}
@@ -318,7 +325,7 @@ body.dragging:not(.dragto):after{content:"Loslassen: kommt in die Inbox";positio
 .spark{display:flex;gap:3px;height:54px;align-items:flex-end;margin:8px 0 2px}.spark span{flex:1;display:flex;flex-direction:column;justify-content:flex-end;height:100%;position:relative}.spark i{display:block;border-radius:3px 3px 0 0;min-height:2px;opacity:.85}.spark em{font-style:normal;font-size:12px;color:var(--leise);text-align:center;margin-top:2px}
 .cmps{display:flex;gap:14px;font-size:12.5px;color:#475569;margin-top:6px}.cmpw{display:flex;flex-wrap:wrap;gap:5px;margin-top:7px}.cmpw span{font-size:12px;background:#f4f6fb;border-radius:6px;padding:2px 7px;color:#334155}.cmpw em{font-style:normal;color:var(--leise)}
 .cmpx{margin-top:12px;background:#f7f4ff;border-radius:10px;padding:10px 12px;font-size:13px;color:#3b2a6b;display:grid;gap:4px}
-.hgr{display:flex;flex-direction:column;gap:14px;min-width:0}.hgr .hintc{margin-top:0}.hgr #hintc:empty{display:none}
+.hgr{display:flex;flex-direction:column;gap:14px;min-width:0}.hgl{min-width:0}.hgl #hintc:empty{display:none}
 .hintc{margin-top:14px;border-radius:16px;padding:14px 16px;background:linear-gradient(135deg,color-mix(in srgb,var(--hc,#475569) 12%,var(--card,#fff)),var(--card,#fff) 70%);border:1px solid color-mix(in srgb,var(--hc,#475569) 30%,transparent);border-left:6px solid var(--hc,#475569)}
 .hintc .hh{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--hc,#475569)}.hintc .hh svg{width:18px;height:18px}
 .hintc .hart{margin-left:auto;display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:600;padding:3px 10px;border-radius:999px;background:color-mix(in srgb,var(--hc,#475569) 14%,transparent)}.hintc .hart svg{width:14px;height:14px}
@@ -858,7 +865,7 @@ html.wmstill .wpword .wwk{animation:none!important}html.wmstill .wpword.abend .w
 .kbst .kbk p{display:flex;align-items:center;gap:6px;margin:1px 0;font-size:12px}.kbst .kbk p span{width:110px;color:#33476b}.kbst .kbk p i{height:8px;border-radius:4px}.kbst .kbk p b{font-size:12px}
 .kbrow2{display:flex;gap:10px;align-items:flex-start;overflow-x:auto;padding-bottom:10px}
 .kbcol{flex:1 1 230px;min-width:182px;max-width:300px;box-sizing:border-box;background:#f4f6fb;border-radius:14px;padding:8px;min-height:120px}.kbcol.dz{box-shadow:0 0 0 2px var(--g2);background:#eef2ff}
-.kbcol.kbp.idee{background:#fffbeb}.kbcol.kbp.anfrage{background:#f5f3ff}.kbcol.leer{flex:1 1 124px;min-width:124px;padding:8px 5px}.kbcol.leer .kbh svg{display:none}.kbc .kbh{flex-wrap:wrap}.kbh .cnt{white-space:nowrap}.kbcol.kbdone{flex:0 1 190px;min-width:130px;background:#ecfdf5;align-self:stretch}.kbc .kbh .act{margin-left:auto}.kbcol.wip{box-shadow:inset 0 0 0 2px #fcd9a8}
+.kbcol.leer{flex:1 1 124px;min-width:124px;padding:8px 5px}.kbcol.leer .kbh svg{display:none}.kbc .kbh{flex-wrap:wrap}.kbh .cnt{white-space:nowrap}.kbcol.kbdone{flex:0 1 190px;min-width:130px;background:#ecfdf5;align-self:stretch}.kbc .kbh .act{margin-left:auto}.kbcol.wip{box-shadow:inset 0 0 0 2px #fcd9a8}
 .kbh{display:flex;align-items:center;gap:6px;margin:2px 2px 8px;font-size:13px;color:#24365a}.kbh svg{width:15px;height:15px;color:var(--leise)}.kbh .cnt{margin-left:auto}.kbh .act{margin-left:4px}
 .kbwarn{font-size:12px;color:#b45309;background:#fff8ee;border-radius:8px;padding:4px 8px;margin:0 0 6px}
 .kbcd{background:#fff;border-radius:10px;padding:7px 9px;margin:0 0 6px;box-shadow:0 1px 2px #0f1b3314,0 0 0 1px #e6ebf3;border-left:4px solid var(--kc,#94a3b8);cursor:grab;font-size:13px}
@@ -1350,7 +1357,9 @@ html.dark[data-theme=nuechtern] :is(.hbtn.p,.bigbtn:not(.sec)) svg.pks-nuechtern
 html.dark[data-theme=nuechtern] :is(.hbtn.p,.bigbtn:not(.sec)) svg.pks-nuechtern [fill="#fff"]{fill:#fff}
 @container wpm (max-width:965px){.wprb{gap:0;padding:5px 3px}}
 @media(max-width:1280px){.rail .me .av{width:44px!important;height:44px!important}}
-@media(max-width:1180px){.hg>.hgr{grid-column:1/-1}}
+/* „Ausgewählt“ bleibt neben einer langen Liste sichtbar; im schmalen Fenster steht es über der Liste */
+.hg>.hgr{position:sticky;top:0}
+@media(max-width:1180px){.hg>.hgl{grid-row:1/3}.hg>.hgr{grid-column:2;grid-row:1;position:static}.hg>.todo{grid-column:2;grid-row:2}}
 @media(max-width:2199px){#v-news .tools>.abst,#v-news .tools>.hbtn{order:1}#v-news .tools::after{content:"";flex-basis:100%;height:0;margin-top:-10px;order:2}#v-news .tools>select{order:3}}
 @media(min-width:1700px){:is(#v-news,#v-events) :is(.tools,.pl),#v-kontakte :is(.gapf,.gapsec,.gapk){max-width:1400px;box-sizing:border-box}}
 @media(min-width:2000px){.stg:not(.wide){max-width:1560px}.wks{max-width:1600px}}
@@ -1738,7 +1747,7 @@ const appAct = (action, arg) => API("/api/app", {action, arg}).catch(fail);
 
 /* ================= Zustand ================= */
 let S = null, TODAY = "", PAGE = store.get("page", "heute") === "pruef" ? "einstellungen" : store.get("page", "heute"), SEL = null, SELPIN = false;
-let tdSeg = "alle", wkOff = 0, bSel = new Map(), pipeF = "alle", kSel = null, thR = store.get("thr", 13), thAhead = store.get("tha", true), thTag = null;
+let wkOff = 0, bSel = new Map(), pipeF = "alle", kSel = null, thR = store.get("thr", 13), thAhead = store.get("tha", true), thTag = null;
 let evF = store.get("evf", "alle"), evSort = store.get("evs", "datum"), nwF = store.get("nwf", "alle"), nwSort = "datum";
 const done = new Set();
 const PAGES = [
@@ -1755,12 +1764,12 @@ const PAGES = [
  {g: "Analyse", id: "radar", t: "Radar", i: "radar"},
  {g: "Analyse", id: "bilanz", t: "Arbeitsbilanz", i: "hour"},
  {g: "Analyse", id: "netz", t: "Wissensnetz", i: "graph"},
- {sub: "heute", id: "board", t: "Offene Punkte", i: "board"},
+ {sub: "heute", id: "board", t: "Aufgaben", i: "board"},
  {sub: "contracts", id: "offers", t: "Angebote", i: "file", wp: 1},
  {sub: "contracts", id: "orders", t: "Aufträge", i: "file", wp: 1},
  {sub: "contracts", id: "invoices", t: "Rechnungen", i: "file", wp: 1},
  {sub: "contracts", id: "documents", t: "Dokumente", i: "folder", wp: 1},
- {sub: "heute", id: "pipeline", t: "Pipeline", i: "funnel"},
+ {sub: "wp", id: "pipeline", t: "Pipeline", i: "funnel"},
  {sub: "kunden", id: "kontakte", t: "Kontakte", i: "card", wp: 1},
  {sub: "wp", id: "werk", t: "Dokument erstellen", i: "pres"},
  {sub: "wp", id: "aufm", t: "Aufmerksamkeit", i: "flag"},
@@ -1771,12 +1780,11 @@ const PAGES = [
 ];
 /* Menü: Tag, Arbeit, Nachschlagen, Analyse; verwandte Seiten liegen als Reiter oben im Kopf ihrer Hauptseite */
 const NAV = () => PAGES.filter(p => !p.sub && (!p.wp || (S && S.app && S.app.workplace))), famOf = id => ((PAGES.find(p => p.id === id) || {}).sub || id);
-const SUBS = {heute: [["heute", "Heute"], ["board", "Offene Punkte"], ["pipeline", "Pipeline"]], contracts: [["contracts", "Übersicht"], ["offers", "Angebote"], ["orders", "Aufträge"], ["invoices", "Rechnungen"], ["documents", "Dokumente"]], wp: [["wp", "Schreibtisch"], ["pstat", "Projektstatus"], ["aufm", "Aufmerksamkeit"], ["werk", "Dokument erstellen"]], events: [["events", "Events"], ["news", "News"]], beitraege: [["beitraege", "Beiträge"], ["snetz", "Netzwerk"]],
+const SUBS = {heute: [["heute", "Heute"], ["board", "Board", "kanban"], ["board", "Nach Datum", "datum"], ["board", "Nach Kunden", "client"], ["board", "Nach Projekten", "project"]], contracts: [["contracts", "Übersicht"], ["offers", "Angebote"], ["orders", "Aufträge"], ["invoices", "Rechnungen"], ["documents", "Dokumente"]], wp: [["wp", "Schreibtisch"], ["pstat", "Projektstatus"], ["pipeline", "Pipeline"], ["aufm", "Aufmerksamkeit"], ["werk", "Dokument erstellen"]], events: [["events", "Events"], ["news", "News"]], beitraege: [["beitraege", "Beiträge"], ["snetz", "Netzwerk"]],
  kunden: [["kunden", "Kunden"], ["kontakte", "Personen", "p"], ["kontakte", "Organisationen", "o"], ["kmap", "Landkarte"], ["kontakte", "Zu ergänzen", "l"]]};
 /* Kontakte (Kunden, Personen, Organisationen) gibt es nur im work/place-Ordner; im alten Modus bleibt „Kunden“ allein */
 /* Einheitlich: die Reiter einer Seite stehen als zweite Zeile unter der Überschrift, darunter Filter und Werkzeuge */
-const VTABS = {radar: () => RADV.map(([k, l]) => [l, "radView", k, RAD.view === k]).concat(ZU.st ? [["Deine Frage", "radView", "zuruf", RAD.view === "zuruf"]] : [], zuSaved().length ? [["Gemerkt · " + zuSaved().length, "radView", "gemerkt", RAD.view === "gemerkt"]] : []), bilanz: () => BILV.map(([k, l]) => [l, "bilV", k, BIL.v === k]), themen: () => [["Wärmekarte", "thV", "karte", thV === "karte"], ["Auf und ab", "thV", "trend", thV === "trend"]],
- board: () => [["Board", "bView", "kanban", bView === "kanban"], ["Nach Datum", "bView", "datum", bView === "datum"]]};
+const VTABS = {radar: () => RADV.map(([k, l]) => [l, "radView", k, RAD.view === k]).concat(ZU.st ? [["Deine Frage", "radView", "zuruf", RAD.view === "zuruf"]] : [], zuSaved().length ? [["Gemerkt · " + zuSaved().length, "radView", "gemerkt", RAD.view === "gemerkt"]] : []), bilanz: () => BILV.map(([k, l]) => [l, "bilV", k, BIL.v === k]), themen: () => [["Wärmekarte", "thV", "karte", thV === "karte"], ["Auf und ab", "thV", "trend", thV === "trend"]]};
 const subsOf = f => f === "kunden" && !(S && S.app && S.app.workplace) ? null : SUBS[f];
 const navT = p => p.tw && S && S.app && S.app.workplace ? p.tw : p.t;
 
@@ -1829,8 +1837,8 @@ const HEADS = {
  invoices: () => [CONTRACT_NAME[0], "Rechnungen: was offen, überfällig und bezahlt ist"],
  orders: () => [CONTRACT_NAME[0], "Aufträge: Status, Summe und nächste Frist je Projekt"],
  documents: () => [CONTRACT_NAME[0], "Dokumente: Angebote und Rechnungen nach Jahr und Kunde, dazu Nachweise, AGB und Vorlagen"],
- board: () => ["Offene Punkte", `${(S.boardT || []).length} offene Aufgaben · ${bView === "datum" ? "sortiert nach geplantem Tag oder Frist" : "dein Board mit Backlog und eigenen Spalten"}`],
- pipeline: () => ["Offene Punkte", "Pipeline: Ideen, Gespräche, Angebote und lose Aufgaben, die noch kein Projekt haben"],
+ board: () => ["Aufgaben", `${allTasks().filter(t => !t.wait).length} offen, ${allTasks().filter(t => t.wait).length} von anderen erwartet · ${{kanban: "dein Board mit eigenen Spalten", datum: "nach geplantem Tag oder Frist", client: "nach Kunden", project: "nach Projekten"}[bView]}`],
+ pipeline: () => ["Projekte", "Pipeline: Ideen, Gespräche und Angebote, aus denen noch kein laufendes Projekt geworden ist"],
  kunden: () => [(S.app || {}).workplace ? "Kontakte" : "Kunden", `${S.kunden.length} Kunden · Ansprechpartner, Projekte, Vereinbartes`],
  tage: () => ["Daily Notes", "Deine Tagesnotizen nach Woche, Monat oder Jahr"],
  themen: () => ["Themen", "Worüber du in deinen Notizen schreibst, und was in den Terminen kommt"],
@@ -1840,30 +1848,6 @@ const HEADS = {
  papierkorb: () => ["Papierkorb", "Was work/place geändert oder entfernt hat. „Zurücknehmen“ stellt den alten Stand wieder her."],
  handbuch: () => ["Handbuch", "Jede Seite kurz erklärt, mit Bildschirmfoto"],
  einstellungen: () => ["Einstellungen", "Wie work/place arbeitet: Vault, Kalender, KI, Erinnerungen, Spickzettel, Update"]};
-/* Fokus oben auf „Heute“: Jeder Eintrag ist ein Termin, eine Vorbereitung oder eine Aufgabe und öffnet per Klick ein kleines Menü.
-   Termin und Vorbereitung teilen sich den Schlüssel, damit „abgehakt“ und „heute nicht“ für beide gelten. */
-const focusTask = x => { const id = String(x.ref.raw || "").match(/🆔\s*(A-\d+)/); return "task|" + (id ? id[1] : x.ref.path + "|" + x.text) };
-function focusCandidates(){
- const now = new Date(), L = [], add = x => { if(!L.some(y => y.key === x.key)) L.push(x) };
- (S.todays || []).filter(e => e.kind === "prep" && d0(e.end) > now).forEach(e => add({key: "meet|" + e.key, kind: "event", title: e.title, when: "um " + hm(e.start), project: e.project, kunde: e.kunde, e}));
- (S.prepplan || []).filter(p => p.status !== "ok" && (d0(p.start) - now) / 864e5 < 7).forEach(p => add({key: "meet|" + p.key, kind: "prep", title: p.title, when: DS[d0(p.start).getDay()] + " " + dm(p.start), days: (d0(p.start) - now) / 864e5, project: p.project, p}));
- todayItems().filter(x => x.kind === "zusage" || x.kind === "todo").forEach(x => add({key: focusTask(x), kind: "task", title: x.text, when: "", project: x.proj, kunde: x.kunde, x}));
- return L }
-/* Liste aus festen Wörtern und Einträgen, in der Reihenfolge des Satzes */
-function focusParts(){
- const all = focusCandidates(), L = all.filter(x => !(S.focus_off || {})[x.key]), lead = "Zeit für die Vorbereitung: ";
- if(S.focus){ if(!S.focus_ref) return [{key: "own", kind: "own", title: S.focus, when: ""}]; const x = L.find(y => y.key === S.focus_ref); if(x) return x.kind === "prep" ? [lead, x] : [x] }   /* gewählter Eintrag erledigt oder vorbei: wieder automatisch */
- const ev = L.find(x => x.kind === "event"), big = L.find(x => x.kind === "prep" && x.days < 4), two = k => L.filter(x => x.kind === "task" && x.x.kind === k).slice(0, 2), list = (t, l) => [t].concat(l.flatMap((x, n) => n ? [", ", x] : [x]));
- if(ev) return big ? [ev, ", dazu Zeit für ", big] : [ev];
- if(big) return [lead, big];
- if(two("zusage").length) return list("Zusagen abschließen: ", two("zusage"));
- if(two("todo").length) return list("Aufgaben abschließen: ", two("todo"));
- return [] }
-const focusFind = k => focusParts().concat(focusCandidates()).find(x => x.key === k);
-const focusShort = (t, n) => t.length > n ? t.slice(0, n - 1).trim() + "…" : t;
-function focusHTML(){ const P = focusParts();
- return P.length ? P.map(x => typeof x === "string" ? esc(x) : `<a class="fseg" role="button" tabindex="0" data-act="focusMenu" data-arg="${esc(x.key)}" aria-haspopup="menu" title="Anklicken: abhaken, Notiz, ändern, Dokument, Projekt">${x.kind === "event" && kShort(x.kunde) ? `<i data-noi18n>${esc(kShort(x.kunde))}: </i>` : ""}<i data-noi18n>${esc(P.length > 2 ? focusShort(x.title, 50) : x.title)}</i>${x.when ? ` <i>${x.kind === "prep" ? "(" + esc(x.when) + ")" : esc(x.when)}</i>` : ""}</a>`).join("")
-  : `<a class="fseg" role="button" tabindex="0" data-act="focusEdit">Freier Tag für eigene Arbeit</a>` }
 function wsBadge(){ rgLeiste(); let el = $("#wsbadge"); const n = (S.app || {}).ws; if(!n){ if(el) el.remove(); return }
  if(!el){ el = document.createElement("button"); el.id = "wsbadge"; el.dataset.act = "wsBack"; document.body.appendChild(el) } el.textContent = "Arbeitsbereich: " + n + " · zurück wechseln" }
 /* Symbol im Seitenkopf: farbige Kachel, so hoch wie Überschrift und Unterzeile zusammen. Sets mit eigenen Piktogrammen behalten ihre Zeichnung. */
@@ -1903,7 +1887,7 @@ async function logoPNG(file){
 const stLogoNeu = () => { if(PAGE === "einstellungen" && stTab === "profil"){ stKeep(); R.einstellungen() } };
 async function logoSet(file){ try { const r = await API("/api/v2/firmenlogo", {data: await logoPNG(file)}); S.app.logo = r.logo; head(); stLogoNeu(); toast("Firmenlogo gespeichert. Es steht jetzt oben rechts.") } catch(e){ fail(e) } }
 const logoHTML = () => { const A = S.app || {}; return A.logo ? `<img class="flogo" src="/api/v2/firmenlogo?v=${A.logo}" alt="${esc(A.company || "Firmenlogo")}" title="${esc(A.company || "")}">` : "" };
-const subRow = sb => `<div class="subtabs row2" role="tablist">${sb.map(([id, l, tb]) => `<button role="tab" class="${PAGE === id && (!tb || KT.tab === tb) ? "on" : ""}" data-act="${tb ? "subTab" : "page"}" data-arg="${id}${tb ? "|" + tb : ""}">${l}${id === "aufm" ? `<b class="bdg" id="wpaufn" title="So viele Projekte brauchen gerade Aufmerksamkeit"${wpAufN() ? "" : " hidden"}>${wpAufN()}</b>` : ""}</button>`).join("")}</div>`;
+const subRow = sb => `<div class="subtabs row2" role="tablist">${sb.map(([id, l, tb]) => `<button role="tab" class="${PAGE === id && (!tb || (id === "board" ? bView : KT.tab) === tb) ? "on" : ""}" data-act="${id === "board" ? "bView" : tb ? "subTab" : "page"}" data-arg="${id === "board" ? tb : id + (tb ? "|" + tb : "")}">${l}${id === "aufm" ? `<b class="bdg" id="wpaufn" title="So viele Projekte brauchen gerade Aufmerksamkeit"${wpAufN() ? "" : " hidden"}>${wpAufN()}</b>` : ""}</button>`).join("")}</div>`;
 const helpBtn = near => `<button class="ibtn helpb" data-act="help" title="Im Handbuch nachlesen" aria-label="Hilfe"${near ? "" : ' style="margin-left:auto"'}>?</button>`;       /* steht auf jeder Seite ganz rechts */
 function head(){ wsBadge();
  const H = $("#head");
@@ -1911,10 +1895,9 @@ function head(){ wsBadge();
   const d = d0(TODAY);
   const hr = new Date().getHours(), gruss = hr < 11 ? "Guten Morgen" : hr < 17 ? "Hallo" : "Guten Abend", vn = ((S.app || {}).user_name || "").split(/\s+/)[0];
   const kw = (() => { const x = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())); x.setUTCDate(x.getUTCDate() + 4 - (x.getUTCDay() || 7)); const y = new Date(Date.UTC(x.getUTCFullYear(), 0, 1)); return Math.ceil(((x - y) / 864e5 + 1) / 7) })();
-  const nT = (S.todays || []).filter(e => !e.allday).length, nTd = todayItems().length, cp = (S.cap || []).find(c => c.date === TODAY), fr = cp ? String(cp.free_h).replace(".", ",") : "–";
+  const nT = (S.todays || []).filter(e => !e.allday).length, nTd = todayItems().filter(x => !x.wait).length, cp = (S.cap || []).find(c => c.date === TODAY), fr = cp ? String(cp.free_h).replace(".", ",") : "–";
   H.innerHTML = `<div class="dhero"><div class="ctile"><em>${DS[d.getDay()].toUpperCase()}</em><b>${d.getDate()}</b><small>${ML[d.getMonth()].slice(0, 3)} · KW ${kw}</small></div>
-   <div class="hmid"><div class="gr">${gruss}${vn ? ", " + esc(vn) : ""} <span>· ${DL[d.getDay()]}, ${d.getDate()}. ${ML[d.getMonth()]}</span></div>
-    <div class="fl"><em>Fokus</em><span>${focusHTML()}</span><button class="ibtn" data-act="focusEdit" title="Fokus ändern">${ic("pen")}</button></div></div>
+   <div class="hmid"><div class="gr">${gruss}${vn ? ", " + esc(vn) : ""} </div><p class="hday">${DL[d.getDay()]}, ${d.getDate()}. ${ML[d.getMonth()]}</p></div>
    <div class="hst">${logoHTML()}<div><b>${nT}</b><span>Termine</span></div><div><b>${nTd}</b><span>zu tun</span></div><div><b>${fr}</b><span>Std frei</span></div>${helpBtn(true)}</div></div>${subRow(SUBS.heute)}`; H.classList.add("has2"); H.classList.remove("has3");
  } else { const LG = (S.app || {}).logo, [t, s] = (HEADS[PAGE] || (() => ["", ""]))(), sb = subsOf(famOf(PAGE)); const pg = PAGES.find(p => p.id === famOf(PAGE)) || {}, pkh = {papierkorb: "trash", einstellungen: "gear", handbuch: "help"}[PAGE] || pg.i; const vt = VTABS[PAGE] ? VTABS[PAGE]() : null;
   H.innerHTML = `${pkh ? kopfBild(famOf(PAGE), pkh) : ""}<div class="pl2"><b>${esc(t)}</b><span>${esc(s)}</span></div>${logoHTML()}${PAGE !== "handbuch" ? helpBtn(LG) : ""}`
@@ -1938,11 +1921,11 @@ function render(){
 }
 /* Zurück/Vor wie im Browser: Maustasten 4/5, Alt+Pfeil links/rechts */
 const NAVH = {back: [], fwd: [], quiet: false, i: 0};
-function navNow(){ return {p: PAGE, wp: (typeof WP !== "undefined" && WP.name) || "", tb: (typeof WP !== "undefined" && WP.tab) || "", all: typeof WP !== "undefined" && !!WP.all, k: kSel, st: typeof stTab !== "undefined" ? stTab : "", kt: typeof KT !== "undefined" ? [KT.tab, KT.sel, KT.osel] : []} }
+function navNow(){ return {p: PAGE, wp: (typeof WP !== "undefined" && WP.name) || "", tb: (typeof WP !== "undefined" && WP.tab) || "", all: typeof WP !== "undefined" && !!WP.all, k: kSel, st: typeof stTab !== "undefined" ? stTab : "", bv: bView, kt: typeof KT !== "undefined" ? [KT.tab, KT.sel, KT.osel] : []} }
 function navPush(){ if(NAVH.quiet) return; const n = navNow(), l = NAVH.back[NAVH.back.length - 1];
  if(!l || JSON.stringify(l) !== JSON.stringify(n)){ NAVH.back.push(n); if(NAVH.back.length > 50) NAVH.back.shift(); try { history.pushState({wpi: ++NAVH.i}, "") } catch(e){} } NAVH.fwd = [] }
 function navGo(from, to){ const t = from.pop(); if(!t) return; to.push(navNow()); NAVH.quiet = true;
- try { if(t.st) stTab = t.st; kSel = t.k === undefined ? kSel : t.k;
+ try { if(t.st) stTab = t.st; if(t.bv) bView = t.bv; kSel = t.k === undefined ? kSel : t.k;
   if(t.p === "kontakte" && t.kt && t.kt[0]){ const [tab, sel, osel] = t.kt; KT.tab = tab; store.set("kt.tab", tab); if(sel && sel !== KT.sel){ KT.v = null; ktOpen(sel) } if(osel && osel !== KT.osel){ KT.ov = null; ktOrgOpen(osel) } }
   if(t.p === "wp" && t.tb){ WP.tab = t.tb; WP.at = "" }
   if(t.p === "wp") WP.all = !!t.all;
@@ -2028,19 +2011,17 @@ function defaultSel(){
 const PSEC = (e, ...names) => { const s = (e.prep || {}).sec || {}; for(const n of names){ const k = Object.keys(s).find(x => x.toLowerCase().startsWith(n.toLowerCase())); if(k && s[k].trim()) return s[k].trim() } return "" };
 const lines = t => (t || "").split("\n").map(l => l.replace(/^\s*(\d+\.|[-*])\s+(\[.\]\s+)?/, "").replace(/\*\*/g, "").trim()).filter(l => l && !l.startsWith("#"));
 function heroHTML(){
- const F = flatAgenda(), e = F.find(x => x.key === SEL);
- if(!e) return `<div class="pnl loud hero"><div class="ph">${ic("spark")}Ausgewählt</div><div class="empty">Heute stehen keine Termine mehr an. Offene Aufgaben stehen rechts unter „Zu tun heute“.</div></div>`;
+ const F = flatAgenda(), e = F.find(x => x.key === SEL), T = selTask();
+ if(T) return taskHero(T);
+ if(!e) return `<div class="pnl loud hero"><div class="ph">${ic("spark")}Ausgewählt</div><div class="empty">Heute stehen keine Termine mehr an. Offene Aufgaben stehen in der Liste daneben.</div></div>`;
  const now = new Date(), st = d0(e.start), en = d0(e.end), run = st <= now && now < en, past = en <= now;
  const cd = run ? "läuft" : past ? "vorbei" : (st - now) < 36e5 * 12 ? "in " + dur(Math.max(1, Math.round((st - now) / 6e4))) : "";
  const rows = []; let goal = "", warn = false; const btn = [];
  if(e._type === "gap"){
   const pp = (S.prepplan || []).filter(p => p.status !== "ok" && p.start.slice(0, 10) >= TODAY).slice(0, 3);
   const sug = (S.prepplan || []).flatMap(p => p.suggest.filter(s => s.date === TODAY && s.start >= hm(e.start) && s.start < hm(e.end)).map(s => Object.assign({target: p}, s)));
-  goal = pp.length ? `Vorschlag: ${dur(Math.min(120, mins(e.start, e.end)))} für ${pp[0].title}` : "Zeit für Aufgaben aus der Liste rechts";
+  goal = pp.length ? `Vorschlag: ${dur(Math.min(120, mins(e.start, e.end)))} für ${pp[0].title}` : "Zeit für Aufgaben aus der Liste";
   if(sug.length) rows.push(["Vorschläge", sug.map(s => `<div style="display:flex;gap:8px;align-items:center;margin:2px 0">${s.start}–${s.end} ${esc(s.target.title)} <button class="act" data-act="slotAdd" data-arg='${esc(JSON.stringify(s))}'>Einplanen</button></div>`).join("")]);
-  if(pp.length) rows.push(["Große Termine", pp.map(p => `<div>${esc(p.title)} <span class="mute small">${DS[d0(p.start).getDay()]} ${dm(p.start)} · ${dz(p.have_h)} von ${dz(p.need_h)} Std vorbereitet</span></div>`).join("")]);
-  const short = shortTodos().slice(0, 4);
-  if(short.length) rows.push(["Kurze Aufgaben", `<ul>${short.map(t => `<li>${esc(t.text)}</li>`).join("")}</ul>`]);
   btn.push(`<button class="hbtn" data-act="page" data-arg="woche">${ic("cal")}Kalender öffnen</button>`);
  } else if(e._type === "slot"){
   const p = (S.prepplan || []).find(x => x.key === e.for_key);
@@ -2090,39 +2071,64 @@ function heroHTML(){
   ${btn.length ? `<div class="hbar">${btn.join("")}</div>` : ""}
   ${e.prep ? `<div class="src">Vorbereitet von der KI, ${esc((e.prep.mtime || "").slice(8, 10) + "." + (e.prep.mtime || "").slice(5, 7) + ". " + (e.prep.mtime || "").slice(11, 16))}</div>` : ""}</div>` }
 const SHORTRE = /mail|anruf|anrufen|schick|senden|antwort|zusag|absag|termin|weiterleit|rückmeld|kurz/i;
-function shortTodos(){ return (S.todayT || []).concat(S.weekT || []).filter(t => SHORTRE.test(t.text) && !done.has(t.id)) }
+/* ================= Eine Aufgabenliste für alle Ansichten =================
+   „Heute“, Board, „Nach Datum“, „Nach Kunden“ und „Nach Projekten“ lesen nur hier. Grundlage sind die offenen Aufgaben (S.boardT);
+   dazu kommen Zusagen (S.zusall), die dort noch nicht stehen: eigene und die von anderen, auf die du wartest (wait).
+   Dieselbe Notizzeile erscheint nur einmal. ext: kein Eintrag des Boards, deshalb nur einzeln abhaken oder verschieben. */
+const TASKS = {of: [], L: []};
+const dueCol = due => { if(!due) return "inbox"; if(due <= TODAY) return "today"; const d = d0(TODAY), end = 7 - (d.getDay() || 7), n = tagDiff(TODAY, due); return n <= end ? "week" : n <= end + 7 ? "next" : "later" };
+function allTasks(){
+ if(TASKS.of[0] !== S.boardT || TASKS.of[1] !== S.zusall){ const Z = new Map((S.zusall || []).map(z => [z.path + "|" + z.raw, z])), L = [];
+  (S.boardT || []).forEach(t => { const k = t.path + "|" + t.raw, z = Z.get(k); Z.delete(k); if(z){ t.who = z.person || ""; t.prom = true } L.push(t) });
+  Z.forEach(z => L.push(Object.assign({}, z, {id: "z" + z.id, ext: true, prom: true, wait: !z.mine, who: z.person || "", col: z.mine ? dueCol(z.due) : "hold"})));
+  TASKS.of = [S.boardT, S.zusall]; TASKS.L = L }
+ return TASKS.L.filter(t => !done.has(taskId(t))) }
+const taskId = t => t.ext ? t.id : "t" + t.id;
+const taskKunde = t => /^(Daily Notes|Sonstige)$/.test(t.kunde || "") ? "" : t.kunde || "", taskProj = t => t.project && !/^Daily /.test(t.project) ? t.project : "";
+const taskWho = t => t.wait ? "Du wartest auf " + (t.who || "jemanden") : t.prom && t.who ? "Zugesagt an " + t.who : "";
+const taskDue = t => t.due ? (t.due < TODAY ? "Frist war " + dm(t.due) : t.due === TODAY ? "Frist heute" : "Frist " + dm(t.due)) : t.sched ? "geplant " + dm(t.sched) : "";
+const taskItem = t => ({id: taskId(t), kind: t.prom ? "zusage" : "todo", ext: t.ext, wait: t.wait, i: t.wait ? "hour" : t.prom ? "flag" : "board", text: t.text, title: t.title, note: t.note, tasks: t.tasks, who: t.who, due: t.due, late: !!t.due && t.due < TODAY, kunde: taskKunde(t), proj: taskProj(t), when: taskDue(t), ref: {path: t.path, line: t.line, raw: t.raw}});
+const byDue = (a, b) => (a.due || "9").localeCompare(b.due || "9");
+/* Was heute dran ist: zuerst eigene Zusagen, dann Aufgaben, dann fehlende Notizen und Vorbereitungen */
 function todayItems(){
- const L = [];
- (S.zusall || []).filter(z => z.mine && z.due && z.due <= TODAY).forEach(z => L.push({id: "z" + z.id, k: "frist", i: "flag", text: z.text, kunde: z.kunde, proj: z.project, sub: `Zusage an ${z.person}${z.due < TODAY ? `, Frist war ${dm(z.due)}` : ", Frist heute"}`, ref: {path: z.path, line: z.line, raw: z.raw}, kind: "zusage"}));
- const zs = new Set((S.zusall || []).filter(z => z.mine && z.due && z.due <= TODAY).map(z => z.path + "|" + z.raw));   /* eigene Zusagen stehen schon oben */
- (S.todayT || []).filter(t => !zs.has(t.path + "|" + t.raw)).forEach(t => L.push({id: "t" + t.id, k: SHORTRE.test(t.text) ? "kurz" : "frist", i: "board", text: t.text, kunde: /^(Daily Notes|Sonstige)$/.test(t.kunde || "") ? "" : t.kunde, proj: t.project && !t.project.startsWith("Daily") ? t.project : "", sub: [t.zu ? "Zugesagt, du wartest darauf" : "", t.due ? (t.due < TODAY ? "Frist war " + dm(t.due) : t.due === TODAY ? "Frist heute" : "Frist " + dm(t.due)) : ""].filter(Boolean).join(" · "), ref: {path: t.path, line: t.line, raw: t.raw}, kind: "todo", path: t.path}));
- (S.follow || []).filter(f => f.date >= isoD(new Date(Date.now() - 3 * 864e5))).forEach(f => f.meetings.forEach((m, n) => L.push({id: "n" + f.date + n, k: "kurz", i: "pen", text: "Notiz zu: " + m.title, sub: `Termin am ${dm(f.date)} ${hm(m.start)}`, kind: "follow", f, m})));
- (S.prepplan || []).filter(p => p.status !== "ok" && (d0(p.start) - d0(TODAY)) / 864e5 <= 7).forEach(p => L.push({id: "p" + p.key, k: "block", i: "hour", text: `Vorbereitung: ${p.title}`, sub: `${DS[d0(p.start).getDay()]} ${dm(p.start)} · ${dz(p.have_h)} von ${dz(p.need_h)} Std eingeplant`, kind: "prep", p}));
+ const now = allTasks().filter(t => !t.wait && (t.col === "today" || (t.prom && t.due && t.due <= TODAY)));
+ const L = [...now.filter(t => t.prom).sort(byDue), ...now.filter(t => !t.prom)].map(taskItem);
+ (S.follow || []).filter(f => f.date >= isoD(new Date(Date.now() - 3 * 864e5))).forEach(f => f.meetings.forEach((m, n) => L.push({id: "n" + f.date + n, i: "pen", text: "Notiz zu: " + m.title, when: `Termin am ${dm(f.date)} ${hm(m.start)}`, kind: "follow", f, m})));
+ (S.prepplan || []).filter(p => p.status !== "ok" && (d0(p.start) - d0(TODAY)) / 864e5 <= 7).forEach(p => L.push({id: "p" + p.key, i: "hour", text: `Vorbereitung: ${p.title}`, when: `${DS[d0(p.start).getDay()]} ${dm(p.start)} · ${dz(p.have_h)} von ${dz(p.need_h)} Std eingeplant`, kind: "prep", p}));
  return L.filter(x => !done.has(x.id)) }
-let tdAll = false;      /* „Zu tun heute“ ganz ausgeklappt */
+const findTodo = id => todayItems().find(x => x.id === id) || allTasks().map(taskItem).find(x => x.id === id);
+const selTask = () => String(SEL || "").startsWith("task|") ? findTodo(SEL.slice(5)) : null;
+/* Nach einer Änderung nur die sichtbare Seite neu zeichnen */
+function taskPaint(){ if(PAGE === "heute"){ head(); R.heute() } else if(PAGE === "board"){ head(); R.board() } }
+let tdMore = {};      /* Abschnitte der Liste, die ganz ausgeklappt sind */
+function taskRow(x){ const id = esc(x.id), sel = SEL === "task|" + x.id, own = x.kind === "zusage" || x.kind === "todo", t = esc(x.title || x.text);
+ const box = x.kind === "follow" ? `<span class="tri">${ic("pen")}</span>` : `<button class="fck" data-act="${x.kind === "prep" ? "prepDone" : "tdone"}" data-arg="${id}" title="${x.kind === "prep" ? "Vorbereitet, abhaken" : x.wait ? "Erhalten, abhaken" : "Erledigt, abhaken"}" aria-label="${x.kind === "prep" ? "Vorbereitet, abhaken" : x.wait ? "Erhalten, abhaken" : "Erledigt, abhaken"}">${ic("check")}</button>`;
+ const who = [x.who, x.proj || kShort(x.kunde)].filter(Boolean).join(" · ");
+ return `<li class="trow${sel ? " sel" : ""}">${box}${own ? `<button class="tt" data-act="tsel" data-arg="${id}" title="Anklicken: Einzelheiten und alle Schritte unter „Ausgewählt“" data-noi18n>${t}</button>` : `<span class="tt">${t}</span>`}<small>${who ? `<span data-noi18n title="${esc(who)}">${esc(who)}</span>` : ""}${x.when ? `<em class="${x.late ? "late" : ""}">${esc(x.when)}</em>` : ""}</small>${x.kind === "follow" ? `<button class="act" data-act="tdone" data-arg="${id}">Gesprächsnotiz anlegen</button>` : x.kind === "prep" ? `<button class="act" data-act="page" data-arg="woche">Zeit finden</button>` : x.tasks ? `<button class="act" data-act="taskSplit" data-arg="${id}" title="In dieser Zeile stehen mehrere Aufgaben">Aufteilen (${x.tasks})</button>` : ""}</li>` }
 function todoHTML(){
- const all = todayItems(), L = tdSeg === "alle" ? all : all.filter(x => x.k === tdSeg);
- const old = (S.boardT || []).filter(t => t.col === "cleanup").length, undated = (S.boardT || []).filter(t => t.col === "inbox").length;
- const seg = [["alle", "Alle"], ["frist", "Mit Frist"], ["kurz", "Kurz"], ["block", "Vorbereitung"]].map(([k, t]) => `<button class="${tdSeg === k ? "on" : ""}" data-act="tdseg" data-arg="${k}">${t}</button>`).join("");
- return `<div class="pnl todo"><div class="ph">${ic("check")}Zu tun heute<span class="cnt">${all.length}</span></div>
-  <div class="seg">${seg}</div>
-  <ul class="td">${L.slice(0, tdAll ? L.length : 12).map(x => `<li>${ic(x.i)}<div>${tagsHTML(x.kunde, x.proj)}${esc(x.text)}${x.sub ? `<small>${esc(x.sub)}</small>` : ""}</div><span class="acts">${
-   x.kind === "zusage" || x.kind === "todo" ? `<button class="act" data-act="tdone" data-arg="${esc(x.id)}" title="Abhaken">${ic("check")}Erledigt</button><button class="act lite" data-act="tmove" data-arg="${esc(x.id)}" title="Auf den nächsten Arbeitstag">Auf morgen</button>`
-   : x.kind === "follow" ? `<button class="act" data-act="tdone" data-arg="${esc(x.id)}">Gesprächsnotiz anlegen</button>`
-   : `<button class="act" data-act="page" data-arg="woche">Zeit finden</button>`}</span></li>`).join("") || `<li style="grid-template-columns:1fr"><span class="empty">Für heute ist nichts offen.</span></li>`}
-  ${L.length > 12 && !tdAll ? `<li style="grid-template-columns:1fr"><span class="mute small">und ${L.length - 12} weitere · <button class="lnk" data-act="todoAll">Alle zeigen</button></span></li>` : ""}
-  ${old + undated ? `<li class="alt">${ic("arch")}<div>${old ? `${old} ältere Aufgaben, deren Datum im Text vorbei ist` : ""}${old && undated ? ", " : ""}${undated ? `${undated} ohne Datum` : ""}<small>Unter „Offene Punkte“ in Ruhe sortieren, auch alle auf einmal.</small></div><span class="acts"><button class="act" data-act="datumGo">Offene Punkte</button></span></li>` : ""}</ul></div>` }
+ const day = todayItems(), has = new Set(day.map(x => x.id)), A = allTasks().filter(t => !has.has(taskId(t)));
+ const week = A.filter(t => !t.wait && t.col === "week").sort(byDue).map(taskItem), wait = A.filter(t => t.wait).sort(byDue).map(taskItem), rest = A.filter(t => !t.wait && t.col !== "week"), und = rest.filter(t => t.col === "inbox").length, old = rest.filter(t => t.col === "cleanup").length;
+ const part = (k, name, L, max, empty) => { const all = tdMore[k] || L.length <= max + 1; return L.length || empty ? `<h4>${name}<span class="cnt">${L.length}</span></h4><ul class="td">${(all ? L : L.slice(0, max)).map(taskRow).join("") || `<li class="trow"><span class="empty">${empty}</span></li>`}${all ? "" : `<li class="trow more"><button class="lnk" data-act="todoAll" data-arg="${k}">${L.length - max} weitere zeigen</button></li>`}</ul>` : "" };
+ return `<div class="pnl todo"><div class="ph">${ic("check")}Aufgaben</div>${part("day", "Heute", day, 12, "Für heute ist nichts offen.")}${part("week", "Diese Woche", week, 8)}${part("wait", "Du wartest auf", wait, 6)}
+  ${rest.length ? `<div class="tlater"><span><b>Später: ${rest.length} ${rest.length === 1 ? "Aufgabe" : "Aufgaben"}</b>${und || old ? `<small>${[und ? `${und} ohne Datum` : "", old ? `${old} mit einem Datum im Text, das vorbei ist` : ""].filter(Boolean).join(", ")}</small>` : ""}</span><button class="act" data-act="datumGo">Nach Datum ansehen</button></div>` : ""}</div>` }
+/* Angeklickte Aufgabe in „Ausgewählt“: alles, was dazu bekannt ist, und jeder nächste Schritt */
+function taskHero(x){ const id = esc(x.id), B = (cls, act, arg, i, t, tip) => `<button class="hbtn${cls}" data-act="${act}" data-arg="${arg}"${tip ? ` title="${tip}"` : ""}>${ic(i)}${t}</button>`, box = /^\s*[-*]\s+\[.\]\s/.test(x.ref.raw || "");
+ const rows = [[x.wait ? "Du wartest auf" : "Zugesagt an", x.kind === "zusage" ? esc(x.who) : ""], ["Termin", x.when ? `<span class="${x.late ? "late" : ""}">${esc(x.when)}</span>` : ""], ["Projekt", esc(x.proj)], ["Kunde", esc(x.kunde)], ["Anmerkung", esc(x.note || "")]].filter(r => r[1]);
+ return `<div class="pnl loud hero"><div class="ph">${ic("spark")}Ausgewählt <button class="act lite" data-act="unpin" style="margin-left:auto">Zum nächsten Termin</button></div>
+  <div class="hd"><span class="hico">${ic(x.i)}</span><div><b data-noi18n>${esc(x.title || x.text)}</b></div></div>
+  ${rows.map(([k, v]) => `<div class="sl"><em>${k}</em><div${/Termin/.test(k) ? "" : " data-noi18n"}>${v}</div></div>`).join("")}
+  <div class="hbar">${B(" p", "taskNote", id, "mic", "Einsprechen", "Notiz zu dieser Aufgabe einsprechen oder schreiben")}${B("", "tdone", id, "check", x.wait ? "Erhalten" : "Erledigt")}${x.wait ? "" : B("", "tmove", id, "arrow", "Auf morgen", "Auf den nächsten Arbeitstag")}${B("", "taskChange", id, "pen", "Ändern")}${x.wait ? "" : B("", "taskSplit", id, "rep", "Aufteilen", "Eine Zeile in einzelne Aufgaben teilen")}${B("", "taskDoc", id, "doc", "Dokument erstellen")}${x.proj ? B("", "wpGo", esc(x.proj), "folder", "Zum Projekt") : ""}${B("", "path", esc(x.ref.path), "open", "Notiz öffnen", "Notiz, in der die Aufgabe steht")}</div></div>` }
 const R = {};
 R.heute = () => {
  const A = agenda();
- if(!SELPIN || !flatAgenda().some(e => e.key === SEL)){ SEL = defaultSel(); SELPIN = false }
+ if(!SELPIN || !(selTask() || flatAgenda().some(e => e.key === SEL))){ SEL = defaultSel(); SELPIN = false }
  const ad = (S.allday || {})[TODAY] || [];
  $("#v-heute").innerHTML = `<div class="hg">
-  <div class="pnl"><div class="ph">${ic("cal")}Der Tag<span class="cnt">${(S.todays || []).length}</span></div>
+  <div class="hgl"><div class="pnl"><div class="ph">${ic("cal")}Der Tag<span class="cnt">${(S.todays || []).length}</span></div>
    ${dayMs(TODAY).map(m => msChip(m, "adc")).join("")}${ad.map(t => `<div class="adc">${esc(t)}</div>`).join("")}
-   <div class="ag">${A.map(e => e._frame ? `${evRow(e)}<div class="frame" title="Termine innerhalb von ${esc(e.title)}">${e.children.map(c => evRow(c, 1)).join("") || '<div class="empty" style="padding:4px 8px">Nichts darin geplant</div>'}</div>` : evRow(e)).join("") || '<div class="empty">Keine Termine heute.</div>'}</div></div>
-  <div>${heroHTML()}</div>
-  <div class="hgr">${hintHTML()}${todoHTML()}</div></div>`; hvLeiste(); hintLoad() };
+   <div class="ag">${A.map(e => e._frame ? `${evRow(e)}<div class="frame" title="Termine innerhalb von ${esc(e.title)}">${e.children.map(c => evRow(c, 1)).join("") || '<div class="empty" style="padding:4px 8px">Nichts darin geplant</div>'}</div>` : evRow(e)).join("") || '<div class="empty">Keine Termine heute.</div>'}</div></div>${hintHTML()}</div>
+  ${todoHTML()}
+  <div class="hgr">${heroHTML()}</div></div>`; hvLeiste(); hintLoad() };
 
 /* ================= Verlaufsleiste unten auf „Heute“: weiterarbeiten, zurückblicken, Zeitreise =================
    Dieselben Einträge wie in der Arbeitsbilanz (AN.bilanz), dazu Termine aus dem Kalender (21 Tage zurück) und Fristen.
@@ -3479,14 +3485,16 @@ function kalEng(){ $$("#v-woche .tev").forEach(el => { const zu = () => el.scrol
 const COLS = [["today", "Heute dran"], ["week", "Diese Woche"], ["next", "Nächste Woche"], ["later", "Später"], ["hold", "Wartet"], ["inbox", "Ohne Datum"], ["cleanup", "Datum im Text vorbei"]];
 let bView = store.get("bview", "kanban"), bKunde = "";
 /* Wer „12 ohne Datum“ meldet, führt dorthin, wo diese 12 stehen: Ansicht „Nach Datum“, ohne Kundenfilter */
-function datumGo(){ bView = "datum"; store.set("bview", "datum"); bKunde = ""; bSel.clear(); go("board") }
+function datumGo(){ bKunde = ""; ACT.bView("datum") }
 /* Eigene Spalten: Zuordnung liegt nur im Datenordner (state.json), die Aufgabe im Vault bleibt unverändert */
 /* Was das Board gerade zeigt: Kundenfilter, ohne schon Erledigtes. Sammelknöpfe wirken nur darauf. */
 const bMerk = t => t ? t.tid || t.path + "\n" + t.text : "";   /* womit eine ausgewählte Aufgabe nach dem Neuladen wiedergefunden wird */
-const bSicht = () => (S.boardT || []).filter(t => (!bKunde || t.kunde === bKunde) && !done.has("t" + t.id));
+const bSicht = () => allTasks().filter(t => !t.ext && (!bKunde || t.kunde === bKunde));
+const bGroup = t => bView === "client" ? taskKunde(t) : bView === "project" ? taskProj(t) : t.wait ? "hold" : t.col;      /* Gruppe einer Aufgabe in den Ansichten nach Datum, Kunden und Projekten */
+const bMore = new Set();
 const kbKey = t => t.tid ? "id:" + t.tid : t.path + "|" + t.text;
 const KB = () => (S.app || {}).kanban || {cols: [{id: "backlog", name: "Backlog"}], map: {}};
-const kbCol = t => { const K = KB(), c = K.map[kbKey(t)] || (t.tid ? K.map[t.path + "|" + t.text] : undefined);   /* alte Zuordnung ohne ID weiter lesen */ return K.cols.some(x => x.id === c) ? c : K.cols[0].id };
+const kbCol = t => { const K = KB(), c = K.map[kbKey(t)] || (t.tid ? K.map[t.path + "|" + t.text] : undefined);   /* alte Zuordnung ohne ID weiter lesen */ return K.cols.some(x => x.id === c) ? c : ((t.wait && K.cols.find(x => x.role === "wartet")) || K.cols[0]).id };
 async function kbMove(items, col){ const K = KB(); items.forEach(t => K.map[kbKey(t)] = col);
  R.board(); try { const r = await API("/api/v2/kanban", {move: items.map(t => ({key: kbKey(t), col}))}); S.app.kanban = r } catch(e){ fail(e) } }
 /* Aufgaben: ein Board für Ideen, Anfragen und Aufgaben (Pipeline und Board vereint) */
@@ -3506,15 +3514,13 @@ function kbStats(B){ const K = KB(), log = K.log || [], arb = new Set(K.cols.fil
   <div class="${over.length ? "warn" : ""}"><em>Überfällig</em><b>${over.length}</b><span>${esc(over.slice(0, 2).map(t => t.project || t.text.slice(0, 24)).join(", ") || "nichts")}</span></div>
   <div><em>Durchlaufzeit</em><b>${durs.length ? (durs.reduce((a, b) => a + b, 0) / durs.length).toFixed(1).replace(".", ",") + " Tage" : "—"}</b><span>${durs.length ? "von „In Arbeit“ bis erledigt" : "noch keine Daten"}</span></div>
   <div class="kbk"><em>Je Kunde</em>${top.map(([k, n]) => `<p><span>${esc(k)}</span><i style="width:${Math.round(60 * n / mx)}px;background:${wpCol(k)}"></i><b>${n}</b></p>`).join("") || '<span class="mute small">–</span>'}</div></div>` }
+const bBox = t => t.ext ? `<span class="cbn" title="Zusage: einzeln abhaken">${ic(t.wait ? "hour" : "flag")}</span>` : `<button class="cbx${bSel.has(t.id) ? " on" : ""}" data-act="bsel" data-arg="${esc(t.id)}" aria-label="auswählen" title="Auswählen, um mehrere Aufgaben zusammen zu verschieben oder abzuhaken"></button>`;
 function kbUnified(B){
- const K = KB(), wpm = !!(S.app || {}).workplace, pr = (S.pipeline || []).filter(p => p.kind !== "vortrag" && (!bKunde || p.kunde === bKunde));
- const ideen = pr.filter(p => p.phase === 0), anfr = pr.filter(p => p.phase === 1 || p.phase === 2);
+ const K = KB();
  const sug = (KBS || []).filter(x => !bKunde || !x.project || (S.pipeline || []).concat(S.projects || []).some(p => p.name === x.project && p.kunde === bKunde));
- const pcard = p => `<div class="kbcd ${p.phase === 0 ? "idee" : p.phase === 2 ? "angebot" : "anfrage"}" draggable="true" data-pname="${esc(p.name)}"><div class="kbt"><b>${esc(p.name)}</b><span class="kbty">${["Idee", "Gespräch", "Angebot"][p.phase]}</span></div><small>${esc([kShort(p.kunde) || "ohne Kunde", p.mtime ? "zuletzt " + dm(p.mtime) : ""].filter(Boolean).join(" · "))}</small>
-  <div class="kbca">${p.phase === 1 ? `<a class="lnk" data-act="pipePhase" data-arg="${esc(p.name)}|Angebot" title="Status auf „Angebot“ stellen">→ Angebot</a>` : p.phase === 2 ? `<a class="lnk" data-act="pipePhase" data-arg="${esc(p.name)}|Gespräch" title="Zurück auf den Status „Gespräch“">← Gespräch</a>` : ""}<a class="lnk" data-act="plOpen" data-arg="${esc(p.name)}">Öffnen</a><a class="lnk" data-act="kbBeauftragt" data-arg="${esc(p.name)}" title="Macht daraus ein laufendes Projekt, vorher kommt eine Rückfrage">Als beauftragt …</a></div></div>`;
  const tcard = t => { const lose = !t.project || /^Daily /.test(t.project);
-  return `<div class="kbcd task${lose ? " lose" : ""}${bSel.has(t.id) ? " sel" : ""}" draggable="true" data-tid="${esc(t.id)}" style="--kc:${t.kunde ? wpCol(t.kunde) : "#94a3b8"}"><div class="kbt"><button class="cbx${bSel.has(t.id) ? " on" : ""}" data-act="bsel" data-arg="${esc(t.id)}" aria-label="auswählen" title="Auswählen, um mehrere Aufgaben zusammen zu verschieben oder abzuhaken"></button><span>${esc(t.text)}</span></div>
-   <small>${esc([t.project && !lose ? t.project : lose ? "lose Aufgabe" + (t.project ? " · " + t.project : "") : "", kShort(t.kunde)].filter(Boolean).join(" · "))}${t.due ? ` · <span class="${t.due < TODAY ? "over" : ""}">Frist ${esc(dm(t.due))}</span>` : t.sched ? " · geplant " + esc(dm(t.sched)) : ""}</small><div class="kbca"><a class="lnk" data-act="plDone" data-arg="${esc(t.id)}">Abhaken</a><a class="lnk" data-act="path" data-arg="${esc(t.path)}" title="Notiz öffnen, in der die Aufgabe steht">Notiz öffnen</a></div></div>` };
+  return `<div class="kbcd task${lose ? " lose" : ""}${bSel.has(t.id) ? " sel" : ""}" draggable="true" data-tid="${esc(t.id)}" style="--kc:${t.kunde ? wpCol(t.kunde) : "#94a3b8"}"><div class="kbt">${bBox(t)}<span>${esc(t.title || t.text)}</span></div>
+   <small>${t.prom ? esc(taskWho(t)) + (taskProj(t) || t.kunde || t.due ? " · " : "") : ""}${esc([t.project && !lose ? t.project : lose ? "lose Aufgabe" + (t.project ? " · " + t.project : "") : "", kShort(t.kunde)].filter(Boolean).join(" · "))}${t.due ? ` · <span class="${t.due < TODAY ? "over" : ""}">Frist ${esc(dm(t.due))}</span>` : t.sched ? " · geplant " + esc(dm(t.sched)) : ""}</small><div class="kbca"><a class="lnk" data-act="plDone" data-arg="${esc(t.id)}">Abhaken</a><a class="lnk" data-act="path" data-arg="${esc(t.path)}" title="Notiz öffnen, in der die Aufgabe steht">Notiz öffnen</a></div></div>` };
  const scard = x => `<div class="kbcd sug"><div class="kbt">${ic("spark")}<span><b>Die KI schlägt vor:</b> ${esc(x.text)}</span></div>${x.why ? `<small>${esc(x.why)}</small>` : ""}<small>${esc([x.project || "ohne Projekt (landet in der Daily Note)", x.col ? "→ " + x.col : ""].filter(Boolean).join(" · "))}</small>
   <div class="kbca"><button class="act" data-act="kbSugOk" data-arg="${x.line}">Annehmen</button><button class="act lite" data-act="kbSugNo" data-arg="${x.line}">Verwerfen</button></div></div>`;
  const grpd = L => { if(!kbGrp) return L.map(tcard).join(""); const g = {}; L.forEach(t => { const k = kbGrp === "kunde" ? (kShort(t.kunde) || "ohne Kunde") : (t.project && !/^Daily /.test(t.project) ? t.project : "ohne Projekt"); (g[k] = g[k] || []).push(t) });
@@ -3522,13 +3528,11 @@ function kbUnified(B){
  const by = {}; K.cols.forEach(c => by[c.id] = []); B.forEach(t => by[kbCol(t)].push(t));
  const sugFor = c => sug.filter(x => (x.col && x.col.toLowerCase() === c.name.toLowerCase()) || (!x.col || !K.cols.some(y => y.name.toLowerCase() === x.col.toLowerCase())) && c === K.cols[0]);
  const col = (c, i) => { const L = by[c.id], S2 = sugFor(c), wipOver = c.wip && L.length > c.wip;
-  return `<div class="kbcol kbc${wipOver ? " wip" : ""}${L.length || S2.length ? "" : " leer"}" data-kcol="${esc(c.id)}"><div class="kbh">${ic(c.role === "arbeit" ? "gear" : c.role === "wartet" ? "hour" : i === 0 ? "inbox" : "cal")}<b>${esc(c.name)}</b><span class="cnt">${c.wip ? L.length + " von " + c.wip : L.length}</span>${L.length ? `<button class="act lite" data-act="kbSelCol" data-arg="${esc(c.id)}" title="Alle Aufgaben dieser Spalte auswählen">alle wählen</button>` : ""}</div>
+  return `<div class="kbcol kbc${wipOver ? " wip" : ""}${L.length || S2.length ? "" : " leer"}" data-kcol="${esc(c.id)}"><div class="kbh">${ic(c.role === "arbeit" ? "gear" : c.role === "wartet" ? "hour" : i === 0 ? "inbox" : "cal")}<b>${esc(c.name)}</b><span class="cnt">${c.wip ? L.length + " von " + c.wip : L.length}</span>${L.some(t => !t.ext) ? `<button class="act lite" data-act="kbSelCol" data-arg="${esc(c.id)}" title="Alle Aufgaben dieser Spalte auswählen">alle wählen</button>` : ""}</div>
    ${wipOver ? `<div class="kbwarn">Mehr als ${c.wip} in dieser Spalte. Erst etwas fertig machen?</div>` : ""}${i === 0 ? `<div class="mute small" style="margin:-2px 0 6px">Neue Aufgaben landen hier.</div>` : ""}
    ${S2.map(scard).join("")}${grpd(L.slice(0, 120)) || (S2.length ? "" : '<div class="empty">Hierher ziehen</div>')}${L.length > 120 ? `<div class="mute small">und ${L.length - 120} weitere</div>` : ""}</div>` };
- const pcol = (cls, icn, t, L, hint) => `<div class="kbcol kbp ${cls}${L.length ? "" : " leer"}" data-pcol="${cls}"><div class="kbh">${ic(icn)}<b>${t}</b><span class="cnt">${L.length}</span></div>${hint ? `<div class="mute small" style="margin:-2px 0 6px">${hint}</div>` : ""}${L.map(pcard).join("") || '<div class="empty">leer</div>'}</div>`;
  setTimeout(kbDoneLoad, 0);
- return kbStats(B) + `<div class="kbrow2">
-  ${pcol("idee", "bulb", "Ideen", ideen, wpm ? `<a class="lnk" data-act="wpNewProj">+ Idee oder Gespräch</a>` : "")}${pcol("anfrage", "talk", "Gespräch und Angebot", anfr, "„Als beauftragt“ macht daraus ein laufendes Projekt.")}
+ return kbStats(B.filter(t => !t.wait)) + `<div class="kbrow2">
   ${K.cols.map(col).join("")}
   <div class="kbcol kbc kbdone" data-kcol="__done"><div class="kbh">${ic("check")}<b>Erledigt</b></div><div class="empty">Hierher ziehen zum Abhaken.</div>${(S.aufr || {}).ohne_id ? `<div class="mute small" style="margin:0 0 6px">Abgehakte Aufgaben ohne Nummer erscheinen hier nicht. <a class="lnk" data-act="aufrOpen">Nummern vergeben</a></div>` : ""}<div id="kbdl">${kbDoneHTML()}</div></div></div>` }
 /* Die zuletzt erledigten Aufgaben, mit einem Weg zurück */
@@ -3537,12 +3541,12 @@ const kbDoneHTML = () => (KBD.L || []).map(x => `<div class="kbcd kbdn"><span>${
 async function kbDoneLoad(){ if(!(S.app || {}).workplace || Date.now() - KBD.t < 1500) return; KBD.t = Date.now(); try { KBD.L = (await API("/api/v3/kern/erledigt", {})).rows; const el = $("#kbdl"); if(el) el.innerHTML = kbDoneHTML() } catch(_){} }
 R.board = () => {
  if(KBS === null && (S.app || {}).workplace){ KBS = []; kbSugLoad() }
- const all = S.boardT || [], ks = [...new Set(all.map(t => t.kunde).filter(Boolean))].sort((a, b) => a.localeCompare(b, "de"));
+ const all = allTasks(), ks = [...new Set(all.map(t => t.kunde).filter(Boolean))].sort((a, b) => a.localeCompare(b, "de"));
  if(bKunde && !ks.includes(bKunde)) bKunde = "";
- const B = all.filter(t => !done.has("t" + t.id) && (!bKunde || t.kunde === bKunde) && (!kbFrist || bView !== "kanban" || t.due));
+ const B = all.filter(t => (!bKunde || t.kunde === bKunde) && (!kbFrist || bView !== "kanban" || t.due));
  if(bSel.size){ const da = new Set(B.map(t => t.id)); for(const [id, m] of [...bSel]) if(!da.has(id)){ bSel.delete(id); const n = B.filter(t => bMerk(t) === m); if(n.length === 1) bSel.set(n[0].id, m) } }   /* neue Frist oder Spalte ändert die Zeile und damit die Kennung: die Auswahl zieht mit */   /* Filter gewechselt: Verborgenes bleibt nicht ausgewählt */
- const meta = t => esc([kShort(t.kunde), t.project, t.sched ? "geplant " + dm(t.sched) : t.due ? "Frist " + dm(t.due) : t.hint ? "im Text " + dm(t.hint) : ""].filter(Boolean).join(" · "));
- const item = t => `<div class="bi" data-tid="${esc(t.id)}"><button class="cbx${bSel.has(t.id) ? " on" : ""}" data-act="bsel" data-arg="${esc(t.id)}" aria-label="auswählen" title="Auswählen, um mehrere Aufgaben zusammen zu verschieben oder abzuhaken"></button><div>${esc(t.text)}<small>${meta(t)} · <a class="lnk" data-act="path" data-arg="${esc(t.path)}" title="Notiz öffnen, in der die Aufgabe steht">Notiz öffnen</a></small></div><button class="bidn" data-act="plDone" data-arg="${esc(t.id)}" title="Abhaken">${ic("check")}</button></div>`;
+ const meta = t => esc([taskWho(t), bView === "client" || (bView === "project" && taskProj(t)) ? "" : kShort(t.kunde), bView === "project" ? "" : t.project, t.sched ? "geplant " + dm(t.sched) : t.due ? "Frist " + dm(t.due) : t.hint ? "im Text " + dm(t.hint) : ""].filter(Boolean).join(" · "));
+ const item = t => `<div class="bi" data-tid="${esc(t.id)}">${bBox(t)}<div>${esc(t.title || t.text)}<small>${meta(t) ? meta(t) + " · " : ""}<a class="lnk" data-act="path" data-arg="${esc(t.path)}" title="Notiz öffnen, in der die Aufgabe steht">Notiz öffnen</a></small></div><button class="bidn" data-act="plDone" data-arg="${esc(t.id)}" title="Abhaken">${ic("check")}</button></div>`;
  const tools = `<div class="tools" style="margin:0 0 10px">
   <select id="bkunde" aria-label="Nach Kunde filtern"><option value="">Alle Kunden</option>${ks.map(k => `<option ${k === bKunde ? "selected" : ""}>${esc(k)}</option>`).join("")}</select>
   ${bView === "kanban" ? `<button class="act${kbFrist ? " on" : ""}" data-act="kbFrist" title="Nur Aufgaben mit Frist">${ic("flag")}Nur mit Frist</button><label class="kbgs">Gruppieren <select data-act="kbGrp"><option value="">keine</option><option value="kunde"${kbGrp === "kunde" ? " selected" : ""}>nach Kunde</option><option value="projekt"${kbGrp === "projekt" ? " selected" : ""}>nach Projekt</option></select></label><button class="act" data-act="kbCols">${ic("gear")}Spalten einstellen</button>` : ""}<span class="mute small">${bView === "kanban" ? "Karten in eine andere Spalte ziehen. Auf „Erledigt“ ziehen hakt ab." : "„Ins Archiv“ nimmt Aufgaben hier heraus. Die Zeile bleibt mit dem Tag #archiv in deiner Notiz."}</span></div>`;
@@ -3552,30 +3556,29 @@ R.board = () => {
    <button class="act" data-act="bclear" style="margin-left:auto">Auswahl leeren</button></div>`;
  let body;
  if(bView === "kanban") body = kbUnified(B);
- else { const by = {}; COLS.forEach(([k]) => by[k] = []); B.forEach(t => (by[t.col] || (by[t.col] = [])).push(t));
+ else if(bView !== "datum"){ const g = new Map(); B.forEach(t => { const k = bGroup(t); g.has(k) ? g.get(k).push(t) : g.set(k, [t]) });
+  const one = ([k, L]) => { L.sort(byDue); const open = bMore.has(k) || L.length <= 9, late = L.filter(t => t.due && t.due < TODAY).length, kd = bView === "project" && k ? taskKunde(L[0]) : "";
+   return `<div class="bcol bgrp"><div class="ph">${k ? (bView === "client" ? seal(k) : ic("folder")) : ic("inbox")}${k && bView === "project" ? `<button class="lnk" data-act="wpGo" data-arg="${esc(k)}" title="Projekt öffnen" data-noi18n>${esc(k)}</button>` : k ? `<span data-noi18n>${esc(k)}</span>` : bView === "client" ? "Ohne Kunde" : "Ohne Projekt"}<span class="cnt">${L.length}</span>${L.some(t => !t.ext) ? `<button class="act lite" data-act="bselcol" data-arg="${esc(k)}">alle wählen</button>` : ""}</div>${kd || late ? `<div class="mute small bgs">${kd ? `<span data-noi18n>${esc(kShort(kd))}</span>` : ""}${late ? `<span class="over">${late} überfällig</span>` : ""}</div>` : ""}${(open ? L : L.slice(0, 8)).map(item).join("")}${open ? "" : `<button class="lnk bmr" data-act="bMore" data-arg="${esc(k)}">${L.length - 8} weitere zeigen</button>`}</div>` };
+  body = `<div class="bcols" style="grid-template-columns:repeat(auto-fill,minmax(300px,1fr));align-items:start">${[...g].sort((a, b) => !a[0] - !b[0] || a[0].localeCompare(b[0], "de")).map(one).join("") || '<div class="empty">Keine offenen Aufgaben.</div>'}</div>` }
+ else { const by = {}; COLS.forEach(([k]) => by[k] = []); B.forEach(t => { const k = bGroup(t); (by[k] || (by[k] = [])).push(t) });
   const old = by.cleanup, und = by.inbox;
   const bulk = k => k === "cleanup" && old.length ? `<div class="bbulk"><button class="act" data-act="bulkCol" data-arg="cleanup" data-t="archiv">${ic("arch")}Alle ${old.length} ins Archiv</button><button class="act lite" data-act="bulkCol" data-arg="cleanup" data-t="done">${ic("check")}Alle abhaken</button></div>`
    : k === "inbox" && und.length ? `<div class="bbulk"><button class="act lite" data-act="bulkCol" data-arg="inbox" data-t="later">${ic("clock")}Alle auf später</button><button class="act lite" data-act="bulkCol" data-arg="inbox" data-t="archiv">${ic("arch")}Alle ins Archiv</button></div>` : "";
   const col = k => { const L = by[k] || [], t = COLS.find(c => c[0] === k)[1];
-   return `<div class="bcol"><div class="ph">${esc(t)}<span class="cnt">${L.length}</span>${L.length ? `<button class="act lite" data-act="bselcol" data-arg="${k}">alle wählen</button>` : ""}</div>${bulk(k)}${L.slice(0, 80).map(item).join("") || '<div class="empty">leer</div>'}${L.length > 80 ? `<div class="mute small">und ${L.length - 80} weitere (alle wählen erfasst sie mit)</div>` : ""}</div>` };
+   return `<div class="bcol"><div class="ph">${esc(t)}<span class="cnt">${L.length}</span>${L.some(t => !t.ext) ? `<button class="act lite" data-act="bselcol" data-arg="${k}">alle wählen</button>` : ""}</div>${bulk(k)}${L.slice(0, 80).map(item).join("") || '<div class="empty">leer</div>'}${L.length > 80 ? `<div class="mute small">und ${L.length - 80} weitere (alle wählen erfasst sie mit)</div>` : ""}</div>` };
   /* Wird die letzte Aufgabe einer Spalte abgehakt, bleibt die Spalte leer stehen, bis die Seite neu geöffnet oder anders gefiltert wird. Sonst rutschen alle anderen unter dem Mauszeiger weg. */
   if(bSteht.f !== bKunde) bSteht = {f: bKunde, k: new Set()}; if(!B.length) bSteht.k.clear(); COLS.forEach(([k]) => (by[k] || []).length && bSteht.k.add(k));
   const voll = COLS.filter(([k]) => bSteht.k.has(k)), leer = COLS.filter(([k]) => !bSteht.k.has(k));   /* leere Spalten nur als Zeile: die vollen stehen immer oben */
   body = `<div class="bcols" style="grid-template-columns:repeat(auto-fit,minmax(225px,1fr))">${voll.map(([k]) => col(k)).join("") || '<div class="empty">Keine offenen Aufgaben.</div>'}</div>
-   ${voll.length && leer.length ? `<div class="src" style="margin:10px 0 0">Ohne Aufgaben: ${leer.map(c => esc(c[1])).join(", ")}</div>` : ""}` }
+   ${voll.length && leer.length ? `<div class="src" style="margin:10px 0 0">Ohne Aufgaben: ${leer.map(c => `<span>${esc(c[1])}</span>`).join(", ")}</div>` : ""}` }
  const alt = S.aeltere && !bKunde ? `<div class="src" style="margin:0 0 10px">${S.aeltere} offene ${S.aeltere === 1 ? "Aufgabe" : "Aufgaben"} ohne Datum aus Daily Notes, die älter als ${S.daily_tage} Tage sind, ${S.aeltere === 1 ? "steht" : "stehen"} nur in der ${(S.aufr || {}).ohne_id ? "Notiz oder in der " : ""}Datenbank. <a class="lnk" data-act="bAlt">Alle Aufgaben ansehen</a>${(S.aufr || {}).ohne_id ? ` Aufgaben ohne Nummer fehlen dort. <a class="lnk" data-act="aufrOpen">Ansehen und Nummern vergeben</a>` : ""}</div>` : "";
  const V = $("#v-board"); V.innerHTML = tools + alt + body + selbar;
  const ks_ = $("#bkunde"); ks_.onchange = () => { bKunde = ks_.value; R.board() };
  $$("#v-board [draggable][data-tid]").forEach(el => el.ondragstart = e => { e.dataTransfer.setData("text/tid", el.dataset.tid); e.dataTransfer.effectAllowed = "move" });
- $$("#v-board [draggable][data-pname]").forEach(el => el.ondragstart = e => { e.dataTransfer.setData("text/pname", el.dataset.pname); e.dataTransfer.effectAllowed = "move" });
- $$("#v-board .kbp").forEach(c => { c.ondragover = e => { if([...e.dataTransfer.types].includes("text/pname")){ e.preventDefault(); c.classList.add("dz") } }; c.ondragleave = () => c.classList.remove("dz");
-  c.ondrop = e => { e.preventDefault(); c.classList.remove("dz"); const n = e.dataTransfer.getData("text/pname"), p = (S.pipeline || []).find(x => x.name === n); if(!p) return;
-   const ph = c.dataset.pcol === "idee" ? "Idee" : "Gespräch"; if((ph === "Idee") === (p.phase === 0)) return; ACT.pipePhase(n + "|" + ph) } });
  $$("#v-board .kbc").forEach(c => { c.ondragover = e => { if([...e.dataTransfer.types].includes("text/tid")){ e.preventDefault(); c.classList.add("dz") } }; c.ondragleave = () => c.classList.remove("dz");
-  c.ondrop = e => { e.preventDefault(); c.classList.remove("dz"); const pn = e.dataTransfer.getData("text/pname"); if(pn) return toast("Ideen und Gespräche bleiben links. „Beauftragt“ macht daraus ein Projekt.");
-   const id = e.dataTransfer.getData("text/tid"), t = all.find(x => x.id === id); if(!t) return;
+  c.ondrop = e => { e.preventDefault(); c.classList.remove("dz"); const id = e.dataTransfer.getData("text/tid"), t = all.find(x => x.id === id); if(!t) return;
    if(c.dataset.kcol === "__done") return kbDone(t); kbMove([t], c.dataset.kcol) } }) };
-async function kbDone(t){ done.add("t" + t.id); R.board();
+async function kbDone(t){ if(t.ext) return ACT.tdone(t.id); done.add("t" + t.id); R.board();
  try { await todoUndoable(t, "done", "Abgehakt.", () => softReload()); API("/api/v2/kanban", {done: [kbKey(t)]}).then(r => { S.app.kanban = r }).catch(() => {}); softReload() } catch(e){ done.delete("t" + t.id); R.board(); fail(e) } }
 const kbcRow = (c, i) => `<div class="kbcr" data-i="${i}"><input value="${esc(c.name)}" maxlength="40" aria-label="Spaltenname"><select title="Wofür die Spalte zählt, unabhängig vom Namen"><option value="">ohne Rolle</option><option value="arbeit"${c.role === "arbeit" ? " selected" : ""}>zählt als „in Arbeit“</option><option value="wartet"${c.role === "wartet" ? " selected" : ""}>zählt als „wartet“</option></select><input type="number" min="0" max="99" value="${c.wip || ""}" placeholder="keine" aria-label="Höchstens so viele Karten" title="Ab wie vielen Karten work/place warnt (leer = keine Grenze)" class="kbwip"><button class="ibtn" data-act="kbcUp" data-arg="${i}" title="Nach oben, im Board weiter links" ${i ? "" : "disabled"}>↑</button><button class="ibtn" data-act="kbcDel" data-arg="${i}" title="Spalte entfernen">✕</button></div>`;
 function kbColsDlg(){ const C = KB().cols.map(c => ({...c}));
@@ -3590,7 +3593,8 @@ function kbcRedraw(){ const C = RC.kbc; $("#kbcl").innerHTML = C.map((c, i) => k
 const KBACT = {
  kbWieder: async a => { try { await API("/api/todo/wieder", {nr: a}); KBD.L = (KBD.L || []).filter(x => x.nr !== a); toast("Wieder offen."); await load() } catch(e){ fail(e) } },
  datumGo: () => datumGo(), kuTasks: a => { bKunde = a; kbFrist = false; bSel.clear(); go("board") },
- bView: a => { bView = a; store.set("bview", a); bSel.clear(); R.board(); head() },
+ bView: a => { if(PAGE === "board" && bView !== a) navPush(); else if(PAGE !== "board") navPush(); bView = a; store.set("bview", a); bSel.clear(); if(PAGE === "board"){ bSteht.k.clear(); R.board(); head() } else { const q = NAVH.quiet; NAVH.quiet = true; try { go("board") } finally { NAVH.quiet = q } } },
+ bMore: a => { bMore.add(a); R.board() },
  kbCols: () => kbColsDlg(),
  kbcAdd: () => { kbcRead(); if(RC.kbc.length >= 12) return toast("Höchstens 12 Spalten."); RC.kbc.push({id: "s" + Date.now().toString(36), name: "Neue Spalte"}); kbcRedraw(); const l = $$("#kbcl .kbcr"), i = l.length && l[l.length - 1].querySelector("input"); if(i){ i.focus(); i.select() } },
  kbcUp: a => { kbcRead(); const i = +a; if(i > 0){ const C = RC.kbc; [C[i - 1], C[i]] = [C[i], C[i - 1]] } kbcRedraw() },
@@ -3608,7 +3612,7 @@ const KBACT = {
   try { const r = await API("/api/v2/kanban/sug", {op: "accept", line: x.line, raw: x.raw, col: c ? c.id : ""}); toast("Als Aufgabe angelegt in " + r.path.split("/").pop().replace(/\.md$/, "") + "."); KBS = null; await load(true) } catch(e){ fail(e); kbSugLoad() } },
  kbSugNo: async a => { const x = (KBS || []).find(y => y.line === +a); if(!x) return;
   try { await API("/api/v2/kanban/sug", {op: "drop", line: x.line, raw: x.raw}); toast("Verworfen. Die Zeile liegt im Papierkorb."); KBS = null; kbSugLoad() } catch(e){ fail(e); kbSugLoad() } },
- plDone: async a => { const t = (S.boardT || []).find(x => x.id === a); if(t) kbDone(t) },
+ plDone: async a => { const t = allTasks().find(x => x.id === a); if(t) kbDone(t) },
  plOpen: a => { const p = (S.pipeline || []).find(x => x.name === a); if(!p) return; if((S.app || {}).workplace) return WPACT.wpGo(a); if(p.path) ACT.path(p.path) },
 };
 
@@ -3618,16 +3622,13 @@ let pipeOpen = null;
 R.pipeline = () => {
  const wpm = !!(S.app || {}).workplace, all = S.pipeline || [];
  const pr = all.filter(p => p.kind !== "vortrag"), vt = all.filter(p => p.kind === "vortrag"), run = pr.filter(p => p.phase >= 3);
- const lose = (S.boardT || []).filter(t => !done.has("t" + t.id) && (!t.project || /^Daily /.test(t.project)));
  const card = p => { const td = Math.max(0, (p.open || 0) - (p.todos || []).filter(t => done.has("t" + t.id)).length);
   return `<div class="card plc"><div class="pltop"><span class="pti">${ic(p.phase === 0 ? "bulb" : "file")}</span><div><b>${p.kunde ? seal(p.kunde) : ""}${esc(p.name)}</b><small>${esc([kShort(p.kunde) || "ohne Kunde", td ? td + (td === 1 ? " offene Aufgabe" : " offene Aufgaben") : "", p.mtime ? "zuletzt " + dm(p.mtime) : ""].filter(Boolean).join(" · "))}</small></div></div>
-   <div class="step">${PHASES.map((x, i) => `<span class="${i === p.phase ? "on" : i < p.phase ? "sdn" : ""}" data-act="pipePhase" data-arg="${esc(p.name)}|${x}" title="${i === 3 ? "Beauftragt: wird ein laufendes Projekt unter Projekte" : "Status auf " + x + " setzen"}" style="cursor:pointer">${x}</span>`).join("")}</div>
+   <div class="step">${PHASES.map((x, i) => `<span class="${i === p.phase ? "on" : i < p.phase ? "sdn" : ""}" data-act="${i === 3 ? "kbBeauftragt" : "pipePhase"}" data-arg="${esc(p.name)}${i === 3 ? "" : "|" + x}" title="${i === 3 ? "Beauftragt: wird ein laufendes Projekt unter Projekte" : "Status auf " + x + " setzen"}" style="cursor:pointer">${x}</span>`).join("")}</div>
    <div class="pacts"><button class="act" data-act="plOpen" data-arg="${esc(p.name)}">${wpm ? "Schreibtisch" : "Öffnen"}</button></div></div>` };
  const col = (t, icn, L, html, extra) => `<div class="bcol"><div class="ph">${ic(icn)}${t}<span class="cnt">${L.length}</span></div>${extra || ""}${L.map(html).join("") || '<div class="empty">leer</div>'}</div>`;
- const tk = t => `<div class="bi"><button class="cbx" data-act="plDone" data-arg="${esc(t.id)}" title="Abhaken"></button><div>${esc(t.text)}<small>${esc([kShort(t.kunde), t.project, t.due ? "Frist " + dm(t.due) : t.sched ? "geplant " + dm(t.sched) : ""].filter(Boolean).join(" · "))} <a class="lnk" data-act="path" data-arg="${esc(t.path)}">öffnen</a></small></div></div>`;
  $("#v-pipeline").innerHTML = `<div class="tools" style="margin:0 0 10px">${wpm ? `<button class="hbtn p" data-act="wpNewProj">+ Idee oder Gespräch</button>` : ""}<span class="mute small">Hier liegt alles, was noch kein laufendes Projekt ist. Setzt du eine Karte auf „Beauftragt“, wandert sie zu den Projekten.${run.length ? ` Laufend: ${run.length} ${run.length === 1 ? "Projekt" : "Projekte"}.` : ""}</span>${run.length ? `<button class="act" data-act="page" data-arg="wp" style="margin-left:auto">Zu den Projekten</button>` : ""}</div>
   <div class="kbrow">${col("Ideen", "bulb", pr.filter(p => p.phase === 0), card)}${col("Gespräch", "talk", pr.filter(p => p.phase === 1), card)}${col("Angebot", "file", pr.filter(p => p.phase === 2), card)}
-  ${col("Lose Aufgaben", "inbox", lose.slice(0, 60), tk, `<div class="mute small" style="margin:-2px 0 6px">Aus Daily Notes, noch ohne Projekt.${lose.length > 60 ? ` Die ersten 60 von ${lose.length}.` : ""}</div>`)}
   ${vt.length ? col("Vorträge", "talk", vt, p => `<div class="bi"><div>${esc(p.name)}<small>${esc([p.status, p.kunde].filter(Boolean).join(" · "))}</small></div></div>`) : ""}</div>` };
 
 /* ================= Werkstatt: Dokumente mit der KI ================= */
@@ -3963,7 +3964,7 @@ R.papierkorb = () => {
  /* Beim Öffnen immer frisch holen. Bis die Liste da ist, bleibt „Zurücknehmen“ gesperrt, sonst trifft ein schneller Klick einen älteren Eintrag. */
  if(!TRASHALL || TRASHALL.at !== S.trash_n + "|" + ((S.trash || [])[0] || {}).id || Date.now() - TRASHALL.t > 2000){ const at = S.trash_n + "|" + ((S.trash || [])[0] || {}).id, nr = R.papierkorb.nr = (R.papierkorb.nr || 0) + 1, da = items => { if(nr !== R.papierkorb.nr) return; R.papierkorb.laedt = false; TRASHALL = {at, t: Date.now(), items}; if(PAGE === "papierkorb") R.papierkorb() }; R.papierkorb.laedt = true; API("/api/v2/trash").then(r => da(r.items || [])).catch(() => da(TRASHALL ? TRASHALL.items : S.trash || [])) }
  const L = TRASHALL ? TRASHALL.items : (S.trash || []), unit = t => t.unit === "datei" ? (t.count === 1 ? "Datei" : "Dateien") : (t.count === 1 ? "Zeile" : "Zeilen");
- $("#v-papierkorb").innerHTML = `<div class="card" style="max-width:860px;margin-bottom:14px">${ic("trash")} work/place löscht keine Notizen und Dokumente. Vor jeder Änderung legt es eine Kopie der betroffenen Dateien und ein Protokoll in <span style="font-weight:700">${esc(S.trash_dir)}</span> ab. „Zurücknehmen“ stellt alles wieder her, solange die Datei inzwischen nicht anderweitig geändert wurde. Erledigte Aufgaben stehen unter „Offene Punkte“ in der Spalte „Erledigt“.
+ $("#v-papierkorb").innerHTML = `<div class="card" style="max-width:860px;margin-bottom:14px">${ic("trash")} work/place löscht keine Notizen und Dokumente. Vor jeder Änderung legt es eine Kopie der betroffenen Dateien und ein Protokoll in <span style="font-weight:700">${esc(S.trash_dir)}</span> ab. „Zurücknehmen“ stellt alles wieder her, solange die Datei inzwischen nicht anderweitig geändert wurde. Erledigte Aufgaben stehen auf dem Board in der Spalte „Erledigt“.
   <div style="margin-top:8px;display:flex;gap:8px;align-items:center"><button class="hbtn" data-act="trashArch">Einträge älter als 90 Tage ins Archiv</button><span class="mute small">verschiebt nach „Papierkorb-Archiv“ daneben, löscht nichts</span></div></div>
   <div class="pl">${L.map(t => `<div class="r">${ic(t.undone ? "undo" : "arch")}<div><b>${esc(t.label)}: ${t.count} ${unit(t)}</b><small>${dm(t.when)} ${t.when.slice(11, 16)} · ${`<span data-noi18n title="${esc(t.files.join("\n"))}">${esc(t.files.slice(0, 3).map(f => String(f).split("/").pop()).join(", "))}</span>${t.files.length <= 3 ? "" : t.unit === "datei" ? ` und ${Math.max(t.count, t.files.length) - 3} weitere` : t.files.length < 6 ? ` und ${t.files.length - 3} weitere` : " und weitere"}`}${t.skipped ? ` · ${t.skipped} nicht geändert` : ""}${t.undone ? ` · zurückgenommen am ${dm(t.undone)} ${t.undone.slice(11, 16)}` : ""}</small></div>
    <button class="act lite" data-act="path" data-arg="${esc(t.path)}">Protokoll ansehen</button>${t.undone ? "<span></span>" : t.auto ? `<span class="mute small" title="Die App erzeugt Spiegel-Dateien selbst aus der Datenbank">kein Zurücknehmen nötig</span>` : `<button class="act" data-act="undo" data-arg="${esc(t.id)}" ${R.papierkorb.laedt ? 'disabled title="Die Liste wird gerade aktualisiert"' : ""}>${ic("undo")} Zurücknehmen</button>`}</div>`).join("") || '<div class="empty">Der Papierkorb ist leer.</div>'}</div>` };
@@ -4862,7 +4863,7 @@ Object.assign(WPACT, {
  wpPM: (a, el) => { const P = ((WP.list || {}).projects || []).find(p => p.name === a) || {}, pinned = ((WP.list || {}).pinned || []).includes(a), cur = (P.status || "").toLowerCase();
    wpPopup(el, `<b>${esc(a)}</b><a data-act="wpPMGo" data-arg="${esc(a)}">${ic("open")}Öffnen</a><a data-act="wpPinP" data-arg="${esc(a)}">${ic("pin")}${pinned ? "Favorit entfernen" : "Als Favorit markieren"}</a>${wpRename(a)}
     <h6>Status</h6><div class="ph">${[...STATES.slice(0, -1), PAUSED].map(ph => `<button class="${ph.toLowerCase() === cur ? "on" : ""}" data-act="wpPMPh" data-arg="${esc(a)}|${ph}">${ph}</button>`).join("")}</div>
-    <p class="mute small">Noch kein echtes Projekt, nur ein Gespräch? Status „Gespräch“ oder „Idee“: es erscheint dann unter „Offene Punkte“ links vom Board.</p><hr>
+    <p class="mute small">Noch kein echtes Projekt, nur ein Gespräch? Status „Gespräch“ oder „Idee“: es erscheint dann unter Projekte › Pipeline.</p><hr>
     ${P.group === "done" ? `<a data-act="wpPMPh" data-arg="${esc(a)}|zurück">${ic("undo")}Aus dem Archiv holen</a>` : `<a data-act="wpPMPh" data-arg="${esc(a)}|${ST_DONE}">${ic("arch")}Projekt abschließen</a>`}<hr>
     <a class="dan" data-act="wpPMTrash" data-arg="${esc(a)}">${ic("trash")}In den Papierkorb …</a>`) },
  wpPMGo: a => ACT.wpGo(a),
@@ -6315,7 +6316,6 @@ async function stSave(){ stCollect(); const bills = PEND.app && ("invoice_sender
 /* ================= Aktionen ================= */
 let UPRES = ""; const upRes = h => { UPRES = h; const e = $("#upres"); if(e) e.innerHTML = h };   // Ergebnis der Update-Suche, übersteht das Neuzeichnen der Seite
 const PICK_SAVE = {s_bkdir: "backup_dir", s_mbdir: "mobil_dir"};   // Ordner-Felder, die nach „Auswählen …“ sofort gespeichert werden
-const findTodo = id => todayItems().find(x => x.id === id);
 const ACT = {
  page: a => go(a),
  langSet: async a => { if(S && S.app) S.app.lang = a; if($("#wiz").classList.contains("on")) store.set("wizlang", 1); try { await API("/api/settings", {app: {lang: a}}); setTimeout(() => location.reload(), 150) } catch(e){ fail(e) } },
@@ -6416,12 +6416,12 @@ const ACT = {
  follow: async a => { const e = (S.todays || []).find(x => x.key === a); if(!e) return; try { const r = await API("/api/followup", {project: e.project || "", title: e.title, start: e.start, date: e.start.slice(0, 10), persons: e.persons || [], meta: "Termin am " + dm(e.start), open: true}); if(r.view) noteView(r.path); toast(r.created ? "Gesprächsnotiz angelegt und geöffnet." : "Notiz gab es schon, ist geöffnet."); softReload() } catch(x){ fail(x) } },
  hint: a => { dlg(`<h3>Hinweis für diesen Termin</h3><p class="mute small">Fließt in die Vorbereitung ein.</p><textarea id="hintt"></textarea><div class="bb"><button class="hbtn" data-act="dlgClose">Abbrechen</button><button class="bigbtn" data-act="hintSave" data-arg="${esc(a)}">Speichern</button></div>`) },
  hintSave: async a => { const t = $("#hintt").value.trim(); if(!t) return toast("Bitte erst einen Hinweis eintragen.", "err"); if(await dlgSave(() => API("/api/hint", {key: a, text: t}).catch(fail))){ toast("Hinweis gespeichert."); softReload() } },
- tdseg: a => { tdSeg = a; R.heute() },
- tdone: async a => { const x = findTodo(a); if(!x) return; done.add(a); R.heute();
-  try { if(x.kind === "zusage"){ const r = await API("/api/zusage", {...x.ref, target: "done"}); /^\s*[-*]\s+\[.\]\s/.test(x.ref.raw || "") ? undoToast("Erledigt.", async () => { await API("/api/todo/restore", {path: x.ref.path, line: x.ref.line, raw: r.raw, old: x.ref.raw}); done.delete(a); await load() }) : toast("Erledigt.") } else if(x.kind === "todo"){ const bt = (S.boardT || []).find(b => b.path === x.ref.path && b.raw === x.ref.raw) || {path: x.ref.path, text: x.text}; await todoUndoable(Object.assign({}, bt, x.ref), "done", "Erledigt.", () => { done.delete(a); softReload() }); if(bt.text) API("/api/v2/kanban", {done: [kbKey(bt)]}).then(r => { S.app.kanban = r }).catch(() => {}) }
+ tsel: a => { SEL = "task|" + a; SELPIN = true; R.heute(); const h = $("#v-heute .hero"); if(h && h.scrollIntoViewIfNeeded) h.scrollIntoViewIfNeeded(false) },
+ tdone: async a => { const x = findTodo(a); if(!x) return; done.add(a); taskPaint();
+  try { if(x.kind === "zusage" && x.ext){ const r = await API("/api/zusage", {...x.ref, target: "done"}); /^\s*[-*]\s+\[.\]\s/.test(x.ref.raw || "") ? undoToast("Erledigt.", async () => { await API("/api/todo/restore", {path: x.ref.path, line: x.ref.line, raw: r.raw, old: x.ref.raw}); done.delete(a); await load() }) : toast("Erledigt.") } else if(x.ref){ const bt = (S.boardT || []).find(b => b.path === x.ref.path && b.raw === x.ref.raw) || {path: x.ref.path, text: x.text}; await todoUndoable(Object.assign({}, bt, x.ref), "done", "Erledigt.", () => { done.delete(a); softReload() }); if(bt.text) API("/api/v2/kanban", {done: [kbKey(bt)]}).then(r => { S.app.kanban = r }).catch(() => {}) }
    else if(x.kind === "follow"){ const r = await API("/api/followup", {project: x.m.project || "", title: x.m.title, start: x.m.start, date: x.f.date, persons: x.m.persons || [], meta: "Termin am " + dm(x.f.date), open: true}); if(r.view) noteView(r.path); toast(r.created ? "Gesprächsnotiz angelegt und geöffnet." : "Notiz gab es schon, ist geöffnet.") }
-   softReload() } catch(e){ done.delete(a); R.heute(); fail(e) } },
- tmove: a => { const x = findTodo(a); if(!x) return; done.add(a); R.heute(); toast(planMsg()); return API(x.kind === "zusage" ? "/api/zusage" : "/api/todo", {...x.ref, target: "tomorrow"}).then(() => softReload()).catch(e => { done.delete(a); R.heute(); fail(e) }) },
+   softReload() } catch(e){ done.delete(a); taskPaint(); fail(e) } },
+ tmove: a => { const x = findTodo(a); if(!x) return; done.add(a); taskPaint(); toast(planMsg()); return API(x.kind === "zusage" ? "/api/zusage" : "/api/todo", {...x.ref, target: "tomorrow"}).then(() => softReload()).catch(e => { done.delete(a); taskPaint(); fail(e) }) },
  aufrOpen: () => aufrOpen(),
  aufrGo: async () => { try { const r = await API("/api/v2/aufgaben/aufraeumen", {}); dlgClose(); PF.d = null; toast(r.changed ? `Erledigt: ${r.changed} Zeilen in ${r.files} Notizen. Kopien liegen im Papierkorb.${r.skipped ? ` ${r.skipped} Zeilen hatten sich gerade geändert und blieben unverändert.` : ""}` : "Es gab nichts zu ändern."); DB.st = null; await load(true); if(dbDa()) R.einstellungen() } catch(e){ fail(e) } },
  eingang: async a => { try { const r = await API("/api/v2/eingang", {what: a}); toast(!r.los.length ? "Es gibt nichts Neues zu lesen." : !r.ki ? "Das KI-Programm wurde nicht gefunden. Unter Einstellungen › KI & Aufnahme lässt es sich einrichten." : a === "sprachnotizen" ? "Auftrag gestartet." : "Die KI liest jetzt alles und sortiert ein. Das dauert ein paar Minuten, das Ergebnis erscheint dann hier auf der Seite.", r.ki ? "" : "err"); setTimeout(() => load(), 1500) } catch(e){ fail(e) } },
@@ -6432,7 +6432,7 @@ const ACT = {
  slotAsk: a => { const x = (S.slots || []).find(y => y.id === a); if(x) dlg(`<h3>${esc(x.title)}</h3><p>${dm(x.date)} ${esc(x.start)} bis ${esc(x.end)}, in work/place eingeplant. In Outlook steht davon nichts.</p><div class="bb"><button class="hbtn" data-act="slotDrop" data-arg="${esc(a)}">Nicht mehr einplanen</button><button class="bigbtn" data-act="dlgClose">Behalten</button></div>`) },
  slotDrop: a => { S.slots = (S.slots || []).filter(x => x.id !== a); toast("Nicht mehr eingeplant."); SELPIN = false; dlgClose(); for(const k in (S.weekev || {})) S.weekev[k] = (S.weekev[k] || []).filter(e => e.id !== a); render(); return bgDo(() => API("/api/v2/slot", {action: "drop", id: a}), () => load(true)) },
  bsel: a => { bSel.has(a) ? bSel.delete(a) : bSel.set(a, bMerk((S.boardT || []).find(t => t.id === a))); R.board() },
- bselcol: a => { const L = bSicht().filter(t => t.col === a), allOn = L.every(t => bSel.has(t.id)); L.forEach(t => allOn ? bSel.delete(t.id) : bSel.set(t.id, bMerk(t))); R.board() },
+ bselcol: a => { const L = bSicht().filter(t => bGroup(t) === a), allOn = L.every(t => bSel.has(t.id)); L.forEach(t => allOn ? bSel.delete(t.id) : bSel.set(t.id, bMerk(t))); R.board() },
  bclear: () => { bSel.clear(); R.board() },
  bulkCol: (a, el) => { const L = bSicht().filter(t => t.col === a); if(L.length) confirmBulk(L, el.dataset.t, "") },
  bulkSel: a => { const L = (S.boardT || []).filter(t => bSel.has(t.id)); if(!L.length) return; if(L.length <= 5){ RC.bulk = L; return ACT.bulkGo(a, null) } confirmBulk(L, a, "") },
@@ -6485,42 +6485,34 @@ const ACT = {
  newsRefresh: async () => { try { await API("/api/news/refresh", {}); toast("Rufe die Quellen ab. Neue Meldungen erscheinen in ein bis zwei Minuten."); setTimeout(() => load(true), 60000) } catch(e){ fail(e) } },
  newsKeep: async (a, el) => { const n = (S.newsAll || [])[+el.dataset.i]; if(!n) return; toast("In der Inbox gemerkt."); if(n._kept) return; n._kept = true; return API("/api/news/merken", {title: n.title, source: n.via || n.source, date: n.date, link: n.link}).catch(e => { n._kept = false; fail(e) }) }
 };
-/* Kleines Menü und Fenster zum Fokus: Die Seite selbst bleibt ruhig, alles Weitere öffnet sich erst auf Klick. */
-const FOCUSACT = { todoAll: () => { tdAll = true; R.heute() },
- focusMenu: (k, el) => { const x = focusFind(k); if(!x) return; if(x.kind === "event" && SEL !== x.e.key) ACT.sel(x.e.key); const a = (act, i, t) => `<a data-act="${act}" data-arg="${esc(k)}">${ic(i)}${t}</a>`, doneT = {event: "Vorbereitet, abhaken", prep: "Vorbereitung ist fertig", task: "Erledigt, abhaken", own: "Erledigt, abhaken"}[x.kind];
-  wpPopup(el, `<b data-noi18n title="${esc(x.title)}">${esc(x.title)}</b>${a("focusDone", "check", doneT)}${a("focusNote", "mic", "Notiz einsprechen oder schreiben")}${x.kind === "task" ? a("focusChange", "pen", "Aufgabe ändern") : ""}${x.kind === "event" ? a("focusHint", "bulb", "Hinweis für die Vorbereitung") : ""}${x.kind === "event" && x.e.tnr ? a("focusAssign", "link", "Termin anders zuordnen") : ""}${x.kind === "prep" ? `<a data-act="page" data-arg="woche">${ic("cal")}Zeit einplanen</a>` : ""}${a("focusDoc", "doc", "Dokument erstellen")}${x.project ? a("focusProject", "folder", "Zum Projekt") : ""}<hr>${x.kind === "own" ? "" : a("focusSkip", "arrow", "Passt heute nicht, nächsten zeigen")}${a("focusEdit", "rep", "Anderen Fokus wählen")}`);
-  const m = document.querySelector(".wppm"), r = el.getBoundingClientRect(); m.classList.add("focusm"); m.style.left = Math.max(8, Math.min(r.left, innerWidth - m.offsetWidth - 8)) + "px"; m.style.top = Math.max(8, Math.min(r.bottom + 6, innerHeight - m.offsetHeight - 10)) + "px" },
- focusDone: async k => { const x = focusFind(k); if(!x) return;
-  if(x.kind === "own"){ const t = S.focus; await focusSet("", ""); return undoToast("Erledigt.", () => focusSet(t, "", true)) }
-  if(x.kind !== "task") return focusMark(k, "done", "Vorbereitung abgehakt."); const run = ACT.tdone(x.x.id); head(); await run; head() },
- focusSkip: k => focusMark(k, "skip", "Kommt heute nicht mehr als Fokus."),
- focusNote: k => { const x = focusFind(k); if(!x) return; RC.focusX = x;
-  dlg(`<h3>Notiz zum Fokus</h3><p class="fnh" data-noi18n>${esc(x.title)}</p><div class="microw">${micBtn("fnote")}</div><textarea id="fnote" rows="5" placeholder="Einsprechen oder schreiben"></textarea><p class="mute small">${x.project ? "Steht danach in der Daily Note von heute, beim Projekt." : "Landet im Brain Dump, weil kein Projekt zugeordnet ist."}</p><div class="bb"><button class="hbtn" data-act="dlgClose">Abbrechen</button><button class="bigbtn" data-act="focusNoteSave">Speichern</button></div>`); $("#fnote").onkeydown = e => { if(e.key === "Enter" && e.ctrlKey) ACT.focusNoteSave() } },
- focusNoteSave: async () => { const x = RC.focusX, t = $("#fnote").value.trim(), text = x.title + ": " + t; if(!t) return toast("Bitte erst etwas einsprechen oder schreiben.", "err");
-  try { if(x.project) await API("/api/v2/wp/act", {op: "daily_add", project: x.project, text}); else bdSofort((await API("/api/capture", {text})).braindump); dlgCloseNow(); toast(x.project ? "Steht in der Daily Note von heute." : "Im Brain Dump gespeichert."); softReload() } catch(e){ fail(e) } },
- focusChange: k => { const x = focusFind(k); if(!x || x.kind !== "task") return; const r = x.x.ref; if(!/^\s*[-*]\s+\[.\]\s/.test(r.raw || "")) return openPath(r.path);   /* Zusage ohne Kästchen: direkt in der Notiz ändern */
-  RC.focusX = x; const due = (r.raw.match(/📅\s*(\d{4}-\d{2}-\d{2})/) || [])[1] || "";
-  dlg(`<h3>Aufgabe ändern</h3><div class="qform"><label style="grid-column:span 2"><span class="micl">Text ${micBtn("ftext")}</span><input id="ftext" value="${esc(x.title)}"></label><label>Frist<input id="fdue" type="date" value="${esc(due)}"></label></div><div class="bb"><button class="hbtn" data-act="dlgClose">Abbrechen</button><button class="bigbtn" data-act="focusChangeSave">Speichern</button></div>`) },
- focusChangeSave: async () => { const x = RC.focusX, t = $("#ftext").value.trim(); if(!t) return toast("Bitte einen Text eintragen", "err");
-  try { await API("/api/v2/wp/act", {op: "task_edit", ...x.x.ref, text: t === x.title.trim() ? null : t, due: $("#fdue").value}); dlgCloseNow(); toast("Aufgabe geändert."); await load() } catch(e){ fail(e) } },
- focusHint: k => { const x = focusFind(k); if(x && x.e) ACT.hint(x.e.key) },
- focusAssign: k => { const x = focusFind(k); if(x && x.e && x.e.tnr) ACT.dbOpen("termin|" + x.e.tnr) },
- focusProject: k => { const x = focusFind(k); if(x && x.project) ACT.wpGo(x.project) },
- focusDoc: async k => { const x = focusFind(k); if(!x) return; const text = "Zu „" + x.title + "“: ";
-  if(x.project){ if(!WP.list) await wpLoadList(); await wpOpen(x.project, true); if(WP.v && WP.name === WP.v.name) return wpAuftragDlg(text) }
-  Object.assign(WK, {kunde: x.kunde || "", pdir: "", title: x.title, brief: text, info: null}); wkSave(); go("werk") },
- focusEdit: () => { const L = focusCandidates(), cur = new Set(focusParts().map(x => x.key));
-  dlg(`<h3>Fokus für heute</h3><div class="microw">${micBtn("fin")}</div><input id="fin" class="wpin" value="${esc(S.focus && !S.focus_ref ? S.focus : "")}" maxlength="200" aria-label="Fokus-Satz" placeholder="Eigener Fokus, z. B. Konzept fertig schreiben">${L.length ? `<p class="mute small">Oder etwas von heute auswählen:</p><div class="fpk">${L.slice(0, 8).map(x => `<button data-act="focusPick" data-arg="${esc(x.key)}" class="${cur.has(x.key) ? "on" : ""}">${ic({event: "cal", prep: "hour", task: "check"}[x.kind])}<span data-noi18n>${esc(x.title)}</span><small>${esc(x.when)}</small></button>`).join("")}</div>` : ""}<div class="bb">${S.focus ? `<button class="hbtn" data-act="focusReset" style="margin-right:auto">Automatisch wählen</button>` : ""}<button class="hbtn" data-act="dlgClose">Abbrechen</button><button class="bigbtn" data-act="focusSave">Speichern</button></div>`);
-  $("#fin").onkeydown = e => { if(e.key === "Enter") ACT.focusSave() } },
- focusPick: async k => { const x = focusFind(k); if(x && await focusSet(x.title, k)) dlgCloseNow() },
- focusSave: async () => { const t = $("#fin").value.trim(); if(!t) return toast("Bitte einen Fokus eintragen oder unten auswählen.", "err"); if(await focusSet(t, "")) dlgCloseNow() },
- focusReset: async () => { if(await focusSet("", "")) dlgCloseNow() }
+const splitRow = t => { const id = "fsp" + RC.splitN++; return `<div class="fsrow"><input id="${id}" class="wpin" maxlength="600" aria-label="Aufgabe" value="${esc(t)}">${micBtn(id)}<button class="ibtn" data-act="splitDrop" title="Zeile entfernen" aria-label="Zeile entfernen">✕</button></div>` };
+/* Schritte zu einer angeklickten Aufgabe und zu Vorbereitungen in der Liste auf „Heute“ */
+const TASKACT = { todoAll: a => { tdMore[a] = true; R.heute() },
+ prepDone: id => { const x = findTodo(id); if(x && x.p) return prepMark("meet|" + x.p.key) },
+ taskNote: id => { const x = findTodo(id); if(!x) return; RC.taskX = x;
+  dlg(`<h3>Notiz zur Aufgabe</h3><p class="fnh" data-noi18n>${esc(x.title || x.text)}</p><div class="microw">${micBtn("fnote")}</div><textarea id="fnote" rows="5" placeholder="Einsprechen oder schreiben"></textarea><p class="mute small">${x.proj ? "Steht danach in der Daily Note von heute, beim Projekt." : "Landet im Brain Dump, weil kein Projekt zugeordnet ist."}</p><div class="bb"><button class="hbtn" data-act="dlgClose">Abbrechen</button><button class="bigbtn" data-act="taskNoteSave">Speichern</button></div>`); $("#fnote").onkeydown = e => { if(e.key === "Enter" && e.ctrlKey) ACT.taskNoteSave() } },
+ taskNoteSave: async () => { const x = RC.taskX, t = $("#fnote").value.trim(), text = (x.title || x.text) + ": " + t; if(!t) return toast("Bitte erst etwas einsprechen oder schreiben.", "err");
+  try { if(x.proj) await API("/api/v2/wp/act", {op: "daily_add", project: x.proj, text}); else bdSofort((await API("/api/capture", {text})).braindump); dlgCloseNow(); toast(x.proj ? "Steht in der Daily Note von heute." : "Im Brain Dump gespeichert."); softReload() } catch(e){ fail(e) } },
+ taskChange: id => { const x = findTodo(id); if(!x || !x.ref) return; const r = x.ref; if(!/^\s*[-*]\s+\[.\]\s/.test(r.raw || "")) return openPath(r.path);   /* Zusage ohne Kästchen: direkt in der Notiz ändern */
+  RC.taskX = x; const due = (r.raw.match(/📅\s*(\d{4}-\d{2}-\d{2})/) || [])[1] || x.due || "";
+  dlg(`<h3>Aufgabe ändern</h3><div class="qform"><label style="grid-column:span 2"><span class="micl">Text ${micBtn("ftext")}</span><input id="ftext" value="${esc(x.text)}"></label><label>Frist<input id="fdue" type="date" value="${esc(due)}"></label></div><div class="bb"><button class="hbtn" data-act="dlgClose">Abbrechen</button><button class="bigbtn" data-act="taskChangeSave">Speichern</button></div>`) },
+ taskChangeSave: async () => { const x = RC.taskX, t = $("#ftext").value.trim(); if(!t) return toast("Bitte einen Text eintragen", "err");
+  try { await API("/api/v2/wp/act", {op: "task_edit", ...x.ref, text: t === x.text.trim() ? null : t, due: $("#fdue").value}); dlgCloseNow(); toast("Aufgabe geändert."); await load() } catch(e){ fail(e) } },
+ taskDoc: async id => { const x = findTodo(id); if(!x) return; const title = x.title || x.text, text = "Zu „" + title + "“: ";
+  if(x.proj){ if(!WP.list) await wpLoadList(); await wpOpen(x.proj, true); if(WP.v && WP.name === WP.v.name) return wpAuftragDlg(text) }
+  Object.assign(WK, {kunde: x.kunde || "", pdir: "", title, brief: text, info: null}); wkSave(); go("werk") },
+ /* Eine Zeile mit mehreren Aufgaben: Vorschlag zeigen, ändern lassen, erst dann schreiben */
+ taskSplit: async id => { const x = findTodo(id); if(!x || !x.ref) return; try { const r = await API("/api/v2/task/parts", {raw: x.ref.raw}); RC.splitX = x; RC.splitN = 0; const P = r.parts.length > 1 ? r.parts : r.parts.concat("");
+  dlg(`<h3>In einzelne Aufgaben teilen</h3><p class="mute small">Jede Zeile wird eine eigene Aufgabe zum Abhaken. Person, Frist und Quelle bleiben bei jeder stehen.</p><div id="fsl">${P.map(splitRow).join("")}</div><button class="hbtn" data-act="splitAdd">Weitere Aufgabe</button><label class="wplab" style="display:block;margin-top:12px">Anmerkung, steht bei der ersten Aufgabe<input id="fsnote" class="wpin" maxlength="600" value="${esc(r.note)}"></label><div class="bb"><button class="hbtn" data-act="dlgClose">Abbrechen</button><button class="bigbtn" data-act="splitSave">Aufteilen</button></div>`) } catch(e){ fail(e) } },
+ splitAdd: () => { $("#fsl").insertAdjacentHTML("beforeend", splitRow("")); $("#fsl").lastElementChild.querySelector("input").focus() },
+ splitDrop: (a, el) => el.closest(".fsrow").remove(),
+ splitSave: async () => { const x = RC.splitX, parts = [...document.querySelectorAll("#fsl input")].map(i => i.value.trim()).filter(Boolean); if(parts.length < 2) return toast("Bitte mindestens zwei Aufgaben eintragen.", "err");
+  if(await dlgSave(async () => { try { const r = await API("/api/v2/task/split", {...x.ref, parts, note: $("#fsnote").value.trim()}); undoToast(`Aufgeteilt in ${parts.length} Aufgaben.`, async () => { await API("/api/v2/undo", {id: r.trash}); await load(true) }); return r } catch(e){ fail(e) } })) await load(true) }
 };
-$("#head").addEventListener("keydown", e => { if((e.key === "Enter" || e.key === " ") && e.target.matches(".fseg")){ e.preventDefault(); e.target.click() } });
-async function focusSet(text, ref, strict){ try { await API("/api/v2/focus", {date: TODAY, text, ref}); S.focus = text.slice(0, 200); S.focus_ref = ref; if(ref && S.focus_off) delete S.focus_off[ref]; if(PAGE === "heute") head(); return true } catch(e){ if(strict) throw e; fail(e); return false } }
-async function focusMark(key, mark, msg){ const paint = () => { if(PAGE === "heute"){ head(); R.heute() } }; S.focus_off = Object.assign({}, S.focus_off, {[key]: mark}); const p = mark === "done" && (S.prepplan || []).find(y => "meet|" + y.key === key), old = p && p.status; if(p) p.status = "ok"; paint();
- try { await API("/api/v2/focus", {key, mark}); undoToast(msg, async () => { await API("/api/v2/focus", {key, mark: ""}); delete S.focus_off[key]; if(p) p.status = old; await load() }) } catch(e){ delete S.focus_off[key]; if(p) p.status = old; paint(); fail(e) } }
-Object.assign(ACT, FOCUSACT, QACT, ENACT, QDACT, KUACT, FACT, ODACT, NVACT, RADACT, WKACT, WPACT, KBACT, WEACT, GAPACT, KLACT, PWACT);
+/* Vorbereitung von Hand abgehakt: gilt überall als fertig */
+async function prepMark(key){ const p = (S.prepplan || []).find(y => "meet|" + y.key === key), old = p && p.status; if(p) p.status = "ok"; taskPaint();
+ try { await API("/api/v2/focus", {key, mark: "done"}); undoToast("Vorbereitung abgehakt.", async () => { await API("/api/v2/focus", {key, mark: ""}); if(p) p.status = old; await load() }) } catch(e){ if(p) p.status = old; taskPaint(); fail(e) } }
+Object.assign(ACT, TASKACT, QACT, ENACT, QDACT, KUACT, FACT, ODACT, NVACT, RADACT, WKACT, WPACT, KBACT, WEACT, GAPACT, KLACT, PWACT);
 /* Text markieren und erst neben dem Dialog loslassen ist kein Klick daneben */
 let MDOWN = null; document.addEventListener("mousedown", e => { MDOWN = e.target; PTR.t = Date.now() }, true); document.addEventListener("mousemove", () => { PTR.t = Date.now() }, {capture: true, passive: true});
 /* Wird die Liste genau zwischen Drücken und Loslassen neu gezeichnet, verschluckt der Browser den Klick. Liegt unter dem Zeiger wieder
@@ -6736,8 +6728,8 @@ ACT.relNotes = () => relShow(true);
 const RG = {n: -1, tm: 0};
 const rgMorgen = () => !(S.todays || []).some(e => e.start === S.app.beispiel.termin);
 const RGS = [
- {p: "heute", z: ".hg>.pnl", t: "Dein Tag auf einen Blick", s: () => rgMorgen() ? "Links stehen deine Termine und die freien Zeiten dazwischen, rechts die Aufgaben mit Frist. In diesem Beispiel berätst du erfundene Firmen. Der nächste Termin ist am kommenden Arbeitstag um zehn." : "Links stehen deine Termine und die freien Zeiten dazwischen, rechts die Aufgaben mit Frist. In diesem Beispiel berätst du erfundene Firmen, und heute steht noch eine Abstimmung an."},
- {p: () => rgMorgen() ? "projekt" : "heute", z: () => rgMorgen() ? "#v-wp" : ".hg>div:nth-child(2)", t: "Vorbereitet in den Termin", s: () => rgMorgen() ? "Unter „Offene Punkte“ steht der Termin. „Briefing lesen“ zeigt Ziel, Gesprächspunkte und offene Zusagen. Diese Vorbereitung schreibt die KI aus deinen Notizen. Hier liegt eine fertige als Beispiel." : "Ziel, Gesprächspunkte und offene Zusagen liegen bereit. Diese Vorbereitung schreibt die KI aus deinen Notizen. Hier liegt eine fertige als Beispiel."},
+ {p: "heute", z: "#v-heute .hg", t: "Dein Tag auf einen Blick", s: () => rgMorgen() ? "Links stehen deine Termine und die freien Zeiten dazwischen, in der Mitte die Aufgaben. In diesem Beispiel berätst du erfundene Firmen. Der nächste Termin ist am kommenden Arbeitstag um zehn." : "Links stehen deine Termine und die freien Zeiten dazwischen, in der Mitte die Aufgaben. In diesem Beispiel berätst du erfundene Firmen, und heute steht noch eine Abstimmung an."},
+ {p: () => rgMorgen() ? "projekt" : "heute", z: () => rgMorgen() ? "#v-wp" : "#v-heute .hero", t: "Vorbereitet in den Termin", s: () => rgMorgen() ? "Unter „Offene Punkte“ steht der Termin. „Briefing lesen“ zeigt Ziel, Gesprächspunkte und offene Zusagen. Diese Vorbereitung schreibt die KI aus deinen Notizen. Hier liegt eine fertige als Beispiel." : "Ziel, Gesprächspunkte und offene Zusagen liegen bereit. Diese Vorbereitung schreibt die KI aus deinen Notizen. Hier liegt eine fertige als Beispiel."},
  {p: "heute", z: '.hdr [data-act="diktat"]', t: "Einsprechen statt tippen", s: () => "Nach einem Gespräch genügt eine Minute Sprechen. Probier es aus: Sag zum Beispiel „Anna Weber wünscht die Vorlage bis Freitag“. Beim ersten Mal lädt work/place einmalig die Spracherkennung, rund 500 MB. Danach bleibt jede Aufnahme auf deinem Rechner.", k: [["rgDiktat", "Satz einsprechen", "mic"], ["rgSatz", "Ohne Mikrofon zeigen", ""]]},
  {p: "eingang", z: "#v-eingang", t: "Alles landet in der Inbox", s: () => "Gedanken, Sprachnotizen und Dateien sammeln sich hier. „Aufräumen“ ordnet sie den Projekten zu, sobald die KI verbunden ist. Jede Ablage lässt sich zurücknehmen."},
  {p: "projekt", z: "#v-wp", t: "Ein Schreibtisch für jedes Projekt", s: () => "Stand, nächste Schritte, Dateien und Menschen an einem Ort. Der rote Knopf „Einsprechen“ legt eine Notiz direkt in diesem Projekt ab."},
@@ -6872,8 +6864,8 @@ const HB = [
  {id: "lernen", t: "Mit der Zeit klüger", i: "bulb", w: "work/place wird mit jedem Tag nützlicher, an dem du es fütterst. Am Anfang kennt es nur Kalender und Notizordner, nach einigen Wochen deine Kunden, Gespräche und Gewohnheiten.",
   s: ["Ab dem ersten Tag: Tagesplan, Kalender, Diktat und Spickzettel. Vorbereitungen nutzen, was schon in deinen Notizen steht.", "Nach einigen Wochen: Vorbereitungen greifen auf frühere Gespräche zurück, die Kunden-Ampel kennt Kontakte und offene Zusagen, „Dokument erstellen“ nimmt frühere Dokumente gleicher Art als Vorbild.", "Nach einigen Monaten: Radar und Themen-Vorlauf vergleichen Zeiträume und zeigen, was wächst und was still wird. Der Tageshinweis erkennt Muster wie einen Kunden, der seit Wochen nichts von dir gehört hat. Seine Zahlen stimmen mit der Seite überein, zu der er führt.", "Was hilft: nach jedem Termin zwei, drei Sätze einsprechen, Kunden und Ansprechpartner anlegen, Daily Notes regelmäßig füllen, Vorlagen und gelungene Dokumente in den Projektordner legen, Region, Themen und News-Quellen einrichten.", "Anweisungen wirken sofort: „Merk dir: …“ legt eine Regel an, die ab dann für jeden Auftrag an die KI gilt.", "Vorhandene Notizen, Gesprächsmitschriften und Dokumente kannst du in den Notizordner übernehmen. work/place bezieht sie beim nächsten Einlesen mit ein und hat so von Anfang an mehr Verlauf."],
   v: "Alles, woraus work/place lernt, liegt als Datei in deinem Notizordner und in der Datenbank auf deinem Rechner. Die gelernten Regeln stehen lesbar in „Workplace lernt.md“."},
- {id: "heute", t: "Heute", i: "sun", img: "heute", w: "Dein Tag auf einen Blick: Termine, der ausgewählte Termin in der Mitte und was heute zu tun ist.",
-  s: ["Oben stehen Datum, Kalenderwoche und dein Fokus. work/place schlägt ihn vor: der nächste Termin, eine fehlende Vorbereitung oder eine fällige Aufgabe.", "Ein Klick auf einen Eintrag im Fokus öffnet ein kleines Menü: abhaken, Notiz einsprechen, Aufgabe ändern oder Termin zuordnen, Dokument erstellen und zum Projekt springen.", "Passt der Fokus nicht, zeigt „Passt heute nicht“ den nächsten Vorschlag. „Anderen Fokus wählen“ oder der Stift öffnet ein Fenster: Dort sprichst du einen eigenen Fokus ein oder wählst etwas von heute. „Automatisch wählen“ überlässt es wieder work/place.", "Klick links auf einen Termin, dann zeigt die Mitte Vorbereitung, Personen und offene Punkte dazu.", "Rechts „Zu tun heute“: „Erledigt“ hakt ab, „Auf morgen“ verschiebt, „Zeit finden“ sucht bei Vorbereitungen eine freie Stelle im Kalender. Die Filter Alle, Mit Frist, Kurz und Vorbereitung schränken die Liste ein.", "Ganz unten steht „Weiterarbeiten“ mit deinen letzten Projekten und daneben die Verlaufsleiste: jeder Tag eine Spalte, jeder Punkt ein Eintrag aus deinen Notizen. Fährst du darüber, wird der Tag groß und zeigt, was war. Ein Klick reist in der Zeitreise dorthin.", "Den Zeitraum der Leiste wählst du zwischen 2 Wochen und 1 Jahr, auch mit dem Mausrad. „Anpassen“ legt fest, was sie zeigt, oder blendet sie aus. Termine reichen 21 Tage zurück, alles andere so weit wie deine Notizen."],
+ {id: "heute", t: "Heute", i: "sun", img: "heute", w: "Dein Tag auf einen Blick: links die Termine, in der Mitte deine Aufgaben, rechts was du ausgewählt hast. Im kleinen Menü siehst du dieselben Aufgaben als Board, nach Datum, nach Kunden oder nach Projekten.",
+  s: ["Oben stehen Datum und Kalenderwoche, daneben die Zahl der Termine, der Aufgaben für heute und der freien Stunden. Das kleine Menü darunter wechselt zwischen „Heute“, „Board“, „Nach Datum“, „Nach Kunden“ und „Nach Projekten“. Alle fünf zeigen dieselben Aufgaben: Was du in einer Ansicht abhakst oder änderst, ist in allen anderen genauso.", "Links „Der Tag“ mit Terminen und freien Zeiten, darunter „Daran hast du noch nicht gedacht“ mit einem Hinweis für heute.", "In der Mitte steht eine einzige Aufgabenliste: Heute, Diese Woche und „Du wartest auf“. Aufgaben, Zusagen und Vorbereitungen stehen darin je einmal, mit Person oder Projekt und Frist. Das Kästchen hakt genau diese eine Aufgabe ab.", "Ein Klick auf einen Termin oder eine Aufgabe zeigt rechts unter „Ausgewählt“ alles Weitere. Bei einem Termin sind das Vorbereitung, Personen und offene Punkte. Bei einer Aufgabe kannst du eine Notiz einsprechen, sie erledigen, verschieben, ändern oder aufteilen, ein Dokument erstellen und zum Projekt oder zur Notiz springen.", "Stehen mehrere Aufgaben in einer Zeile, zeigt die Liste „Aufteilen“ mit der Anzahl. Ein Fenster schlägt die einzelnen Aufgaben vor. Du änderst, ergänzt oder entfernst Zeilen, auch per Sprache. Person, Frist und Quelle bleiben bei jeder Aufgabe.", "Ganz unten steht „Weiterarbeiten“ mit deinen letzten Projekten und daneben die Verlaufsleiste: jeder Tag eine Spalte, jeder Punkt ein Eintrag aus deinen Notizen. Fährst du darüber, wird der Tag groß und zeigt, was war. Ein Klick reist in der Zeitreise dorthin.", "Den Zeitraum der Leiste wählst du zwischen 2 Wochen und 1 Jahr, auch mit dem Mausrad. „Anpassen“ legt fest, was sie zeigt, oder blendet sie aus. Termine reichen 21 Tage zurück, alles andere so weit wie deine Notizen."],
   v: "Abhaken setzt [x] und das Datum an die Aufgabe in der Notiz."},
  {id: "vorbereitung", t: "Termine vor- und nachbereiten", i: "cal", img: "heute", w: "Zu jedem Gespräch stellt die KI zusammen, was du wissen musst. Danach hältst du mit wenigen Sätzen fest, was herauskam.",
   s: ["Auf „Heute“ klickst du links einen Termin an. In der Mitte steht dann das Ziel, wer dabei ist, die Gesprächspunkte und was noch offen ist.",
@@ -7080,10 +7072,10 @@ const HB = [
    "Ein Klick auf ein Bild stellt eine Frage dazu. „Gedanke“, „Der andere Weg“, „Ableger setzen“, „Wieder aufwecken“ und „Fernrohr“ stehen im Kapitel „Spielerisch weiterdenken“.",
    "An einer Entscheidung ändert der Weg seine Richtung. Steht in der Entscheidung ein „statt“, zum Beispiel „Pilot mit drei Bereichen statt mit allen“, zeigt eine Abzweigung den nicht gegangenen Weg.",
    "Oben wählst du den Zeitraum: ganzes Projekt, letztes Jahr, drei Monate oder vier Wochen. „Weg abspielen“ läuft den Weg ab."], v: "Entscheidungen und andere Momente kommen aus Daily Notes, Gesprächen und dem Logbuch des Projekts, Menschen aus Gesprächen und Notizen. Ein Weg entsteht ab drei Einträgen mit Datum."},
- {id: "board", t: "Heute › Offene Punkte", i: "board", img: "board", w: "Alle offenen Aufgaben über alle Projekte. Du findest sie auf „Heute“ im Reiter „Offene Punkte“. Links stehen Ideen, Gespräche und Angebote, rechts deine Aufgaben in eigenen Spalten, oben die Zahlen (offen, erledigt diese Woche, überfällig, Durchlaufzeit, je Kunde).",
-  s: ["Karten ziehen oder mehrere auswählen und verschieben. Auf „Erledigt“ ziehen hakt die Aufgabe ab.", "Oben nach Kunde filtern, nach Kunde oder Projekt gruppieren. „Nach Datum“ zeigt die Spalten aus Frist und Plan-Datum.", "„Als beauftragt“ auf einem Gespräch oder Angebot macht daraus ein laufendes Projekt.", "Gestrichelte Karten sind Vorschläge von der KI. Sie werden erst mit „Annehmen“ zur Aufgabe.", "Mehrere Aufgaben auf einmal: Karten anhaken oder „alle wählen“ über der Spalte, dann eine Spalte, „Abhaken“ oder „Ins Archiv“ klicken.", "Bevor work/place dabei Notizen ändert, legt es eine Kopie in den Papierkorb.", "Offene Aufgaben ohne Datum aus älteren Daily Notes (Standard: älter als 21 Tage) stehen nicht auf dem Board. Eine Zeile darüber nennt ihre Zahl, „Alle Aufgaben ansehen“ öffnet die vollständige Liste in der Datenbank."], v: "Die Spalte einer Karte steht in den Einstellungen und in der Datenbank von work/place, die Aufgabe im Vault bleibt unverändert. „Ins Archiv“ setzt den Tag #archiv an die Zeile."},
- {id: "pipeline", t: "Pipeline", i: "funnel", img: "pipeline", w: "Listenansicht für alles, was noch kein laufendes Projekt ist, auf „Heute“ im Reiter „Pipeline“. Ideen, Gespräche und Angebote stehen auch links auf dem Board unter „Offene Punkte“.",
-  s: ["Ein Klick auf einen Status in der Karte setzt ihn. „Beauftragt“ macht daraus ein laufendes Projekt unter Projekte.", "„Schreibtisch“ zeigt die Karte als Projekt."], v: "status: Idee, Gespräch, Angebot oder Beauftragt im Frontmatter."},
+ {id: "board", t: "Heute › Aufgaben in vier Ansichten", i: "board", img: "board", w: "Alle offenen Aufgaben über alle Projekte. Im kleinen Menü auf „Heute“ wählst du die Ansicht: „Board“ mit deinen eigenen Spalten, „Nach Datum“, „Nach Kunden“ oder „Nach Projekten“. Die Ansichten ordnen nur, jede Aufgabe gibt es einmal. Auf dem Board stehen oben die Zahlen (offen, erledigt diese Woche, überfällig, Durchlaufzeit, je Kunde).",
+  s: ["Karten ziehen oder mehrere auswählen und verschieben. Auf „Erledigt“ ziehen hakt die Aufgabe ab.", "„Nach Datum“ zeigt die Spalten aus Frist und Plan-Datum, „Nach Kunden“ und „Nach Projekten“ zeigen eine Karte je Kunde oder Projekt. Aufgaben ohne Kunde oder Projekt stehen in der letzten Karte. Oben lässt sich jede Ansicht auf einen Kunden begrenzen.", "Worauf du bei anderen wartest, steht mit einer Sanduhr und dem Namen dabei. Ideen, Gespräche und Angebote findest du unter Projekte › Pipeline.", "Gestrichelte Karten sind Vorschläge von der KI. Sie werden erst mit „Annehmen“ zur Aufgabe.", "Mehrere Aufgaben auf einmal: Karten anhaken oder „alle wählen“ über der Spalte, dann eine Spalte, „Abhaken“ oder „Ins Archiv“ klicken.", "Bevor work/place dabei Notizen ändert, legt es eine Kopie in den Papierkorb.", "Offene Aufgaben ohne Datum aus älteren Daily Notes (Standard: älter als 21 Tage) stehen nicht auf dem Board. Eine Zeile darüber nennt ihre Zahl, „Alle Aufgaben ansehen“ öffnet die vollständige Liste in der Datenbank."], v: "Die Spalte einer Karte steht in den Einstellungen und in der Datenbank von work/place, die Aufgabe im Vault bleibt unverändert. „Ins Archiv“ setzt den Tag #archiv an die Zeile."},
+ {id: "pipeline", t: "Pipeline", i: "funnel", img: "pipeline", w: "Alles, was noch kein laufendes Projekt ist: Ideen, Gespräche und Angebote. Du findest sie unter „Projekte“ im Reiter „Pipeline“.",
+  s: ["Ein Klick auf einen Status in der Karte setzt ihn. „Beauftragt“ fragt nach und macht daraus ein laufendes Projekt unter Projekte.", "„Schreibtisch“ zeigt die Karte als Projekt."], v: "status: Idee, Gespräch, Angebot oder Beauftragt im Frontmatter."},
  {id: "kunden", t: "Kontakte", i: "people", img: "kunden", w: "Im work/place-Ordner heißt der Menüpunkt Kontakte, mit den Reitern Kunden, Personen, Organisationen, Landkarte und Zu ergänzen. Jede Person gibt es genau einmal. Sie kann zu mehreren Kunden und Organisationen gehören, mit einer eigenen Funktion je Organisation.", s: ["Links die Liste, rechts die Karte. Die Liste ist von A bis Z sortiert, Personen nach Nachname. Darüber stehen Suche und Filter: Bundesland, letzter Kontakt und Beziehung, bei Kunden die Ampel.", "„Gruppieren“ ordnet die Liste nach Buchstabe, Organisation bzw. Beziehung, Bundesland oder letztem Kontakt. Ein Klick auf eine Gruppe klappt sie auf und zu, „Alle zuklappen“ schließt alle. Die Buchstaben am Rand springen zum Anfangsbuchstaben. work/place merkt sich deine Einstellung.", "„Einsprechen“ oben links hält eine Notiz zur gewählten Person oder Organisation fest. Sie steht danach auf der Karte und in der Daily Note.", "„Bearbeiten“ öffnet alle Angaben: Name, Organisationen mit Funktion, E-Mail, Telefon, weitere Namen, Status und Notiz. Bei einem neuen Namen bleibt der alte unter „Auch bekannt als“ stehen, damit frühere Verweise weiter stimmen.", "Eine Person gehört zu mehreren Organisationen: „+ Organisation“ auf der Karte oder „+ weitere Organisation“ im Dialog. Die Hauptorganisation steht in Listen vorn.", "Wo du eine Person oder Organisation einträgst, kommen Vorschläge ab dem ersten Buchstaben, auch im Projekt und beim Kunden. Pfeiltasten und Enter wählen aus. Ist der Name neu, legst du ihn dort gleich an.", "Die Notiz auf der Karte änderst du mit einem Klick darauf, auch per Sprache. Wechselst du die Karte, speichert work/place die angefangene Notiz.", "Unter „Der Faden“ stehen Knöpfe für den nächsten Schritt: kurz einsprechen (landet in der Daily Note, die KI ordnet es ein), Wiedervorlage morgen, in einer Woche oder in einem Monat (bis dahin keine Warnung, dazu eine Aufgabe mit Frist), der Kundenstatus und der Status der laufenden Projekte.", "Kundenstatus: Aktiv warnt normal, Nebenprojekt erinnert weiter, wird aber nie rot, Ruht und Ehemalig warnen gar nicht.", "„Zu ergänzen“ zeigt je Person immer dieselben drei Felder: Organisation, Funktion, E-Mail. Bei Organisationen sind es Beziehung, Kürzel und Ort. Farbig hinterlegt ist, was work/place vorschlägt, darunter steht die Quelle. Du änderst den Vorschlag im Feld, übernimmst ihn mit „Übernehmen“ oder verwirfst ihn mit ✕. Gespeichert wird erst, was du übernimmst.", "Einsprechen auf „Zu ergänzen“: „Alex Beispiel ist Leitung IT bei Stadt Musterstadt“, „Alex Beispiel übernehmen“, „alle übernehmen außer Musterstadt“ oder „Alex Beispiel verwerfen“.", "Beteiligte je Projekt: Der Filter „Beteiligte je Projekt“ auf „Zu ergänzen“ zeigt alle laufenden Projekte. Ordne beliebig viele Personen zu: ins Feld klicken und aus der Liste wählen, den Anfang des Namens tippen oder eine Namensliste einfügen, etwa aus dem Verteiler einer E-Mail. Darunter schlägt work/place Personen vor, die in Terminen oder Notizen des Projekts vorkommen oder zum Kunden gehören. ✕ nimmt jemanden aus dem Projekt, der Kontakt bleibt.", "Beteiligte einsprechen: am Projekt „Alex Beispiel, Kim Muster und Eva Probe“ oder oben „Füge Alex Beispiel und Kim Muster zur Datenplattform hinzu“. Ein Nachname allein genügt, wenn er eindeutig ist. Unbekannte Namen sind als „neu“ markiert und werden erst mit „Speichern“ als Kontakt angelegt.", "„KI prüft im Internet …“ prüft Einträge mit Lücken oder alle vorhandenen: Fehlt etwas, stimmt die Funktion noch, ist etwas falsch geschrieben? Weicht ein Fund von deiner Angabe ab, stehen beide Werte da, und du entscheidest einzeln. Zusätzlich prüft die KI jeden Tag einige Kontakte von selbst.", "Die KI liest nur öffentlich zugängliche Internetseiten, keine anderen Datenbanken und keine Netzwerke mit Anmeldung. Zu manchen Personen ist nichts veröffentlicht, dann bleibt das Feld leer.", "Das Kürzel einer Organisation ist freiwillig. Es ist die kurze Form, die du im Alltag benutzt, zum Beispiel „LK Beispiel“. Daran erkennt work/place die Organisation in Schlagwörtern deiner Notizen, in den News-Quellen und in der Suche.", "Steht eine Person doppelt da, etwa nach einem Hörfehler beim Diktat, führst du beide zusammen: unter „Vielleicht dieselbe Person“ oder im Kontakt über „Ist dieselbe Person wie …“. Projekte, Termine und Aufgaben wandern mit. Die falsche Schreibweise führt danach zur richtigen Person. Rückgängig geht sofort oder im Protokoll der Datenbank.", "Beim Durchgehen roter Kunden springt „Nächster Kunde“ weiter. „Fertig“ nimmt den Hinweis für heute aus der Statusanzeige."], v: "Kontakte stehen in der Datenbank von work/place und werden hier bearbeitet. Die Dateien unter Personen und Organisationen sind der Export zum Lesen und Verlinken. Ergänzt du dort Text unter dem Hinweis, übernimmt work/place ihn in die Notiz. Vor der Umstellung auf diese Version legt work/place eine Kopie der Datenbank im Ordner System ab."},
  {id: "tage", t: "Daily Notes", i: "book", img: "tage", w: "Deine Tagesnotizen nach Woche, Monat oder Jahr.", s: ["Woche, Monat oder Jahr oben umschalten, mit den Pfeilen blättern.",
    "Der Streifen: Ein Feld je Tag. Je voller der Balken darunter, desto länger ist die Notiz. Ein Klick auf einen Tag zeigt nur diesen, ein zweiter Klick wieder alle.",
@@ -7415,7 +7407,7 @@ function nav(a){ a = String(a || "");
  if(a === "check") return API("/api/claude/check", {}).then(() => kiPoll()).catch(fail);
  if(a === "kisetup"){ dlgClose(); stTab = "claude"; store.set("sttab", "claude"); return go("einstellungen") }
  if(a === "update"){ dlgClose(); stTab = "ueber"; store.set("sttab", "ueber"); go("einstellungen"); let n = 0; const t = setInterval(() => { if($("#upres")){ clearInterval(t); ACT.stUp() } else if(++n > 60) clearInterval(t) }, 250); return }
- if(a === "tasks" || a.startsWith("tasks") || a.startsWith("task:")){ tdSeg = "frist"; return go("heute") }
+ if(a === "tasks" || a.startsWith("tasks") || a.startsWith("task:")){ return go("heute") }
  if(a.startsWith("wp:")) return ACT.wpGo(a.slice(3));
  if(a.startsWith("note:")) return noteView(a.slice(5));
  if(a.startsWith("event:") || a.startsWith("doc:")){ const k = a.slice(a.indexOf(":") + 1); if(k.slice(0, 10) === TODAY){ SEL = k; SELPIN = true; return go("heute") } go("woche"); return ACT.weekEv(k) }
