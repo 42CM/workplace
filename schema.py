@@ -323,12 +323,13 @@ REFUSED = {"task follows its package": "Die Aufgabe steht in einem Arbeitspaket 
 # Views with the names of three tables that ended with 2.6.0. A version before that would build the tables again and show empty teams;
 # with a view in their place its start breaks off before anything is written.
 LOCK = ("beteiligt", "contract_duty", "valid_fact")
-HINT = "Diese Datenbank gehört zu work/place 2.6.0 oder neuer. Bitte work/place auf diesem Gerät aktualisieren."
+HINT = "Diese Datenbank gehört zu work/place 2.7.0 oder neuer. Bitte work/place auf diesem Gerät aktualisieren."
 
 
 def lock(db):
     for name in LOCK:
-        db.execute("CREATE VIEW IF NOT EXISTS %s AS SELECT '%s' AS hint" % (name, HINT))
+        db.execute("DROP VIEW IF EXISTS %s" % name)
+        db.execute("CREATE VIEW %s AS SELECT '%s' AS hint" % (name, HINT))
     db.execute("PRAGMA user_version = %d" % VERSION)
 
 

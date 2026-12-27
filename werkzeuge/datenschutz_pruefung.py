@@ -24,10 +24,9 @@ OWN_FILE = "werkzeuge/datenschutz_pruefung.py"
 WORDLIST = ROOT / ".privat-woerter.txt"
 
 # Dateien, die nie ins Repository gehören
-FORBIDDEN_NAMES = {"config.json", "state.json", "profilbild.jpg", "firmenlogo.png", "gesicht.png", "gesicht.ico",
+FORBIDDEN_NAMES = {"config.json", "state.json", "aliases.json", "profilbild.jpg", "firmenlogo.png", "gesicht.png", "gesicht.ico",
                    "UMZUG.txt", ".privat-woerter.txt", "calendar_cache.json", "news.json"}
 FORBIDDEN_SUFFIX = (".ics", ".log")
-ROOT_ONLY = {"aliases.json"}   # vorlagen/aliases.json ist erlaubt, eine aliases.json im Hauptordner nicht
 
 # Ausdrücklich erlaubte Zeilen (Datei, Erkennungsmerkmal der Zeile). Siehe CLAUDE.md Abschnitt 1:
 # die Autorenangabe auf der Über-Seite und die Urheberzeile, beides vom Inhaber freigegeben.
@@ -104,7 +103,7 @@ def main():
         return 2
     for rel in files:
         name = rel.rsplit("/", 1)[-1]
-        if name in FORBIDDEN_NAMES or name.endswith(FORBIDDEN_SUFFIX) or (name in ROOT_ONLY and "/" not in rel):
+        if name in FORBIDDEN_NAMES or name.endswith(FORBIDDEN_SUFFIX):
             hits.append((rel, 0, "Private Datei", name))
             continue
         if rel == OWN_FILE:

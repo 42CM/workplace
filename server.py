@@ -149,6 +149,7 @@ APP_DEFAULTS = {
     "invoice_sender": {}, "invoice_format": "JJJJ-NNN", "invoice_start": 1, "invoice_start_year": 0,
     "company": "", "tpl_dir": "", "tpl_roles": {}, "doc_model": "sonnet",
     "no_client_folders": ["Eigene Projekte", "Intern", "Privat"],
+    "optional_meetings": [], "hidden_tags": c.HIDDEN_TAGS,      # Teile von Termintiteln, die angezeigt, aber nie vorbereitet werden; Tags, die kein Thema sind
     "internal_series": ["wochenplanung", "jour fixe", "weekly", "^abgesagt", "^sie folgen"],
 }
 ROUTINES = [
