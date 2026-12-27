@@ -1693,20 +1693,20 @@ class ProjectPlan(Basis):
         found = {"packages": [{"name": "Interviews", "tasks": [{"text": "Personen einladen", "due": "2027-02-20", "subtasks": ["Liste abstimmen", "Text schreiben"]}, "Leitfaden entwerfen", {"text": 7}]}]}
         self.do(lambda k: pp.suggest(k, "Strategie", plan_ai.parse("PROJEKTPLAN: " + json.dumps(found)), "", "Aufnahme"))
         S = self.view()["suggestions"]
-        self.assertEqual([x["target_table"] for x in S], ["work_package", "package_task", "package_task"])      # the project already has the second task, it only joins the package
+        self.assertEqual([x["target_table"] for x in S], ["work_package", "package_task"])      # the project already has the second task
         self.assertIn("Unteraufgaben: Liste abstimmen, Text schreiben", S[1]["text"])
         self.assertNotIn("Personen einladen", c.read(note))
         self.assertRaises(c.Conflict, act, op="accept", ids=[S[1]["id"]])                      # without its package there is no place for it
         self.assertNotIn("Personen einladen", c.read(note))
         v = act(op="accept", ids=[x["id"] for x in S])
         T = v["packages"][0]["tasks"]
-        self.assertEqual([(t["text"], bool(t["parent"])) for t in T], [("Personen einladen", False), ("Liste abstimmen", True), ("Text schreiben", True), ("Leitfaden entwerfen", False)])
+        self.assertEqual([(t["text"], bool(t["parent"])) for t in T], [("Personen einladen", False), ("Liste abstimmen", True), ("Text schreiben", True)])
         self.assertEqual((T[0]["due"], T[1]["parent"]), ("2027-02-20", T[0]["tid"]))
         for t in T:
             self.assertEqual(c.read(note).count(t["text"]), 1)
         self.undo()                                                                            # the tasks stay in the note, taking over again finds them
         act(op="accept", ids=[x["id"] for x in S])
-        self.assertEqual((c.read(note).count("Personen einladen"), len(self.view()["packages"][0]["tasks"])), (1, 4))
+        self.assertEqual((c.read(note).count("Personen einladen"), len(self.view()["packages"][0]["tasks"])), (1, 3))
         self.assertEqual(self.do(lambda k: pp.suggest(k, "Strategie", plan_ai.parse("PROJEKTPLAN: " + json.dumps(found)), "", "Aufnahme")), [])
 
     def test_facts_for_documents_and_overview(self):

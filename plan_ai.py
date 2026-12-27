@@ -12,13 +12,7 @@ MARK = "PROJEKTPLAN:"
 # Also part of the request for files in the inbox (einsortieren.py), so both ways lead to the same suggestions.
 SHAPE = """{"plan": {"objective": "Ziel des Projekts in einem Satz", "background": "Ausgangslage", "out_of_scope": "was nicht dazugehört", "client_input": "was der Kunde beiträgt", "assumptions": "Annahmen", "day_rate": 1000, "expenses": 0, "cap": 0, "vat_percent": 19, "billing_type": "effort oder fixed", "contract_type": "service oder work", "order_number": "…", "offer_number": "…", "offer_valid_until": "JJJJ-MM-TT", "client_budget": 0},
  "milestones": [{"name": "…", "due_on": "JJJJ-MM-TT"}],
- "packages": [{"name": "…", "description": "was getan wird", "result": "was am Ende vorliegt", "done_when": "woran zu erkennen ist, dass es fertig ist", "strand": "Name des Strangs", "responsible": "Vor- und Nachname", "planned_days": 3, "expenses": 0, "optional": false, "starts_on": "JJJJ-MM-TT", "ends_on": "JJJJ-MM-TT", "milestone": "Name des Meilensteins", "after": ["Name des Pakets, das vorher fertig sein muss"], "status": "open, active oder done", "tasks": [{"text": "einzelne Aufgabe", "due": "JJJJ-MM-TT", "subtasks": ["einzelner Schritt dieser Aufgabe"]}]}],
- "tasks": [{"text": "Aufgabe, die zu keinem Paket passt", "due": "JJJJ-MM-TT", "strand": "Name des Strangs"}],
- "contract": {"ordered_on": "JJJJ-MM-TT", "starts_on": "JJJJ-MM-TT", "ends_on": "JJJJ-MM-TT", "funding_code": "Förderkennzeichen", "contact": "Vor- und Nachname beim Kunden", "note": "vereinbarter Umfang in einem Satz"},
- "strands": [{"name": "…", "role": "lead, contribute, advise oder observe", "status": "active, waiting, paused oder done", "note": "worum es geht, in einem Satz"}],
- "people": [{"name": "Vor- und Nachname", "role": "Rolle im Projekt", "side": "own, partner oder client"}],
- "facts": [{"kind": "decision, frame, document, role oder question", "text": "was gerade gilt, in einem Satz"}],
- "state": "wo das Projekt gerade steht, zwei bis vier Sätze",
+ "packages": [{"name": "…", "description": "was getan wird", "result": "was am Ende vorliegt", "done_when": "woran zu erkennen ist, dass es fertig ist", "responsible": "Vor- und Nachname", "planned_days": 3, "expenses": 0, "optional": false, "starts_on": "JJJJ-MM-TT", "ends_on": "JJJJ-MM-TT", "milestone": "Name des Meilensteins", "after": ["Name des Pakets, das vorher fertig sein muss"], "status": "open, active oder done", "tasks": [{"text": "einzelne Aufgabe", "due": "JJJJ-MM-TT", "subtasks": ["einzelner Schritt dieser Aufgabe"]}]}],
  "goals": [{"text": "…", "level": "output, outcome oder impact", "target_group": "für wen", "due_on": "JJJJ-MM-TT", "indicator": {"name": "Messgröße", "unit": "Einheit", "baseline": 0, "target": 0, "source": "woher der Wert kommt", "rhythm": "wie oft"}}],
  "time": [{"package": "Name des Arbeitspakets", "person": "Vor- und Nachname", "date": "JJJJ-MM-TT", "minutes": 90, "from": "HH:MM", "to": "HH:MM", "days": 0.5, "activity": "was getan wurde"}],
  "log": [{"kind": "risk, decision, change oder question", "text": "worum es geht, in einem Satz", "owner": "Vor- und Nachname", "due_on": "JJJJ-MM-TT", "action": "was dagegen oder dafür getan wird", "probability": "low, medium oder high", "impact": "low, medium oder high", "extra_days": 2, "status": "open oder closed"}],
@@ -28,8 +22,6 @@ RULES = """- Nur Angaben, die im Text stehen. Nichts erfinden, keine Tage, Termi
 - Ein Arbeitspaket ist ein Abschnitt der Arbeit mit einem eigenen Ergebnis, meist mehrere Tage. Einzelne Schritte dazu gehören als „tasks“ in das passende Paket, kleinere Teilschritte als „subtasks“ zur Aufgabe. Aufgaben nur nennen, wenn der Text sie nennt.
 - level: output = was geliefert wird, outcome = was sich dadurch bei der Zielgruppe ändert, impact = langfristige Wirkung.
 - Geldbeträge in Euro als Zahl ohne Zeichen: day_rate = Honorar je Personentag netto, expenses = Sach- und Nebenkosten netto, cap = Obergrenze netto. client_budget = Geld, das der Kunde insgesamt für sein Projekt hat, nie das Honorar. billing_type: effort = nach Aufwand, fixed = Festpreis. contract_type: work nur bei Werkvertrag.
-- strands: ein eigener Faden im Projekt, der neben anderen läuft, zum Beispiel Beteiligung oder Technik. Nur nennen, wenn der Text mindestens zwei solche Fäden zeigt. role ist die eigene Rolle darin, nur wenn sie im Text steht. Eine Aufgabe steht entweder in „tasks“ eines Pakets oder in „tasks“ ganz außen, nie an beiden Stellen.
-- facts: Entscheidungen, Rahmen und Zuständigkeiten, die jetzt gelten. Überholtes weglassen. Dasselbe nicht zusätzlich in „log“.
 - optional: true nur für Pakete, die ausdrücklich als Option, Bedarfs- oder Eventualposition angeboten sind.
 - time: bereits geleistete Arbeit, zum Beispiel „gestern einen halben Tag Interviews“. Stunden und Minuten in minutes, Uhrzeiten in from und to, nur ganze oder halbe Tage in days. Genau eine dieser drei Angaben. package ist auch der Name eines Unterpakets oder einer Kategorie. Geplanter Aufwand gehört in planned_days.
 - log: risk = etwas könnte schiefgehen, decision = etwas wurde entschieden (status closed) oder muss entschieden werden (status open, mit due_on), change = der Kunde möchte etwas anderes oder zusätzlich, question = eine offene Frage. probability und impact nur bei risk, extra_days nur bei change.
@@ -49,7 +41,6 @@ def _known(v):
         facts = [a["status"], a["responsible"], a["planned_days"] and "%g Tage" % a["planned_days"], a["starts_on"] and "ab " + a["starts_on"], a["ends_on"] and "bis " + a["ends_on"], miles.get(a["milestone_id"])]
         lines.append("Arbeitspaket: %s (%s)" % (a["name"], ", ".join(str(x) for x in facts if x)))
         lines += ["  Aufgabe: " + t["text"][:160] for t in a["tasks"][:20]] + ["  Unterpaket: " + x["name"] for x in a["children"]]
-    lines += ["Strang: " + s["name"] for s in v["strands"]] + ["Was jetzt gilt: " + f["text"][:200] for f in v["facts_now"][:20]]
     lines += ["Kategorie: " + a["name"] + "".join("; darunter: " + x["name"] for x in a["children"]) for a in v["categories"]]
     for g in v["goals"]:
         lines += ["Ziel: " + g["text"]] + ["  Messgröße: %s%s" % (i["name"], ", letzter Wert %g am %s" % (i["values"][-1]["value"], i["values"][-1]["measured_on"]) if i["values"] else "") for i in g["indicators"] if i["name"]]
@@ -58,13 +49,11 @@ def _known(v):
     return "\n".join("- " + x for x in lines) or "- (noch leer)"
 
 
-def prompt(v, spoken, today=None, order="", limit=20000, names=()):
-    """order: what to do with the text, when it is not a description somebody spoke. It stands outside the material.
-    names: further contacts the text may mean."""
+def prompt(v, spoken, today=None):
     today = today or dt.date.today()
-    people = ", ".join(list(dict.fromkeys([x["name"] for x in v["people"][:60]] + list(names)))) or "(keine)"
-    return """Du überträgst %s in einen Projektplan. Das Projekt heißt „%s“%s. Heute ist %s, der %s.
-%s
+    people = ", ".join(x["name"] for x in v["people"][:60]) or "(keine)"
+    return """Du überträgst eine gesprochene Beschreibung in einen Projektplan. Das Projekt heißt „%s“%s. Heute ist %s, der %s.
+
 ## Regeln
 %s
 - Relative Angaben wie „Ende Februar“ oder „in drei Wochen“ rechnest du in ein Datum um.
@@ -87,12 +76,12 @@ TEXT>>>
 Antworte am Ende mit genau einem JSON-Objekt nach der Zeile %s, leere Teile weglassen:
 %s
 %s
-""" % ("Notizen und Unterlagen" if order else "eine gesprochene Beschreibung", v["project"]["name"], " für " + v["project"]["kunde"] if v["project"]["kunde"] else "",
-       ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"][today.weekday()], today.strftime("%d.%m.%Y"), "\n## Auftrag\n%s\n" % order if order else "",
-       RULES, _known(v), people, str(spoken or "").replace("TEXT>>>", "TEXT>")[:limit], MARK, MARK, SHAPE)
+""" % (v["project"]["name"], " für " + v["project"]["kunde"] if v["project"]["kunde"] else "",
+       ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"][today.weekday()], today.strftime("%d.%m.%Y"),
+       RULES, _known(v), people, str(spoken or "").replace("TEXT>>>", "TEXT>")[:20000], MARK, MARK, SHAPE)
 
 
-PARTS = ("milestones", "packages", "goals", "time", "log", "values", "strands", "people", "facts", "tasks")
+PARTS = ("milestones", "packages", "goals", "time", "log", "values")
 EURO = {"day_rate": "day_rate_cents", "expenses": "expenses_cents", "cap": "cap_cents", "client_budget": "client_budget_cents"}
 
 
@@ -114,16 +103,13 @@ def clean(p):
     out = {"plan": {f: x for f, x in _euro(p["plan"]).items() if (isinstance(x, str) and x.strip()) or (f in EURO.values() or f == "vat_percent") and isinstance(x, (int, float))} if isinstance(p.get("plan"), dict) else {}}
     given = p.get("evaluation")
     out["evaluation"] = {f: x for f, x in given.items() if isinstance(x, str) and x.strip()} if isinstance(given, dict) else {}
-    given = p.get("contract")
-    out["contract"] = {{"contact": "contact_id"}.get(f, f): x for f, x in given.items() if isinstance(x, str) and x.strip()} if isinstance(given, dict) else {}
-    out["state"] = p["state"].strip()[:4000] if isinstance(p.get("state"), str) else ""
     for part in PARTS:
         out[part] = []
         for x in (p.get(part) if isinstance(p.get(part), list) else [])[:40]:
             if not isinstance(x, dict):
                 continue
             x = {{"responsible": "responsible_id", "milestone": "milestone_id", "owner": "owner_id"}.get(f, f): y for f, y in _euro(x).items()} if part not in ("time", "values") else x
-            out[part].append({f: y for f, y in x.items() if y not in (None, "", [], {}) and y is not False and (isinstance(y, (str, int, float)) or f in ("after", "indicator", "tasks", "subtasks"))})
+            out[part].append({f: y for f, y in x.items() if y not in (None, "", [], {}) and y is not False and (isinstance(y, (str, int, float)) or f in ("after", "indicator", "tasks"))})
     return out if any(out.values()) else None
 
 

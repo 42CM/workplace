@@ -32,13 +32,10 @@ work/place ist kostenlos und wird ohne Gewähr bereitgestellt. Es gibt keinen Su
 
 ## Neu in 2.5.1
 
-Die KI überträgt, was schon in deinen Notizen und Dokumenten steht, in die Felder der Projekte.
+Zwei kleine Verbesserungen an der Projektseite.
 
-- **Aus Notizen und Dokumenten füllen:** Die KI liest Projektnotiz, Gespräche, Tagesnotizen und Unterlagen eines Projekts und schlägt Vertragsdaten, Stränge, Pakete, Aufgaben, Meilensteine, Beteiligte, Festlegungen und den Stand vor. Übernommen wird nur, was du bestätigst.
-- **Alle laufenden Projekte auf einmal:** „Alle Projekte“ nennt, welche laufenden Projekte noch keinen Plan haben. Ein Klick bereitet sie nacheinander vor, danach stehen dort die Projekte mit wartenden Vorschlägen.
-- **Vorschläge nach Art:** Viele Vorschläge stehen gruppiert und lassen sich je Art übernehmen, mit Quelle. Vorhandene Aufgaben werden zugeordnet und nicht noch einmal angelegt.
-- **Aufgaben ohne Paket:** „Aufgaben aus Notizen holen“ geht jetzt auch, bevor es Arbeitspakete gibt. Das Board zeigt dann gleich die Aufgaben.
-- **Zwei Ebenen im Kopf:** Die Projektwahl mit den Favoriten ist eine eigene Leiste, darunter steht das geöffnete Projekt. Der Satz unter „Stränge“ passt in eine Zeile.
+- **Favoriten und Projekt getrennt:** Die Projektwahl mit den Favoriten steht in einer eigenen Leiste, darunter folgt das geöffnete Projekt.
+- **Hinweistexte in einer Zeile:** Kurze Erklärungen über den Seiten, zum Beispiel bei „Stränge“, nutzen die ganze Breite und brechen seltener um.
 
 ## Neu in 2.5.0
 
