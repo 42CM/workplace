@@ -326,8 +326,10 @@ def _check(k, pid, table, data):
                     v = dt.date.fromisoformat(v[:10]).isoformat()
                 except ValueError:
                     raise k.Error("%s: Datum nicht lesbar (%s)" % (label, v))
+                if not "1900" <= v[:4] <= "2199":       # halb getippte Jahreszahl
+                    raise k.Error("%s: Bitte das Jahr mit vier Ziffern eintragen" % label)
         elif kind == "num":
-            v = _line(v).replace(",", ".") if isinstance(v, str) else v
+            v = offer.typed(_line(v)) if isinstance(v, str) else v
             if v in ("", None):
                 v = None
             else:
@@ -382,7 +384,7 @@ def _check(k, pid, table, data):
         out[f] = v
     for f in ("name", "text"):
         if f in out and f in fields and table in ("milestone", "work_package", "goal", "log_entry", "strand", "contract", "contract_deadline", "criterion", "valid_fact") and len(out[f]) < 2:
-            raise k.Error("Bitte einen Namen eintragen." if f == "name" else "Bitte einen Text eintragen.")
+            raise k.Error("Bitte mindestens zwei Zeichen eintragen." if out[f] else "Bitte einen Namen eintragen." if f == "name" else "Bitte einen Text eintragen.")
     return out
 
 
@@ -396,10 +398,29 @@ def _title(table, row):
     return row.get("name") or row.get("text") or LABELS.get(table, table)
 
 
+def _called(table, row):
+    """„: Name“ for the log. A record without a name says which one it is by its values."""
+    if table == "measurement":
+        return ": %s, %s" % (_num(row["value"]), _day(row["measured_on"]))
+    name = row.get("label") if table == "rate" else row.get("activity") if table == "time_entry" else _title(table, row)
+    return ": " + name if name and name != LABELS.get(table) else ""
+
+
 # ------------------------------------------------------------------ writing
 def _ensure_plan(k, e, pid):
     if not _row(k, "project_plan", {"projekt_id": pid}):
         e.put("project_plan", {"projekt_id": pid}, {})
+
+
+def _objective_before(k, pid):
+    """The first change of the goal starts from the goal in the project note. The frame with it is written without an entry in the
+    log, so that undoing the change brings the old goal back in the plan and in the note."""
+    rel = "" if _row(k, "project_plan", {"projekt_id": pid}) else (k.get("projekt", pid) or {}).get("notiz_pfad")
+    import workplace                # builds on this module
+    text = workplace.K.read_text(k.root / rel) if rel else None
+    if text is not None:
+        goal = _line(workplace.read_pin(text)["ziel"])
+        k.db.execute("INSERT INTO project_plan (projekt_id, objective, objective_note, created, changed) VALUES (?, ?, ?, ?, ?)", (pid, goal, goal, _now(), _now()))
 
 
 def _join(k, e, pid, person):
@@ -409,11 +430,20 @@ def _join(k, e, pid, person):
             e.put("beteiligt", {"projekt_id": pid, "person_id": person}, {"rolle": ""})
 
 
+def _period(k, row):
+    """No period of a record ends before it begins."""
+    for a, b in (("starts_on", "ends_on"), ("valid_from", "valid_until"), ("valid_from", "ended_on"), ("period_from", "period_to")):
+        if row.get(a) and row.get(b) and row[b] < row[a]:
+            raise k.Error("Das Ende liegt vor dem Beginn.")
+
+
 def _put(k, e, pid, table, data, rid=None):
     """One record with everything that follows from it. Returns the id."""
     data = dict(data)
     links = {n: data.pop(n) for n in ("after", "members", "packages") if n in data}
     v = _check(k, pid, table, data)
+    if table == "project_plan" and "objective" in v:
+        _objective_before(k, pid)
     _ensure_plan(k, e, pid)
     if table == "project_plan":
         e.put(table, {"projekt_id": pid}, contracts.put_plan_fields(k, e, pid, v))
@@ -422,6 +452,7 @@ def _put(k, e, pid, table, data, rid=None):
         if not v.get("person_id"):
             raise k.Error("Bitte eine Person wählen.")
         person = v.pop("person_id")
+        _period(k, dict(_row(k, table, {"projekt_id": pid, "person_id": person}) or {}, **v))
         _join(k, e, pid, person)
         if "role" in v:             # the role has one place, the radar and the project page read the same
             e.put("beteiligt", {"projekt_id": pid, "person_id": person}, {"rolle": v.pop("role")})
@@ -431,12 +462,7 @@ def _put(k, e, pid, table, data, rid=None):
     if rid and (not old or old["deleted"] or (table != "absence" and _owner(k, table, old) != pid)):
         raise k.Error("%s nicht gefunden. Bitte neu laden." % LABELS[table])
     new = dict(old or {}, **v)
-    if new.get("starts_on") and new.get("ends_on") and new["ends_on"] < new["starts_on"]:
-        raise k.Error("Das Ende liegt vor dem Beginn.")
-    if new.get("valid_from") and new.get("valid_until") and new["valid_until"] < new["valid_from"]:
-        raise k.Error("Das Ende liegt vor dem Beginn.")
-    if new.get("ended_on") and new.get("valid_from") and new["ended_on"] < new["valid_from"]:
-        raise k.Error("Das Ende liegt vor dem Beginn.")
+    _period(k, new)
     if table == "milestone" and old and "due_on" in v and old["due_on"] and v["due_on"] != old["due_on"] and not old["original_due_on"] and (k.get("projekt", pid) or {}).get("phase") in RUNNING:
         v["original_due_on"] = old["due_on"]
     if table == "milestone" and old and v.get("due_on") and v["due_on"] == old["original_due_on"]:
@@ -508,7 +534,7 @@ def _put(k, e, pid, table, data, rid=None):
         if v.get("value") is None:
             raise k.Error("Bitte einen Wert eintragen.")
     e.put(table, {"id": rid}, v)
-    if table == "contract" or (table == "work_package" and old and "contract_id" in v):
+    if table == "contract" or (table == "work_package" and old and {"contract_id", "parent_id"} & set(v)):
         _same_day_length(k, pid)
     if table == "time_entry":
         _spend(k, e, new["package_id"] or v["package_id"], v.get("days", new.get("days")), old)
@@ -553,8 +579,10 @@ def _package_rules(k, e, pid, v, old):
             raise k.Error(project_schema.REFUSED["two levels at most"])
         if _booked(k, up["id"]):
             raise k.Error("Auf „%s“ ist schon Aufwand gebucht. Gebucht wird auf die unterste Ebene, deshalb kann es keine Unterpakete bekommen." % up["name"])
-    if old and "contract_id" in v and v["contract_id"] != old["contract_id"] and _booked(k, old["id"]):
-        day = _row(k, "contract", {"id": v["contract_id"]}) if v["contract_id"] else contracts.main(k, pid)
+    if old and any(f in v and v[f] != old[f] for f in ("contract_id", "parent_id")) and _booked(k, old["id"]):
+        up = _row(k, "work_package", {"id": v.get("parent_id", old["parent_id"])}) or {}       # without a contract of its own a subpackage belongs to that of its package
+        cid = v.get("contract_id", old["contract_id"]) or up.get("contract_id")
+        day = _row(k, "contract", {"id": cid}) if cid else contracts.main(k, pid)
         if (day or {"minutes_per_day": project_schema.MINUTES_PER_DAY})["minutes_per_day"] != contracts.minutes_per_day(k, old["id"]):
             raise k.Error("Auf „%s“ ist schon Aufwand gebucht, und im anderen Auftrag ist ein Arbeitstag anders lang. Das Paket bleibt deshalb beim bisherigen Auftrag." % old["name"])
     if v.get("status") in ("open", "active") and old:
@@ -751,10 +779,12 @@ def save(k, project, table, data, rid=None, text=""):
     with k.lock, k._tx():
         e = _Edit(k)
         new = _put(k, e, pid, table, data, rid)
+        member = not any(t == "beteiligt" and b is None for t, _, b, _ in e.rows)
         row = _row(k, table, {"id": new} if table in PREFIX else {"projekt_id": pid} if table == "project_plan" else {"projekt_id": pid, "person_id": new})
         st = data.get("status") if table == "work_package" and rid else None
         what = text or ("Arbeitspaket %s: %s" % (STATUS[st], _title(table, row)) if st in STATUS else
-                        "%s %s: %s" % (LABELS[table], "geändert" if rid or table in ("project_plan", "team_member") else "angelegt", _title(table, row) if table in PREFIX else k.name_of("projekt", pid)))
+                        "%s: %s" % ("Team geändert" if member else "Neu im Team", k.name_of("person", new)) if table == "team_member" else
+                        "%s %s%s" % (LABELS[table], "geändert" if rid or table == "project_plan" else "angelegt", _called(table, row) if table in PREFIX else ": " + k.name_of("projekt", pid)))
         e.log(pid, "geändert" if rid else "angelegt", what)
     return new
 
@@ -798,7 +828,7 @@ def remove(k, project, table, rid):
                     e.put("work_package", {"id": a["id"]}, {"remaining_days": offer.total([a["remaining_days"], r["days"]])})
             if table == "work_package" and r["milestone_id"]:
                 _milestone_state(k, e, r["milestone_id"])
-            e.log(pid, "gelöscht", "%s gelöscht: %s" % (LABELS[table], _title(table, r)))
+            e.log(pid, "gelöscht", "%s gelöscht%s" % (LABELS[table], _called(table, r)))
             return
 
 
@@ -809,9 +839,9 @@ def _release(k, e, table, rid):
     if table in ("contract", "milestone"):
         for p in _rows(k, "SELECT id FROM work_package WHERE %s_id = ? AND deleted IS NULL" % table, rid):
             e.put("work_package", {"id": p["id"]}, {table + "_id": None})
-    if table == "contract":
-        for x in _rows(k, "SELECT * FROM evidence_use WHERE contract_id = ?", rid):
-            e.put("evidence_use", {"evidence_id": x["evidence_id"], "contract_id": rid}, None)
+    if table in ("contract", "evidence"):
+        for x in _rows(k, "SELECT * FROM evidence_use WHERE %s_id = ?" % table, rid):
+            e.put("evidence_use", {f: x[f] for f in ("evidence_id", "contract_id")}, None)
     if table == "rate":
         for t in _rows(k, "SELECT id FROM time_entry WHERE rate_id = ? AND invoice_line_id IS NULL AND deleted IS NULL", rid):
             e.put("time_entry", {"id": t["id"]}, {"rate_id": None})
@@ -830,16 +860,17 @@ def _release(k, e, table, rid):
 
 
 LINK_ENDS = {"package_dependency": {"package_id": "work_package", "predecessor_id": "work_package"}, "package_task": {"package_id": "work_package"}, "package_meeting": {"package_id": "work_package"},
-             "package_member": {"package_id": "work_package"}, "goal_package": {"goal_id": "goal", "package_id": "work_package"}, "task_strand": {"strand_id": "strand"}, "picture_entry": {"strand_id": "strand"}}
+             "package_member": {"package_id": "work_package"}, "goal_package": {"goal_id": "goal", "package_id": "work_package"}, "task_strand": {"strand_id": "strand"}, "picture_entry": {"strand_id": "strand"},
+             "evidence_use": {"evidence_id": "evidence", "contract_id": "contract"}}
 
 
-def _still_there(k, t, values, back):
+def _still_there(k, t, values, back, cur=None):
     """An older state is about to return. What it pointed to may be deleted by now: then the record comes back without this reference, a link not at all.
-    back: ids that come back in the same step."""
-    out = dict(values)
+    back: ids that come back in the same step. cur: the record as it is, what it points to now may stay."""
+    out, cur = dict(values), cur if cur and not cur.get("deleted") else {}
     ends = LINK_ENDS.get(t) or {f: kind[4:] for f, kind in TABLES.get(t, {}).items() if kind.startswith("ref:")}
     for f, target in ends.items():
-        if not out.get(f) or out[f] in back or (_row(k, target, {"id": out[f]}) or {"deleted": 1})["deleted"] is None:
+        if not out.get(f) or out[f] in back or out[f] == cur.get(f) or (_row(k, target, {"id": out[f]}) or {"deleted": 1})["deleted"] is None:
             continue
         if t in LINK_ENDS and t != "picture_entry":
             return None
@@ -848,7 +879,7 @@ def _still_there(k, t, values, back):
         out[f] = None
         if f == "strand_id" and "strand" in out:
             out["strand"] = ""
-    return out if t != "picture_entry" or out["strand_id"] or out["hidden"] else None
+    return out if t != "picture_entry" or out["strand_id"] or out["hidden"] or out["entry"].startswith(PICTURE_REST + ":") else None
 
 
 def order(k, project, table, ids):
@@ -865,9 +896,10 @@ def order(k, project, table, ids):
         e.log(pid, "geändert", "Reihenfolge geändert: " + k.name_of("projekt", pid))
 
 
-def put_on_board(k, project, kind, rid, column, before=""):
+def put_on_board(k, project, kind, rid, column, before="", quiet=False):
     """A card was dropped in a column, in front of another card or at the end (before=""). Returns True when a task needs its check mark
-    changed in the note: the server does that, because the line stands there."""
+    changed in the note: the server does that, because the line stands there. quiet: the check mark was changed with this step and is what
+    the log tells. A step of its own would offer an undo that cannot reach the note."""
     pid = project_id(k, project)
     v = view(k, pid)
     if kind not in ("packages", "tasks") or column not in dict(board.COLUMNS):
@@ -891,7 +923,8 @@ def put_on_board(k, project, kind, rid, column, before=""):
                 e.put("aufgabe", nr(rid), {"state": "" if column == "done" else column})
             for i, x in enumerate(ids, 1):
                 e.put("aufgabe", nr(x), {"board_position": i})
-        e.log(pid, "geändert", title)
+        if not quiet:
+            e.log(pid, "geändert", title)
     return kind == "tasks" and (column in ("done", "approved")) != (old in ("done", "approved"))
 
 
@@ -913,7 +946,7 @@ def set_task(k, project, task, strand=None, priority=None):
             if priority not in ("", "low", "medium", "high"):
                 raise k.Error("Unbekannte Priorität.")
             e.put("aufgabe", {"nr": a["nr"]}, {"priority": priority})
-        e.log(pid, "geändert", "Aufgabe A-%d geändert: %s" % (a["nr"], a["text"]))
+        e.log(pid, "geändert", "Aufgabe geändert: " + a["text"])
 
 
 def merge_strands(k, project, old, new):
@@ -977,7 +1010,7 @@ def link_task(k, project, task, package, parent=""):
             for (x,) in k.db.execute("SELECT aufgabe_nr FROM package_task WHERE parent_nr = ?", (a["nr"],)).fetchall():
                 e.put("package_task", {"aufgabe_nr": x}, {"parent_nr": None})       # subtasks stay in the package
             e.put("package_task", {"aufgabe_nr": a["nr"]}, None)
-        e.log(pid, "geändert", ("Aufgabe A-%d gehört zu: %s" % (a["nr"], p["name"])) if p else "Aufgabe A-%d gelöst" % a["nr"])
+        e.log(pid, "geändert", "Aufgabe gehört zum Paket „%s“: %s" % (p["name"], a["text"]) if p else "Aufgabe aus dem Paket gelöst: " + a["text"])
 
 
 def link_meeting(k, project, meeting, package):
@@ -1009,6 +1042,9 @@ def change_to_package(k, project, rid):
     return new
 
 
+PICTURE_REST = "*"      # „Übergreifend“ in the pictures (project_picture.REST)
+
+
 def assign_entry(k, project, entry, strand=None, hidden=None):
     """One entry of the picture of the project (a talk, a document …): put it into a strand, or keep it out of the presentation. "" and False take that back."""
     pid, entry = project_id(k, project), _line(entry, 400)
@@ -1017,7 +1053,12 @@ def assign_entry(k, project, entry, strand=None, hidden=None):
     with k.lock, k._tx():
         e, key = _Edit(k), {"projekt_id": pid, "entry": entry}
         row = _row(k, "picture_entry", key) or {"strand": "", "strand_id": None, "hidden": 0}
-        sid = row["strand_id"] if strand is None else strands.by_name(k, e, pid, _line(strand, 60))
+        rest = _line(strand, 120) == PICTURE_REST
+        sid = row["strand_id"] if strand is None else None if rest or not strand else next((i for i, n in strands.names(k, pid).items() if project_schema.fold_name(n) == project_schema.fold_name(_line(strand, 120))), "")
+        if sid == "":
+            raise k.Error("Den Strang „%s“ gibt es in diesem Projekt nicht." % _line(strand, 80))
+        if strand is not None:          # "of no strand" is a choice as well, otherwise the search by words would bring the entry back
+            e.put("picture_entry", dict(key, entry=PICTURE_REST + ":" + entry), {"strand": "", "strand_id": None, "hidden": 0} if rest else None)
         new = {"strand": "", "strand_id": sid, "hidden": row["hidden"] if hidden is None else int(bool(hidden))}
         e.put("picture_entry", key, new if sid or new["hidden"] else None)
         e.log(pid, "geändert", "Ansichten geändert: " + k.name_of("projekt", pid))
@@ -1026,7 +1067,12 @@ def assign_entry(k, project, entry, strand=None, hidden=None):
 def picture_choice(k, project):
     pid = project_id(k, project)
     names = strands.names(k, pid)
-    return {r["entry"]: {"strand": names.get(r["strand_id"], ""), "hidden": bool(r["hidden"])} for r in _rows(k, "SELECT * FROM picture_entry WHERE projekt_id = ?", pid)}
+    L, mark = _rows(k, "SELECT * FROM picture_entry WHERE projekt_id = ?", pid), PICTURE_REST + ":"
+    out = {r["entry"]: {"strand": names.get(r["strand_id"], ""), "hidden": bool(r["hidden"])} for r in L if not r["entry"].startswith(mark)}
+    for r in L:
+        if r["entry"].startswith(mark):
+            out.setdefault(r["entry"][len(mark):], {"hidden": False})["strand"] = PICTURE_REST
+    return out
 
 
 # ------------------------------------------------------------------ versions of the offer
@@ -1157,7 +1203,8 @@ def undo(k, entry):
         raise k.Error("Eine gestellte Rechnung lässt sich nicht zurücknehmen. Bitte stornieren.")
     before, after = json.loads(entry["vorher"])["rows"], json.loads(entry["nachher"])["rows"]
     change_requests.may_undo(k, after, before)
-    now_ = {}
+    now_, invoiced = {}, any(t in ("invoice", "invoice_line") for t, _, _ in before)
+    over = invoices.over_agreed(k, entry["ref_id"]) if invoiced else 0
     for (t, key, b), (_, _, a) in zip(before, after):
         cur = _row(k, t, key)
         if t == "projekt":                  # only the phase belongs to this step, everything else of the project may have changed since
@@ -1197,17 +1244,22 @@ def undo(k, entry):
                 if cur and "deleted" in cur:
                     _release(k, e, t, key["id"])
             else:
-                b = b if b.get("deleted") or t in ("beteiligt", "projekt", "aufgabe") else _still_there(k, t, dict(key, **b), back)
+                b = b if b.get("deleted") or t in ("beteiligt", "projekt", "aufgabe") else _still_there(k, t, dict(key, **b), back, cur)
                 if b is None:
                     e.put(t, key, None)
                     continue
                 e.put(t, key, {c: v for c, v in b.items() if c not in key and c not in QUIET})
                 if b.get("deleted") and cur and not cur["deleted"]:
                     _release(k, e, t, key["id"])
+        for nr in {x[1]["aufgabe_nr"] for x in now_.values() if x[0] in ("task_strand", "package_task")}:
+            if _row(k, "package_task", {"aufgabe_nr": nr}) and _row(k, "task_strand", {"aufgabe_nr": nr}):
+                e.put("task_strand", {"aufgabe_nr": nr}, None)          # in a package the strand of the package counts
         if any(x[0] in ("contract", "time_entry", "work_package") for x in now_.values()):
             _same_day_length(k, entry["ref_id"])
         if any(x[0] in ("invoice", "invoice_line", "time_entry") for x in now_.values()):
             invoices.no_double(k)
+        if invoiced and invoices.over_agreed(k, entry["ref_id"]) > over:
+            raise k.Error("Zahlungen und Pakete ergäben zusammen mehr als vereinbart. Die Leistung steht inzwischen in einer anderen Rechnung.")
         project_schema.one_place(k.db)
         k.db.execute("UPDATE protokoll SET zurueck = ? WHERE nr = ?", (_now(), entry["nr"]))
         e.log(entry["ref_id"], "zurückgenommen", "Zurückgenommen: " + entry["text"])
@@ -1246,6 +1298,12 @@ def move_person_back(k, rows, old, new):
 def packages_of(k, person):
     return [r["name"] for r in _rows(k, "SELECT w.name FROM work_package w JOIN projekt p ON p.id = w.projekt_id WHERE w.responsible_id = ? AND w.deleted IS NULL "
                                      "AND p.geloescht IS NULL AND w.status IN ('open','active') ORDER BY w.name", person)]
+
+
+def booked_in(k, person):
+    """Projects with time booked on this person."""
+    return [r["name"] for r in _rows(k, "SELECT DISTINCT p.name FROM time_entry t JOIN work_package w ON w.id = t.package_id JOIN projekt p ON p.id = w.projekt_id "
+                                     "WHERE t.person_id = ? AND t.deleted IS NULL AND p.geloescht IS NULL ORDER BY p.name", person)]
 
 
 def problems(k):
@@ -1594,6 +1652,13 @@ def drop_source(k, path):
 
 
 # ------------------------------------------------------------------ reading
+def note_log(k, pid, label, old, new):
+    """A line of the project note changed that has no field of its own in the database: for the log of the project only."""
+    import project_log                     # builds on this module
+    if _line(old) != _line(new):
+        k._log(project_log.NOTE_TYPE, pid, "geändert", label + " geändert", {label: _line(old)}, {label: _line(new)})
+
+
 def objective_from_note(k, pid, note):
     """The goal of a project stands in two places people look at: the pin board of the project note and the plan. The database is
     the source. A goal changed in the note since the last comparison is taken over, everything else is written into the note.
@@ -1605,7 +1670,9 @@ def objective_from_note(k, pid, note):
     if note != p["objective"]:
         first = seen is None and not p["objective"]
         if note and (first or (seen is not None and note != seen and p["objective"] == seen)) or (not note and seen and p["objective"] == seen):
-            # no entry in the log: the change was made in the note, and undoing it here would erase it there
+            # an entry of its own kind without undo: the change was made in the note, and undoing it here would erase it there
+            if not first:
+                note_log(k, pid, "Ziel des Projekts", p["objective"], note)
             k.db.execute("UPDATE project_plan SET objective = ?, changed = ? WHERE projekt_id = ?", (note, _now(), pid))
             p["objective"] = note
     k.db.execute("UPDATE project_plan SET objective_note = ? WHERE projekt_id = ? AND objective_note IS NOT ?", (p["objective"], pid, p["objective"]))
@@ -1703,7 +1770,7 @@ def view(k, project):
            "exists": bool(plan), "plan": dict(terms, contact=name((plan or {}).get("contact_id"))), "milestones": miles, "packages": packs, "categories": kinds, "goals": goals, "people": people, "suggestions": sugg,
            "meetings": [_meeting(r) for r in _rows(k, "SELECT * FROM termin WHERE projekt_id = ? AND geloescht IS NULL AND entfallen IS NULL AND quelle <> 'block' AND beginn >= ? "
                                                    "AND id NOT IN (SELECT termin_id FROM package_meeting) ORDER BY beginn LIMIT 60", pid, (dt.date.today() - dt.timedelta(days=30)).isoformat())]}
-    out["entries"] = [dict(r, person=name(r["person_id"])) for r in _rows(k, "SELECT t.*, w.name AS package, w.position AS place FROM time_entry t JOIN work_package w ON w.id = t.package_id "
+    out["entries"] = [dict(r, person=k.name_of("person", r["person_id"], deleted=True)) for r in _rows(k, "SELECT t.*, w.name AS package, w.position AS place FROM time_entry t JOIN work_package w ON w.id = t.package_id "
                                                                            "WHERE w.projekt_id = ? AND t.deleted IS NULL AND w.deleted IS NULL ORDER BY t.worked_on DESC, t.created DESC", pid)]
     out["log"] = [dict(r, owner=name(r["owner_id"])) for r in _rows(k, "SELECT * FROM log_entry WHERE projekt_id = ? AND deleted IS NULL ORDER BY status = 'closed', due_on IS NULL, due_on, number DESC", pid)]
     out["evaluations"] = _rows(k, "SELECT * FROM evaluation WHERE projekt_id = ? AND deleted IS NULL ORDER BY evaluated_on DESC, created DESC", pid)
@@ -1757,9 +1824,9 @@ def people_near(k, pid):
     return [{"name": r["name"], "organisation": k.name_of("organisation", r["organisation_id"]), "side": suggested_side(k, r, p["kunde_id"])} for r in k.rows("person") if r["organisation_id"] in orgs and r["id"] not in have][:12]
 
 
-def next_decision(v):
-    """The open decision with the nearest deadline."""
-    L = [x for x in v["log"] if x["kind"] == "decision" and x["status"] != "closed"]
+def next_decision(v, shown=False):
+    """The open decision with the nearest deadline. shown: only those released for the presentation."""
+    L = [x for x in v["log"] if x["kind"] == "decision" and x["status"] != "closed" and (x["shown"] or not shown)]
     x = min(L, key=lambda x: (x["due_on"] or "9", x["number"])) if L else None
     return {f: x[f] for f in ("id", "text", "due_on", "owner")} if x else None
 
@@ -1846,16 +1913,29 @@ def checks(v):
     return sorted(out, key=lambda x: x["rank"])
 
 
+def last_change(k, pid):
+    """What „Rückgängig“ takes back next: the latest change of the project, unless it is final or concerns a task. Tasks stand in the notes,
+    going further back than to them would take back something people no longer have in mind."""
+    r = k.db.execute("SELECT nr, text, aktion FROM protokoll WHERE typ = ? AND ref_id = ? AND zurueck IS NULL AND aktion <> 'zurückgenommen' ORDER BY nr DESC LIMIT 1", (LOG_TYPE, pid)).fetchone()
+    if not r or r["aktion"] in FINAL or k.db.execute("SELECT 1 FROM protokoll WHERE typ = 'aufgabe' AND nr > ? AND nachher IS NOT NULL AND zurueck IS NULL AND (instr(vorher, ?) OR instr(nachher, ?)) LIMIT 1",
+                                                     (r["nr"], '"%s"' % pid, '"%s"' % pid)).fetchone():
+        return None
+    return {"nr": r["nr"], "text": r["text"]}
+
+
 def short(k, name):
     """The facts the project page needs. "exists" says whether there is a plan yet."""
     _, r = k.find(name, "projekt")
     if not r:
         return None
+    import project_log                     # builds on this module
     v = view(k, r["id"])
     last = next((r for r in v["versions"] if r["kind"] == "offer" and r["status"] != "rejected"), None)
     return dict(v["summary"], strands=v["strands"], open_tasks=v["open_tasks"], facts=v["facts_now"], states=v["states"], contracts=v["contracts"], package_names={a["id"]: a["name"] for a in v["packages"]},
                 packages_open=[{f: a[f] for f in ("id", "number", "name", "status", "responsible", "starts_on", "ends_on", "strand_id", "waiting", "waiting_for", "priority")} for a in v["packages"] if a["status"] in ("open", "active")],
-                sides={x["name"]: x["side"] for x in v["people"]}, offer={f: last[f] for f in ("number", "version", "status", "issued_on", "valid_until")} if last else None, exists=v["exists"], project_id=r["id"], objective=v["plan"].get("objective") or "", goals=len(v["goals"]), suggestions=len(v["suggestions"]), checks=v["checks"][:3], decision=v["decision"], log=sum(x["status"] != "closed" for x in v["log"]),
+                sides={x["name"]: x["side"] for x in v["people"]}, offer={f: last[f] for f in ("number", "version", "status", "issued_on", "valid_until")} if last else None, exists=v["exists"], project_id=r["id"], objective=v["plan"].get("objective") or "", goals=len(v["goals"]), suggestions=len(v["suggestions"]), checks=v["checks"][:12], latest=project_log.latest(k, r["id"]), last=last_change(k, r["id"]), minutes=sum(t["minutes"] or 0 for t in v["entries"]),
+                ready=[{f: a[f] for f in ("id", "name")} for a in v["packages"] if a["status"] == "open" and not a["optional"] and all(x["status"] in ("done", "approved") for x in v["packages"] if x["id"] in a["after"])][:3],
+                decision=v["decision"], log=sum(x["status"] != "closed" for x in v["log"]),
                 milestones=[{f: m[f] for f in ("id", "name", "due_on", "reached_on", "original_due_on")} for m in v["milestones"]],
                 current=[{f: a[f] for f in ("id", "number", "name", "status", "responsible", "ends_on")} for a in v["packages"] if a["status"] in ("open", "active")][:4],
                 tasks={t["tid"]: a["name"] for a in v["packages"] for t in a["tasks"]},
@@ -1962,7 +2042,7 @@ def _day(iso):
 
 
 def _num(n):
-    return "" if n is None else ("%g" % round(n, 2)).replace(".", ",")
+    return "" if n is None else ("%.12g" % round(n, 2)).replace(".", ",")
 
 
 def _cell(s):
@@ -2006,7 +2086,7 @@ def _markdown_costs(v):
     bills = [r for r in v["invoices"] if r["status"] != "draft"]
     if bills:
         L += ["", "| Rechnung | Datum | Fällig am | Stand | Betrag netto |", "|---|---|---|---|---|"]
-        L += ["| %s |" % " | ".join(_cell(x) for x in (r["number"], _day(r["issued_on"]), _day(r["due_on"]), {"open": "offen", "part": "teilweise bezahlt", "late": "überfällig", "paid": "bezahlt", "cancelled": "storniert", "cancellation": "Stornorechnung", "settled": "in der Schlussrechnung"}[r["state"]], offer.money(r["net_cents"]))) for r in bills]
+        L += ["| %s |" % " | ".join(_cell(x) for x in (r["number"], _day(r["issued_on"]), _day(r["due_on"]), {"open": "offen", "part": "teilweise bezahlt", "late": "überfällig", "paid": "bezahlt", "refund": "zu erstatten", "cancelled": "storniert", "cancellation": "Stornorechnung", "settled": "in der Schlussrechnung"}[r["state"]], offer.money(r["net_cents"]))) for r in bills]
     return L
 
 

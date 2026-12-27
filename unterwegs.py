@@ -156,6 +156,15 @@ class Ablage:
         (d.get("geraete") or {}).pop(gid, None)
         self.schreib(d)
 
+    def angenommen(self, kennung):
+        """Kennung einer schon übernommenen Nachricht: Das Handy sendet erneut, wenn nur die Antwort verloren ging."""
+        return kennung in (self.lies().get("angenommen") or [])
+
+    def annehmen(self, kennung):
+        d = self.lies()
+        d["angenommen"] = ((d.get("angenommen") or []) + [kennung])[-2000:]
+        self.schreib(d)
+
     def schluessel(self, gid):
         g = self.geraete().get(gid)
         return b64u_dec(g["schluessel"]) if g else None
@@ -519,6 +528,7 @@ def eingang_lesen(key, geraet, blob):
     d = json.loads(entschluesseln(key, "eingang", geraet, blob).decode("utf-8"))
     if not isinstance(d, dict) or d.get("typ") not in ARTEN:
         raise ValueError("Unbekannte Nachricht")
+    d["msg_id"] = str(d.get("msg_id") or "")[:40]            # ältere Handy-Fassungen senden keine
     if d["typ"] in ("text", "audio"):
         d["zweck"] = d.get("zweck") if d.get("zweck") in ZWECKE else "diktat"
         t = d.get("termin") if isinstance(d.get("termin"), dict) else {}
@@ -534,7 +544,7 @@ def eingang_lesen(key, geraet, blob):
         d["mode"] = d.get("mode") if d.get("mode") in ("ok", "later", "task") else "ok"
         d["k"] = str(d.get("k") or "")[:200]
     if d["typ"] == "text":
-        d["text"] = str(d.get("text") or "").strip()[:20000]
+        d["text"] = str(d.get("text") or "").strip()       # nichts kürzen; die Größe begrenzt schon der Webspace (MAX_PAKET)
     if d["typ"] == "audio":
         mime = str(d.get("mime") or "").split(";")[0].strip().lower()
         d["endung"] = AUDIO_ENDUNG.get(mime, ".m4a")

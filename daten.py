@@ -19,10 +19,10 @@ from pathlib import Path
 
 import project_status
 
-TYPES = ("organisation", "person", "projekt", "termin", "notiz", "gespraech", "daily", "klaeren", "projektplan")
+TYPES = ("organisation", "person", "projekt", "termin", "notiz", "gespraech", "daily", "klaeren", "inbox", "projektplan")
 SKIP_DIRS = {".git", ".obsidian", ".trash", ".claude", "node_modules", "Papierkorb"}
 FM_RE = re.compile(r"^---\s*\n(.*?)\n---\s*(?:\n|$)", re.S)
-LINK_RE = re.compile(r"\[\[([^\]|#]+)(?:#[^\]|]*)?(?:\|([^\]]+))?\]\]")
+LINK_RE = re.compile(r"\[\[([^\]|#]+?)\\?(?:#[^\]|]*)?(?:\|([^\]]+))?\]\]")
 TASK_RE = re.compile(r"^(\s*)[-*]\s+\[(.)\]\s+(.*)$")
 DUE_RE = re.compile(r"📅\s*(\d{4}-\d{2}-\d{2})")
 SCHED_RE = re.compile(r"⏳\s*(\d{4}-\d{2}-\d{2})")
@@ -200,6 +200,7 @@ class Index:
         self.decisions = []
         self.sections = []    # Abschnitte aus Daily Notes
         self.issues = []
+        self.stems = None     # Dateinamen ohne Endung, erst beim ersten Verweis im Text
         self.kal = []         # Kalendertermine mit Zuordnung aus der Datenbank (haben keine eigene Datei)
         self._load()
         self._resolve()
@@ -254,6 +255,12 @@ class Index:
         if not L and n.startswith("!"):   # Projekt-Hauptnotiz „! Name“ (Vault-Aufbau): Verweis auf die Datei meint das Projekt
             L = [r for r in self.names.get(key(n.lstrip("! ")), []) if not typ or self.items[r]["typ"] == typ]
         return self.items[L[0]] if len(L) == 1 else None
+
+    def _known(self, link, name):
+        """Führt ein Verweis im Text zu einem Eintrag, einer Notiz oder einer anderen Datei (Bild, PDF)?"""
+        if self.stems is None:
+            self.stems = {key(Path(r).stem) for r in self.items}
+        return key(name) in self.names or key(name.lstrip("! ")) in self.names or key(name) in self.stems or bool(re.search(r"\.[A-Za-z][A-Za-z0-9]{1,4}$", name)) or len(link) < 200 and any((self.root / (link.strip() + x)).exists() for x in ("", ".md"))
 
     def _ref(self, it, field, typ):
         """Liest einen Verweis aus dem Frontmatter; meldet leere oder unbekannte Ziele."""
@@ -357,9 +364,17 @@ class Index:
         # Schnellprüfungen vor den regulären Ausdrücken: die meisten Zeilen sind Fließtext (Neuaufbau schneller)
         lines = it["body"].split("\n")
         head, head_link, sec, section = "", None, None, None
-        in_log = False
+        in_log, seen, code = False, set(), False
         for i, line in enumerate(lines):
             no = i + it["off"]
+            if line.startswith("```"):
+                code = not code
+            if "[[" in line and not code and not line.startswith("#") and it["typ"] in ("projekt", "daily", "notiz", "gespraech", "termin") and not vault_layout():
+                for m in LINK_RE.finditer(line):
+                    n = link_target(m.group(1))
+                    if n and key(n) not in seen and not self._known(m.group(1), n):
+                        seen.add(key(n))
+                        self._issue("leer", "Verweis ins Leere: %s" % n, it["rel"], line=no, target=n)
             hm = _HEAD_RE.match(line) if line.startswith("#") else None
             if hm:
                 head = hm.group(2).strip()
@@ -510,11 +525,9 @@ class Index:
                     self.items[L[0]]["name"] if key(self.items[L[0]]["name"]) == k else k, ", ".join(self.items[r]["name"] for r in L)), L[0])
         # Sehr ähnliche Personennamen (Tippfehler, andere Schreibweise)
         pers = sorted((it for it in self.items.values() if it["typ"] == "person"), key=lambda x: x["name"])
-        for a in range(len(pers)):
-            for b in range(a + 1, len(pers)):
-                if _similar(pers[a]["name"], pers[b]["name"]):
-                    self._issue("aehnlich", "Ähnliche Namen, vielleicht dieselbe Person: %s / %s" % (pers[a]["name"], pers[b]["name"]),
-                                pers[b]["rel"], target=pers[a]["name"])
+        for a, b in _similar_pairs([p["name"] for p in pers]):
+            self._issue("aehnlich", "Ähnliche Namen, vielleicht dieselbe Person: %s / %s" % (pers[a]["name"], pers[b]["name"]),
+                        pers[b]["rel"], target=pers[a]["name"])
         for it in self.items.values():
             t = it["typ"]
             if not t:
@@ -630,11 +643,10 @@ class Index:
 
     def project_row(self, rel):
         p = self.items[rel]
-        open_ = [t for t in self.tasks if t["projekt"] == rel and not t["done"]]
         nxt = sorted((self.items[t]["datum"], self.items[t]["name"]) for t in p["termine"] if self.items[t]["datum"][:10] >= self.today)
         nxt = sorted(nxt + [(t["datum"], t["name"]) for t in self.kal if t["projekt"] == rel and t["datum"][:10] >= self.today])
         return {"rel": rel, "name": p["name"], "phase": p["phase"], "kunde": self.items[p["kunde"]]["name"] if p.get("kunde") else "",
-                "dir": p["dir"], "offen": len(open_), "letzter": p.get("letzter"),
+                "dir": p["dir"], "letzter": p.get("letzter"),
                 "naechster": {"datum": nxt[0][0], "titel": nxt[0][1]} if nxt else None}
 
     def project_view(self, rel):
@@ -709,6 +721,23 @@ def _similar(a, b):
             cur.append(min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (ca != cb)))
         prev = cur
     return prev[-1] <= 2
+
+
+def _similar_pairs(names):
+    """Alle Paare (a, b) ähnlicher Namen. Jeden mit jedem zu vergleichen dauert bei 1.500 Kontakten 20 Sekunden, und das nach
+    jeder Änderung. Zwei Namen mit Abstand höchstens 2 werden gleich, wenn man in beiden höchstens zwei Zeichen weglässt:
+    Nur was so zusammenfällt, wird genau verglichen."""
+    same = {}
+    for i, n in enumerate(names):
+        k = key(n)
+        short = {k}
+        if len(k) >= 8:
+            one = {k[:x] + k[x + 1:] for x in range(len(k))}
+            short |= one | {s[:x] + s[x + 1:] for s in one for x in range(len(s))}
+        for s in short:
+            same.setdefault(s, []).append(i)
+    pairs = {(a, b) for L in same.values() if len(L) > 1 for n, a in enumerate(L) for b in L[n + 1:]}
+    return sorted(p for p in pairs if _similar(names[p[0]], names[p[1]]))
 
 
 def load(root, today=None):

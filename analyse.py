@@ -6,6 +6,7 @@ import datetime as dt
 import os
 import re
 import threading
+import time
 import traceback
 from collections import Counter, defaultdict
 from pathlib import Path
@@ -18,7 +19,6 @@ import project_status
 
 SKIP_DIRS = {".obsidian", ".trash", ".git", ".agents", "node_modules"}
 LINK_RE = re.compile(r"\[\[([^\]|#^]+)(?:[#^][^\]|]*)?(?:\|[^\]]*)?\]\]")
-TAG_RE = re.compile(r"(?:^|\s)#([A-Za-zÄÖÜäöüß][\wÄÖÜäöüß/-]{1,40})")
 DATE_RE = re.compile(r"(\d{4}-\d{2}-\d{2})")
 OK_RE = re.compile(r"^\s*[-*+] \[[xX]\]\s+(.+?)\s*✅\s*(\d{4}-\d{2}-\d{2})", re.M)
 _cache = {"key": None, "data": None}
@@ -118,6 +118,7 @@ def build(vault: Path, cfg, stand=0):
         alt = _cache["data"] if _cache["key"] == key else None
     if alt:      # Notizen unverändert: nur Dokumente und Tageswechsel der Arbeitsbilanz nachziehen
         return dict(alt, bilanz=_bilanz(vault, alt["notes"], cfg))
+    begun = time.time()      # ab hier wird gelesen: was danach gespeichert wurde, kennt diese Auswertung noch nicht
     try:
         insts = c.load_institutions(vault)
     except Exception:
@@ -139,15 +140,14 @@ def build(vault: Path, cfg, stand=0):
         for o in kd["orgs"]:
             orgn[o["name"]] |= {a.lower() for a in o["alias"] if len(a) >= 4}
     palias = {p["name"]: [a.lower() for a in p["alias"] if len(a) >= 6] for p in kd["projects"]} if kd else {}
-    hide = {_norm_tag(t) for t in ("daily", "archiv", "meeting", "todo", "notiz", "projekt", "gespraech", "gespräch", "zusage", "hold")}
     notes, by_stem = [], {}
     for p, rel, mt in files:
         text = c.read(p)
         fm, body = c.frontmatter(text)
         title = p.stem
         tags = {_norm_tag(t) for t in c.as_list(fm.get("tags")) if isinstance(t, str)}
-        tags |= {_norm_tag(t) for t in TAG_RE.findall(body) if not re.fullmatch(r"[\d/-]+", t)}
-        tags = {t for t in tags if t and t not in hide and not t.startswith("status/")}
+        tags |= {_norm_tag(t) for t in c.text_tags(body)}
+        tags = {t for t in tags if t and t not in c.CONTROL_TAGS and not t.startswith("status/")}
         kont = {str(x).strip().strip("[]") for x in c.as_list(fm.get("kontakte")) + c.as_list(fm.get("teilnehmer")) + c.as_list(fm.get("personen")) if str(x).strip()}
         kont = {heute.get(x.lower(), x) for x in kont}
         bl = body.lower()
@@ -189,7 +189,7 @@ def build(vault: Path, cfg, stand=0):
             if tgt and tgt != n["id"]:
                 edges[tuple(sorted((n["id"], tgt)))] += 1
     data = {"notes": notes, "edges": [[a, b, w] for (a, b), w in edges.items()], "people": sorted(people),
-            "kunden": sorted({n["ku"] for n in notes if n["ku"]}), "built": dt.datetime.now().isoformat(timespec="seconds"), "kern": kd}
+            "kunden": sorted({n["ku"] for n in notes if n["ku"]}), "built": dt.datetime.now().isoformat(timespec="seconds"), "begun": begun, "kern": kd}
     # Daily Notes: Kunden und Projekte über Links und Erwähnung im Text zuordnen
     hubs = {n["id"]: n for n in notes if n["k"] == "projekt"}
     kshort = {k: re.sub(r"\s*\(.*?\)", "", k).strip().lower() for k in data["kunden"]}

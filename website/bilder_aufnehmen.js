@@ -3,7 +3,8 @@
    node website/bilder_aufnehmen.js <adresse> <de|en> <zielordner> [name,name …]
 
    Vorher den Beispiel-Workplace mit --daten anlegen und server.py darauf starten (BRIEFING_DATA). Die Uhr des Servers steht
-   dabei über libfaketime auf Freitag, 18.12.2026, 10:25 Uhr (FAKETIME="@2026-12-18 10:25:30"), damit Termin und Vorbereitung passen.
+   dabei über libfaketime auf Freitag, 18.12.2026, 10:25 Uhr (FAKETIME="@2026-12-18 10:25:30"), damit Termin und Vorbereitung passen. FAKETIME_DONT_FAKE_MONOTONIC=1 gehört dazu,
+   sonst bleiben Anfragen im Server stehen.
    Die Handy-Bilder kommen aus handy_bilder.js, Zeitreise, Projektweg und Spiel samt Schleifen aus record_loops.js. */
 const {chromium} = require("playwright"), path = require("path"), fs = require("fs");
 const [URL_, L, ZIEL, NUR] = process.argv.slice(2);
@@ -59,6 +60,7 @@ const plan = async de => { const save = async (table, data, id) => (await API("/
         for(const [n, m, a, b, d, s] of A){ last = await save("work_package", {name: n, milestone_id: m, starts_on: a, ends_on: b, planned_days: d, status: s, responsible_id: who[i++ % who.length] || null, done_when: t("Abnahme liegt vor", "Accepted"), after: last ? [last] : []}) }
         const n = (await API("/api/v3/plan", {op: "view", project: name}));
         for(const x of n.loose.slice(0, 3)) await API("/api/v3/plan", {op: "link", project: name, tid: x.tid, package: n.packages[2].id}); if(n.meetings[0]) await API("/api/v3/plan", {op: "meeting", project: name, id: n.meetings[0].id, package: n.packages[2].id}) }
+  for(const x of ["Datenplattform", "Rahmenvertrag", "Strategie 2030"]) await API("/api/v2/wp/act", {op: "pin_project", project: x});   /* Favoritenreihe */
   const n = await API("/api/v3/plan", {op: "view", project: name}); if(n.log.length) return;
         await save("project_plan", {day_rate_cents: 95000, vat_percent: 19, background: t("Drei Standorte führen eigene Listen, Zahlen stimmen selten überein.", "Three sites keep their own lists, the figures rarely match."), objective: t("Alle Standorte arbeiten mit denselben Zahlen.", "All sites work with the same figures."), offer_valid_until: "2027-01-31"});
         const S = [t("Daten", "Data"), t("Daten", "Data"), t("Technik", "Technology"), t("Technik", "Technology"), t("Einführung", "Rollout")], R = [t("Verzeichnis aller Datenquellen", "Directory of all data sources"), t("Abgestimmtes Datenmodell", "Agreed data model"), t("Schnittstelle im Testbetrieb", "Interface in test operation"), t("Dashboard mit sechs Kennzahlen", "Dashboard with six key figures"), t("Bericht mit Empfehlungen", "Report with recommendations")]; for(const [i, a] of n.packages.entries()) await save("work_package", {strand: S[i], result: R[i], done_when: t("Die Projektleitung hat das Ergebnis freigegeben", "The project lead has approved the result")}, a.id);
@@ -96,7 +98,7 @@ fs.mkdirSync(ZIEL, {recursive: true});
   const start = async p => { await p.goto(URL_ + "/"); await p.waitForFunction(() => { try { return !!S && document.querySelector("#ldr").classList.contains("off") } catch(e){ return false } }, null, {timeout: 40000}); await ruhe(p); await p.evaluate(() => dlgCloseNow()) };   // Neuerungen nach dem ersten Start wegklicken
   let p = await neu(); await start(p);
   if(L !== "de"){ await p.evaluate(l => API("/api/settings", {app: {lang: l}}), L); await start(p) }   // teststand.py stellt die Sprache auf Deutsch zurück
-  const PLAN = {projektplan: ["run", "board"], projektangebot: ["offer", "document"], reporting: ["billing", "effort"], billing: ["billing", "invoices"]};   /* Reiter der Projektseite, darin die Seite */
+  const PLAN = {projektplan: ["board", "board"], projektangebot: ["order", "document"], reporting: ["billing", "effort"], billing: ["billing", "invoices"]};   /* Reiter der Projektseite, darin die Seite */
   if(["wp", "contracts", "projektbild", "documents", "st-controlling", ...Object.keys(PLAN)].some(will)){ await p.goto(URL_ + "/project?name=Datenplattform"); await p.waitForFunction(() => { try { return !!V } catch(_){ return false } }); await p.evaluate(plan, L === "de"); await p.evaluate(billing, L === "de"); await start(p) }
   for(const [n, [s, f, a]] of Object.entries(B)) if(will(n)){ if(s) await p.evaluate(x => go(x), s); await ruhe(p); if(f){ await p.evaluate(f, a); await ruhe(p) } if(n === "heute" || n === "bilanz") await p.waitForFunction(() => hvB(), null, {timeout: 60000}).then(() => p.waitForTimeout(400));
     if(n === "start"){ await start(p); await p.waitForFunction(() => hvB(), null, {timeout: 60000}); await foto(p, n); await p.evaluate(async () => { ACT.rgEnde(); await API("/api/v2/setup/beispiel/ende", {}); await load(true) }); continue }

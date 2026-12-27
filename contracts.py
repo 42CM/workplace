@@ -129,6 +129,11 @@ def put_plan_fields(k, e, pid, values):
         fixed = mine["billing_type"] == "fixed"
         if fixed != (c["kind"] in BY_FIXED_PRICE):
             new["kind"] = "fixed" if fixed else "time"
+    if "expenses_cents" in new and (new["expenses_cents"] or 0) != (c["expenses_cents"] or 0) and not e.agreed and locked(k, c):
+        raise k.Error("Die Nebenkosten sind mit dem Kunden vereinbart. Ergänze sie als Preis eines Pakets in einem Änderungsantrag.")
+    offered, until = new.get("offer_date", c["offer_date"]), new.get("offer_valid_until", c["offer_valid_until"])
+    if ("offer_date" in new or "offer_valid_until" in new) and offered and until and until < offered:
+        raise k.Error("„Gültig bis“ liegt vor dem Angebotsdatum.")
     if new:
         e.put("contract", {"id": c["id"]}, new)
     if "day_rate_cents" in mine:

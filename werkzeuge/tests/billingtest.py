@@ -18,6 +18,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 import change_requests as C  # noqa: E402
 import consistency  # noqa: E402
 import contracts  # noqa: E402
+import controlling  # noqa: E402
 import evidence as N  # noqa: E402
 import invoices as I  # noqa: E402
 import kern as K  # noqa: E402
@@ -317,6 +318,7 @@ def framework():
     w.book(b, 240, -1, "Kim Muster", rate_id=junior)
     v = w.view()
     assert {t["package"]: t["cents"] for t in v["entries"]} == {"Erstes": 96000, "Zweites": 36000}, v["entries"]
+    assert [r["agreed_cents"] for r in controlling.plan_actual(contracts.overview(k, P.view))] == [1000000]         # the sums of the call-offs
     i1 = I.create(k, w.p, x, "time")
     s = I.show(k, w.p, i1, SENDER, NUMBERS)
     assert s["content"]["buyer"]["name"] == "Zentrale Vergabestelle" and s["content"]["order_number"] == "Abruf 1" and s["limit"]["left_cents"] == 404000, s
@@ -339,6 +341,15 @@ def proofs():
     assert not [r for r in w.view()["evidence"] if r["id"] == e]
     k.undo(k.db.execute("SELECT max(nr) FROM protokoll").fetchone()[0])
     assert [r for r in w.view()["evidence"] if r["id"] == e][0]["here"] == [c] and f
+    last = lambda text: k.db.execute("SELECT max(nr) FROM protokoll WHERE text LIKE ?", (text,)).fetchone()[0]
+    N.use(k, w.p, e, c, False)
+    off = last("Nachweis gehört nicht mehr%")
+    N.remove(k, e)
+    k.undo(off)                     # the evidence is gone by now, so its link stays away
+    w.good()
+    g = N.save(k, {"name": "Bürgschaft", "kind": "guarantee"})
+    N.use(k, w.p, g, c)
+    k.undo(last("Nachweis angelegt: Bürgschaft"))
     w.good()
 
 
@@ -566,7 +577,67 @@ def crash():
     w.good()
 
 
-STORIES = (words, numbers, by_hours, fixed_price, by_packages, framework, proofs, final_by_hours, final_by_packages, final_fixed_price, final_call_off, cancel_interim, draft_follows, crash)
+def one_amount():
+    """Payments and packages are two ways to bill one fixed price: together they never exceed the agreed amount, neither in a draft nor when issued."""
+    w = Case()
+    k, c = w.k, w.main(kind="fixed")
+    a = w.set("work_package", {"name": "Analyse", "price_cents": 1000000, "status": "done"})
+    w.set("work_package", {"name": "Konzept", "price_cents": 1000000, "status": "done"})
+    w.set("work_package", {"name": "Schulung", "price_cents": 100000, "status": "done", "optional": True})
+    for n in ("Zwischenstand", "Abnahme"):
+        w.set("milestone", {"name": n, "due_on": day(0), "payment_percent": 50, "reached_on": day(0)})
+    offered = lambda source: sum(x["price_cents"] for x in I.propose(k, w.view(), c, source)["lines"])
+    draft = I.create(k, w.p, c, "packages", keys=[a])
+    pay = I.create(k, w.p, c, "payments")
+    line = I._lines(k, pay)[0]
+    assert line["price_cents"] == 1000000 and offered("payments") == 0 and offered("packages") == 100000, (line, offered("payments"), offered("packages"))
+    w.issue(draft)
+    k.db.execute("UPDATE invoice_line SET price_cents = 2000000 WHERE id = ?", (line["id"],))   # as an older version could have stored it
+    raises(k, "10.000,00 € statt 20.000,00 €", I.issue, k, w.p, pay, SENDER, NUMBERS)
+    k.db.execute("UPDATE invoice_line SET price_cents = 1000000 WHERE id = ?", (line["id"],))
+    w.issue(pay)
+    assert offered("payments") == 0 and offered("packages") == 100000
+    w.good()
+
+
+def one_amount_changed():
+    """After all payments are billed the client agrees to one more package: exactly this one is offered, the others only instead of it."""
+    w = Case()
+    k, c = w.k, w.main(kind="fixed")
+    P.save(k, w.p, "project_plan", {"expenses_cents": 50000})
+    old = [w.set("work_package", {"name": n, "price_cents": 500000, "status": "done"}) for n in ("Analyse", "Konzept")]
+    part = I.create(k, w.p, c, "packages", keys=[old[0], "side"])
+    assert not I.moved(k, w.view(), P._row(k, "invoice", {"id": part})), "Nebenkosten für den Gesamtpreis gehalten"
+    I.drop(k, w.p, part)
+    for n in ("Zwischenstand", "Abnahme"):
+        w.set("milestone", {"name": n, "due_on": day(0), "payment_percent": 50, "reached_on": day(0)})
+    w.issue(I.create(k, w.p, c, "payments"))
+    assert not I.propose(k, w.view(), c, "all")["lines"]          # nothing left, neither packages nor extra costs
+    r = C.create(k, w.p, "Zweite Schnittstelle", c)
+    C.change(k, w.p, r, "work_package", "new", {"name": "Schnittstelle", "price_cents": 80000})
+    C.set_status(k, w.p, r, "accepted", "", "Erika Musterfrau")
+    new = next(a["id"] for a in w.view()["packages"] if a["name"] == "Schnittstelle")
+    w.set("work_package", {"status": "done"}, new)
+    L = {x["key"]: x for x in I.propose(k, w.view(), c, "packages")["lines"]}
+    assert [i for i, x in L.items() if x["chosen"]] == [new] and L[new]["price_cents"] == 80000 and L[old[0]]["price_cents"] == 80000, L
+    raises(k, "800,00 € mehr als vereinbart", I.create, k, w.p, c, "packages", keys=[old[0], new])
+    w.issue(I.create(k, w.p, c, "packages"))
+    assert not I.propose(k, w.view(), c, "packages")["lines"] and w.view()["finance"]["contracts"][0]["billed_cents"] == 1130000
+    # a contract of its own with a rate per hour only: a day costs its hours, in the proposal and in a change request
+    d = w.set("contract", {"name": "Zweiter Auftrag", "kind": "packages"})
+    w.set("rate", {"contract_id": d, "unit": "hour", "cents": 10000})
+    a = w.set("work_package", {"name": "Workshop", "planned_days": 2, "status": "done", "contract_id": d})
+    C.create(k, w.p, "Mehr Tage", d)
+    assert I.propose(k, w.view(), d, "packages")["net_cents"] == 160000 == next(x for x in w.view()["changes"] if x["title"] == "Mehr Tage")["before"]["net_cents"] and a
+    # booked days of 8 hours do not get into a contract with days of 7 hours, not by way of a package above either
+    w.set("contract", {"minutes_per_day": 420}, d)
+    b = w.set("work_package", {"name": "Einzeln", "billing": "none"})
+    w.book(b, 240)
+    raises(k, "Arbeitstag anders lang", w.set, "work_package", {"parent_id": a}, b)
+    w.good()
+
+
+STORIES = (one_amount, one_amount_changed, words, numbers, by_hours, fixed_price, by_packages, framework, proofs, final_by_hours, final_by_packages, final_fixed_price, final_call_off, cancel_interim, draft_follows, crash)
 
 if __name__ == "__main__":
     a = argparse.ArgumentParser()

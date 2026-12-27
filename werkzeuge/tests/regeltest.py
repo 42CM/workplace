@@ -24,6 +24,7 @@ import aufgaben  # noqa: E402
 import beispiel  # noqa: E402
 import bilanz  # noqa: E402
 import cockpit as c  # noqa: E402
+import consistency  # noqa: E402
 import controlling  # noqa: E402
 import daten  # noqa: E402
 import einrichtung  # noqa: E402
@@ -78,8 +79,23 @@ class AeltereAufgaben(Basis):
         self.notiz("Tage/2026-01-05.md", "# Tag\n\n- [ ] ohne Datum\n- [ ] mit Frist 📅 2026-12-30\n- [x] fertig\n- [ ] weg #archiv\n")
         self.notiz("Tage/2026-12-20.md", "# Tag\n\n- [ ] frisch\n")
         alt, neu = c.load_daily(self.v, dt.date(2026, 12, 22), {"daily_todo_days": 21})
-        self.assertEqual((alt["alt"], [x["text"] for x in alt["todos"]]), (1, ["mit Frist"]))
-        self.assertEqual((neu["alt"], len(neu["todos"])), (0, 1))
+        self.assertEqual(([x["text"] for x in alt["alt"]], [x["text"] for x in alt["todos"]]), (["ohne Datum"], ["mit Frist"]))
+        self.assertEqual((neu["alt"], len(neu["todos"])), ([], 1))
+
+
+class MissingFollowups(unittest.TestCase):
+    """Heute: „Notiz zum Termin“ für vergangene Termine ohne Daily Note, mit eigenem Eintrag je Termin."""
+    def ev(self, start, **k):
+        return {"title": "Gespräch", "start": start, "meeting": True, "recurring": False, **k}
+
+    def test_same_title_and_existing_note(self):
+        E = [self.ev("2026-12-30T09:00"), self.ev("2026-12-30T14:00"), self.ev("2026-12-30T16:00", followup="Notiz.md"), self.ev("2026-12-29T09:00", recurring=True)]
+        out = c.missing_followups(E, [], dt.date(2027, 1, 1))
+        self.assertEqual([(x["date"], [m["start"][11:] for m in x["meetings"]]) for x in out], [("2026-12-30", ["09:00", "14:00"])])
+
+    def test_window_and_daily(self):
+        E = [self.ev(f"2026-12-{d}T09:00") for d in ("23", "24", "26", "28")]
+        self.assertEqual([x["date"] for x in c.missing_followups(E, [{"date": "2026-12-28"}], dt.date(2026, 12, 31))], ["2026-12-24"])
 
 
 class Einrichten(unittest.TestCase):
@@ -127,6 +143,21 @@ class Events(Basis):
         z = [x for x in c.read(self.v / c.EV_FILE).splitlines() if "Fachtag" in x]
         self.assertEqual(len(z), 1)
         self.assertIn("| %s |" % a, z[0])
+
+    def test_change_status_without_link(self):
+        self.notiz(c.EV_FILE, "# Events\n\n## Veranstaltungen\n\n| Von | Bis | Veranstaltung | Ort | Status | Link |\n|---|---|---|---|---|---|\n")
+        a, b = sorted(c.EV_STATUS)[:2]
+        for day, status in (("2027-01-10", a), ("2027-01-10", b), ("2027-02-10", a)):
+            c.event_add(self.v, {"von": day, "title": "Fachtag Beispiel", "link": ""}, status)
+        z = [x for x in c.read(self.v / c.EV_FILE).splitlines() if "Fachtag" in x]
+        self.assertEqual(len(z), 2)             # gleicher Titel an einem anderen Tag ist eine andere Veranstaltung
+        self.assertIn("| %s |" % b, z[0])
+
+
+class TextTags(unittest.TestCase):
+    def test_running_text_only(self):
+        body = "# Tag\n\nTreffen zu #Digitalisierung und #digitalisierung.\n\n## #Kopf\n\n```\n#code\n```\n`#kurz` [x](https://example.org/#anker) #zusage #archiv #2026\n"
+        self.assertEqual(c.text_tags(body), ["Digitalisierung"])
 
 
 class Aufraeumen(Basis):
@@ -742,6 +773,43 @@ class Handy(unittest.TestCase):
         d = unterwegs.eingang_lesen(key, "g", blob)
         self.assertEqual((d["zweck"], d["projekt"], d["person"]), ("notiz", "Lange Projektbezeichnung", ""))
 
+    def test_wiederholung_und_fehler_beim_uebernehmen(self):
+        """Jede Nachricht vom Handy kommt genau einmal an; scheitert das Eintragen, bleibt sie im Datenordner."""
+        key, taken, logs, box = b"k" * 32, [], [], {}
+        try:
+            pack = lambda d: unterwegs.verschluesseln(key, "eingang", "g", json.dumps(d).encode())
+            box.update({"1": pack({"typ": "text", "text": "Neu", "msg_id": "m1"}), "2": pack({"typ": "text", "text": "Neu", "msg_id": "m1"}),
+                        "3": pack({"typ": "text", "text": "Alt" * 9000}), "4": pack({"typ": "text", "text": "Fehler", "msg_id": "m4"})})
+        except RuntimeError as ex:
+            self.skipTest(str(ex))
+        fail_ack = {"3"}
+
+        def call(url, a, body=None, token="", timeout=0):
+            if a == "pc_eingang":
+                return {"pakete": [{"geraet": "g", "id": k} for k in sorted(box)]}
+            if a == "pc_holen":
+                return {"paket": box[body["id"]]}
+            if body["id"] in fail_ack:
+                fail_ack.clear()
+                raise unterwegs.Fehler("Keine Verbindung")
+            box.pop(body["id"])
+
+        def take(cfg, gid, pid, d):
+            if d["text"] == "Fehler":
+                raise RuntimeError("Platte voll")
+            taken.append(d["text"])
+        with tempfile.TemporaryDirectory() as tmp:
+            store = unterwegs.Ablage(Path(tmp))
+            store.schreib({"geraete": {"g": {"schluessel": unterwegs.b64u(key)}}})
+            with mock.patch.multiple(server, UW_ABLAGE=store, DATA_DIR=Path(tmp), uw_verarbeiten=take, mobil_log=logs.append, ui_refresh_soon=lambda: None), \
+                    mock.patch.object(unterwegs, "aufruf", call), mock.patch.object(server.traceback, "print_exc"):
+                with self.assertRaises(unterwegs.Fehler):
+                    server.uw_eingang({}, "", "")
+                server.uw_eingang({}, "", "")
+            self.assertEqual((taken, box), (["Neu", "Alt" * 9000], {}))
+            self.assertEqual((Path(tmp) / "unterwegs/ton/beiseite/4.txt").read_text(encoding="utf-8"), "Fehler")
+            self.assertIn("unterwegs/ton/beiseite", logs[0])
+
     def test_personen(self):
         L = unterwegs._personen([{"name": "Erika Musterfrau", "org": "Stadt Musterstadt", "telefon": "0000 1", "email": "e@example.org", "letzter": "2026-12-01"},
                                  {"name": "Alex Beispiel", "orgs": [{"name": "Muster GmbH"}, {"name": "Verein Beispiel"}]},
@@ -1036,6 +1104,100 @@ class Datenbank(Basis):
         self.assertEqual((self.k.aufgabe("A-3")["text"], self.k.aufgabe("A-3")["frist"]), ("Alt", ""))
         self.assertTrue((K.db_path(self.v).with_name("kern vor 2.0.91.db")).exists())
 
+    def _followups(self, events, projekte=(("Strategie", A + "/! Strategie.md"),)):
+        E = [dict({"title": t, "start": "2026-12-20T" + h, "end": "2026-12-20T" + h, "project": p, "meeting": True, "talk": False}) for t, h, p in events]
+        c.find_followups(self.v, E, [{"name": n, "path": pf, "is_dir": True} for n, pf in projekte], "2026-12-14", "2026-12-21T08:00")
+        return [Path((e.get("followup") or {"path": ""})["path"]).name for e in E]
+
+    def test_followup_belongs_to_one_meeting(self):
+        """Zwei Termine eines Projekts am selben Tag: Jeder findet nur seine eigene Gesprächsnotiz."""
+        two = [("Rückblick Strategie", "09:00", "Strategie"), ("Abstimmung: Quellen/Daten", "11:00", "Strategie")]
+        with mock.patch.object(c, "load_projects", lambda *a: [{"name": "Strategie", "is_dir": True, "dir": A}]):
+            new = lambda title, start, project="Strategie": Path(c.create_followup(self.v, project, title, "2026-12-20", [], "", "2026-12-20T" + start)[0]).name
+            self.notiz(A + "/! Strategie.md", "# Strategie\n")
+            self.assertEqual(self._followups(two), ["", ""])
+            first = new(*two[0][:2])
+            self.assertEqual(self._followups(two), [first, ""])
+            second = new(*two[1][:2])
+            self.assertEqual(self._followups(two), [first, second])
+            self.assertNotEqual(first, second)
+            same = [("Sprechstunde", "09:00", "Strategie"), ("Sprechstunde", "14:00", "Strategie")]
+            self._followups(same)
+            late = new("Sprechstunde", "14:00")
+            self.assertEqual(self._followups(same), ["", late])
+            early = new("Sprechstunde", "09:00")
+            self.assertEqual(self._followups(same), [early, late])
+            self._followups([("Gespräch Erika Musterfrau", "10:00", None)])
+            inbox = new("Gespräch Erika Musterfrau", "10:00", "")
+            self.assertEqual(self._followups([("Gespräch Erika Musterfrau", "10:00", None)]), [inbox])
+            self.assertEqual(self._followups([("Gespräch Erika Musterfrau", "10:00", "Strategie")]), [inbox])      # das Projekt kam erst später dazu
+
+    def test_followup_of_older_notes(self):
+        """Vorhandene Notizen mit eigenem Namen gelten weiter, wenn sie nur zu einem Termin gehören können."""
+        self.notiz(A + "/Gespräche/2026-12-20 Notizen vom Vormittag.md", "x")
+        one, two = ("Rückblick Strategie", "09:00", "Strategie"), ("Abstimmung Quellen", "11:00", "Strategie")
+        self.assertEqual(self._followups([one]), ["2026-12-20 Notizen vom Vormittag.md"])
+        self.assertEqual(self._followups([one, two]), ["", ""])
+        self.notiz(A + "/Gespräche/2026-12-20 Abstimmung Quellen und Daten.md", "x")
+        self.assertEqual(self._followups([one, two]), ["", "2026-12-20 Abstimmung Quellen und Daten.md"])
+
+    def test_booked_person_and_client_stay(self):
+        """Wer Stunden gebucht hat oder als Auftraggeber eingetragen ist, wird nicht gelöscht, auch nicht über das Zurücknehmen."""
+        kim, org = self.k.save("person", {"name": "Kim Probe"}), self.k.save("organisation", {"name": "Institut Quer", "art": "partner"})
+        pack = pp.save(self.k, "Strategie", "work_package", {"name": "Analyse"})
+        pp.save(self.k, "Strategie", "time_entry", {"package_id": pack, "person_id": kim, "worked_on": "2026-12-01", "minutes": 60, "activity": "Beratung"})
+        contract = pp.save(self.k, "Strategie", "contract", {"name": "Hauptauftrag", "client_id": org})
+        nr = lambda rid: self.k.db.execute("SELECT nr FROM protokoll WHERE ref_id = ? ORDER BY nr LIMIT 1", (rid,)).fetchone()[0]
+        for typ, rid, says in (("person", kim, "ehemalig"), ("organisation", org, "Auftrag Hauptauftrag")):
+            with self.assertRaisesRegex(K.KernFehler, says):
+                self.k.delete(typ, rid)
+            with self.assertRaisesRegex(K.KernFehler, says):
+                self.k.undo(nr(rid))
+            self.assertFalse(self.k.get(typ, rid)["geloescht"])
+        self.k.delete("person", kim, force=True)        # Bestand: so gelöscht vor 2.5.0
+        self.assertEqual([e["person"] for e in pp.view(self.k, "Strategie")["entries"]], ["Kim Probe"])
+        self.assertTrue(contract)
+
+    def test_check_finds_every_reference(self):
+        kim = self.k.save("person", {"name": "Kim Probe"})
+        put = lambda t, d: pp.save(self.k, "Strategie", t, d)
+        put("project_plan", {"contact_id": kim, "objective": "Ziel"})
+        put("team_member", {"person_id": kim})
+        put("indicator", {"goal_id": put("goal", {"text": "Zieltext"}), "name": "Quote", "collected_by": kim})
+        self.k.delete("person", kim)
+        found = [x for x in consistency.run(self.k) if x["art"] == "verweis"]
+        self.assertEqual(len(found), 3, found)
+        for x in found:
+            t = x["tun"]
+            consistency.clear_links(self.k) if t["op"] == "clear_links" else consistency.release(self.k, "Strategie", t["table"], t["id"], t["field"])
+        self.assertEqual([x for x in consistency.run(self.k) if x["art"] == "verweis"], [])
+
+    def test_meeting_title_keeps_all_characters(self):
+        title = 'Jour fixe: Plan 2026/27 "Kern"? | <neu>'
+        rid = self.k.save("termin", {"titel": title, "beginn": "2026-12-21T10:00"})
+        self.assertEqual(self.k.get("termin", rid)["titel"], title)
+        self.assertIn("Termine/2026/2026-12-21 1000 Jour fixe Plan 2026-27 Kern neu.md", self.k._want())
+        self.k.block_neu("2026-12-23", "09:00", "10:30", 'Arbeitsblock: Strategie · Preis < 5 "neu"', "", "Strategie")
+        self.assertEqual(self.k.bloecke()[0]["title"], 'Arbeitsblock Strategie · Preis < 5 "neu"')
+
+    def test_link_into_the_void_in_the_text(self):
+        """Verweise im Text auf jemanden, den es nicht mehr gibt, stehen in der Prüfung, Dateien und Notizen nicht."""
+        self.notiz("Personen/Erika Musterfrau.md", "---\ntyp: person\n---\n# Erika Musterfrau\n")
+        self.notiz("Inbox/Brain Dump.md", "---\ntyp: inbox\n---\n# Brain Dump\n")
+        self.notiz(T + "/2026-12-20.md", "---\ntyp: daily\ndatum: 2026-12-20\n---\n# Tag\n\n## Notizen\n\nMit [[Erika Musterfrau]] und [[Jonas Weg]], siehe [[Plan.pdf]] und [[Brain Dump]].\nNoch einmal [[Jonas Weg|Jonas]].\n")
+        self.assertEqual([(i["art"], i.get("target")) for i in daten.Index(self.v).issues if i["art"] == "leer" or i["text"].startswith("Unbekannter typ")], [("leer", "Jonas Weg")])
+
+    def test_inbox_shows_names_to_clarify(self):
+        self.notiz("Inbox/Klären.md", "---\ntyp: klaeren\n---\n# Klären\n\nNamen und Hinweise, die noch niemandem zugeordnet sind. Die App zeigt sie in der Inbox.\n- Wer ist [[Paula Probe]]?\n- [x] Schon klar\n")
+        self.assertEqual(c.load_inbox(self.v)["klaeren"], ["- Wer ist Paula Probe?"])
+
+    def test_person_leaves_the_task_text(self):
+        for before, after in (("Unterlagen [[Erika Musterfrau]]", "Unterlagen"), ("Rückruf bei [[Erika Musterfrau]]", "Rückruf bei Erika Musterfrau"), ("Mit [[Erika Musterfrau]] reden", "Mit Erika Musterfrau reden")):
+            self.notiz(B + "/! Leitbild.md", "# Leitbild\n\n## Aufgaben\n\n- [ ] %s 📅 2026-12-30 🆔 A-50\n" % before)
+            t = aufgaben.finde(self.v, CFG, "A-50")
+            workplace.task_save(self.v, CFG, t, person=("Erika Musterfrau", ""))
+            self.assertIn("- [ ] %s 📅 2026-12-30 🆔 A-50" % after, (self.v / (B + "/! Leitbild.md")).read_text("utf-8"))
+
     def test_zeitblock_gehoert_zum_projekt(self):
         self.k.save("organisation", {"name": "Stadt Probe", "art": "kunde"})
         pid = self.k.save("projekt", {"name": "Fahrplan", "kunde": "Stadt Probe"})
@@ -1168,6 +1330,22 @@ class ProjectPlan(Basis):
 
     def view(self):
         return workplace.kern_read(self.v, lambda k: pp.view(k, "Strategie"))
+
+    def test_status_saved_during_a_sync_stays(self):
+        """A second sync that started earlier writes the old status into the note. That must not look like a change by hand."""
+        self.do(lambda k: None)
+        with K.Kern(self.v) as k:
+            real = k.project_frontmatter
+
+            def late(pid):
+                head = real(pid)
+                with K.Kern(self.v) as other:
+                    other.save("projekt", {"phase": "In Arbeit"}, pid)
+                return head
+            k.project_frontmatter = late
+            workplace.kern_sync(self.v, CFG, k)
+        self.do(lambda k: None)
+        self.assertEqual(workplace.kern_read(self.v, lambda k: k.get("projekt", self.pid)["phase"]), "In Arbeit")
 
     def undo(self):
         def act(k):
@@ -2315,6 +2493,106 @@ class SharedFolder(unittest.TestCase):
         for v in ("../weg", "C:/Unterlagen", "a/../../b"):
             with self.assertRaises(ValueError):
                 controlling.clean({"folder": v})
+
+
+class ProjectLog(unittest.TestCase):
+    """The log of a project reads its entries and the change log and stores nothing of its own (project_log.py)."""
+
+    def setUp(self):
+        import kern
+        import project_log
+        import project_plan
+        self.L, self.P, self.dir = project_log, project_plan, tempfile.TemporaryDirectory()
+        self.k = k = kern.Kern(Path(self.dir.name), create=True)
+        k.save("organisation", {"name": "Stadt Musterstadt", "art": "kunde"})
+        k.save("projekt", {"name": "Datenplattform", "kunde": "Stadt Musterstadt", "phase": "Gespräch"})
+        k.save("projekt", {"name": "Leitbild", "kunde": "Stadt Musterstadt"})
+        self.pid = self.P.project_id(k, "Datenplattform")
+
+    def tearDown(self):
+        self.k.db.close()
+        self.dir.cleanup()
+
+    def texts(self, project="Datenplattform"):
+        return [x["text"] for x in self.L.rows(self.k, project)]
+
+    def test_changes_show_old_and_new_words(self):
+        rid = self.P.save(self.k, "Datenplattform", "milestone", {"name": "Aufbau", "due_on": "2026-05-04"})
+        self.P.save(self.k, "Datenplattform", "milestone", {"due_on": "2026-06-01"}, rid)
+        x = self.L.rows(self.k, "Datenplattform")[0]
+        self.assertEqual((x["kind"], [c[1:3] for c in x["changes"]]), ("auto", [["04.05.2026", "01.06.2026"]]))
+
+    def test_every_field_has_a_name_and_every_choice_a_word(self):
+        L, P = self.L, self.P
+        self.assertEqual([(t, f) for t, F in P.TABLES.items() for f in F if f not in L.SKIP and not ((t, f) in L.OWN or f in L.FIELDS or f in P.FIELD_LABELS)], [])
+        raw = [(t, f, x) for t, F in P.TABLES.items() for f, kind in F.items() if kind.startswith("choice:") and t != "evidence" for x in kind[7:].split("|") if x and L._show(self.k, t, f, x) == (x, False)]
+        self.assertEqual(raw, [])           # evidence belongs to the own company, its changes stand in no project
+
+    def test_line_says_what_changed(self):
+        k, P, D = self.k, self.P, "Datenplattform"
+        k.save("person", {"name": "Erika Musterfrau"})
+        last = lambda: self.L.rows(k, D)[0]
+        P.save(k, D, "team_member", {"person_id": "Erika Musterfrau"})
+        self.assertEqual(last()["text"], "Neu im Team: Erika Musterfrau")
+        P.save(k, D, "team_member", {"person_id": "Erika Musterfrau", "level": "lead"})
+        self.assertEqual((last()["text"], last()["changes"][0][:3]), ("Team geändert: Erika Musterfrau", ["Ebene", "", "Leitung"]))
+        a, b = P.save(k, D, "work_package", {"name": "Katalog"}), P.save(k, D, "work_package", {"name": "Schulung"})
+        P.save(k, D, "work_package", {"after": [a]}, b)
+        self.assertEqual(last()["changes"][0][:3], ["Beginnt nach", "", "Katalog"])
+        P.save(k, D, "project_plan", {"day_rate_cents": 123456700})
+        self.assertEqual([c[:3] for c in last()["changes"]], [["Satz", "", "1.234.567,00 €"]])
+        P.save(k, D, "work_package", {"planned_days": 1234567.5}, a)
+        self.assertEqual(last()["changes"][0][2], "1234567,5")
+        s, n = P.save(k, D, "strand", {"name": "Technik"}), len(self.texts())
+        P.save(k, D, "work_package", {"strand_id": s}, a)
+        P.save(k, D, "work_package", {"strand_id": s}, b)
+        P.remove(k, D, "strand", s)
+        self.assertEqual((len(self.texts()), last()["text"], {c[4] for c in last()["changes"]}), (n + 3, "Strang gelöscht: Technik", {"Katalog", "Schulung"}))
+
+    def test_state_and_goal_of_the_note(self):
+        k, P = self.k, self.P
+        P.state_from_note(k, self.pid, "Der Pilot läuft.")
+        P.state_from_note(k, self.pid, "Der Pilot ist fertig.")
+        P.note_log(k, self.pid, "Ziel des Projekts", "Alt", "Neu")
+        P.note_log(k, self.pid, "Ziel des Projekts", "Neu", " Neu ")
+        self.assertEqual(sorted(t for t in self.texts() if not t.startswith("Projekt ")), ["Stand festgehalten", "Stand geändert", "Ziel des Projekts geändert"])
+        self.assertIsNone(P.last_change(k, self.pid))                   # the note is not taken back from here
+
+    def test_own_entries_stand_once(self):
+        self.P.save(self.k, "Datenplattform", "log_entry", {"kind": "decision", "text": "Wir beginnen mit dem Einkauf."})
+        self.assertEqual([t for t in self.texts() if "Einkauf" in t], ["Wir beginnen mit dem Einkauf."])
+        self.assertEqual([t for t in self.texts("Leitbild") if "Einkauf" in t], [])
+
+    def test_undo_leaves_a_task_one_strand(self):
+        """A task went into a package meanwhile: undoing an older change of its strand does not give it a second one."""
+        self.k.task_sync([{"tid": "A-1", "path": "x.md", "text": "Liste schicken", "done": False, "frist": "", "geplant": "", "projekt_id": self.pid, "person_id": None, "spalte": ""}])
+        strand, package = (self.P.save(self.k, self.pid, t, {"name": "Betrieb"}) for t in ("strand", "work_package"))
+        self.P.set_task(self.k, self.pid, "A-1", strand)
+        self.P.set_task(self.k, self.pid, "A-1", "")
+        nr = self.k.db.execute("SELECT max(nr) FROM protokoll").fetchone()[0]
+        self.P.link_task(self.k, self.pid, "A-1", package)
+        self.k.undo(nr)
+        self.assertEqual([self.k.db.execute("SELECT count(*) FROM " + t).fetchone()[0] for t in ("task_strand", "package_task")], [0, 1])
+
+    def test_undone_changes_leave_the_overview(self):
+        self.P.save(self.k, "Datenplattform", "goal", {"text": "Weniger Papier"})
+        x = self.L.latest(self.k, "Datenplattform")[0]
+        self.k.undo(x["nr"])
+        self.assertNotIn(x["nr"], [y["nr"] for y in self.L.latest(self.k, "Datenplattform")])
+
+    def test_task_of_a_project_leaves_a_line(self):
+        a = {"text": "Angebot schreiben", "status": "offen", "projekt_id": self.pid}
+        self.k.task_log(7, None, a)
+        self.k.task_log(7, a, dict(a, status="erledigt"))
+        self.k.task_log(7, a, dict(a))                                  # nothing new
+        self.k.task_log(8, None, {"text": "Privat", "status": "offen", "projekt_id": None})
+        self.assertEqual([t for t in self.texts() if t.startswith("Aufgabe")], ["Aufgabe erledigt: Angebot schreiben", "Aufgabe angelegt: Angebot schreiben"])
+
+    def test_nothing_is_stored(self):
+        n = self.k.db.total_changes
+        self.L.rows(self.k, "Datenplattform")
+        self.L.as_text(self.k, "Datenplattform")
+        self.assertEqual(self.k.db.total_changes, n)
 
 
 class GithubUpdate(unittest.TestCase):

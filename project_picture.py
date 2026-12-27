@@ -9,6 +9,7 @@ and end up in "Übergreifend" otherwise. The user can change that for every entr
 """
 import re
 
+import project_plan
 import project_reports
 
 MAX_STRANDS, MAX_NODES = 5, 18
@@ -98,7 +99,7 @@ def build(v, bilanz, choice, contacts, me="", company="", today=""):
         c = choice.get(key) or {}
         lane = c.get("strand") or lane
         entries.append(dict({"key": key, "type": kind, "iso": day, "t": text, "lane": lane if lane in known or lane == REST[0] else find(text) or REST[0],
-                             "own": bool(c.get("strand")), "hidden": bool(c.get("hidden")), "who": [n for n in people if n and n.lower() != mine]}, **more))
+                             "own": bool(c.get("strand")), "hidden": bool(c.get("hidden")) or not more.get("shown", True), "kept": bool(c.get("hidden")), "who": [n for n in people if n and n.lower() != mine]}, **more))
 
     # What the plan says
     for m in v["milestones"]:
@@ -117,9 +118,9 @@ def build(v, bilanz, choice, contacts, me="", company="", today=""):
         goals.append({"id": g["id"], "t": g["text"], "s": state, "done": state == "erreicht", "due": g["due_on"] or "", "lane": max(set(L), key=L.count) if L else REST[0]})
     for x in v["log"]:
         if x["kind"] == "decision" and x["status"] == "closed":
-            add("log:" + x["id"], "mark", x["confirmed_on"] or x["recorded_on"], x["text"], "", [x["owner"]], k="fork", w=3)
+            add("log:" + x["id"], "mark", x["confirmed_on"] or x["recorded_on"], x["text"], "", [x["owner"]], k="fork", w=3, shown=bool(x["shown"]))
         elif x["kind"] == "change" and x["confirmed_on"]:
-            add("log:" + x["id"], "mark", x["confirmed_on"], x["text"], "", [x["owner"]], k="compass", w=2)
+            add("log:" + x["id"], "mark", x["confirmed_on"], x["text"], "", [x["owner"]], k="compass", w=2, shown=bool(x["shown"]))
 
     # What the notes say
     B = bilanz or {}
@@ -140,7 +141,8 @@ def build(v, bilanz, choice, contacts, me="", company="", today=""):
             if d["p"] == nr:
                 add("doc:" + d["r"], "doc", d["d"], d["t"], rel=d["r"], x=d["x"])
     entries.sort(key=lambda e: (e["iso"], e["key"]))
-    if not lanes or any(e["lane"] == REST[0] for e in entries) or any(g["lane"] == REST[0] for g in goals) or any(not m["lanes"] for m in v["milestones"] if not m["reached_on"]):
+    if not lanes or any(e["lane"] == REST[0] for e in entries) or any(g["lane"] == REST[0] for g in goals) or any(not m["lanes"] for m in v["milestones"] if not m["reached_on"]) \
+            or any((choice.get("log:" + x["id"]) or {}).get("strand") == REST[0] for x in v["log"]):
         lanes = lanes + [[REST[0], REST[1] if lanes else p["name"]]]
 
     # Open risks and questions of the log
@@ -171,12 +173,14 @@ def build(v, bilanz, choice, contacts, me="", company="", today=""):
     first = min([e["iso"] for e in entries] + [x for x in [s["starts_on"]] if x and x < today] or [today])
     ahead = [{"id": m["id"], "t": m["name"], "due": m["due_on"], "first": m["original_due_on"] if m["original_due_on"] and m["original_due_on"] != m["due_on"] else "", "lanes": m["lanes"] or [REST[0]]}
              for m in v["milestones"] if not m["reached_on"] and m["due_on"]]
-    d = v["decision"]
+    # Whoever the texts could name, also people outside the project and the user: the presentation puts their role there
+    said = " ".join([p["name"]] + [str(t or "") for x in v["log"] for t in (x["text"], x["action"], x["owner"])] + [x["t"] for x in entries + ahead + goals] + [n for _, n in lanes])
+    named = [n for n in {*names, *contacts, *([me.strip()] if me else [])} if len(n) > 1 and n.split()[-1] in said]
+    roles = {n: (team.get(n) or {}).get("role") or (team.get(n) or contacts.get(n) or {}).get("position") or "" for n in named}
     return {"name": p["name"], "client": p["kunde"], "phase": p["phase"], "today": today, "start": first, "end": max([x["due"] for x in ahead] + [s["ends_on"] or "", today]),
             "lanes": lanes, "named": any(a.get("strand") for a in v["packages"]), "strands": [x for x in lanes if x[0] != REST[0]], "rest": list(REST), "levels": LEVELS, "entries": entries, "ahead": ahead, "goals": goals, "hints": hints,
-            "people": people, "more_people": max(0, len(names) - len(people)), "decision": d, "texts": sorted(set(names), key=len, reverse=True), "empty": not (entries or ahead or goals)}
+            "people": people, "more_people": max(0, len(names) - len(people)), "decision": v["decision"], "decision_shown": project_plan.next_decision(v, True), "texts": sorted(named, key=len, reverse=True), "roles": roles, "empty": not (entries or ahead or goals)}
 
 
 def _reached(i):
-    import project_plan
     return project_plan.reached(i)

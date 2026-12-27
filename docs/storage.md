@@ -43,7 +43,7 @@ Der Test ändert jede dieser Quellen einmal. Der neue Wert muss in allen genannt
 | Ziel mit Messgröße | `goal.text` | Projektseite, Projektplan, Berichte |
 | Messgröße | `indicator.name` | Projektseite, Projektplan, Berichte |
 | Messwert | `measurement.value` | Projektseite, Projektplan, Berichte |
-| Logbuch | `log_entry.text` | Projektseite, Projektplan, Berichte |
+| Logbuch | `log_entry.text` | Projektseite, Projektplan, Berichte. Der Verlauf daneben wird beim Öffnen aus der Tabelle `protokoll` gelesen (`project_log.py`) und nicht gespeichert |
 | Auswertung | `evaluation.goal_answer` | Projektseite, Projektplan, Berichte |
 | Kriterium | `criterion.text` | Projektseite |
 | Was jetzt gilt | `valid_fact.text` | Projektseite, Projektplan |

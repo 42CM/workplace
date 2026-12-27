@@ -1,0 +1,17 @@
+/* Gemeinsame Handgriffe der drei Feldtests der Projektseite. Kein eigener Test. */
+const fs = require("fs"), path = require("path"), cp = require("child_process");
+module.exports = async area => { const T = await require("./kit.js")(area), p = T.page; let open = 0, at = 0;
+ /* Nach jeder Änderung zeichnet die Seite neu. Erst klicken, wenn der Abgleich fertig ist, sonst trifft der Klick einen Knopf, der gerade ersetzt wird. */
+ const mine = r => r.method() === "POST" && !/\/api\/(rec|state|v2\/werk\/stand)/.test(r.url()), done = r => { if(mine(r)){ open--; at = Date.now() } }; p.on("request", r => { if(mine(r)){ open++; at = Date.now() } }); p.on("requestfinished", done); p.on("requestfailed", done);
+ const settle = async (ms = 9000) => { const t = Date.now(); while(Date.now() - t < ms && (open > 0 || Date.now() - at < 260)) await T.wait(40) }, raw = T.click, open0 = T.project; T.click = async (s, on) => { await settle(); return raw(s, on) }; p.on("framenavigated", f => { if(f === p.mainFrame()) open = 0 });
+ const H = {settle, D: "Datenplattform", PD: "Projekte/Stadt Musterstadt/Datenplattform/", WEIRD: "Test <b>fett</b> & \"Zitat\" äöüß", LONG: "Langer Text äöü ".repeat(60).trim(),
+  txt: async (s, on = p) => { const l = on.locator(s).locator("visible=true").first(); return await l.count() ? l.innerText({timeout: 2000}).catch(() => "") : "" }, n: (s, on = p) => on.locator(s).locator("visible=true").count(), esc: () => p.keyboard.press("Escape").then(() => T.wait(200)), W: (f, a) => p.evaluate(f, a),
+  toast: (r, ms = 6000) => T.until(async () => r.test(await p.locator("#toast").innerText()), ms), noToast: () => p.evaluate(() => { document.querySelector("#toast").innerHTML = "" }), toasts: () => p.locator("#toast").innerText(),
+  sql: (q, ...a) => JSON.parse(cp.execFileSync("python3", ["-c", "import sqlite3,sys,json; d=sqlite3.connect(sys.argv[1],timeout=20); d.row_factory=sqlite3.Row; r=[dict(x) for x in d.execute(sys.argv[2],sys.argv[3:])]; d.commit(); print(json.dumps(r))", path.join(T.WORK, "vault/System/kern.db"), q, ...a]).toString()),
+  reload: async () => { await settle(); await T.load(); await T.wait(500) }, opened: () => { try { return fs.readFileSync(path.join(T.WORK, "geoeffnet.log"), "utf8") } catch(e){ return "" } }, say: t => fs.writeFileSync(path.join(T.WORK, "diktat.txt"), t), project: async name => { await settle(); await p.evaluate(() => { dlgCloseNow(); WP.tab = "home"; WP.all = false }); await open0(name); await settle() },
+  /* Einsprechen: ein Klick startet, der zweite beendet, dann steht der Text im Feld */
+  mic: async (id, t) => { H.say(t); await raw(`#dlg [data-act=micInto][data-arg="${id}"]`); await T.wait(500); await raw(`#dlg [data-act=micInto][data-arg="${id}"]`); const r = await T.until(async () => (await p.inputValue("#" + id)).includes(t), 9000); T.ok("Einsprechen landet im Feld " + id, r, await p.inputValue("#" + id).catch(() => "weg")); return r },
+  /* „Rückgängig“ in der jüngsten Meldung */
+  undo: async () => { const b = p.locator("#toast button").last(); try { await b.click({timeout: 4000}); await T.wait(200) } catch(e){ T.ok("Rückgängig ist zu sehen", false, await p.locator("#toast").innerText()) } },
+  editor: async run => { const [w] = await Promise.all([T.cx.waitForEvent("page", {timeout: 9000}).catch(() => null), run()]); const u = w ? decodeURIComponent(w.url()) : ""; if(w){ await T.wait(400); await w.close() } return u } };
+ return Object.assign(T, H) };

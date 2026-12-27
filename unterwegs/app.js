@@ -11,7 +11,8 @@ const MAX_TON_S = 600;            // 10 Minuten je Aufnahme
 const $ = s => document.querySelector(s);
 const APP = $("#app");
 const enc = new TextEncoder(), dec = new TextDecoder();
-const S = {geraet: null, key: null, sp: null, wartet: 0, aufnahme: null, gesendet: {}, laden: false, offline: false};
+const S = {geraet: null, key: null, sp: null, wartet: 0, aufnahme: null, gesendet: {}, laden: false, offline: false,
+  sendet: null, raus: new Set(), nurHier: [], ausgang: 0, sperren: 0};
 
 /* ---------------------------------------------------------- Hilfen */
 const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
@@ -20,6 +21,8 @@ const b64uDec = s => { s = String(s || "").replace(/-/g, "+").replace(/_/g, "/")
 const hm = iso => String(iso || "").slice(11, 16);
 const WT = ["So", "Mo", "Di", "Mi", "Do", "Fr", "Sa"];
 const tagName = iso => { const d = new Date(String(iso).slice(0, 10) + "T12:00:00"); const h = new Date(); h.setHours(12, 0, 0, 0); const diff = Math.round((d - h) / 864e5); return diff === 0 ? "heute" : diff === 1 ? "morgen" : diff === -1 ? "gestern" : WT[d.getDay()] + " " + d.getDate() + "." + (d.getMonth() + 1) + "."; };
+/* „Morgen“ überspringt das Wochenende, wie in der App (set_marker): Die Meldung nennt den Tag */
+const planMsg = () => { const d = new Date(); do d.setDate(d.getDate() + 1); while (d.getDay() % 6 === 0); const p = n => String(n).padStart(2, "0"); return `Geplant für ${WT[d.getDay()]} ${p(d.getDate())}.${p(d.getMonth() + 1)}.`; };
 const standalone = () => window.matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
 const ios = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 let toastT = 0;
@@ -51,10 +54,25 @@ function kvEinmal(key, val) {
     } catch (e) { clearTimeout(uhr); no(e); }
   });
 }
-async function kv(key, val) {
-  try { return await kvEinmal(key, val); }
-  catch (e) { try { DB && (await DB).close(); } catch (x) {} DB = null; return kvEinmal(key, val); }
+async function zweimal(fn) {
+  try { return await fn(); }
+  catch (e) { try { DB && (await DB).close(); } catch (x) {} DB = null; return fn(); }
 }
+const kv = (key, val) => zweimal(() => kvEinmal(key, val));
+/* Ausgang lesen und ändern in einem Schritt, damit gleichzeitiges Ablegen und Senden nichts überschreibt.
+   fn darf zweimal laufen und muss dann dasselbe ergeben. */
+function ausgangEinmal(fn) {
+  return new Promise(async (ok, no) => {
+    const uhr = setTimeout(() => no(new Error("Speicher antwortet nicht")), 10000);
+    const nein = e => { clearTimeout(uhr); no(e || new Error("Speicher voll")); };
+    try {
+      const t = (await db()).transaction("kv", "readwrite"), s = t.objectStore("kv"), r = s.get("ausgang");
+      r.onsuccess = () => { const L = fn(r.result || []); S.ausgang = L.length; L.length ? s.put(L, "ausgang") : s.delete("ausgang"); };
+      t.oncomplete = () => { clearTimeout(uhr); ok(); }; t.onerror = t.onabort = () => nein(t.error);
+    } catch (e) { nein(e); }
+  });
+}
+const ausgang = fn => zweimal(() => ausgangEinmal(fn));
 /* Gerätedaten ohne Schlüssel zusätzlich im einfachen Speicher: so weiß die App auch bei Speicherproblemen, dass sie gekoppelt ist */
 const merk = {
   lies() { try { return JSON.parse(localStorage.getItem("wu-geraet") || "null"); } catch (e) { return null; } },
@@ -122,6 +140,7 @@ async function start() {
     if (S.geraet || lesefehler) return zeigeSperre(lesefehler ? "Der Speicher des Handys war kurz nicht lesbar. Entsperren holt den Schlüssel zurück." : "");
     return zeigeKoppeln(m ? m[1] : "");
   }
+  S.ausgang = ((await kv("ausgang").catch(() => null)) || []).length;
   if (m) toast("Dieses Handy ist schon gekoppelt.");
   start2();
   await laden(true);
@@ -131,21 +150,27 @@ function start2() {                  // einmal: Abgleich im Vordergrund jede Min
   if (S.intervall) return;
   S.intervall = setInterval(() => { if (document.visibilityState === "visible" && S.sp && !S.aufnahme) laden(); }, 60000);
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && S.sp && !S.aufnahme) laden(); });
-  window.addEventListener("online", () => { ausgangSenden(); laden(); });
+  window.addEventListener("online", () => { S.sp && !S.aufnahme ? laden() : ausgangSenden(); });   // laden() leert den Ausgang mit
 }
 
 async function laden(erst) {
-  if (S.laden) return; S.laden = true;
+  if (S.laden && !erst) return; S.laden = true;
+  const sperren = S.sperren;         // inzwischen gesperrt: die Antwort darf nicht wieder öffnen
   try {
     const j = await api("spiegel");
+    if (sperren !== S.sperren) return;
     S.wartet = j.wartet || 0; S.offline = false;
     if (j.paket) {
-      S.sp = JSON.parse(dec.decode(await auf(S.key, "spiegel", S.geraet.id, j.paket)));
+      const sp = JSON.parse(dec.decode(await auf(S.key, "spiegel", S.geraet.id, j.paket)));
+      if (sperren !== S.sperren) return;
+      S.sp = sp;
       await kv("spiegel", j.paket); await kv("entsperrt", Date.now());
+      if (sperren !== S.sperren) return;
     } else S.sp = S.sp || {leer: true};
-    ausgangSenden();
+    if (!S.sendet) ausgangSenden().then(r => { if (!r.n) return; toast("Ausgang gesendet (" + r.n + ")."); if (S.sp) zeigeHaupt(); });
     zeigeHaupt();
   } catch (e) {
+    if (sperren !== S.sperren) return;
     if (e.status === 401) return zeigeSperre(e.message !== "Bitte anmelden" ? e.message : "");
     if (e.netz) {
       S.offline = true;
@@ -200,6 +225,7 @@ async function koppeln() {
     const r = await api("koppeln_fertig", {slot: d.slot, nachweis: b64u(d.nachweis),
       clientData: b64u(cred.response.clientDataJSON), attestation: b64u(cred.response.attestationObject)});
     const key = await aesKey(b64uDec(inhalt.schluessel), ["encrypt", "decrypt"]);   // nicht auslesbar gespeichert
+    if (S.key && S.geraet) await ausgangUmpacken(S.key, S.geraet.id, key, inhalt.geraet);
     S.geraet = {id: inhalt.geraet, name: inhalt.name, passkey: r.passkey};
     S.key = key;
     await kv("schluessel", key); await kv("geraet", S.geraet); merk.setz(S.geraet);
@@ -222,7 +248,9 @@ async function koppeln() {
 
 /* ---------------------------------------------------------- Anmeldung */
 function zeigeSperre(hinweis) {
-  S.sp = null;
+  if ($("#text")) S.getippt = $("#text").value;      // Angefangenes steht nach dem Entsperren wieder da
+  S.sp = null; S.sperren++;
+  if (S.aufnahme) { stopp(); hinweis = (hinweis ? hinweis + " " : "") + "Die Aufnahme ist beendet und wird gesendet."; }
   APP.innerHTML = `<section class="karte mitte">
     <img class="marke" src="icon-192.png" alt="">
     <h1>work/place</h1>
@@ -253,6 +281,7 @@ async function anmeldenPasskey(geraetId) {
 async function anmelden() {
   const btn = $("[data-act=anmelden]"); if (btn) { btn.disabled = true; btn.textContent = "Einen Moment …"; }
   try {
+    await S.abmelden;                // läuft das Abmelden noch, würde es sonst die neue Anmeldung beenden
     const {r, prf, passkey} = await anmeldenPasskey(S.geraet && S.geraet.id);
     if (!S.key) {                    // Schlüssel verloren: aus dem Tresor zurückholen
       if (!r.tresor || !prf) return zeigeKoppeln("", r.tresor ? "Dieses Handy kann den Schlüssel nicht zurückholen. Bitte am PC einmal neu koppeln." : "Für dieses Handy liegt noch kein Tresor. Bitte am PC einmal neu koppeln, danach bleibt die Kopplung.");
@@ -274,55 +303,82 @@ async function anmelden() {
 }
 
 async function neuKoppeln() {
-  if (!confirm("Kopplung auf diesem Handy löschen? Danach am PC neu koppeln.")) return;
+  if (S.aufnahme) { const a = S.aufnahme; stopp(); await a.fertig; }
+  await Promise.race([ausgangSenden(), new Promise(r => setTimeout(r, 5000))]);     // mit der Kopplung geht auch der Ausgang verloren
+  const n = ((await kv("ausgang").catch(() => null)) || []).length + S.nurHier.length;
+  if (!confirm("Kopplung auf diesem Handy löschen? Danach am PC neu koppeln." + (n ? " Noch nicht gesendete Nachrichten im Ausgang: " + n + ". Sie gehen dabei verloren." : ""))) return;
   await kv("schluessel", null).catch(() => {}); await kv("geraet", null).catch(() => {}); await kv("spiegel", null).catch(() => {}); await kv("ausgang", null).catch(() => {}); merk.setz(null);
   await api("abmelden", {}).catch(() => {});
-  S.geraet = S.key = S.sp = null;
+  S.geraet = S.key = S.sp = null; S.nurHier = []; S.ausgang = 0;
   zeigeKoppeln("");
 }
 
-/* ---------------------------------------------------------- Senden (mit Ausgang bei fehlendem Netz) */
+/* ---------------------------------------------------------- Senden
+   Jede Nachricht kommt zuerst in den Ausgang und verlässt ihn erst, wenn der Webspace sie hat. So geht nichts verloren, wenn das
+   Handy die App mittendrin beendet. msg_id: Kommt nur die Antwort nicht an, geht das Paket noch einmal hinaus, der PC verwirft die Wiederholung. */
+const marke = paket => paket.slice(0, 40);           // Anfang mit Zufallswert, je Paket verschieden
 async function senden(nachricht, still) {
-  const paket = await zu(S.key, "eingang", S.geraet.id, enc.encode(JSON.stringify(Object.assign({at: new Date().toISOString()}, nachricht))));
-  try {
-    await api("senden", {paket});
-    S.wartet++;
+  if (still) { zeigeHaupt(); S.halteScroll = true; }      // Knopf gleich als erledigt zeigen, ein zweiter Tipp sendet nichts
+  const paket = await zu(S.key, "eingang", S.geraet.id, enc.encode(JSON.stringify(Object.assign({msg_id: b64u(crypto.getRandomValues(new Uint8Array(12))), at: new Date().toISOString()}, nachricht))));
+  await ausgang(L => L.includes(paket) ? L : [...L, paket]).catch(() => S.nurHier.push(paket));
+  let r = await ausgangSenden();
+  if (!S.raus.has(marke(paket)) && !r.fehler) r = await ausgangSenden();      // kam erst dazu, als der laufende Versand gerade endete
+  const ok = S.raus.has(marke(paket)), e = r.fehler || new Error("Nicht gesendet.");
+  if (ok) {
     if (!still) toast(nachricht.typ === "text" || nachricht.typ === "audio" ? (nachricht.projekt ? "Gesendet. work/place legt es in der Daily Note ab und überträgt es ins Projekt, sobald der PC läuft." : "Gesendet. work/place legt es in der Daily Note von heute ab, sobald der PC läuft.") : "Gesendet.");
-    return true;
-  } catch (e) {
-    if (e.status === 401) { zeigeSperre("Bitte erneut entsperren. Die Nachricht liegt im Ausgang."); }
-    const L = (await kv("ausgang").catch(() => null)) || [];
-    if (L.length < 30) { L.push(paket); await kv("ausgang", L); }
-    toast(e.netz ? "Kein Netz. Liegt im Ausgang und geht raus, sobald Netz da ist." : e.message + " Liegt im Ausgang.", true);
-    return false;
-  } finally { if (S.sp) zeigeHaupt(); }
+  } else {
+    if (e.status === 401 && S.sp) zeigeSperre("Bitte erneut entsperren.");
+    toast(S.nurHier.includes(paket) ? "Der Speicher des Handys nimmt nichts mehr an. Lass die App offen, bis die Nachricht gesendet ist." :
+      e.netz ? "Kein Netz. Liegt im Ausgang und geht raus, sobald Netz da ist." : e.status === 401 ? "Liegt im Ausgang und geht nach dem Entsperren raus." : e.message + " Liegt im Ausgang.", true);
+  }
+  if (S.sp) zeigeHaupt();
+  return ok;
 }
-async function ausgangSenden() {
-  const L = (await kv("ausgang").catch(() => null)) || [];
-  if (!L.length) return;
-  let i = 0;
-  for (; i < L.length; i++) { try { await api("senden", {paket: L[i]}); S.wartet++; } catch (e) { break; } }
-  const rest = L.slice(i);
-  await kv("ausgang", rest.length ? rest : null);
-  if (i) toast("Ausgang gesendet (" + i + ").");
+/* Ausgang der Reihe nach leeren, immer nur ein Durchgang zur Zeit */
+function ausgangSenden() {
+  return S.sendet = S.sendet || (async () => {
+    const weiter = new Set(); let n = 0, fehler = null;
+    for (;;) {
+      const L = [...((await kv("ausgang").catch(() => null)) || []), ...S.nurHier], p = L.find(x => !weiter.has(marke(x)) && !S.raus.has(marke(x)));
+      S.ausgang = L.filter(x => !S.raus.has(marke(x))).length;
+      if (!p) break;
+      try { await api("senden", {paket: p}); }
+      catch (e) { fehler = e; if (e.status === 400 || e.status === 413) { weiter.add(marke(p)); continue; } break; }      // ein abgelehntes Paket hält die übrigen nicht auf
+      S.raus.add(marke(p)); S.wartet++; n++;
+      S.nurHier = S.nurHier.filter(x => x !== p);
+      await ausgang(X => X.filter(x => !S.raus.has(marke(x)))).catch(() => {});
+    }
+    return {n, fehler};
+  })().finally(() => { S.sendet = null; });
+}
+/* Neu gekoppelt, solange der alte Schlüssel noch da ist: Wartendes für die neue Kopplung verschlüsseln */
+async function ausgangUmpacken(altKey, altId, key, id) {
+  const neu = new Map();
+  for (const p of [...((await kv("ausgang").catch(() => null)) || []), ...S.nurHier]) { try { neu.set(p, await zu(key, "eingang", id, await auf(altKey, "eingang", altId, p))); } catch (e) {} }
+  if (neu.size) await ausgang(L => L.map(p => neu.get(p) || p)).catch(() => {});
+  S.nurHier = S.nurHier.map(p => neu.get(p) || p);
 }
 
 /* ---------------------------------------------------------- Einsprechen (Ton aufnehmen, der PC verschriftet) */
 async function aufnahme() {
   if (S.aufnahme) return stopp();
+  if (S.startet) return;             // Doppeltipp: das Mikrofon öffnet schon
   if (!navigator.mediaDevices || !window.MediaRecorder) { zeigeHaupt(); toast("Aufnahme geht in diesem Browser nicht. Nutze das Textfeld mit der Diktiertaste der Tastatur.", true); $("#text") && $("#text").focus(); return; }
+  S.startet = true;
   try {
     const strom = await navigator.mediaDevices.getUserMedia({audio: {echoCancellation: true, noiseSuppression: true}});
+    if (!S.sp) return strom.getTracks().forEach(t => t.stop());        // inzwischen gesperrt
     const typ = ["audio/mp4", "audio/webm;codecs=opus", "audio/webm", "audio/ogg"].find(t => MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(t)) || "";
     const rec = new MediaRecorder(strom, typ ? {mimeType: typ, audioBitsPerSecond: 48000} : undefined);
     const teile = [];
     rec.ondataavailable = e => { if (e.data && e.data.size) teile.push(e.data); };
-    rec.onstop = async () => {
+    let fertig; const ende = new Promise(r => { fertig = r; });
+    rec.onstop = async () => { try {
       strom.getTracks().forEach(t => t.stop());
       const a = S.aufnahme; S.aufnahme = null; clearInterval(a.uhr);
       S.zweck = null;
       if (S.vonDort) { S.tab = S.vonDort.tab; S.detail = S.vonDort.detail; S.person = S.vonDort.person; S.vonDort = null; }   // zurück zum Projekt, Kunden, Termin oder zur Person
-      zeigeHaupt();
+      if (S.sp) zeigeHaupt();        // gesperrt: nur noch senden
       if (a.abbruch) return;
       const blob = new Blob(teile, {type: rec.mimeType || typ || "audio/mp4"});
       if ((Date.now() - a.seit) < 1200 || blob.size < 800) return toast("Zu kurz. Halte den Knopf nicht, tipp einmal zum Start und einmal zum Ende.", true);
@@ -330,8 +386,8 @@ async function aufnahme() {
       const ton = b64u(await blob.arrayBuffer());
       const z = a.zweck || {zweck: "diktat"};
       await senden({typ: "audio", mime: blob.type, dauer: Math.round((Date.now() - a.seit) / 1000), ton, zweck: z.zweck, termin: z.termin, kunde: z.kunde, projekt: z.projekt, person: z.person});
-    };
-    S.aufnahme = {rec, seit: Date.now(), zweck: S.zweck, uhr: setInterval(() => {
+    } finally { fertig(); } };
+    S.aufnahme = {rec, fertig: ende, seit: Date.now(), zweck: S.zweck, uhr: setInterval(() => {
       const s = Math.floor((Date.now() - S.aufnahme.seit) / 1000);
       const el = $("#uhr"); if (el) el.textContent = Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
       if (s >= MAX_TON_S) stopp();
@@ -340,9 +396,9 @@ async function aufnahme() {
     zeigeHaupt();
     if (navigator.vibrate) navigator.vibrate(30);
   } catch (e) {
-    zeigeHaupt();                    // zeigt das Textfeld mit dem gewählten Zweck als Ausweg
+    if (S.sp) zeigeHaupt();          // zeigt das Textfeld mit dem gewählten Zweck als Ausweg
     toast(e.name === "NotAllowedError" ? "Kein Zugriff aufs Mikrofon. Bitte in den Einstellungen des Handys erlauben." : "Aufnahme nicht möglich: " + e.message, true);
-  }
+  } finally { S.startet = false; }
 }
 function stopp(abbruch) { if (!S.aufnahme) return; S.aufnahme.abbruch = !!abbruch; try { S.aufnahme.rec.stop(); } catch (e) {} if (navigator.vibrate) navigator.vibrate([20, 40, 20]); }
 
@@ -372,11 +428,12 @@ function letzterTermin(sp) {      // gerade vorbei (bis 3 Stunden): Notiz dazu a
 const terminDaten = e => ({titel: e.titel, start: e.start, projekt: e.projekt || "", kunde: e.kunde || "", personen: e.personen || []});
 
 function statusZeile(sp) {
-  if (S.offline) return `<span class="punkt gelb"></span>Ohne Netz · Stand ${esc(hm(sp.stand))}`;
+  const aus = S.ausgang ? ` · ${S.ausgang} im Ausgang` : "";
+  const t = !sp.stand ? "" : tagName(sp.stand) === "heute" ? hm(sp.stand) : tagName(sp.stand) + " " + hm(sp.stand);
+  if (S.offline) return `<span class="punkt gelb"></span>Ohne Netz${t ? " · Stand " + esc(t) : ""}${aus}`;
   if (!sp.stand) return `<span class="punkt grau"></span>Wartet auf den ersten Abgleich vom PC`;
   const alt = (Date.now() - new Date(sp.stand).getTime()) / 60000;
-  const t = tagName(sp.stand) === "heute" ? hm(sp.stand) : tagName(sp.stand) + " " + hm(sp.stand);
-  const w = S.wartet ? ` · ${S.wartet} ${S.wartet === 1 ? "wartet" : "warten"} auf den PC` : "";
+  const w = S.wartet ? ` · ${S.wartet} ${S.wartet === 1 ? "wartet" : "warten"} auf den PC${aus}` : aus;
   return alt < 20 ? `<span class="punkt gruen"></span>Stand ${esc(t)} · PC aktiv${w}` : `<span class="punkt gelb"></span>Stand ${esc(t)} · PC aus${w}`;
 }
 
@@ -389,8 +446,10 @@ function terminZeile(e, mitTag) {
     <span class="pfeil" aria-hidden="true">›</span></button></li>`;
 }
 
+/* Der Zeileninhalt gehört zur Kennung: Rückt eine andere Aufgabe in dieselbe Zeile, ist sie offen */
+const hakenKey = (art, x, i) => art + ":" + (x.ref ? x.ref.path + ":" + x.ref.line + ":" + (x.ref.raw || "") : i);
 function haken(x, i, art) {
-  const k = art + ":" + (x.ref ? x.ref.path + ":" + x.ref.line : i);
+  const k = hakenKey(art, x, i);
   const done = S.gesendet[k];
   return `<li class="haken${done ? " erledigt" : ""}"><button class="box" data-act="erledigt" data-art="${art}" data-i="${i}" aria-label="Erledigt" ${done ? "disabled" : ""}>${done ? "✓" : ""}</button>
     <span class="htext">${esc(x.text)}${x.projekt ? `<span class="mute"> · ${esc(x.projekt)}</span>` : ""}${x.faellig ? `<span class="mute"> · bis ${esc(tagName(x.faellig))}</span>` : ""}${x.person ? `<span class="mute"> · an ${esc(x.person)}</span>` : ""}
@@ -469,7 +528,7 @@ function ansichtWoche(sp) {
 function ansichtProjekte(sp) {
   const P = sp.projekte || [];
   if (!P.length) return `<section class="karte"><p class="mute">Keine aktiven Projekte gefunden.</p></section>`;
-  return `<p class="klein mute rand">${P.length} aktive Projekte, die mit Handlungsbedarf zuerst.</p>` + P.map((p, i) => `<section class="karte">
+  return `<p class="klein mute rand">${P.length === 1 ? "1 aktives Projekt." : P.length + " aktive Projekte, die mit Handlungsbedarf zuerst."}</p>` + P.map((p, i) => `<section class="karte">
     <div class="kopfzeile"><span class="ampel ${AMP[p.ampel] || "gruen"}" aria-hidden="true"></span><div><div class="titel">${esc(p.name)}</div>
     <div class="mute klein">${esc([p.kunde, p.phase].filter(Boolean).join(" · "))}</div></div></div>
     <ul class="fakten klein">
@@ -482,10 +541,15 @@ function ansichtProjekte(sp) {
 
 const MIK = '<span class="mik" aria-hidden="true"></span>';
 const telLink = t => "tel:" + String(t).replace(/\(0\)/g, "").replace(/[^\d+*#]/g, "");
-const personZu = name => (S.sp && S.sp.personen || []).findIndex(p => p.name === name);
+/* Gleicher Name in mehreren Organisationen: die passende Person, ohne Treffer lieber keine als die falsche */
+function personZu(name, org) {
+  const L = (S.sp && S.sp.personen || []).map((p, i) => [p, i]).filter(([p]) => p.name === name);
+  const x = L.length > 1 ? L.find(([p]) => org && (p.orgs || []).includes(org)) : L[0];
+  return x ? x[1] : -1;
+}
 const personKey = p => p.name + "|" + ((p.orgs || [])[0] || "");      // gleiche Namen in zwei Organisationen bleiben getrennt
 const personOffen = () => (S.sp && S.sp.personen || []).find(p => personKey(p) === S.person);
-const personName = name => { const i = personZu(name); return i < 0 ? esc(name) : `<button class="link name-link" data-act="person" data-i="${i}">${esc(name)}</button>`; };
+const personName = (name, org) => { const i = personZu(name, org); return i < 0 ? esc(name) : `<button class="link name-link" data-act="person" data-i="${i}">${esc(name)}</button>`; };
 const falten = s => String(s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/ß/g, "ss");
 
 function umschalter() {
@@ -540,7 +604,7 @@ function ansichtKunden(sp) {
     <ul class="fakten klein">
       ${k.naechster ? `<li><span class="mute">Nächster Termin</span> ${esc(tagName(k.naechster.start))} ${esc(hm(k.naechster.start))} · ${esc(k.naechster.titel)}</li>` : ""}
       ${(k.zusagen || []).map(z => `<li><span class="mute">${z.mine ? "Du an " + esc(z.person) : esc(z.person) + " an dich"}</span> ${esc(z.text)}${z.faellig ? " · bis " + esc(tagName(z.faellig)) : ""}</li>`).join("")}
-      ${(k.personen || []).length ? `<li><span class="mute">Personen</span> <span>${k.personen.map(personName).join(", ")}</span></li>` : ""}
+      ${(k.personen || []).length ? `<li><span class="mute">Personen</span> <span>${k.personen.map(n => personName(n, k.name)).join(", ")}</span></li>` : ""}
     </ul>
     <div class="knoepfe"><button class="knopf" data-act="zweck" data-zweck="notiz" data-kunde="${i}">${MIK}Notiz einsprechen</button></div></section>`).join("");
 }
@@ -558,7 +622,7 @@ function ansichtTermin(e, sp) {
     : e.vorbereitet ? `<section class="karte"><p class="mute klein">${sp.vorbereitung_an === false ? "Die Vorbereitung liegt am PC. Die Kurzfassung aufs Handy ist in den Einstellungen ausgeschaltet." : "Die Vorbereitung liegt am PC."}</p></section>` : ""}
   ${(e.punkte || []).length ? `<h2>Offene Punkte</h2><section class="karte"><ul class="liste">${e.punkte.map(t => `<li>${esc(t)}</li>`).join("")}</ul></section>` : ""}
   ${(e.leute || []).length ? `<h2>Wer dabei ist</h2>${e.leute.map(p => `<section class="karte">
-    <div class="titel">${personName(p.name)}</div>${p.funktion || p.inst ? `<div class="mute klein">${esc([p.funktion, p.inst].filter(Boolean).join(" · "))}</div>` : ""}
+    <div class="titel">${personName(p.name, p.inst || e.kunde)}</div>${p.funktion || p.inst ? `<div class="mute klein">${esc([p.funktion, p.inst].filter(Boolean).join(" · "))}</div>` : ""}
     ${p.zuletzt ? `<div class="klein">Zuletzt gesehen ${esc(tagName(p.zuletzt))}</div>` : ""}
     ${(p.zusagen || []).length ? `<ul class="liste klein">${p.zusagen.map(z => `<li>${z.mine ? "Du hast zugesagt: " : "Erwartest du: "}${esc(z.text)}${z.faellig ? " · bis " + esc(tagName(z.faellig)) : ""}</li>`).join("")}</ul>` : ""}
   </section>`).join("")}` : (e.personen || []).length ? `<h2>Wer dabei ist</h2><section class="karte"><p>${esc(e.personen.join(", "))}</p></section>` : ""}
@@ -612,7 +676,12 @@ APP.addEventListener("click", async e => {
   if (act === "aufnahme") return aufnahme();
   if (act === "abbrechen") return stopp(true);
   if (act === "neu") { toast("Aktualisiere …"); return laden(); }
-  if (act === "abmelden") { await api("abmelden", {}).catch(() => {}); return zeigeSperre(""); }
+  if (act === "abmelden") {         // sofort sperren; eine laufende Aufnahme darf vorher noch höchstens 5 Sekunden senden, sonst bleibt sie im Ausgang
+    const lauf = S.aufnahme && S.aufnahme.fertig;
+    zeigeSperre("");
+    S.abmelden = Promise.race([Promise.resolve(lauf), new Promise(r => setTimeout(r, 5000))]).then(() => api("abmelden", {})).catch(() => {});
+    return;
+  }
   if (act === "reiter") { S.tab = b.dataset.tab; S.detail = S.person = null; zeigeHaupt(); return window.scrollTo(0, 0); }
   if (act === "termin") { if (!b.dataset.key) return; S.detail = b.dataset.key; zeigeHaupt(); return window.scrollTo(0, 0); }
   if (act === "kt") { S.kt = b.dataset.kt; zeigeHaupt(); return window.scrollTo(0, 0); }
@@ -629,15 +698,16 @@ APP.addEventListener("click", async e => {
   if (act === "text") {
     const t = $("#text").value.trim(); if (!t) return toast("Bitte erst etwas schreiben.");
     const z = S.zweck || {zweck: "diktat"};
-    if (await senden({typ: "text", text: t, zweck: z.zweck, termin: z.termin, kunde: z.kunde, projekt: z.projekt, person: z.person})) { if ($("#text")) $("#text").value = ""; S.getippt = ""; S.zweck = S.vonDort = null; zeigeHaupt(); }
-    return;
+    $("#text").value = ""; S.zweck = S.vonDort = null; zeigeHaupt();       // gleich leeren, damit ein zweiter Tipp nichts doppelt sendet
+    return senden({typ: "text", text: t, zweck: z.zweck, termin: z.termin, kunde: z.kunde, projekt: z.projekt, person: z.person})
+      .catch(e => { S.getippt = [t, S.getippt].filter(Boolean).join("\n"); if ($("#text")) $("#text").value = S.getippt; toast("Nicht gesendet: " + e.message, true); });
   }
   if (act === "erledigt" || act === "schieben") {
     const art = act === "schieben" ? "aufgabe" : b.dataset.art;
     const L = art === "zusage" ? sp.fristen : sp.aufgaben; const x = L && L[+b.dataset.i]; if (!x) return;
     const ziel = act === "schieben" ? b.dataset.ziel : "done";
-    S.gesendet[art + ":" + x.ref.path + ":" + x.ref.line] = 1; S.halteScroll = true;
-    return senden({typ: "erledigt", art, ziel, ref: x.ref, text: x.text}, true).then(ok => ok && toast(ziel === "tomorrow" ? "Auf morgen verschoben." : ziel === "next" ? "Auf nächste Woche verschoben." : "Abgehakt. work/place trägt es ein."));
+    S.gesendet[hakenKey(art, x, b.dataset.i)] = 1; S.halteScroll = true;
+    return senden({typ: "erledigt", art, ziel, ref: x.ref, text: x.text}, true).then(ok => ok && toast(ziel === "tomorrow" ? planMsg() : ziel === "next" ? "Auf nächste Woche verschoben." : "Abgehakt. work/place trägt es ein."));
   }
   if (act === "vorschlag") {
     S.gesendet["v:" + b.dataset.id] = 1; S.halteScroll = true;
@@ -657,7 +727,7 @@ APP.addEventListener("click", async e => {
 /* nach einigen Minuten im Hintergrund sperren: wer das entsperrte Handy kurz in die Hand bekommt, sieht danach nichts mehr */
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "hidden") { S.weg = Date.now(); return; }
-  if (S.weg && S.sp && !S.aufnahme && Date.now() - S.weg > SPERRE_MIN * 60e3) { S.weg = 0; api("abmelden", {}).catch(() => {}); zeigeSperre("Nach " + SPERRE_MIN + " Minuten im Hintergrund gesperrt."); }
+  if (S.weg && S.sp && !S.aufnahme && Date.now() - S.weg > SPERRE_MIN * 60e3) { S.weg = 0; S.abmelden = api("abmelden", {}).catch(() => {}); zeigeSperre("Nach " + SPERRE_MIN + " Minuten im Hintergrund gesperrt."); }
   S.weg = 0;
 });
 APP.addEventListener("input", e => { if (e.target.id === "psuche") { S.suche = e.target.value; $("#pliste").innerHTML = personenListe(S.sp || {}); } });

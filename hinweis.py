@@ -131,7 +131,7 @@ def kandidaten(data, today, bk=None):
     except Exception as e:  # eine fehlerhafte Regel soll die anderen nicht verhindern
         fehler.append("%s: %s" % (type(e).__name__, e))
 
-    # 6b. Viele Aufgaben ohne Datum: gezählt wie auf der Seite „Aufgaben › Nach Datum“ (boardT, ohne Zusagen)
+    # 6b. Viele Aufgaben ohne Datum: gezählt wie auf der Seite „Aufgaben › Nach Datum“ (boardT, ohne Zusagen anderer)
     try:
         ohne = sum(1 for t in data.get("boardT") or [] if t.get("col") == "inbox")
         alt = sum(1 for t in data.get("boardT") or [] if t.get("col") == "cleanup")

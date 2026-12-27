@@ -1,4 +1,4 @@
-/* Seite „Reporting“ im Projekt (ab 2.3.0): Stunden buchen, Woche und Monat ansehen, Kategorien pflegen. Gerechnet und gerundet wird in time_booking.py.
+/* Seite „Abrechnung › Stunden“ im Projekt (ab 2.3.0): Stunden buchen, Woche und Monat ansehen, Kategorien pflegen. Gerechnet und gerundet wird in time_booking.py.
    Was im Formular steht, liegt in BOOK und nicht nur in den Feldern: Die Seite zeichnet sich neu, wenn an anderer Stelle etwas geändert wird. */
 "use strict";
 const hm = n => `${Math.floor(n / 60)}:${String(n % 60).padStart(2, "0")}`, WD = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"], QUICK = [["0:15", "¼"], ["0:30", "½"], ["0:45", "¾"], ["1:00", "1"], ["1:30", "1½"], ["2:00", "2"], ["4:00", "4"], ["8:00", "8"]];
@@ -11,7 +11,7 @@ function placeOptions(cur){ const out = [], opt = p => `<option value="${p.id}" 
 const ratesOf = place => { const p = V.places.find(x => x.id === place), c = V.contracts.find(x => x.id === (p && p.contract_id)) || V.contracts.find(x => x.main); if(!c) return []; const up = c.rates.length ? c : V.contracts.find(x => x.id === c.parent_id); return up ? up.rates : [] };
 const rateName = r => [r.label || (r.person ? "" : "Satz"), r.person, `${euro(r.cents)} je ${r.unit === "day" ? "Tag" : "Stunde"}`].filter(Boolean).join(", ");
 function bookForm(){ const b = booking(), R = ratesOf(b.place), names = new Set(R.map(r => r.label + "|" + r.unit + "|" + (r.person_id || ""))), y = iso(dayNr(V.today) - 1), quick = (d, t) => `<button type="button" class="bt ${b.day === d ? "on" : ""}" data-do="bookDay" data-a="${d}" aria-pressed="${b.day === d}">${t}</button>`;
- return `<section class="bk1" id="bookform"><div class="bkh"><button class="mic" data-do="bookTalk"><b>Stunden einsprechen</b></button><span class="s">Zum Beispiel: „Zwei Stunden Betriebskonzept heute Vormittag“</span></div>
+ return `<section class="bk1" id="bookform"><p class="s">Von Hand oder mit „Einsprechen“, zum Beispiel: „Zwei Stunden Betriebskonzept heute Vormittag“</p>
  ${b.heard ? `<p class="heard">Verstanden aus: ${own("„" + b.heard + "“")} <span>Bitte prüfen und buchen.</span></p>` : ""}
  <form data-new="book"><div class="bkr"><div class="fd"><label for="bk-day">Tag</label><div class="rowf"><input type="date" id="bk-day" data-bk="day" max="${V.today}" value="${b.day}">${quick(V.today, "Heute")}${quick(y, "Gestern")}</div></div>
  <div class="fd gr"><label for="bk-place">Worauf?</label><select id="bk-place" data-bk="place" required><option value="">Bitte wählen</option>${placeOptions(b.place)}</select></div></div>

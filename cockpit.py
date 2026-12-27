@@ -221,6 +221,22 @@ def frontmatter(text):
     return fm, text[m.end():]
 
 
+# Schlagwörter, die etwas steuern oder nur die Art der Notiz nennen, sind keine Themen
+CONTROL_TAGS = {"daily", "archiv", "meeting", "todo", "task", "notiz", "projekt", "gespraech", "gespräch", "zusage", "hold"}
+_NO_TAGS = re.compile(r"^\s*(```|~~~).*?(?:^\s*\1|\Z)|`[^`\n]*`|<!--.*?-->|\[\[.*?\]\]|\]\([^)\n]*\)|\b(?:https?|webcal|mailto|obsidian):\S+|^\s{0,3}#{1,6}\s.*?$", re.M | re.S)
+_TEXT_TAG = re.compile(r"(?:^|(?<=[\s(,;„\"]))#([A-Za-zÄÖÜäöüß][\wÄÖÜäöüß/-]{1,40})")
+
+
+def text_tags(body):
+    """Schlagwörter mit Raute aus dem Fließtext, je Schreibweise einmal. Überschriften, Code, Links und steuernde Schlagwörter zählen nicht."""
+    found = {}
+    for t in _TEXT_TAG.findall(_NO_TAGS.sub(" ", body)) if "#" in body else []:
+        t = t.rstrip("-/_")
+        if t.lower() not in CONTROL_TAGS and not t.lower().startswith("status/"):
+            found.setdefault(t.lower(), t)
+    return list(found.values())
+
+
 def fm_offset(text):
     m = FM_RE.match(text)
     return m.group(0).count("\n") if m else 0
@@ -323,6 +339,26 @@ def _nearest_year(make, today):
             if best is None or abs((d - today).days) < abs((best - today).days):
                 best = d
     return best
+
+
+def owed_to_me(raw):
+    """Zusage eines anderen („#zusage von …“). Sie ist keine eigene Aufgabe."""
+    return bool(re.search(r"(?<!\S)#zusage\b", raw or "")) and not re.search(r"\ban\s+\[\[", raw)
+
+
+def todo_in_project(t, p):
+    """Gehört die Aufgabe zu diesem Projekt? Bei Projektordnern über den Pfad, damit gleich benannte
+    Projekte verschiedener Kunden (z. B. zweimal „Website“) nicht vermischt werden."""
+    path = t.get("project_path") or t.get("path") or ""        # project_path: Daily Note, Abschnitt eines Projekts
+    if p.get("is_dir") and p.get("dir"):
+        return path.startswith(p["dir"].rstrip("/") + "/")
+    return t.get("project") == p["name"] and path == p.get("path")
+
+
+def open_tasks(todos, p):
+    """Offene Aufgaben eines Projekts aus Projektnotiz, Gesprächen und Daily Notes. Eigene Zusagen zählen mit, Zusagen anderer nicht.
+    Jede Seite, die eine Zahl offener Aufgaben zu einem Projekt zeigt, benutzt diese Funktion."""
+    return [t for t in todos if todo_in_project(t, p) and not owed_to_me(t.get("raw"))]
 
 
 def parse_todos(text, rel, project, source, today, include_unmarked=True):
@@ -538,14 +574,16 @@ def load_daily(vault: Path, today, cfg):
         tags = as_list(fm.get("tags"))
         todos, _ = parse_todos(text, rel, "Daily " + m.group(1)[8:10] + "." + m.group(1)[5:7] + ".",
                                "Daily Note", today)
-        alt = 0
-        if m.group(1) < cut:      # ältere Tage: ohne Datum oder „Wartet“ nicht auf dem Board, aber gezählt
+        alt = []
+        if m.group(1) < cut:      # ältere Tage: ohne Datum, „Wartet“ oder Projekt nicht auf dem Board, aber gezählt
             sichtbar = [t for t in todos if t["sched"] or t["due"] or t["hold"]]
-            alt, todos = len(todos) - len(sichtbar), sichtbar
+            alt = [t for t in todos if t not in sichtbar]
+            todos = sichtbar
         links = set(re.findall(r"\[\[(" + re.escape(PATHS["projects"]) + r"/[^\]|#]+)", body))
         days.append({
             "date": m.group(1), "title": h1(body, f.stem), "path": rel,
-            "tags": [t for t in tags if t != "daily"], "kontakte": as_list(fm.get("kontakte")),
+            "tags": [t for t in tags if t != "daily"] + [t for t in text_tags(body) if t.lower() not in {x.lower() for x in tags}],
+            "kontakte": as_list(fm.get("kontakte")),
             "vortrag": "vortrag" in tags,
             "veranstaltung": fm.get("veranstaltung", "") if isinstance(fm.get("veranstaltung"), str) else "",
             "ort": fm.get("ort", "") if isinstance(fm.get("ort"), str) else "",
@@ -1317,7 +1355,11 @@ def build_data(cfg):
     aliases = [[kw, res_name(t) or t] for kw, t in aliases]
     auto_kw = auto_keywords(projects)
     days = load_daily(vault, today, cfg)
+    double = LAST.get("task_refs") or set()         # steht wortgleich an ihrer Heimat: dort zählt sie, hier nicht noch einmal
+    for x in projects + days:
+        x["todos"] = [t for t in x["todos"] if (t["path"], t["line"]) not in double]
     for d in days:
+        d["alt"] = [t for t in d["alt"] if (t["path"], t["line"]) not in double]
         d["projects"] = sorted({x for x in (res_path(l) for l in d["projects"]) if x})
     if not WORKPLACE:
         LAST["ix"] = None          # im work/place bleibt das bisherige Verzeichnis gültig, bis das neue fertig ist
@@ -1333,12 +1375,14 @@ def build_data(cfg):
             d["kontakte"] = list(dict.fromkeys(ix.items[p]["name"] for sc in S_ for p in sc["personen"]))
             d["projects"] = sorted({ix.items[sc["projekt"]]["dir"] for sc in S_ if sc["projekt"]})
         # Aufgaben in Daily Notes gehören zum Projekt ihres Abschnitts
-        tmap = {(t["path"], t["line"]): ix.items[t["projekt"]]["name"] for t in ix.tasks if t["projekt"]}
+        tmap = {(t["path"], t["line"]): t["projekt"] for t in ix.tasks if t["projekt"]}
         for d in days:
-            for td in d["todos"]:
-                pn = tmap.get((td["path"], td["line"]))
-                if pn:
-                    td["project"] = pn
+            for td in d["todos"] + d["alt"]:
+                pr = tmap.get((td["path"], td["line"]))
+                if pr:
+                    td["project"], td["project_path"] = ix.items[pr]["name"], pr
+            d["todos"] += [td for td in d["alt"] if td.get("project_path")]
+            d["alt"] = [td for td in d["alt"] if not td.get("project_path")]
     contacts = load_contacts(vault, days, projects, cfg.get("self_names", []), LAST.get("ix") if WORKPLACE else None)
     insts = load_institutions(vault)
     for i in insts["inst"].values():
@@ -1486,7 +1530,7 @@ def build_data(cfg):
         if next_event.get(p["name"]) and p["health"] == "r":
             p["health"] = "y"
         p["next_event"] = next_event.get(p["name"])
-        p["open"] = len(p["todos"])
+        p["open"] = len(open_tasks(p["todos"] + [t for d in days for t in d["todos"]], p))
         p["stale"] = sum(1 for t in p["todos"] if t["col"] == "cleanup")
         p["undated"] = sum(1 for t in p["todos"] if t["col"] == "inbox")
         del p["todos"]
@@ -1497,6 +1541,7 @@ def build_data(cfg):
     key_from = now - dt.timedelta(hours=1)
     since = (today - dt.timedelta(days=90)).isoformat()
     preps = []
+    find_followups(vault, events, projects, prep_from.isoformat()[:10], now.isoformat())
     for e in events:
         st = dt.datetime.fromisoformat(e["start"])
         if not (prep_from <= st <= prep_to) or not (e.get("project") or e.get("persons")):
@@ -1518,15 +1563,11 @@ def build_data(cfg):
         rel_todos = [t for t in todos if (keys and mentions(t["text"], keys))]
         rel_todos += [t for t in todos if proj and t["project"] == proj["name"] and t not in rel_todos
                       and t["col"] != "cleanup"]
-        # Nachbereitung schon da? Gespraechsnotiz im Projekt mit dem Datum oder Daily Note, die Person/Projekt nennt
+        # Nachbereitung schon da? Gespraechsnotiz zu diesem Termin (find_followups) oder Daily Note, die Person/Projekt nennt
         followup = None
         if st < now:
             dstr = e["start"][:10]
-            if proj and proj["is_dir"]:
-                gdir = (vault / proj["path"]).parent / "Gespräche"
-                hit = next(iter(sorted(gdir.glob(dstr + "*.md"))), None) if gdir.is_dir() else None
-                if hit:
-                    followup = {"path": hit.relative_to(vault).as_posix(), "label": "Gesprächsnotiz"}
+            followup = e.get("followup")
             if not followup:
                 dn = next((d for d in days if d["date"] == dstr), None)
                 if dn and ((keys and mentions(dn.get("_body", ""), keys)) or (proj and proj["name"] in dn.get("projects", []))):
@@ -1656,7 +1697,7 @@ def build_data(cfg):
         "speaking": speaking, "inbox": load_inbox(vault),
         "briefings": load_claude_briefings(vault, today), "capacity": cap, "followups_missing": followups,
         "zusagen": load_zusagen(vault), "protocol": load_protocol(vault), "veranstaltungen": veranstaltungen, "news": news,
-        "aeltere": sum(d["alt"] for d in days), "daily_tage": cfg["daily_todo_days"],
+        "aeltere": sum(len(d["alt"]) for d in days), "daily_tage": cfg["daily_todo_days"],
         "daily": [{k: d[k] for k in ("date", "title", "path", "kontakte", "vortrag")} for d in days[-60:]],
         "build_ms": int((time.time() - t0) * 1000),
     }
@@ -1752,6 +1793,9 @@ def load_inbox(vault: Path):
     m = re.search(r"##\s*📥[^\n]*\n(.*?)(?:\n---|\n##\s*✅|$)", sv, re.S)
     if m:
         res["voice_pending"] = strip_comments(m.group(1))[:2000]
+    res["klaeren_path"] = PATHS["inbox"] + "/Klären.md"       # Namen und Hinweise, die noch niemandem zugeordnet sind (schreibt meist die KI)
+    lines = [l.strip() for l in strip_comments(frontmatter(read(inbox / "Klären.md"))[1]).splitlines()]
+    res["klaeren"] = [clean_md(l) for l in lines if l and not re.match(r"#|-{3,}$|[-*]\s+\[[xX]\]|Namen und Hinweise, die noch niemandem", l)][:100]
     return res
 
 
@@ -2210,8 +2254,8 @@ def load_news_sources(vault: Path):
         url = re.search(r"https?://\S+", g("adresse") or "")
         if not g("quelle") or not url or g("status").strip().lower() in ("aus", "pausiert"):
             continue
-        out.append({"name": clean_md(g("quelle")), "art": g("art").lower(), "url": url.group(0).rstrip("|").strip(),
-                    "bezug": clean_md(g("bezug")), "section": section, "status": g("status")})
+        out.append({"name": clean_md(g("quelle").replace("\\|", "|")), "art": g("art").lower(), "url": url.group(0).rstrip("|").strip(),
+                    "bezug": clean_md(g("bezug").replace("\\|", "|")), "section": section, "status": g("status")})
     return out
 
 
@@ -2625,14 +2669,14 @@ def export_calendar(vault: Path, events, today):
 def missing_followups(events, days, today):
     have = {d["date"] for d in days}
     out = []
-    for i in range(1, 11):
+    for i in range(1, 8):          # so weit sucht find_followups zurück
         day = today - dt.timedelta(days=i)
         if day.weekday() >= 5:
             continue
         iso = day.isoformat()
-        mts = [e for e in events if e["start"][:10] == iso and e["meeting"] and not e["recurring"]]
+        mts = [e for e in events if e["start"][:10] == iso and e["meeting"] and not e["recurring"] and not e.get("followup")]
         if mts and iso not in have:
-            out.append({"date": iso, "meetings": [e["title"] for e in mts][:8]})
+            out.append({"date": iso, "meetings": mts[:8]})
     return out
 
 
@@ -2887,9 +2931,58 @@ def capture(vault: Path, text: str):
         write_text(p, nl.join(lines), bom)
 
 
-def create_followup(vault: Path, project_name: str, title: str, date: str, persons, meta: str):
+def followup_title(title):
     title = re.sub(r"(?<=\S)[\\/:](?=\S)", "-", title)
-    title = re.sub(r'[\\/:*?"<>|#^\[\]]', "", title).strip()[:90] or "Gespräch"
+    return re.sub(r'[\\/:*?"<>|#^\[\]]', "", title).strip()[:90] or "Gespräch"
+
+
+def find_followups(vault: Path, events, projects, first, until):
+    """Gesprächsnotiz zu jedem Termin seit first, der vor until begonnen hat: e["followup"]. Es zählt der Dateiname „<Datum> – <Titel>.md“. Heißen mehrere
+    Termine eines Tages gleich, trägt der spätere seine Uhrzeit im Namen (LAST["followup_names"], create_followup nimmt denselben). Eine anders benannte
+    Notiz des Tages gilt nur, wenn sie zu genau einem Termin des Projekts gehören kann."""
+    inbox, dirs, days = vault / PATHS["inbox"], {p["name"]: (vault / p["path"]).parent / "Gespräche" for p in projects if p["is_dir"]}, {}
+    LAST["followup_names"] = names = {}
+    for e in sorted(events, key=lambda x: x["start"]):
+        if first <= e["start"][:10] <= until[:10] and not e.get("follow"):
+            days.setdefault(e["start"][:10], []).append(e)
+    file = lambda day, title: "%s – %s.md" % (day, title)
+    for day, L in days.items():
+        folder, own = {id(e): dirs.get(e.get("project"), inbox) for e in L}, {}
+        for e in L:
+            t = followup_title(e["title"])
+            if (folder[id(e)], t.casefold()) in own:
+                t += " " + e["start"][11:16].replace(":", "")
+            own[(folder[id(e)], t.casefold())] = e
+            names[(e["start"][:16], e["title"])] = t
+        name = lambda e: names[(e["start"][:16], e["title"])]
+        taken, found = {n for _, n in own}, {}
+        for e in L:
+            tries = [folder[id(e)] / file(day, name(e))]
+            if sum(followup_title(x["title"]).casefold() == name(e).casefold() for x in L) == 1:      # Projekt erst nach der Notiz zugeordnet: sie liegt noch in der Inbox
+                tries.append(inbox / file(day, name(e)))
+            for old in e.get("frueher") or []:          # im Kalender umbenannt oder verschoben
+                t = followup_title(old.partition("|")[2])
+                if old[:10] != day or t.casefold() not in taken:
+                    tries.append(folder[id(e)] / file(old[:10], t))
+            found[id(e)] = next((p for p in tries if p.is_file()), None)
+        used = {p for p in found.values() if p}
+        for d in {folder[id(e)] for e in L} - {inbox}:
+            here = [e for e in L if folder[id(e)] == d]
+            for p in sorted(d.glob(day + "*.md")) if d.is_dir() else []:
+                t = re.sub(r"^[\s–-]+", "", p.stem[10:]).casefold()
+                if p in used or t in taken:
+                    continue
+                like = lambda a, b: " " in a and a in b      # nur mehrere Wörter, „Gespräch“ allein sagt nichts
+                fit = [e for e in here if like(t, name(e).casefold()) or like(name(e).casefold(), t)] or [e for e in here if e.get("meeting") or e.get("talk")] or here
+                if len(fit) == 1 and not found[id(fit[0])]:
+                    found[id(fit[0])] = p
+        for e in L:
+            if e["start"] < until and found[id(e)]:
+                e["followup"] = {"path": found[id(e)].relative_to(vault).as_posix(), "label": "Gesprächsnotiz"}
+
+
+def create_followup(vault: Path, project_name: str, title: str, date: str, persons, meta: str, start: str = ""):
+    title = LAST.get("followup_names", {}).get((start[:16], title)) or followup_title(title)
     if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", date):
         raise Conflict("Datum ungültig")
     proj_dir = None
@@ -2913,7 +3006,7 @@ def create_followup(vault: Path, project_name: str, title: str, date: str, perso
     if p.exists():
         return p.relative_to(vault).as_posix(), False
     ppl = ", ".join(persons or [])
-    body = ["---", "date: " + date, "tags: [gespräch]", "status: aktiv", "kontakte: [%s]" % ppl, "---", "",
+    body = ["---"] + (["typ: gespraech", "datum: " + date] if WORKPLACE else []) + ["date: " + date, "tags: [gespräch]", "status: aktiv", "kontakte: [%s]" % ppl, "---", "",
             "# %s – %s" % (date, title), "", meta, ("Projekt: " + link) if link else "", "",
             "## Kernpunkte", "", "", "## Vereinbarungen", "", "", "## Nächste Schritte", "", "- [ ] ", ""]
     write_text(p, "\n".join(body), False)
@@ -2949,6 +3042,12 @@ def event_add(vault: Path, ev: dict, status: str):
     if link and (vault / EV_FILE).is_file():        # schon eingetragen (Status gerade erst gesetzt): nur den Status ändern
         for i, raw, rc in ev_table(read(safe_path(vault, EV_FILE)))[1]:
             if any(link == x.strip().strip("<>") or "(" + link + ")" in x for x in rc):
+                return event_set_status(vault, i + 1, raw, status)
+    if not link and (vault / EV_FILE).is_file():    # ohne Link: gleicher Beginn und gleicher Titel
+        header, rows, _, _ = ev_table(read(safe_path(vault, EV_FILE)))
+        vi, ti = (next((n for n, h in enumerate(header or []) if h.startswith(k)), None) for k in ("von", "veranstaltung"))
+        for i, raw, rc in rows if None not in (vi, ti) else []:
+            if max(vi, ti) < len(rc) and ev_date(rc[vi])[0] == ev.get("von") and clean_md(rc[ti]).strip() == clean_md(ev_cell(ev.get("title") or "")).strip():
                 return event_set_status(vault, i + 1, raw, status)
     if not status:
         raise Conflict("Unbekannter Status")

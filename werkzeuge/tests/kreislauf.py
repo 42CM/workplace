@@ -1149,6 +1149,20 @@ def _():
         ist("falscher Schlüssel wird abgelehnt", True, True)
 
 
+@fall("Gemeinsame Ordner: entstehen auf Klick, ein zweiter Klick ändert nichts")
+def _():
+    L = lambda: [(x["key"], x["exists"], (V / x["path"]).is_dir(), len(x["files"])) for x in post("/api/v3/contracts")["folders"]["of"]]
+    keys = [x[0] for x in L()]
+    ist("vorher keiner da", [x[1:] for x in L()], [(False, False, 0)] * len(keys))
+    post("/api/v3/contracts", op="folders")
+    ist("alle angelegt", L(), [(x, True, True, 0) for x in keys])
+    d = V / post("/api/v3/contracts")["folders"]["of"][0]["path"]
+    (d / "Probe.txt").write_text("bleibt", encoding="utf-8")
+    post("/api/v3/contracts", op="folders")
+    ist("vorhandene Datei bleibt", (d / "Probe.txt").read_text(encoding="utf-8"), "bleibt")
+    (d / "Probe.txt").unlink()
+
+
 # Alles, was die Oberfläche aufrufen kann, ist entweder oben geprüft oder steht hier mit dem Grund, warum es keinen Eintrag der
 # Datenbank ändert. Kommt ein neuer Aufruf dazu, schlägt der Test an, bis er geprüft oder begründet ist.
 OHNE_EINTRAG = {
@@ -1167,7 +1181,7 @@ OHNE_EINTRAG = {
 @fall("Vollständig: jeder Aufruf der Oberfläche ist geprüft oder begründet")
 def _():
     web = Path(__file__).resolve().parents[2] / "web"
-    q = "".join((web / f).read_text(encoding="utf-8") for f in ("cockpit.html", "float.html", "zeitreise.js", "spiel.js", "project-window.js", "project-picture.js"))
+    q = "".join((web / f).read_text(encoding="utf-8") for f in ("cockpit.html", "float.html", "zeitreise.js", "spiel.js", "project-window.js", "project-picture.js", "project-desk.js", "project-actions.js", "project-board.js", "billing.js", "reporting.js", "contracts.js"))
     frei = [x for s in OHNE_EINTRAG.values() for x in s.split()]
     teil = tuple(benutzt)      # im Quelltext steht manchmal nur der Anfang eines Wegs, der Rest wird angehängt
     wege = {p.rstrip("/") for p in re.findall(r"[\"'`](/api/[A-Za-z0-9/_-]+)", q)}
@@ -1175,6 +1189,7 @@ def _():
     ist("Wege ohne Prüfung", sorted(p for p in wege if p not in benutzt and not any(b.startswith(p + "/") for b in teil) and not any(fnmatch.fnmatch(p, f) or f == p + "/*" for f in frei)), [])
     frei_op = {"open_dir", "open_vault", "open_tpl", "search", "offer_show",      # öffnet oder sucht nur
                "pin_project",                           # angeheftete Projekte: Ansicht, gemerkt in den Einstellungen
+               "history", "history_text",               # Logbuch: rechnet nur aus dem, was schon da ist
                "add", "alt", "vor"}                     # Beiträge für Social Media
     ist("Aktionen ohne Prüfung", sorted(set(re.findall(r"\bop: ?\"([a-z_]+)\"", q)) - befehle - frei_op), [])
 

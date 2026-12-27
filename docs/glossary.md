@@ -58,7 +58,7 @@ The rule covers names only. Interface texts are still needed in German and Engli
 | `overview`, `report` in `project_plan.py` | overview, report | progress of all projects for status page and calendar; facts of one plan for documents |
 | `project_schema.py` | tables of the project data and the steps from 2.1 to 2.2 and 2.3 | creates tables and columns, moves contracts, strands and minutes once |
 | `contract`, `contracts.py`, `web/contracts.js` | contract (UI: „Auftrag“, menu item „Controlling“) | agreement with a client: term, folder, deadlines; the name in the interface is `PAGE_NAMES` |
-| `project_status.py`, `phase`, `paused` | status (UI: „Status“, „Statusleiste“, „Pausiert“) | the one status of a project, from idea to closing; paused is a switch |
+| `project_status.py`, `phase`, `paused` | status (UI: „Status“, „Pausiert“) | the one status of a project, from idea to closing; paused is a switch |
 | `step` of a contract | status of a call-off | only for call-offs of a framework contract, the main contract follows the project |
 | `controlling.py` | controlling (UI: „Controlling“) | figures over all projects, documents by year and client, start values for new projects |
 | `backlog`, `utilisation` | order backlog (UI: „Auftragsbestand“), utilisation („Auslastung“) | agreed and not yet invoiced; booked hours compared with a target |
@@ -71,7 +71,10 @@ The rule covers names only. Interface texts are still needed in German and Engli
 | `board.py`, `web/project-board.js` | board (UI: „Board“) | packages or tasks as cards in columns |
 | `consistency.py` | consistency check (UI: „Prüfung“) | finds references, sums and statuses that do not match, and repairs them after a click |
 | `project_metrics.py` | figures of a project | progress and planned progress from the work packages |
-| `web/project-desk.*` | project page (UI: „Schreibtisch“) | the page of one project with its tabs |
+| `web/project-desk.*` | project page (UI: „Schreibtisch“) | the page of one project with its areas, the row of favourites and the overview „Alle Projekte“ |
+| `web/project-actions.js`, `PAGE_ACTIONS` | action row (UI: „Einsprechen“ and the violet buttons) | dictation, AI tasks and undo for each page of a project |
+| `project_log.py` | project log (UI: „Logbuch“, „Verlauf“) | readable history of a project, computed from the change log and `log_entry` |
+| `PLAN_DRAFTS` | draft (UI: „Pakete vorschlagen“, „Lücken suchen“ …) | what the AI prepares for one page of the project, always as suggestions |
 | `goal`, `indicator`, `measurement` | goal (UI: „Ziel“), indicator („Messgröße“), measurement („Messwert“) | what should be achieved, how it is measured, and the measured values |
 | `baseline`, `target`, `planned_days` | baseline (UI: „Ausgangswert“), target („Zielwert“), person-days („Personentage“) | fields of indicator and work package |
 | `objective` | goal of the project (UI: „Ziel des Projekts“) | the one sentence shared by the plan and the pin board |

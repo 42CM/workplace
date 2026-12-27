@@ -20,11 +20,12 @@ REFERENCES = (
     ("work_package", "milestone_id", "milestone", True, "name"), ("work_package", "strand_id", "strand", True, "name"), ("work_package", "contract_id", "contract", True, "name"),
     ("work_package", "parent_id", "work_package", True, "name"), ("work_package", "approved_by_id", "person", True, "name"), ("milestone", "decided_by_id", "person", True, "name"),
     ("contract", "contact_id", "person", True, "name"), ("contract", "client_id", "organisation", True, "name"), ("contract", "parent_id", "contract", True, "name"), ("rate", "person_id", "person", True, "label"),
-    ("log_entry", "owner_id", "person", True, "text"), ("goal", "accepted_by_id", "person", True, "text"), ("valid_fact", "strand_id", "strand", True, "text"),
+    ("log_entry", "owner_id", "person", True, "text"), ("goal", "accepted_by_id", "person", True, "text"), ("indicator", "collected_by", "person", True, "name"), ("project_plan", "contact_id", "person", True, ""),
+    ("change_request", "decided_by_id", "person", False, "title"), ("valid_fact", "strand_id", "strand", True, "text"),
     ("time_entry", "person_id", "person", False, "activity"))
 LINKS = (("package_dependency", "package_id", "work_package"), ("package_dependency", "predecessor_id", "work_package"), ("package_task", "package_id", "work_package"),
          ("task_strand", "strand_id", "strand"), ("package_member", "package_id", "work_package"), ("goal_package", "package_id", "work_package"), ("goal_package", "goal_id", "goal"),
-         ("evidence_use", "evidence_id", "evidence"), ("evidence_use", "contract_id", "contract"))
+         ("evidence_use", "evidence_id", "evidence"), ("evidence_use", "contract_id", "contract"), ("team_member", "person_id", "person"), ("package_member", "person_id", "person"))
 WHAT = {"milestone": "Der Meilenstein", "strand": "Der Strang", "contract": "Der Auftrag", "work_package": "Das Arbeitspaket", "person": "Die Person", "organisation": "Die Organisation", "goal": "Das Ziel", "evidence": "Der Nachweis"}
 
 
@@ -42,13 +43,15 @@ def run(k):
     names = {r["id"]: r["name"] for r in _rows(k, "SELECT id, name FROM projekt")}
     live = {r["id"] for r in _rows(k, "SELECT id FROM projekt WHERE geloescht IS NULL")}
     for t, col, target, clear, title in REFERENCES:
-        for r in _rows(k, "SELECT a.* FROM %s a JOIN %s b ON b.id = a.%s WHERE a.deleted IS NULL AND b.%s IS NOT NULL" % (t, target, col, _gone(target))):
+        for r in _rows(k, "SELECT a.* FROM %s a JOIN %s b ON b.id = a.%s WHERE %sb.%s IS NOT NULL" % (t, target, col, "" if t == "project_plan" else "a.deleted IS NULL AND ", _gone(target))):
             pid = project_plan._owner(k, t, r)
             if pid in live:
-                add("verweis", "%s „%s“ (%s): %s dazu ist gelöscht." % (project_plan.LABELS[t], str(r[title] or project_plan.LABELS[t])[:80], names[pid], WHAT[target]), r["id"],
-                    {"op": "release", "project": pid, "table": t, "id": r["id"], "field": col} if clear else None)
+                add("verweis", "%s „%s“ (%s): %s dazu ist gelöscht." % (project_plan.LABELS[t], str(r[title] if title else "Ansprechperson")[:80] or project_plan.LABELS[t], names[pid], WHAT[target]), r.get("id") or pid,
+                    {"op": "release", "project": pid, "table": t, "id": r.get("id") or pid, "field": col} if clear else None)
+    for r in _rows(k, "SELECT e.id, e.name FROM evidence e JOIN organisation o ON o.id = e.organisation_id WHERE e.deleted IS NULL AND o.geloescht IS NOT NULL"):
+        add("verweis", "Nachweis „%s“: Die Organisation dazu ist gelöscht." % r["name"], r["id"])          # belongs to no project
     for t, col, target in LINKS:
-        n = k.db.execute("SELECT count(*) FROM %s a JOIN %s b ON b.id = a.%s WHERE b.deleted IS NOT NULL" % (t, target, col)).fetchone()[0]
+        n = k.db.execute("SELECT count(*) FROM %s a JOIN %s b ON b.id = a.%s WHERE b.%s IS NOT NULL" % (t, target, col, _gone(target))).fetchone()[0]
         if n:
             add("verweis", "%d Verknüpfung%s auf Gelöschtes (%s)" % (n, "" if n == 1 else "en", WHAT[target].split(" ", 1)[1]), "", {"op": "clear_links"})
     for r in _rows(k, "SELECT a.*, p.projekt_id AS other, p.name AS up FROM work_package a JOIN work_package p ON p.id = a.parent_id WHERE a.deleted IS NULL AND (p.parent_id IS NOT NULL OR p.projekt_id <> a.projekt_id)"):
@@ -154,10 +157,11 @@ def release(k, project, table, rid, field):
         raise k.Error("Das lässt sich hier nicht ändern.")
     pid = project_plan.project_id(k, project)
     with k.lock, k._tx():
-        e, r = project_plan._Edit(k), project_plan._row(k, table, {"id": rid})
+        key = {"projekt_id" if table == "project_plan" else "id": rid}
+        e, r = project_plan._Edit(k), project_plan._row(k, table, key)
         if not r or project_plan._owner(k, table, r) != pid:
             raise k.Error("Eintrag nicht gefunden. Bitte neu laden.")
-        e.put(table, {"id": rid}, dict({field: None}, **({"strand": ""} if (table, field) == ("work_package", "strand_id") else {})))
+        e.put(table, key, dict({field: None}, **({"strand": ""} if (table, field) == ("work_package", "strand_id") else {})))
         e.log(pid, "geändert", "Verweis auf Gelöschtes entfernt: %s" % project_plan._title(table, r))
 
 
@@ -165,7 +169,7 @@ def clear_links(k):
     """Links to deleted records have no meaning any more. Undo brings a deleted record back together with its own links."""
     with k.lock, k._tx():
         for t, col, target in LINKS:
-            k.db.execute("DELETE FROM %s WHERE %s IN (SELECT id FROM %s WHERE deleted IS NOT NULL)" % (t, col, target))
+            k.db.execute("DELETE FROM %s WHERE %s IN (SELECT id FROM %s WHERE %s IS NOT NULL)" % (t, col, target, _gone(target)))
 
 
 def fix_minutes(k, project, rid):

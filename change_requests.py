@@ -111,6 +111,13 @@ def _write(k, e, pid, rid, table, target, values):
             e.put("change_item", {"id": schema.new_id("chi")}, {"change_id": rid, "target_table": table, "target_id": target, "field": f, "old_value": json.dumps(now, ensure_ascii=False), "new_value": json.dumps(v, ensure_ascii=False)})
 
 
+def _periods(k, pid, rid):
+    """No record may end before it begins once the request is carried out."""
+    for (table, target), F in _by_record(_items(k, rid)).items():
+        if "starts_on" in F or "ends_on" in F:
+            P._period(k, {f: F[f] if f in F else None if target.startswith(NEW) else _live(k, pid, {"target_table": table, "target_id": target, "field": f}) for f in ("starts_on", "ends_on")})
+
+
 def change(k, project, rid, table="", target="", values=None, head=None):
     """Edit a draft: title and reason (head), or the new values for one record. target "new" adds a package that does not exist yet."""
     pid = P.project_id(k, project)
@@ -128,6 +135,7 @@ def change(k, project, rid, table="", target="", values=None, head=None):
                 if len(P._line((values or {}).get("name"))) < 2:
                     raise k.Error("Bitte einen Namen eintragen.")
             _write(k, e, pid, rid, table, target, values or {})
+            _periods(k, pid, rid)
         e.log(pid, "geändert", "Änderungsantrag %d geändert: %s" % (r["number"], r["title"]))
     return target
 
@@ -172,6 +180,8 @@ def set_status(k, project, rid, status, day="", person=""):
         L = _items(k, rid)
         if status in ("sent", "accepted") and not L:
             raise k.Error("In diesem Antrag steht noch keine Änderung.")
+        if status in ("sent", "accepted"):
+            _periods(k, pid, rid)
         v, e.agreed = {"status": status}, True
         if status == "sent" or (status == "accepted" and r["status"] == "draft"):
             for x in L:                 # from now on the client decides about exactly these values
@@ -192,7 +202,7 @@ def set_status(k, project, rid, status, day="", person=""):
         if status == "accepted":
             _carry_out(k, e, pid, r, L)
         e.put("change_request", {"id": rid}, v)
-        e.log(pid, "geändert", "Änderungsantrag %d %s: %s" % (r["number"], STATUS[status].lower() if status != "draft" else "wieder in Vorbereitung", r["title"]))
+        e.log(pid, "geändert", "Änderungsantrag %d %s: %s" % (r["number"], STATUS[status][:1].lower() + STATUS[status][1:] if status != "draft" else "wieder in Vorbereitung", r["title"]))
 
 
 def _carry_out(k, e, pid, r, items):
@@ -282,7 +292,7 @@ def may_undo(k, after, before=()):
 def _rate(k, v, c):
     if v["main"] and c["id"] == v["main"]["id"]:
         return ((v["accepted"] or {}).get("costs") or v["costs"])["rate"]
-    return (contracts.day_rate(k, c["id"]) or {"cents": 0})["cents"]
+    return contracts.day_cents(k, c)
 
 
 def _agreed_packages(k, v, c):
