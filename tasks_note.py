@@ -6,6 +6,7 @@
   cards()         the tasks as the pages show them.
 """
 import datetime as dt
+import json
 import re
 import time
 import unicodedata
@@ -242,11 +243,13 @@ def differences(k, rows, vault=None):
     for t in rows:
         if t["tid"]:
             at.setdefault(tasks.number(t["tid"]), []).append(t)
+    taken = k.db.execute("SELECT v FROM meta WHERE k = 'files_taken_over'").fetchone()
+    never = set(json.loads(taken["v"]).get("no_line") or []) if taken else set()          # promises of Zusagen.md know their note but have no line in it
     for r in tasks.rows(k, True, "a.status <> 'entfallen'"):
         L = at.get(r["nr"]) or []
         if not L:
             rel = r["pfad"]
-            if vault and r["status"] in tasks.OPEN and rel.endswith(".md"):
+            if vault and r["status"] in tasks.OPEN and rel.endswith(".md") and r["nr"] not in never:
                 if rel not in there:
                     try:
                         there[rel] = neu._read_lines(c.safe_path(vault, rel))[0]

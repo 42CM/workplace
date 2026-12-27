@@ -258,9 +258,11 @@ def plan(vault: Path, cfg, rows=None):
     for L in by_key.values():
         T = gruppen(L)
         getrennt += len(T) - 1
-        for g in T:
-            for t in g[1:]:
-                union(nr[id(g[0])], nr[id(t)])
+        for g in T:         # zwei Nummern sind zwei Aufgaben: gleicher Wortlaut wird dann nur vorgeschlagen (task_match), nie still zusammengelegt
+            home = next((t for t in g if t["tid"]), g[0])
+            for t in g:
+                if t is not home and t["tid"] in (None, home["tid"]):
+                    union(nr[id(home)], nr[id(t)])
     kollision, doppelt_id = [], 0        # gleiche ID an verschiedenen Aufgaben: die erste behält sie, die anderen bekommen eine neue
     for L in by_tid.values():
         T = gruppen(sorted((opn[i] for i in L), key=_order))
@@ -294,7 +296,7 @@ def plan(vault: Path, cfg, rows=None):
     grouped = {(r["path"], r["line"]) for g in out for r in [g["home"]] + g["refs"]}
     for t in opn:
         h = done_by_key.get(t["key"])
-        if not h or t["kind"] != "daily" or not _passt(h, t) or (t["path"], t["line"]) in grouped or len(projekte[t["key"]]) != 1:
+        if not h or t["kind"] != "daily" or (t["tid"] and t["tid"] != h["tid"]) or not _passt(h, t) or (t["path"], t["line"]) in grouped or len(projekte[t["key"]]) != 1:
             continue
         am, tag, ft, fh = _erledigt(h), _tag(t), frist(t["raw"]), frist(h["raw"])
         if not am or not tag or am < tag or (ft and (ft > am or (fh and fh != ft))):

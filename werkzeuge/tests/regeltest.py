@@ -1057,6 +1057,16 @@ class Datenbank(Basis):
         server.tasks_note.settle(self.v, CFG, self.k, self.tid("Protokoll senden"), "task")
         self.assertEqual((self.lauf(), "Protokoll senden" in p.read_text("utf-8")), ({}, True))
 
+    def test_two_tasks_with_the_same_words_stay_two(self):
+        p = self.notiz(A + "/! Strategie.md", "- [ ] Angebot einholen\n")
+        self.lauf()
+        q = "Tage/2026/2026-12/2026-12-24.md"
+        self.notiz(q, "")
+        server.tasks_note.add(self.v, CFG, self.k, {"text": "Angebot einholen"}, q)
+        for _ in range(2):
+            self.assertEqual(self.lauf(), {})
+        self.assertEqual([("↪" in x, "- [ ] Angebot einholen 🆔" in x) for x in (p.read_text("utf-8"), (self.v / q).read_text("utf-8"))], [(False, True)] * 2)
+
     def test_line_that_lost_its_number_gets_it_back(self):
         p = self.notiz(A + "/! Strategie.md", "- [ ] Bericht prüfen\n")
         self.lauf()
@@ -2801,7 +2811,8 @@ class FilesOnce(Basis):
     def test_promises_events_and_posts_from_their_folders(self):
         with K.Kern(self.v, create=True) as k:
             k.save("person", {"name": "Erika Musterfrau"})
-        self.notiz("System/Briefings/Zusagen.md", "# Zusagen\n\n## Offen\n- [ ] **Ich → Erika Musterfrau:** Bericht schicken · bis 30.12.2026\n- [ ] **Erika Musterfrau → Ich:** Zahlen liefern\n- [ ] Zeile ohne Namen\n")
+        self.notiz("System/Briefings/Zusagen.md", "# Zusagen\n\n## Offen\n- [ ] **Ich → Erika Musterfrau:** Bericht schicken · bis 30.12.2026\n- [ ] **Erika Musterfrau → Ich:** Zahlen liefern · [[Tage/Runde]]\n- [ ] Zeile ohne Namen\n")
+        self.notiz("Tage/Runde.md", "Erika Musterfrau liefert die Zahlen.\n")
         self.notiz("System/Veranstaltungen.md", "## Veranstaltungen\n\n| Von | Bis | Veranstaltung | Ort | Status |\n|---|---|---|---|---|\n| 2027-03-01 | | Fachtag Beispiel | Musterstadt | dabei |\n")
         self.notiz("System/Social Media/Texte/Workplace Beiträge.md", "Stand: 2026-12-01\n\n## Eine Idee\n- status: offen\n\nText\n")
         cfg = {"vault_path": str(self.v)}
@@ -2813,6 +2824,7 @@ class FilesOnce(Basis):
             self.assertEqual(q("SELECT a.text, a.status, a.frist, t.role FROM aufgabe a JOIN task_person t ON t.aufgabe_nr = a.nr ORDER BY a.nr"), [("Bericht schicken", "offen", "2026-12-30", "gets"), ("Zahlen liefern", "wartet", "", "does")])
             self.assertEqual(q("SELECT title, status FROM event"), [("Fachtag Beispiel", "dabei")])
             self.assertEqual(q("SELECT title FROM post"), [("Eine Idee",)])
+            self.assertEqual((q("SELECT path FROM document d JOIN aufgabe a ON a.document_id = d.id"), server.tasks_note.differences(k, [], self.v)), ([("Tage/Runde.md",)], []))      # die Zusage kennt ihre Notiz, hatte dort aber nie eine Zeile
             self.assertIn("Zeile ohne Namen", q("SELECT v FROM meta WHERE k = 'files_taken_over'")[0][0])
 
 

@@ -223,6 +223,8 @@ class Taker:
                 nr = upgrade_tasks.add_task(self.db, self.now, text=z["text"], status=state, frist=z["due"], erstellt=z["since"] or self.now, erledigt=self.now if z["done"] else None,
                                             document_id=upgrade_tasks.document(self.db, z["source"] and re.sub(r"(\.md)?$", ".md", z["source"], count=1), self.now))
                 self.count("promise")
+                if z["source"]:                 # the note says where it came from, the task never had a line of its own there
+                    self.rep.setdefault("no_line", []).append(nr)
             unknown = [n for n in z["names"] if not self.person(nr, n, "gets" if z["mine"] else "does")]
             if unknown and not same:            # the name must not get lost
                 self.db.execute("UPDATE aufgabe SET text = ? WHERE nr = ?", ("%s %s: %s" % ("Für" if z["mine"] else "Von", ", ".join(unknown), z["text"]), nr))
