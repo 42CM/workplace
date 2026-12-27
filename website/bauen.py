@@ -97,6 +97,7 @@ MISSING = set()
 
 # Englisch für Handbuch-Texte, die in web/i18n/en.js noch fehlen (neue Kapitel der App)
 EN_SITE = {
+    "**Entfallen:** Die Kurzfassung einer Änderung als Textdokument und die Felder für zusätzliche Tage und Preis im Logbuch. Dafür gibt es den Änderungsantrag.": "**Removed:** The short version of a change as a text document and the fields for extra days and price in the log. The change request replaces them.",
  "Projekte › Aufmerksamkeit": "Projects › Attention",
  "Die Liste der Projekte, die diese Woche haken. Je Projekt eine Zeile, Rot vor Gelb, mit dem nächsten Schritt als Knopf.":
   "The list of projects that are stuck this week. One row per project, red before yellow, with the next step as a button.",
@@ -1331,7 +1332,7 @@ CHG_NEUTRAL = [
     ("an einen neuen LinkedIn-Export, weil LinkedIn keine Schnittstelle anbietet", "an einen neuen Datenexport aus deinem beruflichen Netzwerk, weil es dafür keine Schnittstelle gibt"),
     ("LinkedIn-Datenexport", "Datenexport aus dem beruflichen Netzwerk"), ("LinkedIn-Export", "Netzwerk-Export"),
     ("LinkedIn-Beiträge", "Beiträge in beruflichen Netzwerken"), ("LinkedIn", "berufliches Netzwerk"),
-    ("als Word-Datei", "als Dokument"),
+    ("als Word-Datei", "als Dokument"), ("Änderung als Word und", "Änderung als Textdokument und"),
 ]
 CHG_WARN = re.compile(r"\b(Obsidian|Anthropic|LinkedIn|Nextcloud|Outlook|PowerPoint|Word|Excel|Google|Teams|OneDrive|Dropbox|Whisper|OpenStreetMap)\b")
 
