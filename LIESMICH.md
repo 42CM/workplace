@@ -53,6 +53,14 @@ Die Projektseite ist neu geordnet: Alle Projekte sind sichtbar, jede Seite hat i
 - **Handy-App:** Nachrichten ohne Netz kommen vollständig und nur einmal an, angefangener Text bleibt nach dem Sperren stehen. Dafür das Webspace-Paket unter Einstellungen einmal neu erstellen und hochladen. Die Kopplung bleibt bestehen.
 - **Englische Oberfläche:** Rund 300 fehlende Übersetzungen sind ergänzt.
 
+## Neu in 2.4.1
+
+Nach einem Update siehst du beim nächsten Start auf einen Blick, was sich geändert hat.
+
+- **Fenster mit den Neuerungen:** Es öffnet sich einmal, wenn eine neue Version zum ersten Mal startet, auch beim Start mit Windows oder macOS. Bis du es schließt, erscheint es bei jedem Start.
+- **Übersprungene Versionen:** Hast du mehrere Versionen auf einmal eingespielt, stehen die früheren darunter zum Aufklappen.
+- **Später nachlesen:** Einstellungen › Über & Update › „Neuerungen ansehen“ zeigt die letzten zehn Versionen.
+
 ## Neu in 2.4.0
 
 Ein Projekt läuft jetzt in einer Reihenfolge von der ersten Idee bis zum Abschluss. Angebote, Umsatz und Rechnungen aller Projekte stehen an einem Ort, dem Controlling.
