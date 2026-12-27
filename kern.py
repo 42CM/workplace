@@ -102,7 +102,7 @@ LABELS = {"id": "ID", "name": "Name", "art": "Beziehung", "kurz": "Kürzel", "al
           "funktion": "Funktion", "status": "Status", "kunde": "Kunde", "phase": "Status", "beteiligte": "Beteiligte", "erkennung": "Termin-Stichwörter",
           "notiz_pfad": "Projektnotiz", "titel": "Titel", "beginn": "Beginn", "ende": "Ende", "projekt": "Projekt", "teilnehmende": "Teilnehmende",
           "kalender_id": "Kalender-ID", "nr": "Nr.", "weitere": "Weitere Organisationen", "weitere_projekte": "Weitere Projekte", "text": "Aufgabe", "frist": "Frist", "geplant": "Geplant für",
-          "person": "Person", "spalte": "Spalte", "kundenstatus": "Kundenstatus", "wiedervorlage": "Wiedervorlage", "mitbringen": "Ich bringe ein",
+          "macht": "Macht", "bekommt": "Bekommt", "betrifft": "Betrifft", "spalte": "Spalte", "kundenstatus": "Kundenstatus", "wiedervorlage": "Wiedervorlage", "mitbringen": "Ich bringe ein",
           "erwarten": "Ich erwarte", "hinweise": "Hinweise für die Vorbereitung"}
 MEHRZEILIG = ("notiz", "adresse", "mitbringen", "erwarten", "hinweise")
 ART_LABELS = {"kunde": "Kunde", "interessent": "Interessent", "partner": "Partner", "netzwerk": "Netzwerk", "kontakt": "Kontakt", "intern": "Eigene Organisation"}

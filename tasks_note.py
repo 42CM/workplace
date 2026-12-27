@@ -67,8 +67,8 @@ def find_line(lines, nr):
     return next((i for i, l in enumerate(lines) if sign.search(l) and c.TASK_RE.match(l.rstrip("\r"))), None)
 
 
-def write(vault, cfg, k, tids, add=False, wording=""):
-    """Bring the lines of these tasks up to date, note by note. add=True puts a missing line back (below „Aufgaben“), wording: how it was said, with links.
+def write(vault, cfg, k, tids, add=False, wording="", below=()):
+    """Bring the lines of these tasks up to date, note by note. add=True puts a missing line back (below „Aufgaben“), wording: how it was said, with links, below: remarks that belong under it.
     A note that cannot be written leaves the task as it is: the database counts, and differences() shows the line."""
     import workplace
     by_note, left = {}, []
@@ -89,7 +89,7 @@ def write(vault, cfg, k, tids, add=False, wording=""):
                     if i is not None:
                         new[i] = line_of(t, new[i])
                     elif add:
-                        new = workplace.put_task(new, [line_of(t, "- [ ] " + wording if wording else "")])
+                        new = workplace.put_task(new, [line_of(t, "- [ ] " + wording if wording else "")] + list(below))
                 if new != old:
                     c.backup(p, vault)
                     c.write_text(p, ("\r\n" if crlf else "\n").join(new), bom)
@@ -98,8 +98,24 @@ def write(vault, cfg, k, tids, add=False, wording=""):
     return left
 
 
-def remove(vault, cfg, k, tid):
-    """The line of a deleted task leaves its note, with a copy of the note in the bin. What stood below it stays."""
+def _depth(line):
+    return len(re.match(r"\s*", line.expandtabs(4)).group(0))
+
+
+def remarks(lines, i):
+    """Lines that belong to the task in line i: everything deeper right below it, except sub-tasks and what stands under those."""
+    out, own, n = [], None, i + 1
+    while n < len(lines) and lines[n].strip() and _depth(lines[n]) > _depth(lines[i]):
+        if own is None or _depth(lines[n]) <= own:
+            own = _depth(lines[n]) if c.TASK_RE.match(lines[n].rstrip("\r")) else None
+        if own is None:
+            out.append(n)
+        n += 1
+    return out
+
+
+def remove(vault, cfg, k, tid, taken=False):
+    """The line of a deleted task leaves its note, with a copy of the note in the bin. What stood below it stays, unless its remarks are taken along."""
     import workplace
     t = tasks.get(k, tid)
     if not t or not t["pfad"]:
@@ -110,7 +126,7 @@ def remove(vault, cfg, k, tid):
         return
     i = find_line(lines, t["nr"])
     if i is not None:
-        workplace.task_delete(vault, cfg, t["pfad"], i + 1, lines[i].rstrip("\r"))
+        workplace.task_delete(vault, cfg, t["pfad"], i + 1, lines[i].rstrip("\r"), {n - i for n in remarks(lines, i)} if taken else ())
 
 
 # ------------------------------------------------------------------ out of the notes
@@ -347,6 +363,16 @@ def delete(vault, cfg, k, tids):
     return recorded(vault, cfg, k, lambda: [tasks.delete(k, x) for x in tids])
 
 
+def restore(vault, cfg, k, tids):
+    return recorded(vault, cfg, k, lambda: [tasks.restore(k, x) for x in tids])
+
+
+def standing(vault, cfg, k):
+    """Deleted tasks whose line stands in a note."""
+    gone = {r[0] for r in k.db.execute("SELECT nr FROM aufgabe WHERE geloescht IS NOT NULL")}
+    return {t["tid"] for t in aufgaben.scan(vault, cfg) if t["tid"] and tasks.number(t["tid"]) in gone}
+
+
 def undo(vault, cfg, k, nrs):
     """Take back what one of these did, newest first."""
     def back():
@@ -385,9 +411,8 @@ def add_after(vault, cfg, k, tid, tids):
     if i is None:
         return write(vault, cfg, k, tids, add=True)
     new = [l.rstrip("\r") for l in lines]
-    depth = lambda l: len(re.match(r"\s*", l.expandtabs(4)).group(0))
     end, first = i + 1, c.TASK_RE.match(new[i])
-    while end < len(new) and new[end].strip() and depth(new[end]) > depth(new[i]):
+    while end < len(new) and new[end].strip() and _depth(new[end]) > _depth(new[i]):
         end += 1
     body = PROMISE.sub(" ", SIGNS.sub("", first.group(4)))
     rows = [line_of(x, "%s %s%s" % (first.group(1), first.group(3), workplace.with_links(body, x["text"]))) for x in (tasks.get(k, n) for n in tids)]
@@ -420,9 +445,10 @@ def move(vault, cfg, k, tid):
         lines = []
     i = find_line(lines, t["nr"])
     wording = c.TASK_RE.match(lines[i].rstrip("\r")).group(4) if i is not None else ""
-    remove(vault, cfg, k, tid)
+    below = [" " * (_depth(lines[n]) - _depth(lines[i])) + lines[n].strip() for n in remarks(lines, i)] if i is not None else []
+    remove(vault, cfg, k, tid, taken=True)
     tasks.save(k, {"pfad": rel}, tid)
-    write(vault, cfg, k, [tid], True, wording)
+    write(vault, cfg, k, [tid], True, wording, below)
 
 
 def tid_of(x):
@@ -451,6 +477,6 @@ def table(k, deleted=False):
     """Rows for „Einstellungen › Datenbank“ and the CSV file."""
     out = []
     for t in tasks.rows(k, deleted, bin=deleted):
-        out.append({"nr": "A-%d" % t["nr"], "text": t["text"], "projekt": t["projekt"], "macht": tasks.names(t, "does"), "bekommt": tasks.names(t, "gets"), "betrifft": tasks.names(t, "about"), "frist": t["frist"], "geplant": t["geplant"],
-                    "spalte": t["spalte"], "status": "gelöscht" if t["geloescht"] else t["status"], "erledigt": (t["erledigt"] or "")[:10], "pfad": t["pfad"]})
+        out.append({"id": "A-%d" % t["nr"], "nr": "A-%d" % t["nr"], "text": t["text"], "projekt": t["projekt"], "macht": tasks.names(t, "does"), "bekommt": tasks.names(t, "gets"), "betrifft": tasks.names(t, "about"), "frist": t["frist"], "geplant": t["geplant"],
+                    "spalte": t["spalte"], "geloescht": t["geloescht"], "status": "gelöscht" if t["geloescht"] else t["status"], "erledigt": (t["erledigt"] or "")[:10], "pfad": t["pfad"]})
     return out

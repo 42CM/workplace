@@ -331,6 +331,7 @@ def main():
         return f
     server.os_open = merken("Datei")
     server.open_url = merken("Adresse")
+    server.tasks_note.QUIET = 2          # im Betrieb ruht eine Notiz 30 Sekunden, bevor neue Aufgaben daraus übernommen werden
     server.start_server()
     print("Teststand bereit: http://127.0.0.1:%d  (Ordner %s)" % (o.port, ziel), flush=True)
     while True:

@@ -307,6 +307,20 @@ def task_db(cfg, run):
     return r
 
 
+def bin_undo(cfg, rid):
+    """„Zurücknehmen“ im Papierkorb. Bringt es die Zeile einer gelöschten Aufgabe zurück, gilt auch die Aufgabe wieder."""
+    vault = Path(cfg["vault_path"])
+    if not workplace.kern_on(vault):
+        return neu.trash_undo(vault, cfg, rid)
+    standing = lambda: workplace.kern_read(vault, lambda k: tasks_note.standing(vault, cfg, k))
+    before = standing()
+    res = neu.trash_undo(vault, cfg, rid)
+    back = standing() - before
+    if back:
+        task_db(cfg, lambda k: tasks_note.restore(vault, cfg, k, sorted(back)))
+    return res
+
+
 def task_act(cfg, items, to, due=False):
     """Knopf an einer oder mehreren Aufgaben. „undo“ sind die Einträge im Änderungsprotokoll, damit nimmt /api/todo/undo alles zurück."""
     vault, today = Path(cfg["vault_path"]), dt.date.today()
@@ -832,6 +846,7 @@ def build_ui():
         place = {t["tid"]: tasks.column({"status": t["status"], "spalte": t["column"], "geplant": t["sched"] or "", "frist": t["due"] or ""}, cols, today) for t in todos if t.get("status")}
         for t in data["boardT"]:
             t.update(task_split.view(t["text"]))
+        for t in data["boardT"] + zus:
             t["kb"] = place.get(t["tid"], "")
     except Exception:
         traceback.print_exc()
@@ -1992,7 +2007,7 @@ def eingang_zurueck(cfg, req):
     """„Rückgängig“ bei einer Ablage: Datei zurück in die Inbox, Zeilen in den Notizen wieder heraus."""
     vault = Path(cfg["vault_path"])
     with _abl_lock:
-        r = neu.trash_undo(vault, cfg, str(req.get("id") or ""))
+        r = bin_undo(cfg, str(req.get("id") or ""))
         ablage_zurueck(vault, r)
     ui_refresh_soon()
     return r | _inbox_antwort(vault)
@@ -2745,7 +2760,7 @@ def contract_folder(vault, name, rid, path):
 
 def internal_projects(vault):
     """Names of the projects marked as internal or private. The mark stands in the note of the project."""
-    L = workplace.kern_read(vault, lambda k: [tuple(r) for r in k.db.execute("SELECT name, notiz_pfad FROM projekt WHERE geloescht IS NULL AND notiz_pfad <> ''")])
+    L = workplace.kern_read(vault, lambda k: [tuple(r) for r in k.db.execute("SELECT p.name, d.path FROM projekt p JOIN document d ON d.id = p.document_id WHERE p.geloescht IS NULL AND d.path <> ''")])
     return {name for name, rel in L if workplace.label_of(vault, rel)}
 
 
@@ -4468,8 +4483,8 @@ def beteiligte_vorschlag(k, P, J):
     genannte Personen und Personen des Kunden. Je Projekt eine Liste {name, grund}, die naheliegendsten zuerst."""
     aktiv = {p["id"]: p for p in P if p.get("status") != "ehemalig"}
     term = {}
-    for pr, pe, n in k.db.execute("SELECT t.projekt_id, x.person_id, count(*) FROM teilnahme x JOIN termin t ON t.id = x.termin_id "
-                                  "WHERE t.geloescht IS NULL AND t.entfallen IS NULL AND t.projekt_id IS NOT NULL GROUP BY 1, 2"):
+    for pr, pe, n in k.db.execute("SELECT m.projekt_id, x.person_id, count(*) FROM teilnahme x JOIN termin t ON t.id = x.termin_id JOIN meeting_project m ON m.termin_id = t.id "
+                                  "WHERE t.geloescht IS NULL AND t.entfallen IS NULL GROUP BY 1, 2"):
         term.setdefault(pr, {})[pe] = n
     org = {}
     for p in aktiv.values():
@@ -6677,6 +6692,8 @@ def kern_do(cfg, req):
             if tid and req.get("vorher"):
                 nicht_ueberholt(next((x for x in kern_rows(cfg, "aufgabe", True) if x["nr"] == tid), {}), req["vorher"], d_)
             return task_form(cfg, tid, d_)
+    if op == "restore" and typ == "aufgabe":
+        return {"ok": True, "undo": task_db(cfg, lambda k: tasks_note.restore(vault, cfg, k, [str(req.get("id"))]))}
     if typ == "aufgabe" and op == "export":
         rows = kern_rows(cfg, "aufgabe", bool(req.get("deleted")))
         sp = {x["id"]: x["name"] for x in kanban_get()["cols"]}
@@ -7571,12 +7588,13 @@ def event_act(cfg, req):
 
     def run(k):
         if op == "status":
-            return events_posts.mark_event(k, dict(req.get("event") or {}, id=rid), str(req.get("status") or "").lower())
+            return events_posts.mark_event(k, dict(req.get("event") or {}, id=rid), str(req.get("status") or "").lower()), None
         if op == "delete":
             events_posts.delete(k, "event", rid)
-            return rid
-        return events_posts.save(k, "event", data, rid or None)
-    return {"ok": True, "id": list_db(cfg, run)}
+            return rid, k.db.execute("SELECT max(nr) FROM protokoll").fetchone()[0]
+        return events_posts.save(k, "event", data, rid or None), None
+    rid, nr = list_db(cfg, run)
+    return {"ok": True, "id": rid, "undo": nr}
 
 
 BILD_ENDUNGEN = (".jpg", ".jpeg", ".png", ".gif")
@@ -8937,7 +8955,7 @@ class Handler(c.Handler):
             if path == "/api/v2/undo":
                 if any(o.get("trash") and o.get("trash") == str(req.get("id", "")) and o.get("status") in ("wartet", "läuft") for o in list(_oki.values())):
                     raise c.Conflict("Die KI arbeitet noch an dieser Datei. Bitte warten, bis der Auftrag fertig ist, und dann zurücknehmen.")
-                res = neu.trash_undo(vault, cfg, str(req.get("id", "")))
+                res = bin_undo(cfg, str(req.get("id", "")))
                 ablage_zurueck(Path(vault), res)
                 log_protocol("Cockpit: zurückgenommen %s, %d Zeilen" % (req.get("id"), res["restored"]))
                 ui_refresh_soon()

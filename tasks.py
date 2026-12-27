@@ -212,6 +212,16 @@ def delete(k, tid):
         log(k, nr, old, snapshot(k, nr))
 
 
+def restore(k, tid):
+    with k.lock, k._tx():
+        nr = number(tid)
+        old = snapshot(k, nr)
+        if not old or not old["geloescht"]:
+            return
+        _write(k, nr, {"geloescht": None})
+        log(k, nr, old, snapshot(k, nr))
+
+
 def log(k, nr, old, new, say=""):
     """What happened to a task, for the change log and the log of its project. old=None: new."""
     seen = lambda x: {f: v for f, v in (x or {}).items() if f not in QUIET}

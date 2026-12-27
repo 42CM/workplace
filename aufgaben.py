@@ -391,7 +391,7 @@ def apply(vault: Path, cfg, create, fill, rests=lambda t: True, rows=None):
         put(t, _add_tid(t["raw"], create(t, t["raw"])))
     if not edits:
         return {"changed": 0, "files": 0, "trash": "", "summary": summary(p)}
-    folder = neu._trash_dir(vault, cfg, "Aufgaben aufgeräumt")
+    folder = neu._trash_dir(vault, cfg, "Aufgaben übernommen")
     copies, restore, skipped, n = [], [], [], 0
     with c._write_lock:
         for rel, E in sorted(edits.items()):
@@ -414,7 +414,7 @@ def apply(vault: Path, cfg, create, fill, rests=lambda t: True, rows=None):
             copies.append({"file": f, "path": rel})
             restore.append({"file": f, "path": rel, "after": neu.file_hash(pth)})
             n += ok
-    neu._write_record(folder, {"action": "quellen", "label": "Aufgaben aufgeräumt",
+    neu._write_record(folder, {"action": "tasks_read", "label": "Aufgaben aus Notizen übernommen",
                                "when": dt.datetime.now().isoformat(timespec="seconds"),
                                "changes": [], "skipped": skipped, "copies": copies, "restore": restore,
                                "undone": None, "error": None})

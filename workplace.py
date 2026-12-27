@@ -711,7 +711,8 @@ def task_edit(vault, cfg, rel, line_no, raw, text, due=None):
     return quellen._edit(vault, cfg, rel, "Aufgabe geändert", fn)
 
 
-def task_delete(vault, cfg, rel, line_no, raw):
+def task_delete(vault, cfg, rel, line_no, raw, taken=()):
+    """taken: Zeilen darunter (1 = die nächste), die mit der Aufgabe gehen."""
     raw = str(raw or "")
     if not c.TASK_RE.match(raw.strip("\r")):
         raise c.Conflict("Nur Aufgaben lassen sich so löschen.")
@@ -729,7 +730,7 @@ def task_delete(vault, cfg, rel, line_no, raw):
         while n < len(rest) and rest[n].strip() and ein(rest[n]) > tief:
             n += 1
         weg = ein(rest[0]) - tief if n else 0
-        kinder = [(" " * max(tief, ein(l) - weg)) + l.strip() for l in rest[:n]]
+        kinder = [(" " * max(tief, ein(l) - weg)) + l.strip() for i, l in enumerate(rest[:n], 1) if i not in taken]
         return lines[:idx] + kinder + rest[n:]
     return quellen._edit(vault, cfg, rel, "Aufgabe gelöscht: " + raw.strip()[:40], fn)
 

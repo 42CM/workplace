@@ -252,7 +252,8 @@ def trash_list(vault: Path, cfg, limit=30):
         mv = rec.get("moved") or []
         # Spiegel-Dateien ohne Datensatz räumt die App selbst weg; Zurücknehmen würde sie nur wieder hinlegen
         auto = bool(mv) and not rec["changes"] and all(str(m.get("why", "")).startswith("Kern-Datei ohne Datensatz") for m in mv)
-        lab = ("Veraltete Spiegel-Datei weggeräumt (%s)" % ", ".join(Path(m["from"]).stem for m in mv[:2])) if auto else rec["label"]
+        auto = auto or rec.get("action") == "tasks_read" or rec["label"] == "Aufgaben aufgeräumt"      # die Aufgaben stehen in der Datenbank, die Zeilen ohne Nummer kämen sonst als neue Aufgaben zurück
+        lab = ("Veraltete Spiegel-Datei weggeräumt (%s)" % ", ".join(Path(m["from"]).stem for m in mv[:2])) if auto and mv else rec["label"]
         out.append({"id": d.name, "label": lab, "auto": auto, "when": rec["when"], "count": len(rec["changes"]) or len(rec.get("restore") or []) or len(rec.get("moved") or []),
                     "unit": "zeile" if rec["changes"] else "datei",
                     "skipped": len(rec["skipped"]), "undone": rec.get("undone"),

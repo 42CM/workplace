@@ -1558,12 +1558,10 @@ async function API(p, body){
    Bis der Server neu gebaut hat, merkt sich GONE, was erledigt ist, und nimmt es aus allen Kopien heraus. */
 const GONE = [];
 function goneHook(p, body, j){ if(!body) return;
- if((p === "/api/todo" || p === "/api/zusage") && /^(done|cancel)$/.test(body.target || body.status || "")){ const t = Date.now();
-  GONE.push({path: body.path, raw: body.raw, t}); const cp = (j && j.copies) || []; cp.forEach(c => GONE.push({path: c.path, raw: c.old, t})); applyGone();
-  if(cp.length) setTimeout(() => toast("Auch abgehakt in: " + cp.map(c => String(c.path).split("/").pop().replace(/\.md$/i, "")).join(", ")), 300) }
- else if(p === "/api/todo/restore"){ for(let i = GONE.length - 1; i >= 0; i--) if(GONE[i].path === body.path && GONE[i].raw === body.old) GONE.splice(i, 1) } }
+ if((p === "/api/todo" || p === "/api/zusage") && /^(done|cancel)$/.test(body.target || "")){ GONE.push({raw: body.raw, undo: ((j && j.undo) || []).join(), t: Date.now()}); applyGone() }
+ else if(p === "/api/todo/undo"){ const u = (body.undo || []).join(); for(let i = GONE.length - 1; i >= 0; i--) if(GONE[i].undo === u) GONE.splice(i, 1) } }
 function goneDrop(o, depth){ if(!o || typeof o !== "object" || depth > 7) return;
- if(Array.isArray(o)){ for(let i = o.length - 1; i >= 0; i--){ const x = o[i]; if(x && typeof x === "object" && !Array.isArray(x) && typeof x.raw === "string" && x.path && GONE.some(g => g.path === x.path && g.raw === x.raw)) o.splice(i, 1); else goneDrop(x, depth + 1) } return }
+ if(Array.isArray(o)){ for(let i = o.length - 1; i >= 0; i--){ const x = o[i]; if(x && typeof x === "object" && !Array.isArray(x) && typeof x.raw === "string" && GONE.some(g => g.raw === x.raw)) o.splice(i, 1); else goneDrop(x, depth + 1) } return }
  for(const k in o) goneDrop(o[k], depth + 1) }
 function applyGone(){ const now = Date.now(), built = (S && S.built_at) || 0;
  for(let i = GONE.length - 1; i >= 0; i--){ const g = GONE[i]; if(now - g.t > 180000 || (built && built > g.t + 1500)) GONE.splice(i, 1) }
@@ -1599,11 +1597,9 @@ setInterval(() => { if(MIC.st || $("#micbar")) micBar() }, 400);
 function undoToast(msg, fn, tip){ const el = document.createElement("div"); el.innerHTML = `${esc(msg)} <button class="undo"${tip ? ` title="${esc(tip)}"` : ""}>Rückgängig</button>`; $("#toast").appendChild(el); setTimeout(() => el.remove(), 9000); el.querySelector("button").onclick = async () => { el.remove(); try { await fn(); toast("Zurückgenommen.") } catch(e){ fail(e) } } }
 /* Speichern aus einem Dialog: Er bleibt mit allem Getippten stehen, bis der Server ja gesagt hat. run liefert bei einem Fehler nichts zurück. */
 async function dlgSave(run){ dlgSperre(1); const r = await run(); if(r) dlgCloseNow(); else dlgSperre(0); return r }
-/* Hinweis mit „Rückgängig“: stellt die Zeile wieder her, wie sie vor dem Abhaken/Verschieben war */
-async function todoUndoable(t, target, msg, after, project){ const r = await API("/api/todo", {path: t.path, line: t.line, raw: t.raw, target, ...(project ? {project, text: t.text} : {})});
- const el = document.createElement("div"); el.innerHTML = `${esc(msg)} <button style="all:unset;cursor:pointer;margin-left:10px;font-weight:700;text-decoration:underline">Rückgängig</button>`; $("#toast").appendChild(el); setTimeout(() => el.remove(), 9000);
- el.querySelector("button").onclick = async () => { el.remove(); try { await API("/api/todo/restore", {path: t.path, line: t.line, raw: r.raw, old: t.raw}); for(const c of (r.copies || [])) await API("/api/todo/restore", {path: c.path, line: c.line, raw: c.raw, old: c.old}).catch(() => {}); if(target === "done" && t.text) API("/api/v2/kanban", {undone: [kbKey(t)]}).then(r => { S.app.kanban = r }).catch(() => {}); toast("Zurückgenommen."); if(after) after() } catch(e){ fail(e) } };
- return r }
+/* Hinweis mit „Rückgängig“. undo sind die Einträge im Änderungsprotokoll, die der Server zurücknimmt; ohne Datenbank gibt es keine. */
+function taskUndo(r, msg, after){ if(!r || !r.undo || !r.undo.length) return toast(msg); undoToast(msg, async () => { await API("/api/todo/undo", {undo: r.undo}); if(after) after() }) }
+async function todoUndoable(t, target, msg, after){ const r = await API("/api/todo", {path: t.path, line: t.line, raw: t.raw, target}); taskUndo(r, msg, after); return r }
 const TYPW = {organisation: ["Organisation", "Organisationen"], person: ["Person", "Personen"], projekt: ["Projekt", "Projekte"], termin: ["Termin", "Termine"]};
 const TYPN = (n, t) => n + " " + ((TYPW[t] || [t, t])[n === 1 ? 0 : 1]);
 const openLbl = () => (S && S.app || {}).open_with === "cockpit" ? "In der App öffnen" : "In Obsidian öffnen";
@@ -2077,8 +2073,8 @@ function heroHTML(){
 const TASKS = {of: [], L: []};
 const dueCol = due => { if(!due) return "inbox"; if(due <= TODAY) return "today"; const d = d0(TODAY), end = 7 - (d.getDay() || 7), n = tagDiff(TODAY, due); return n <= end ? "week" : n <= end + 7 ? "next" : "later" };
 function allTasks(){
- if(TASKS.of[0] !== S.boardT || TASKS.of[1] !== S.zusall){ const Z = new Map((S.zusall || []).map(z => [z.path + "|" + z.raw, z])), L = [];
-  (S.boardT || []).forEach(t => { const k = t.path + "|" + t.raw, z = Z.get(k); Z.delete(k); if(z){ t.who = z.person || ""; t.prom = true } L.push(t) });
+ if(TASKS.of[0] !== S.boardT || TASKS.of[1] !== S.zusall){ const Z = new Map((S.zusall || []).map(z => [z.raw, z])), L = [];
+  (S.boardT || []).forEach(t => { const z = Z.get(t.raw); Z.delete(t.raw); if(z){ t.who = z.person || ""; t.prom = true } L.push(t) });
   Z.forEach(z => L.push(Object.assign({}, z, {id: "z" + z.id, ext: true, prom: true, wait: !z.mine, who: z.person || "", col: z.mine ? dueCol(z.due) : "hold"})));
   TASKS.of = [S.boardT, S.zusall]; TASKS.L = L }
  return TASKS.L.filter(t => !done.has(taskId(t))) }
@@ -3480,33 +3476,29 @@ const COLS = [["today", "Heute dran"], ["week", "Diese Woche"], ["next", "Nächs
 let bView = store.get("bview", "kanban"), bKunde = "";
 /* Wer „12 ohne Datum“ meldet, führt dorthin, wo diese 12 stehen: Ansicht „Nach Datum“, ohne Kundenfilter */
 function datumGo(){ bKunde = ""; ACT.bView("datum") }
-/* Eigene Spalten: Zuordnung liegt nur im Datenordner (state.json), die Aufgabe im Vault bleibt unverändert */
 /* Was das Board gerade zeigt: Kundenfilter, ohne schon Erledigtes. Sammelknöpfe wirken nur darauf. */
 const bMerk = t => t ? t.tid || t.path + "\n" + t.text : "";   /* womit eine ausgewählte Aufgabe nach dem Neuladen wiedergefunden wird */
 const bSicht = () => allTasks().filter(t => !t.ext && (!bKunde || t.kunde === bKunde));
 const bGroup = t => bView === "client" ? taskKunde(t) : bView === "project" ? taskProj(t) : t.wait ? "hold" : t.col;      /* Gruppe einer Aufgabe in den Ansichten nach Datum, Kunden und Projekten */
 const bMore = new Set();
-const kbKey = t => t.tid ? "id:" + t.tid : t.path + "|" + t.text;
-const KB = () => (S.app || {}).kanban || {cols: [{id: "backlog", name: "Backlog"}], map: {}};
-const kbCol = t => { const K = KB(), c = K.map[kbKey(t)] || (t.tid ? K.map[t.path + "|" + t.text] : undefined);   /* alte Zuordnung ohne ID weiter lesen */ return K.cols.some(x => x.id === c) ? c : ((t.wait && K.cols.find(x => x.role === "wartet")) || K.cols[0]).id };
-async function kbMove(items, col){ const K = KB(); items.forEach(t => K.map[kbKey(t)] = col);
- R.board(); try { const r = await API("/api/v2/kanban", {move: items.map(t => ({key: kbKey(t), col}))}); S.app.kanban = r } catch(e){ fail(e) } }
+const KB = () => (S.app || {}).kanban || {cols: [{id: "backlog", name: "Backlog"}]};
+/* Spalte einer Karte: rechnet der Server aus Stand, Frist und geplantem Tag (tasks.py: column) */
+const kbCol = t => { const C = KB().cols; return C.some(x => x.id === t.kb) ? t.kb : ((t.wait && C.find(x => x.role === "wartet")) || C[0]).id };
+async function kbMove(items, col){ const old = items.map(t => t.kb); items.forEach(t => t.kb = col);
+ R.board(); try { S.app.kanban = await API("/api/v2/kanban", {move: items.map(t => ({raw: t.raw, tid: t.tid, col}))}); softReload() } catch(e){ items.forEach((t, i) => t.kb = old[i]); R.board(); fail(e) } }
 /* Aufgaben: ein Board für Ideen, Anfragen und Aufgaben (Pipeline und Board vereint) */
 let KBS = null, kbGrp = store.get("kbgrp", ""), kbFrist = false;
 async function kbSugLoad(){ if(!(S.app || {}).workplace){ KBS = []; return } try { KBS = (await API("/api/v2/kanban/sug", {})).sug || [] } catch(e){ KBS = [] } if(PAGE === "board") R.board() }
-const kbMon = off => { const d = d0(TODAY); d.setDate(d.getDate() - ((d.getDay() + 6) % 7) - 7 * (off || 0)); return isoD(d) };
-function kbStats(B){ const K = KB(), log = K.log || [], arb = new Set(K.cols.filter(c => c.role === "arbeit").map(c => c.id));
+
+function kbStats(B){ const K = KB(), arb = new Set(K.cols.filter(c => c.role === "arbeit").map(c => c.id));
  const inArb = B.filter(t => arb.has(kbCol(t))).length, over = B.filter(t => t.due && t.due < TODAY);
- const m0 = kbMon(0), m1 = kbMon(1), dn = log.filter(x => x.c === "__done");
- const wk = dn.filter(x => x.t.slice(0, 10) >= m0).length, pw = dn.filter(x => x.t.slice(0, 10) >= m1 && x.t.slice(0, 10) < m0).length;
- const durs = dn.map(x => { const st = log.find(y => y.k === x.k && arb.has(y.c) && y.t <= x.t); return st ? (new Date(x.t) - new Date(st.t)) / 864e5 : null }).filter(x => x !== null);
  const by = {}; B.forEach(t => { const k = kShort(t.kunde) || "ohne Kunde"; by[k] = (by[k] || 0) + 1 });
  const top = Object.entries(by).sort((a, b) => b[1] - a[1]).slice(0, 4), mx = Math.max(1, ...top.map(x => x[1]));
  return `<div class="kbst">
   <div><em>Offen</em><b>${B.length}</b><span>davon ${inArb} in Arbeit</span></div>
-  <div><em>Erledigt diese Woche</em><b>${wk}</b><span>${dn.length ? "Vorwoche " + pw : "zählt ab jetzt mit"}</span></div>
+  <div><em>Erledigt diese Woche</em><b>${K.week || 0}</b><span>Vorwoche ${K.before || 0}</span></div>
   <div class="${over.length ? "warn" : ""}"><em>Überfällig</em><b>${over.length}</b><span>${esc(over.slice(0, 2).map(t => t.project || t.text.slice(0, 24)).join(", ") || "nichts")}</span></div>
-  <div><em>Durchlaufzeit</em><b>${durs.length ? (durs.reduce((a, b) => a + b, 0) / durs.length).toFixed(1).replace(".", ",") + " Tage" : "—"}</b><span>${durs.length ? "von „In Arbeit“ bis erledigt" : "noch keine Daten"}</span></div>
+  <div><em>Durchlaufzeit</em><b>${K.days != null ? K.days.toFixed(1).replace(".", ",") + " Tage" : "—"}</b><span>${K.days != null ? "von „In Arbeit“ bis erledigt" : "noch keine Daten"}</span></div>
   <div class="kbk"><em>Je Kunde</em>${top.map(([k, n]) => `<p><span>${esc(k)}</span><i style="width:${Math.round(60 * n / mx)}px;background:${wpCol(k)}"></i><b>${n}</b></p>`).join("") || '<span class="mute small">–</span>'}</div></div>` }
 const bBox = t => t.ext ? `<span class="cbn" title="Zusage: einzeln abhaken">${ic(t.wait ? "hour" : "flag")}</span>` : `<button class="cbx${bSel.has(t.id) ? " on" : ""}" data-act="bsel" data-arg="${esc(t.id)}" aria-label="auswählen" title="Auswählen, um mehrere Aufgaben zusammen zu verschieben oder abzuhaken"></button>`;
 function kbUnified(B){
@@ -3528,7 +3520,7 @@ function kbUnified(B){
  setTimeout(kbDoneLoad, 0);
  return kbStats(B.filter(t => !t.wait)) + `<div class="kbrow2">
   ${K.cols.map(col).join("")}
-  <div class="kbcol kbc kbdone" data-kcol="__done"><div class="kbh">${ic("check")}<b>Erledigt</b></div><div class="empty">Hierher ziehen zum Abhaken.</div>${(S.aufr || {}).ohne_id ? `<div class="mute small" style="margin:0 0 6px">Abgehakte Aufgaben ohne Nummer erscheinen hier nicht. <a class="lnk" data-act="aufrOpen">Nummern vergeben</a></div>` : ""}<div id="kbdl">${kbDoneHTML()}</div></div></div>` }
+  <div class="kbcol kbc kbdone" data-kcol="__done"><div class="kbh">${ic("check")}<b>Erledigt</b></div><div class="empty">Hierher ziehen zum Abhaken.</div><div id="kbdl">${kbDoneHTML()}</div></div></div>` }
 /* Die zuletzt erledigten Aufgaben, mit einem Weg zurück */
 const KBD = {L: null, t: 0};
 const kbDoneHTML = () => (KBD.L || []).map(x => `<div class="kbcd kbdn"><span>${esc(x.text)}</span><small>${esc([dm(x.erledigt.slice(0, 10)), x.projekt].filter(Boolean).join(" · "))}</small><a class="lnk" data-act="kbWieder" data-arg="${esc(x.nr)}" title="Haken zurücknehmen, die Aufgabe ist danach wieder offen">Wieder öffnen</a></div>`).join("");
@@ -3565,7 +3557,7 @@ R.board = () => {
   const voll = COLS.filter(([k]) => bSteht.k.has(k)), leer = COLS.filter(([k]) => !bSteht.k.has(k));   /* leere Spalten nur als Zeile: die vollen stehen immer oben */
   body = `<div class="bcols" style="grid-template-columns:repeat(auto-fit,minmax(225px,1fr))">${voll.map(([k]) => col(k)).join("") || '<div class="empty">Keine offenen Aufgaben.</div>'}</div>
    ${voll.length && leer.length ? `<div class="src" style="margin:10px 0 0">Ohne Aufgaben: ${leer.map(c => `<span>${esc(c[1])}</span>`).join(", ")}</div>` : ""}` }
- const alt = S.aeltere && !bKunde ? `<div class="src" style="margin:0 0 10px">${S.aeltere} offene ${S.aeltere === 1 ? "Aufgabe" : "Aufgaben"} ohne Datum aus Daily Notes, die älter als ${S.daily_tage} Tage sind, ${S.aeltere === 1 ? "steht" : "stehen"} nur in der ${(S.aufr || {}).ohne_id ? "Notiz oder in der " : ""}Datenbank. <a class="lnk" data-act="bAlt">Alle Aufgaben ansehen</a>${(S.aufr || {}).ohne_id ? ` Aufgaben ohne Nummer fehlen dort. <a class="lnk" data-act="aufrOpen">Ansehen und Nummern vergeben</a>` : ""}</div>` : "";
+ const alt = S.aeltere && !bKunde ? `<div class="src" style="margin:0 0 10px">${S.aeltere} offene ${S.aeltere === 1 ? "Aufgabe" : "Aufgaben"} ohne Datum aus Daily Notes, die älter als ${S.daily_tage} Tage sind, ${S.aeltere === 1 ? "steht" : "stehen"} nur in der Datenbank. <a class="lnk" data-act="bAlt">Alle Aufgaben ansehen</a></div>` : "";
  const V = $("#v-board"); V.innerHTML = tools + alt + body + selbar;
  const ks_ = $("#bkunde"); ks_.onchange = () => { bKunde = ks_.value; R.board() };
  $$("#v-board [draggable][data-tid]").forEach(el => el.ondragstart = e => { e.dataTransfer.setData("text/tid", el.dataset.tid); e.dataTransfer.effectAllowed = "move" });
@@ -3573,7 +3565,7 @@ R.board = () => {
   c.ondrop = e => { e.preventDefault(); c.classList.remove("dz"); const id = e.dataTransfer.getData("text/tid"), t = all.find(x => x.id === id); if(!t) return;
    if(c.dataset.kcol === "__done") return kbDone(t); kbMove([t], c.dataset.kcol) } }) };
 async function kbDone(t){ if(t.ext) return ACT.tdone(t.id); done.add("t" + t.id); R.board();
- try { await todoUndoable(t, "done", "Abgehakt.", () => softReload()); API("/api/v2/kanban", {done: [kbKey(t)]}).then(r => { S.app.kanban = r }).catch(() => {}); softReload() } catch(e){ done.delete("t" + t.id); R.board(); fail(e) } }
+ try { await todoUndoable(t, "done", "Abgehakt.", () => softReload()); softReload() } catch(e){ done.delete("t" + t.id); R.board(); fail(e) } }
 const kbcRow = (c, i) => `<div class="kbcr" data-i="${i}"><input value="${esc(c.name)}" maxlength="40" aria-label="Spaltenname"><select title="Wofür die Spalte zählt, unabhängig vom Namen"><option value="">ohne Rolle</option><option value="arbeit"${c.role === "arbeit" ? " selected" : ""}>zählt als „in Arbeit“</option><option value="wartet"${c.role === "wartet" ? " selected" : ""}>zählt als „wartet“</option></select><input type="number" min="0" max="99" value="${c.wip || ""}" placeholder="keine" aria-label="Höchstens so viele Karten" title="Ab wie vielen Karten work/place warnt (leer = keine Grenze)" class="kbwip"><button class="ibtn" data-act="kbcUp" data-arg="${i}" title="Nach oben, im Board weiter links" ${i ? "" : "disabled"}>↑</button><button class="ibtn" data-act="kbcDel" data-arg="${i}" title="Spalte entfernen">✕</button></div>`;
 function kbColsDlg(){ const C = KB().cols.map(c => ({...c}));
  const row = (c, i) => kbcRow(c, i);
@@ -3806,7 +3798,7 @@ R.kunden = () => {
    ${ZU.length || VB.length ? `<div class="kuabs"><h4>${ic("flag")}Vereinbart</h4>
      ${moreList(ZU, 8, z => `<div class="kuz"><em>${z.mine ? "Ich → " + esc(z.person) : esc(z.person) + " → mir"}</em><span>${esc(z.text)}${z.due ? ` <b class="kudue">bis ${esc(dm(z.due))}</b>` : ""}</span></div>`)}
      ${moreList(VB, 8, a => `<div><em>${dm(a.d)}</em><span>${a.kind === "zusage" ? `<i class="kuzi">offen</i>` : `<i class="kuei">entschieden</i>`}${esc(a.t)}</span></div>`)}
-     <small class="kuhint">${(S.app || {}).workplace ? "Zusagen (Zeilen mit #zusage) und Entscheidungen aus dem Logbuch der Projekte." : "Zusagen aus „Zusagen.md“, darunter Vereinbarungen aus den Daily Notes. Was schon Aufgabe oder Zusage ist, steht hier nicht doppelt."}</small></div>` : ""}
+     <small class="kuhint">${(S.app || {}).workplace ? "Zusagen und Entscheidungen aus dem Logbuch der Projekte." : "Vereinbarungen aus den Daily Notes. Was schon Aufgabe ist, steht hier nicht doppelt."}</small></div>` : ""}
    <div class="kucols"><div>
      ${box("board", "kb-p", `Projekte<button class="act lite kuhb" data-act="wpNewProj" data-arg="${esc(k.name)}">+ Projekt</button>`, P.length, proj || '<div class="empty">Noch kein Projekt. „+ Projekt“ legt den Ordner mit allem an.</div>')}
      ${box("book", "kb-n", "Aus den Daily Notes", N.length, notes || '<div class="empty">Keine Einträge zu diesem Kunden in den Daily Notes gefunden.</div>')}
@@ -3902,7 +3894,8 @@ const EVST = [["vortrag", "Vortrag"], ["dabei", "Dabei"], ["geplant", "Geplant"]
 /* Sprung zu einer bestimmten Veranstaltung: Filter dürfen sie nicht verdecken */
 function evOnly(t){ evF = "alle"; store.set("evf", "alle"); store.set("eva", ""); store.set("evo", ""); store.set("evq", t) }
 R.events = () => {
- if(!(S.evAll || []).length && !(S.evFeeds || []).length){ $("#v-events").innerHTML = '<div class="leer"><b>Noch keine Quellen für Veranstaltungen.</b><br>Trag in den Einstellungen Event-Kalender ein. Ihre Veranstaltungen erscheinen dann hier.<br><button class="hbtn" data-act="quellenGo">Quellen einrichten</button></div>'; return }
+ const evNew = (S.app || {}).workplace ? `<button class="hbtn" data-act="evEdit" data-arg="">${ic("plus")}Eigene Veranstaltung</button>` : "", UN = S.evUndated || [];
+ if(!(S.evAll || []).length && !(S.evFeeds || []).length && !UN.length){ $("#v-events").innerHTML = `<div class="leer"><b>Noch keine Quellen für Veranstaltungen.</b><br>Trag in den Einstellungen Event-Kalender ein. Ihre Veranstaltungen erscheinen dann hier.<br><button class="hbtn" data-act="quellenGo">Quellen einrichten</button> ${evNew}</div>`; return }
  const q = (store.get("evq", "") || "").toLowerCase();
  let L = (S.evAll || []).slice();
  L = evF === "nein" ? L.filter(i => i.status === "nein") : L.filter(i => i.status !== "nein");
@@ -3921,12 +3914,12 @@ R.events = () => {
  $("#v-events").innerHTML = `<div class="tools"><label class="q2">${ic("search")}<input id="evq" value="${esc(store.get("evq", ""))}" placeholder="Suchen in Titel, Ort, Thema"></label>
    ${[["alle", "Alle"], ["mein", "Meine"], ["neu", "Neu aus Quellen"], ...(S.evRegion ? [["nds", S.evRegion]] : []), ["nein", "Ausgeblendet"]].map(([k, t]) => `<button class="chip${evF === k ? " on" : ""}" data-act="evF" data-arg="${k}">${t}</button>`).join("")}
    <div class="seg">${[["", "Alle Formate"], ["vorort", "Vor Ort"], ["online", "Online"]].map(([k, t]) => `<button class="${evO === k ? "on" : ""}" data-act="evO" data-arg="${k}">${t}</button>`).join("")}</div>
-   <select data-act="evSort" aria-label="Sortieren">${[["datum", "nach Datum"], ["relevanz", "nach Relevanz"], ["status", "nach Status"]].map(([k, t]) => `<option value="${k}" ${evSort === k ? "selected" : ""}>${t}</option>`).join("")}</select>
+   ${evNew}<select data-act="evSort" aria-label="Sortieren">${[["datum", "nach Datum"], ["relevanz", "nach Relevanz"], ["status", "nach Status"]].map(([k, t]) => `<option value="${k}" ${evSort === k ? "selected" : ""}>${t}</option>`).join("")}</select>
    <span class="mute small">${L.length === 1 ? "1 Veranstaltung" : L.length + " Veranstaltungen"}</span>${(() => { const st = (S.evFeeds || []).map(x => x.stand).filter(Boolean).sort().pop(); return `<span class="abst" title="Wann die Event-Kalender zuletzt abgerufen wurden">${st ? `Stand ${dm(st)} ${st.slice(11, 16)}` : (S.evFeeds || []).length ? "noch nicht abgerufen" : "keine Quellen eingetragen"}</span>` })()}</div>
   <div class="evarts">${["", ...EVART.map(a => a[0]), "Sonstiges"].map(a => { const n = a ? base.filter(i => (i.art || "Sonstiges") === a).length : base.length; return n || a === evA ? `<button class="evart${evA === a ? " on" : ""}" style="--c:${a ? evArtC(a) : "#0f1b33"}" data-act="evA" data-arg="${esc(a)}">${BILD_ON && a ? bild("a-" + a.toLowerCase(), "evb") : ""}${a || "Alle Arten"} <small>${n}</small></button>` : "" }).join("")}</div>
-  <div class="pl evl">${L.slice(0, 200).map((i, n) => `<div class="r">${BILD_ON ? bild("a-" + (i.art || "Sonstiges").toLowerCase()) : ic(i.status === "vortrag" ? "talk" : "ticket")}<div><span class="evtags">${i.art ? `<span class="evart sm" style="--c:${evArtC(i.art)}">${BILD_ON ? bild("a-" + i.art.toLowerCase(), "evb") : ""}${esc(i.art)}</span>` : ""}${i.format ? `<span class="evfmt ${i.format}">${BILD_ON ? bild("f-" + i.format, "evb") : ""}${{online: "Online", vorort: "Vor Ort", hybrid: "Hybrid"}[i.format]}</span>` : ""}</span><b>${i.link ? `<a class="lnk" style="font-size:inherit;color:inherit" data-act="url" data-arg="${esc(i.link)}">${esc(i.title)}</a>` : esc(i.title)}</b><small>${evD(i)}${i.bis && i.bis !== i.von ? "–" + dm(i.bis) : ""} · ${esc([i.ort, i.veranstalter].filter(Boolean).join(" · "))}${i.src === "feed" ? " · aus Quelle" : ""}</small></div>
+  <div class="pl evl">${L.slice(0, 200).map((i, n) => `<div class="r">${BILD_ON ? bild("a-" + (i.art || "Sonstiges").toLowerCase()) : ic(i.status === "vortrag" ? "talk" : "ticket")}<div><span class="evtags">${i.art ? `<span class="evart sm" style="--c:${evArtC(i.art)}">${BILD_ON ? bild("a-" + i.art.toLowerCase(), "evb") : ""}${esc(i.art)}</span>` : ""}${i.format ? `<span class="evfmt ${i.format}">${BILD_ON ? bild("f-" + i.format, "evb") : ""}${{online: "Online", vorort: "Vor Ort", hybrid: "Hybrid"}[i.format]}</span>` : ""}</span><b>${i.link ? `<a class="lnk" style="font-size:inherit;color:inherit" data-act="url" data-arg="${esc(i.link)}">${esc(i.title)}</a>` : esc(i.title)}</b><small>${evD(i)}${i.bis && i.bis !== i.von ? "–" + dm(i.bis) : ""} · ${esc([i.ort, i.veranstalter].filter(Boolean).join(" · "))}${i.src === "feed" ? " · aus Quelle" : ""}${i.id ? ` · <a class="lnk" data-act="evEdit" data-arg="${esc(i.id)}">Ändern</a>` : ""}</small></div>
    <span class="thtags">${(i.themes || []).slice(0, 3).map(t => `<span class="thtag" style="--c:${thTagC(t)}">${BILD_ON ? bild(newsBild(t), "evb") : ""}${esc(t)}</span>`).join("")}</span>
-   <div class="stseg">${EVST.map(([k, t]) => `<button class="${i.status === k ? "on" : ""}" data-act="evSt" data-arg="${k}" data-i="${(S.evAll || []).indexOf(i)}">${t}</button>`).join("")}</div></div>`).join("") || '<div class="empty">Keine Veranstaltung passt zu Suche und Filter. <button class="act lite" data-act="evLeer">Filter aufheben</button> <button class="act lite" data-act="quellenGo">Quellen öffnen</button></div>'}</div>`;
+   <div class="stseg">${EVST.map(([k, t]) => `<button class="${i.status === k ? "on" : ""}" data-act="evSt" data-arg="${k}" data-i="${(S.evAll || []).indexOf(i)}">${t}</button>`).join("")}</div></div>`).join("") || '<div class="empty">Keine Veranstaltung passt zu Suche und Filter. <button class="act lite" data-act="evLeer">Filter aufheben</button> <button class="act lite" data-act="quellenGo">Quellen öffnen</button></div>'}</div>${UN.length ? `<h4 style="margin:18px 0 6px">Noch ohne Datum</h4><div class="pl evl">${UN.map(i => `<div class="r">${ic("ticket")}<div><b>${esc(i.title)}</b><small>${esc(i.ort || "")}</small></div><span></span><div><button class="act lite" data-act="evEdit" data-arg="${esc(i.id)}">Datum eintragen</button></div></div>`).join("")}</div>` : ""}`;
  const inp = $("#evq"); inp.oninput = () => { store.set("evq", inp.value); clearTimeout(inp._t); inp._t = setTimeout(() => { const p = inp.selectionStart; R.events(); const i2 = $("#evq"); i2.focus(); i2.setSelectionRange(p, p) }, 250) } };
 
 /* ================= News ================= */
@@ -3960,7 +3953,7 @@ R.papierkorb = () => {
  $("#v-papierkorb").innerHTML = `<div class="card" style="max-width:860px;margin-bottom:14px">${ic("trash")} work/place löscht keine Notizen und Dokumente. Vor jeder Änderung legt es eine Kopie der betroffenen Dateien und ein Protokoll in <span style="font-weight:700">${esc(S.trash_dir)}</span> ab. „Zurücknehmen“ stellt alles wieder her, solange die Datei inzwischen nicht anderweitig geändert wurde. Erledigte Aufgaben stehen auf dem Board in der Spalte „Erledigt“.
   <div style="margin-top:8px;display:flex;gap:8px;align-items:center"><button class="hbtn" data-act="trashArch">Einträge älter als 90 Tage ins Archiv</button><span class="mute small">verschiebt nach „Papierkorb-Archiv“ daneben, löscht nichts</span></div></div>
   <div class="pl">${L.map(t => `<div class="r">${ic(t.undone ? "undo" : "arch")}<div><b>${esc(t.label)}: ${t.count} ${unit(t)}</b><small>${dm(t.when)} ${t.when.slice(11, 16)} · ${`<span data-noi18n title="${esc(t.files.join("\n"))}">${esc(t.files.slice(0, 3).map(f => String(f).split("/").pop()).join(", "))}</span>${t.files.length <= 3 ? "" : t.unit === "datei" ? ` und ${Math.max(t.count, t.files.length) - 3} weitere` : t.files.length < 6 ? ` und ${t.files.length - 3} weitere` : " und weitere"}`}${t.skipped ? ` · ${t.skipped} nicht geändert` : ""}${t.undone ? ` · zurückgenommen am ${dm(t.undone)} ${t.undone.slice(11, 16)}` : ""}</small></div>
-   <button class="act lite" data-act="path" data-arg="${esc(t.path)}">Protokoll ansehen</button>${t.undone ? "<span></span>" : t.auto ? `<span class="mute small" title="Die App erzeugt Spiegel-Dateien selbst aus der Datenbank">kein Zurücknehmen nötig</span>` : `<button class="act" data-act="undo" data-arg="${esc(t.id)}" ${R.papierkorb.laedt ? 'disabled title="Die Liste wird gerade aktualisiert"' : ""}>${ic("undo")} Zurücknehmen</button>`}</div>`).join("") || '<div class="empty">Der Papierkorb ist leer.</div>'}</div>` };
+   <button class="act lite" data-act="path" data-arg="${esc(t.path)}">Protokoll ansehen</button>${t.undone ? "<span></span>" : t.auto ? `<span class="mute small" title="Der Stand steht in der Datenbank, die Kopie dient zum Nachsehen">kein Zurücknehmen nötig</span>` : `<button class="act" data-act="undo" data-arg="${esc(t.id)}" ${R.papierkorb.laedt ? 'disabled title="Die Liste wird gerade aktualisiert"' : ""}>${ic("undo")} Zurücknehmen</button>`}</div>`).join("") || '<div class="empty">Der Papierkorb ist leer.</div>'}</div>` };
 
 /* ================= Dialoge ================= */
 function dlg(html){ if(!$("#ovl").classList.contains("on")) DLG_VON = document.activeElement !== document.body ? document.activeElement : Date.now() - lastClick < 10000 ? lastBtn : null; RC.tipp = false; $("#dlg").innerHTML = html; $("#ovl").classList.add("on"); dlgSperre(0); const f = $("#dlg .wec") || $$("#dlg textarea, #dlg input:not([type=hidden]), #dlg .bigbtn").find(x => x.offsetParent && !x.disabled); if(f && f.classList.contains("bigbtn") && /Papierkorb|löschen|leeren|entfernen|Verwerfen/i.test(f.textContent)){ const ab = $('#dlg [data-act="dlgClose"]'); if(ab){ ab.focus(); return } }   /* Rückfrage vor dem Entfernen: Enter bricht ab */ if(f){ $("#dlg").scrollTop = 0; f.focus({preventScroll: f.getBoundingClientRect().top > innerHeight}) } }
@@ -4773,7 +4766,7 @@ const WPACT = {
   : x.k === "termin" ? L("weekEv", o.key, "cal", "Termin öffnen") + (o.prep_path ? L("wpDoc", o.prep_path, "note", "Briefing lesen") : L("prep", o.key, "spark", "Termin vorbereiten")) + (o.note ? L("wpDoc", o.note, "doc", "Termin-Notiz") : "")
    : L("wpZdone", x.zi, "check", "Erledigt") + (x.who === "n" ? "" : L("wpZask", x.zi, "mail", "E-Mail an " + esc(o.person))) + L("wpDoc", o.path, "doc", "Notiz mit der Zusage öffnen"))) },
  wpZdone: async a => { const z = WP.v.zus[+a]; if(!z) return; const keep = WP.v.zus; WP.v.zus = keep.filter(x => x !== z); wpSeq++; R.wp();
-  try { const r = await API("/api/zusage", {path: z.path, line: z.line, raw: z.raw, target: "done"}); undoToast("Zusage erledigt.", () => API("/api/todo/restore", {path: z.path, line: z.line, raw: r.raw, old: z.raw}).then(() => wpSyncLater())); wpSyncLater() } catch(e){ WP.v.zus = keep; R.wp(); fail(e) } },
+  try { const r = await API("/api/zusage", {path: z.path, line: z.line, raw: z.raw, target: "done"}); taskUndo(r, "Zusage erledigt.", () => wpSyncLater()); wpSyncLater() } catch(e){ WP.v.zus = keep; R.wp(); fail(e) } },
  wpZask: a => { const z = WP.v.zus[+a]; if(!z) return; const p = (WP.v.people || []).find(x => x.name === z.person && x.email); return API("/api/open", {url: "mailto:" + (p ? p.email : "") + "?subject=" + encodeURIComponent((WP.v.nr ? "[" + WP.v.nr + "] " : "") + z.text)}).then(() => toast(p ? "Entwurf im Mailprogramm geöffnet." : "Entwurf geöffnet. Für " + z.person + " ist keine E-Mail-Adresse hinterlegt.")).catch(fail) },
  wpPM2: (a, el) => { const i = a.indexOf("|"), k = a.slice(0, i), n = a.slice(i + 1), p = (WP.v.people || []).find(x => x.name === n && x.src === k) || {}, inP = k === "beteiligt" || k === "projekt", L = (act, arg, icon, t, c) => `<a${c ? ` class="${c}"` : ""} data-act="${act}" data-arg="${esc(arg)}">${ic(icon)}${t}</a>`;
   wpPopup(el, `<b>${esc(n)}</b>${p.funktion ? `<p>${esc(p.funktion)}</p>` : ""}` + ((S.app || {}).workplace ? L("ktEditVon", n, "pen", k === "vorschlag" ? "Als Kontakt anlegen" : "Bearbeiten") : k !== "vorschlag" ? L("wpPEdit", n, "pen", "Funktion ändern") : "") + (p.email ? L("wpMailTo", p.email, "mail", "E-Mail schreiben") : "") + (inP ? "" : L(k === "vorschlag" ? "wpPAdd" : "wpPLink", n, "plus", "Ins Projekt holen")) + "<hr>" + L("wpPDel", n + "|" + (inP ? WP.v.name : "") + "|" + k, "undo", k === "vorschlag" ? "Gehört nicht dazu" : k === "kunde" ? "Von der Organisation lösen" : "Aus dem Projekt nehmen", "dan") + (p.rel && (S.app || {}).workplace ? L("ktMerge", n, "people", "Ist dieselbe Person wie …") + L("ktWeg", n, "trash", "Kontakt ganz löschen", "dan") : "")) },
@@ -4798,7 +4791,7 @@ const WPACT = {
  wpTadd: async () => { const i = $("#wptin"), due = $("#wptdue").value, text = i.value.trim(); if(!text) return i.focus(); i.value = ""; $("#wptdue").value = ""; WP.neuT = text; WP.neuS = 1; clearTimeout(WP.neuU); WP.neuU = setTimeout(() => { WP.neuT = ""; $$(".nxr.neu").forEach(x => x.classList.remove("neu")) }, 6000);
   const strand = ($("#wptst") || {}).value || "", opt = v => { if(Array.isArray(v.todos)) v.todos.unshift({id: "neu" + Date.now(), text, due, strand, source: "Hauptnotiz"}) }; let r; if(strand){ opt(WP.v); wpSeq++; deskFold(strand); WP.stf[strand] = true; R.wp(); r = await deskDo("task_add", {text, due, strand}, ""); toast(r ? "Aufgabe angelegt." : "") } else r = await wpDo({op: "task_add", project: WP.v.name, text, due}, "Aufgabe angelegt.", null, opt);
   if(!r){ const j = $("#wptin"); if(j && !j.value){ j.value = text; $("#wptdue").value = due } } },
- wpTdone: async (a, el) => { if(String(a).startsWith("neu")) return toast("Die Aufgabe wird gerade gespeichert. Gleich noch einmal."); const t = wpTodo(a); if(!t){ toast("Die Liste hat sich gerade geändert. Bitte noch einmal klicken."); return wpSyncLater() } el.classList.add("on"); try { await todoUndoable(t, "done", "Erledigt.", () => wpSyncLater(), WP.name); API("/api/v2/kanban", {done: [kbKey(t)]}).catch(() => {}); if(WP.v) WP.v.todos = WP.v.todos.filter(x => x !== t); R.wp(); wpSyncLater() } catch(e){ fail(e) } },
+ wpTdone: async (a, el) => { if(String(a).startsWith("neu")) return toast("Die Aufgabe wird gerade gespeichert. Gleich noch einmal."); const t = wpTodo(a); if(!t){ toast("Die Liste hat sich gerade geändert. Bitte noch einmal klicken."); return wpSyncLater() } el.classList.add("on"); try { await todoUndoable(t, "done", "Erledigt.", () => wpSyncLater()); if(WP.v) WP.v.todos = WP.v.todos.filter(x => x !== t); R.wp(); wpSyncLater() } catch(e){ fail(e) } },
  wpTmove: async a => { const t = wpTodo(a); if(!t) return; if(String(t.id).startsWith("neu")) return toast("Einen Moment, die Aufgabe wird noch gespeichert."); const keep = WP.v.todos; WP.v.todos = keep.filter(x => x !== t); wpSeq++; R.wp(); try { await todoUndoable(t, "tomorrow", planMsg(), () => wpSyncLater()); wpSyncLater() } catch(e){ WP.v.todos = keep; R.wp(); fail(e) } },
  wpTedit: a => { const t = wpTodo(a); if(!t) return; if(String(t.id).startsWith("neu")) return toast("Einen Moment, die Aufgabe wird noch gespeichert."); RC.tedit = t; dlg(`<h3>Aufgabe ändern</h3><div class="qform"><label style="grid-column:span 2">Text<input id="te" value="${esc(t.text)}"></label><label>Frist<input id="td" type="date" value="${esc(t.due || "")}"></label></div><div class="bb"><button class="hbtn" data-act="dlgClose">Abbrechen</button><button class="bigbtn" data-act="wpTeditSave" data-arg="${esc(a)}">Speichern</button></div>`) },
  wpTeditSave: async a => { const t = wpTodo(a) || RC.tedit; const b = {op: "task_edit", path: t.path, line: t.line, raw: t.raw, text: $("#te").value.trim() === (t.text || "").trim() ? null : $("#te").value, due: $("#td").value}; await dlgSave(() => wpDo(b, "Aufgabe geändert.", () => { if(b.text != null) t.text = b.text; t.due = b.due })) },
@@ -4931,8 +4924,6 @@ document.addEventListener("click", e => { if(WP.menu && PAGE === "wp" && !e.targ
 /* ================= Einstellungen › Datenbank › Prüfung ================= */
 const PF = {d: null, f: "alle"};
 const PF_ART = {db: ["Datenbankdatei", "Die Datei selbst hat einen Fehler. Unter „Sicherung“ findest du die Sicherungen mit einer älteren, heilen Version (System/kern.db)."],
- ids: ["Aufgaben mehrfach oder ohne Nummer", "Jede Aufgabe soll genau einmal vorkommen und eine Nummer haben. „Ansehen“ zeigt vorher, was sich ändert."],
- weg: ["Aufgaben ohne Zeile", "Diese Aufgaben waren offen, ihre Zeile steht aber in keiner Notiz mehr. Meist wurde sie von Hand gelöscht. „Austragen“ nimmt sie aus dem Verzeichnis, die Nummer wird nicht neu vergeben."],
  entfallen: ["Termine nicht mehr im Kalender", "Der Kalender kennt diese Termine nicht mehr, du hattest aber Projekt, Teilnehmende oder eine Notiz eingetragen."],
  kalender: ["Kalender unvollständig", "Beim letzten Abruf kam weniger an als sonst. Beim nächsten vollständigen Abruf verschwindet der Hinweis."],
  doppelt: ["Doppelt vergeben", "Ein Name oder Alias gehört zu mehreren Dateien."], aehnlich: ["Vielleicht dieselbe Person", "Sehr ähnliche Namen. Zusammenführen oder als Alias eintragen."],
@@ -4941,7 +4932,7 @@ const PF_ART = {db: ["Datenbankdatei", "Die Datei selbst hat einen Fehler. Unter
  kern: ["Nicht in der Datenbank", "Diese Dateien stehen noch nicht in der Datenbank. „Übernehmen“ trägt sie ein (die ursprüngliche Datei kommt in den Papierkorb)."],
  hand: ["Spiegel von Hand geändert", "Dateien, die die App aus der Datenbank schreibt, wurden direkt geändert. Die Datenbank gilt, die geänderte Version liegt im Papierkorb."],
  datum: ["Datum unlesbar", "Das Datum in dieser Datei versteht work/place nicht. Erlaubt ist JJJJ-MM-TT, auch mit Uhrzeit."],
- uneins: ["Aufgabe: Notiz und Datenbank uneins", "Die Zeile in der Notiz und der Datensatz sagen Verschiedenes. Ein Klick entscheidet, was gilt. Beides steht danach im Protokoll."],
+ zeile: ["Aufgabe: Notiz sagt etwas anderes", "Die Zeile in der Notiz weicht von der Aufgabe in der Datenbank ab. Es gilt die Aufgabe, bis du entscheidest. „Aus der Notiz übernehmen“ ändert die Aufgabe, „Notiz angleichen“ schreibt die Zeile neu."],
  verweis: ["Verknüpfung auf Gelöschtes", "Ein Eintrag im Projektplan verweist auf etwas, das gelöscht ist oder zu einem anderen Projekt gehört. „Verknüpfung lösen“ ändert nur den Verweis, der Eintrag bleibt."],
  team: ["Vielleicht dieselbe Person im Team", "Zwei sehr ähnliche Namen im selben Projekt. Unter „Bearbeiten“ lassen sich beide Kontakte zusammenführen."],
  strang: ["Vielleicht derselbe Strang", "Zwei Stränge im selben Projekt heißen fast gleich. Beim Zusammenlegen bleiben Pakete, Aufgaben und Protokoll erhalten."],
@@ -4951,14 +4942,13 @@ const PF_ART = {db: ["Datenbankdatei", "Die Datei selbst hat einen Fehler. Unter
  export: ["Projektplan im Ordner veraltet", "Die lesbare Kopie des Projektplans im Projektordner ist älter als die Datenbank. „Neu schreiben“ gleicht sie an."],
  ort: ["Falscher Ordner", "Projektordner und Kunde passen nicht zusammen."], typ: ["Typ fehlt", "Die Datei sagt nicht, was sie ist (typ: im Frontmatter)."], phase: ["Unbekannter Status", "Erlaubt sind Idee, Gespräch, Angebot, Beauftragt, In Arbeit, Abgenommen, Abgeschlossen und Pausiert."],
  status: ["Welcher Status gilt?", "Bis 2.3.0 stand der Status zweimal: oben im Projekt und als Schritt beim Auftrag. Bei diesen Projekten passten beide nicht zusammen. Ein Klick entscheidet, geändert wurde bisher nichts."]};
-const PF_ORD = ["db", "status", "uneins", "ids", "weg", "verweis", "entfallen", "leer", "doppelt", "ohne"];
+const PF_ORD = ["db", "status", "zeile", "verweis", "entfallen", "leer", "doppelt", "ohne"];
 async function pfLoad(){ PF.t = Date.now(); try { PF.d = await API("/api/v3/pruefung", {}); if(DB.st && DB.st.check && PF.d.issues) DB.st.check = {zeit: PF.d.zeit, funde: PF.d.issues.length, beschaedigt: !!PF.d.beschaedigt} } catch(e){ PF.d = {err: e.message} } PF.busy = 0; const n = $("#dbpn"), z = $("#dbck"); if(z && PF.d.zeit) z.textContent = dbCk(PF.d); if(n && PF.d.issues) n.textContent = PF.d.issues.length || ""; R.pruef() }
 const PF_FIX = {release: "Verknüpfung lösen", clear_links: "Verknüpfungen lösen", strand: "Zusammenlegen", export: "Neu schreiben"};
 const pfTun = i => { const t = i.tun || {}, J = x => esc(JSON.stringify(x));
  return t.op === "verweis" ? t.ziele.map(z => `<button class="act" data-act="pfErsatz" data-arg="${J([i.rel, i.target, z])}" title="Verweis in dieser Notiz umstellen">${ic("link")}${esc(z)}</button>`).join("")
   : t.op === "eintrag" ? `<button class="act" data-act="dbOpen" data-arg="${esc(t.typ + "|" + (t.id || t.name))}">Bearbeiten</button>`
-  : t.op === "aufraeumen" ? `<button class="act" data-act="aufrOpen">Ansehen</button>` : t.op === "aufgabe_weg" ? `<button class="act" data-act="pfWeg" data-arg="${esc(t.id)}">Austragen</button>`
-  : t.op === "task_conflict" ? `<button class="act" data-act="pfFix" data-arg="${J({op: t.op, id: t.id, keep: "note"})}">Notiz gilt</button><button class="act" data-act="pfFix" data-arg="${J({op: t.op, id: t.id, keep: "database"})}">Datenbank gilt</button>`
+  : t.op === "task_line" ? [["note", "Aus der Notiz übernehmen"], ["task", "Notiz angleichen"]].map(([k, n]) => `<button class="act" data-act="pfFix" data-arg="${J({op: t.op, id: t.id, keep: k})}">${n}</button>`).join("")
   : t.op === "status" ? t.states.map(x => `<button class="act" data-act="pfFix" data-arg="${J({op: t.op, id: t.id, status: x})}">„${x}“ gilt</button>`).join("")
   : t.op === "project" ? `<button class="act" data-act="pfProject" data-arg="${esc(t.name + "|" + t.page)}">Im Projekt ansehen</button>`
   : PF_FIX[t.op] ? `<button class="act" data-act="pfFix" data-arg="${J(t)}">${PF_FIX[t.op]}</button>`
@@ -4969,16 +4959,18 @@ R.pruef = () => { const V = $("#v-pruef"); if(!V) return;
  if(!D.workplace){ V.innerHTML = '<div class="empty">Die Prüfung gibt es für work/place-Ordner (ab 2.0): Ordner mit „Organisationen“ und „Personen“.</div>'; return }
  const by = {}; D.issues.forEach(i => (by[i.art] = by[i.art] || []).push(i));
  const rang = a => { const n = PF_ORD.indexOf(a); return n < 0 ? 99 : n }, arts = Object.keys(by).sort((a, b) => rang(a) - rang(b) || by[b].length - by[a].length), sh = PF.f === "alle" || !by[PF.f] ? arts : [PF.f];
- const kopf = a => a === "kern" ? `<button class="act" data-act="pfAdopt">Alle übernehmen</button>` : a === "hand" ? `<button class="act lite" data-act="pfClear" title="Diese Hinweise als gelesen ablegen">Hinweise leeren</button>` : a === "weg" && by[a].length > 1 ? `<button class="act" data-act="pfWeg" data-arg="*">Alle austragen</button>` : "";
+ const kopf = a => a === "kern" ? `<button class="act" data-act="pfAdopt">Alle übernehmen</button>` : a === "hand" ? `<button class="act lite" data-act="pfClear" title="Diese Hinweise als gelesen ablegen">Hinweise leeren</button>` : "";
  const um = (D.summary || {}).umstellung;
  V.innerHTML = `<div class="pfg">
   ${um && um.on ? `<p class="mute small" id="pfum">Projekte und Kontakte am ${esc(dm(um.on.slice(0, 10)))} neu geordnet: Jede Angabe steht seitdem an einem Ort. ${(n => n ? `${n} ${n === 1 ? "doppelte Angabe wurde" : "doppelte Angaben wurden"} zusammengeführt. ` : "")(um.double.employer + um.double.decision + um.double.change)}Die Datenbank von vorher liegt unverändert unter System/${esc(um.copy)}.</p>` : ""}
   ${D.issues.length ? (arts.length > 1 ? `<div class="subtabs" style="margin:0 0 12px;flex-wrap:wrap;width:fit-content"><button class="${sh.length > 1 ? "on" : ""}" data-act="pfF" data-arg="alle">Alle</button>${arts.map(a => `<button class="${sh.length === 1 && sh[0] === a ? "on" : ""}" data-act="pfF" data-arg="${a}">${esc((PF_ART[a] || [a])[0])} · ${by[a].length}</button>`).join("")}</div>` : "") : `<div class="card" style="margin-bottom:14px">✓ Alles eindeutig. Jede Aufgabe steht einmal da, jede Person hat eine Organisation, jedes Projekt einen Kunden, alle Verweise führen irgendwohin.</div>`}
-  ${sh.map(a => `<section class="pfa"><h4>${esc((PF_ART[a] || [a])[0])} <small>${by[a].length}</small><span style="flex:1"></span>${kopf(a)}</h4><p class="mute small">${esc((PF_ART[a] || ["", ""])[1])}</p>${by[a].slice(0, 60).map(i => `<div class="pfi"><span>${esc(i.text)}${i.rel ? `<small>${esc(i.rel)}${i.line !== null && i.line !== undefined ? " · Zeile " + (i.line + 1) : ""}</small>` : ""}</span>${pfTun(i)}${a === "name" ? `<button class="act" data-act="pfLink" data-arg="${esc(JSON.stringify([i.rel, i.line, i.target]))}">Verweis setzen</button>` : ""}${i.rel ? `<button class="act lite" data-act="path" data-arg="${esc(i.rel)}">Öffnen</button>` : ""}</div>`).join("")}${by[a].length > 60 ? `<p class="mute small">${by[a].length - 60} weitere, sie erscheinen, wenn die ersten erledigt sind.</p>` : ""}</section>`).join("")}</div>` };
+  ${sh.map(a => `<section class="pfa"><h4>${esc((PF_ART[a] || [a])[0])} <small>${by[a].length}</small><span style="flex:1"></span>${kopf(a)}</h4><p class="mute small">${esc((PF_ART[a] || ["", ""])[1])}</p>${by[a].slice(0, 60).map(i => `<div class="pfi"><span>${esc(i.text)}${i.note ? `<br><span class="mute">${esc(PF_NOTE(i.note))}</span>` : ""}${i.rel ? `<small>${esc(i.rel)}${i.line !== null && i.line !== undefined ? " · Zeile " + (i.line + 1) : ""}</small>` : ""}</span>${pfTun(i)}${a === "name" ? `<button class="act" data-act="pfLink" data-arg="${esc(JSON.stringify([i.rel, i.line, i.target]))}">Verweis setzen</button>` : ""}${i.rel ? `<button class="act lite" data-act="path" data-arg="${esc(i.rel)}">Öffnen</button>` : ""}</div>`).join("")}${by[a].length > 60 ? `<p class="mute small">${by[a].length - 60} weitere, sie erscheinen, wenn die ersten erledigt sind.</p>` : ""}</section>`).join("")}</div>` };
+const PF_NOTE = n => "In der Notiz steht: " + Object.entries(n).map(([f, v]) => f === "text" ? `„${v}“` : `${(DB.st && DB.st.labels || {})[f] || f} ${Array.isArray(v) ? v.join(", ") || "leer" : /^\d{4}-\d\d-\d\d$/.test(v || "") ? dbTag(v) : v || "leer"}`).join(", ") + ".";
 const pfNeu = () => { PF.d = null; R.pruef() };
 Object.assign(WPACT, {
  pfF: a => { PF.f = a; R.pruef() },
  pfNow: () => pfNeu(),
+ pfLines: () => { if(typeof AKT !== "undefined" && AKT.open) ACT.aktClose(); PF.f = "zeile"; PF.d = null; stTab = "db"; store.set("sttab", "db"); DB.view = "pruef"; store.set("db.view", "pruef"); go("einstellungen") },
  pfFix: async a => { try { await API("/api/v3/check/fix", JSON.parse(a)); toast("Behoben. Der Schritt steht im Protokoll."); pfNeu() } catch(e){ fail(e); pfNeu() } },
  pfProject: a => { const [n, at] = a.split("|"); planOpen(n, at) },
  pfAdopt: async () => { try { const r = await API("/api/v3/kern/adopt", {}); const sum = Object.entries(r.angelegt).filter(x => x[1]).map(x => TYPN(x[1], x[0])).join(", ") || "nichts Neues";
@@ -4987,7 +4979,6 @@ Object.assign(WPACT, {
   else toast("Übernommen: " + sum + ".");
   await load(true); pfNeu() } catch(e){ fail(e) } },
  pfClear: async () => { try { await API("/api/v3/kern/do", {op: "clear_notes"}); toast("Hinweise geleert."); pfNeu() } catch(e){ fail(e) } },
- pfWeg: async a => { const L = (PF.d.issues || []).filter(i => i.tun && i.tun.op === "aufgabe_weg" && (a === "*" || i.tun.id === a)); try { for(const i of L) await API("/api/v3/kern/do", {op: "weg", typ: "aufgabe", id: i.tun.id}); toast(L.length === 1 ? L[0].tun.id + " ausgetragen." : L.length + " Aufgaben ausgetragen."); } catch(e){ fail(e) } pfNeu() },
  pfErsatz: async a => { const [rel, name, ersatz] = JSON.parse(a); try { const r = await API("/api/v3/link", {rel, name, ersatz}); undoToast("Verweis zeigt jetzt auf " + ersatz + ".", async () => { await API("/api/v2/undo", {id: r.trash}); pfNeu() }); pfNeu() } catch(e){ fail(e) } },
  pfLink: async a => { const [rel, line, name] = JSON.parse(a); try { await API("/api/v3/link", {rel, line, name}); toast("Verweis gesetzt. Die alte Version liegt im Papierkorb."); pfNeu() } catch(e){ fail(e) } }
 });
@@ -5512,15 +5503,15 @@ const dbCell = v => Array.isArray(v) ? v.join("; ") : String(v ?? "");
 const dbSp = id => ((DB.st.spalten || []).find(x => x.id === id) || (DB.st.spalten || [])[0] || {name: ""}).name;
 const dbTag = v => v ? (v.length > 10 ? `${v.slice(8, 10)}.${v.slice(5, 7)}.${v.slice(0, 4)} ${v.slice(11, 16)}` : `${v.slice(8, 10)}.${v.slice(5, 7)}.${v.slice(0, 4)}`) : "";
 function dbTd(r, c){ const V = r.vermutet || {}, u = dbCell(V[c]);
- if(DB.typ === "aufgabe" && c === "spalte") return r.status === "offen" ? esc(dbSp(r.spalte)) : "";
- if(DB.typ === "aufgabe" && c === "frist") return `<span class="${r.status === "offen" && r.frist && r.frist < TODAY ? "dbrot" : ""}">${dbTag(r.frist)}</span>`;
+ if(DB.typ === "aufgabe" && c === "spalte") return r.spalte ? esc(dbSp(r.spalte)) : "";
+ if(DB.typ === "aufgabe" && c === "frist") return `<span class="${r.spalte && r.frist && r.frist < TODAY ? "dbrot" : ""}">${dbTag(r.frist)}</span>`;
  if(c === "titel") return esc(r.titel) + (r.entfallen ? ' <span class="dbmk">entfallen</span>' : r.aus_kalender ? "" : r.quelle === "block" ? ' <span class="dbmk g">eingeplant</span>' : ' <span class="dbmk g">selbst angelegt</span>');
- if(DB.typ === "aufgabe" && c === "text") return esc(String(r.text || "").replace(/#zusage\s+(an|von)\s+[^,;:()#]+$/, (m, w) => r.person ? `${w} ${r.person}` : m).replace(/\s*#zusage\b/g, "").trim());   /* das Schlagwort bleibt in der Notiz und im Bearbeiten-Dialog */
+
  if(c === "art") return esc((DB.st.art_labels || {})[r[c]] || r[c]);
  if(c === "ende" && r.ende && r.ende.length > 10 && r.ende.slice(0, 10) === String(r.beginn).slice(0, 10)) return r.ende.slice(11, 16);
  if(c === "beginn" || c === "ende") return dbTag(dbCell(r[c]));
  return esc(dbCell(r[c])) || (u ? `<i class="mute" title="Von work/place aus Titel und Kontakten vermutet. Mit „Bearbeiten“ legst du es fest.">${esc(u)}?</i>` : "") }
-function dbCols(){ return DB.typ === "aufgabe" ? ["nr", "text", "projekt", "person", "frist", "spalte"].concat(DB.del ? ["status"] : [])
+function dbCols(){ return DB.typ === "aufgabe" ? ["nr", "text", "projekt", "macht", "bekommt", "betrifft", "frist", "spalte"].filter(c => !["macht", "bekommt", "betrifft"].includes(c) || (DB.rows || []).some(r => (r[c] || []).length)).concat(DB.del ? ["status"] : [])
  : DB.typ === "termin" ? ["nr", "titel", "beginn", "ende", "projekt", "teilnehmende", "ort"] : ["nr", ...DB.st.fields[DB.typ].map(f => f[0]).filter(c => !["id", "notiz", "notiz_pfad", "adresse", "website", "alias"].includes(c) && (c === "name" || (DB.rows || []).some(r => dbCell(r[c]))))] }   /* leere Spalten und Langtexte nehmen den Namen den Platz weg, im Eintrag stehen alle Felder */
 function dbHTML(){
  if(!DB.st){ dbLoad(); return '<div class="empty" style="margin-top:14px">Lade die Datenbank …</div>' }
@@ -5534,16 +5525,14 @@ function dbHTML(){
 const dbCk = ck => ck.zeit ? "Zuletzt geprüft: " + dbTag(ck.zeit.slice(0, 16)) + " Uhr. " : "";
 function dbPruefHTML(T){ const A = (SET && SET.app) || {}, ck = T.check || {};
  return `<div class="dbbar" style="margin-top:0"><button class="bigbtn" data-act="pfNow">${ic("shield")}Jetzt prüfen</button><span class="small mute"><span id="dbck">${dbCk(ck)}</span>work/place prüft jeden Tag um ${esc(A.backup_time || "18:00")} Uhr, immer vor der Sicherung.</span></div>
-  <p class="small mute">Geprüft werden die Datenbankdatei, die Nummern aller Aufgaben, Termine, Personen, Projekte und Organisationen und die Verweise in deinen Notizen. Geändert wird erst nach deinem Klick, bei Notizen liegt vorher eine Kopie im Papierkorb.</p><div id="v-pruef"></div>
-  <h4 style="margin:16px 0 6px">Aufgaben ohne Nummer suchen</h4><p class="small mute" style="margin:0 0 6px">Jede Aufgabe bekommt am Zeilenende eine feste Nummer wie „🆔 A-123“. Die Datenbank vergibt die Nummern und merkt sich, wo jede steht. Text und Nummer bleiben in deinen Notizen. Vorlagen, Papierkorb, Sicherungen und Code-Blöcke bleiben unberührt.</p>
-  <div class="dbbar"><button class="act" data-act="dbIds" data-arg="">Probelauf: Aufgaben ohne Nummer zählen</button>${DB.rep && DB.rep.kind === "ids" && !DB.rep.applied && DB.rep.tasks ? `<button class="bigbtn" data-act="dbIds" data-arg="1">${DB.rep.tasks === 1 ? "1 Aufgabe" : DB.rep.tasks + " Aufgaben"} jetzt eine Nummer geben</button>` : ""}</div>${DB.rep && DB.rep.kind === "ids" ? dbRep() : ""}` }
+  <p class="small mute">Geprüft werden die Datenbankdatei, die Nummern aller Aufgaben, Termine, Personen, Projekte und Organisationen und die Verweise in deinen Notizen. Geändert wird erst nach deinem Klick, bei Notizen liegt vorher eine Kopie im Papierkorb.</p><div id="v-pruef"></div>` }
 function dbProtHTML(T){ return `<p class="small mute" style="margin-top:0">${T.protokoll.length === 1 ? "Die letzte Änderung" : `Die letzten ${T.protokoll.length} Änderungen`} an der Datenbank, auch die der KI. „Rückgängig“ stellt den Stand davor wieder her.</p>
   <div class="dbw" style="max-height:none"><table class="dbt t-prot"><tr><th>Zeit</th><th>Wer</th><th>Was</th><th></th></tr>
    ${T.protokoll.map(p => `<tr class="${p.zurueck ? "del" : ""}"><td>${esc(p.zeit.slice(0, 16).replace("T", " "))}</td><td>${esc(({app: "App", claude: "KI", kalender: "Kalender", "übernahme": "Übernahme", beispiel: "Beispiel", probe: "Probelauf"})[p.quelle] || p.quelle)}</td><td title="${esc(p.aktion)}">${esc(p.aktion === "kalender" || new RegExp("^" + p.aktion, "i").test(p.text) || /^(Gelöscht|Zurückgenommen)/.test(p.text) ? p.text : p.aktion.charAt(0).toUpperCase() + p.aktion.slice(1) + ": " + p.text)}</td><td>${p.zurueck || !p.geht ? "" : `<button class="act lite" data-act="dbUndo" data-arg="${p.nr}">Rückgängig</button>`}</td></tr>`).join("") || '<tr><td colspan="4" class="mute">Noch keine Änderungen.</td></tr>'}</table></div>` }
 function dbEinHTML(T){ const cols = dbCols(), q = DB.q.toLowerCase(), kal = T.kalender || {}, al = {aufgabe: ["Erledigte und archivierte zeigen", "Aufgabe"], termin: ["Gelöschte zeigen", "Termin"]}[DB.typ] || ["Gelöschte zeigen", ""];
  let rows = (DB.rows || []).filter(r => !q || cols.concat("alias", "adresse", "website", "notiz").some(c => dbCell(r[c]).toLowerCase().includes(q)));
  if(DB.typ === "termin"){ const h = r => (r.ende || r.beginn || "") >= TODAY; rows = rows.slice().sort((a, b) => h(a) !== h(b) ? (h(a) ? -1 : 1) : (h(a) ? 1 : -1) * String(a.beginn).localeCompare(String(b.beginn))) }
- const info = DB.typ === "aufgabe" ? "Alle Aufgaben mit ihrer festen Nummer. Der Text bleibt in deinen Notizen: Was du hier änderst, steht sofort in der Notizzeile, und ein Haken dort kommt von selbst hier an."
+ const info = DB.typ === "aufgabe" ? "Alle Aufgaben und Zusagen mit ihrer festen Nummer. Was du hier änderst, steht sofort auch in der Notizzeile. Abhaken geht in work/place: Ein Haken in der Notiz erscheint unter „Prüfung“ als Hinweis."
   : DB.typ === "termin" ? `Alle Termine aus deinem Kalender und selbst angelegte, kommende zuerst. Zeit, Titel und Ort gibt der Kalender vor, Projekt, Teilnehmende und Notiz legst du hier fest. Sie bleiben am Termin, auch wenn er verschoben wird. Private Termine nimmt work/place nicht auf.${kal.termine ? " " + (kal.mit_id ? `Dein Kalender liefert für ${kal.mit_id} von ${kal.termine} Terminen eine feste Kennung.` : "Dein Kalender liefert keine feste Kennung, verschobene Termine erkennt work/place an Titel und Tag.") : ""}`
   : (S.app || {}).stamm_web === false && DB.typ !== "projekt" ? "Das tägliche Prüfen der Kontakte im Internet ist ausgeschaltet. Von Hand geht es weiter (Kontakte › Zu ergänzen)." : `Die KI prüft Kontakte auf öffentlichen Internetseiten und schlägt Ergänzungen vor (Kontakte › Zu ergänzen). Gespeichert wird erst, was du übernimmst.`;
  return `<div class="dbtyp">${DB_T.map(([t, n]) => `<button class="${DB.typ === t ? "on" : ""}" data-act="dbTyp" data-arg="${t}">${ic(DB_IC[t])}${n}<b>${T.anzahl[t]}</b></button>`).join("")}</div>
@@ -5551,20 +5540,20 @@ function dbEinHTML(T){ const cols = dbCols(), q = DB.q.toLowerCase(), kal = T.ka
   <div class="dbbar"><button class="act" data-act="dbEdit" data-arg="">+ Neu</button><input id="dbq" placeholder="Suchen …" value="${esc(DB.q)}" style="font:inherit;font-size:13px;border:1px solid #d5e0f0;border-radius:8px;padding:6px 9px;width:220px">
    <label class="small"><input type="checkbox" id="dbdel" ${DB.del ? "checked" : ""}> ${al[0]} (${T.geloescht[DB.typ]})</label>
    <span style="flex:1"></span><button class="act lite" data-act="dbExport">CSV exportieren</button>${DB.typ === "aufgabe" ? "" : `<button class="act lite" data-act="dbImport">CSV importieren</button>`}<button class="act lite" data-act="dbSync" title="Spiegel-Dateien und Projektköpfe neu aus der Datenbank schreiben">Abgleichen</button><input type="file" id="dbfile" accept=".csv,text/csv" style="display:none"></div>
-  ${DB.typ === "aufgabe" && (S.aufr || {}).ohne_id ? `<div class="dbrep">${S.aufr.ohne_id === 1 ? "1 Aufgabe hat noch keine Nummer und fehlt deshalb in dieser Liste." : S.aufr.ohne_id + " Aufgaben haben noch keine Nummer und fehlen deshalb in dieser Liste."} <button class="act" data-act="aufrOpen">Ansehen und Nummern vergeben</button></div>` : ""}
-  ${DB.rep && DB.rep.kind !== "ids" ? dbRep() : ""}
+
+  ${DB.rep ? dbRep() : ""}
   <div class="dbw" style="max-height:60vh"><table class="dbt t-${DB.typ}"><tr>${cols.map(c => `<th>${esc((T.labels || {})[c] || c)}</th>`).join("")}<th></th></tr>
-   ${DB.rows === null ? `<tr><td colspan="${cols.length + 1}">Lade …</td></tr>` : rows.map(r => { const weg = r.geloescht || (DB.typ === "aufgabe" && !["offen", "erledigt"].includes(r.status)), kv = r.aus_kalender && !r.entfallen;
-     return `<tr class="${r.geloescht || (DB.typ === "aufgabe" && r.status !== "offen") || r.entfallen ? "del" : ""}">${cols.map(c => `<td title="${esc(dbCell(r[c]))}">${dbTd(r, c)}</td>`).join("")}<td style="white-space:nowrap">${r.geloescht ? `<button class="act lite" data-act="dbRestore" data-arg="${esc(r.id)}">Zurückholen</button>` : weg ? "" : `<button class="act lite" data-act="dbEdit" data-arg="${esc(r.id)}" title="Bearbeiten">${ic("pen")}</button>${kv ? "" : `<button class="act lite" data-act="dbDel" data-arg="${esc(r.id)}" title="${DB.typ === "aufgabe" ? "Aufgabe löschen (Kopie im Papierkorb)" : "Als gelöscht markieren"}">${ic("trash")}</button>`}`}</td></tr>` }).join("") || `<tr><td colspan="${cols.length + 1}" class="mute">Keine Einträge.</td></tr>`}</table></div>
+   ${DB.rows === null ? `<tr><td colspan="${cols.length + 1}">Lade …</td></tr>` : rows.map(r => { const weg = r.geloescht || (DB.typ === "aufgabe" && r.status === "entfallen"), kv = r.aus_kalender && !r.entfallen;
+     return `<tr class="${r.geloescht || (DB.typ === "aufgabe" && !r.spalte) || r.entfallen ? "del" : ""}">${cols.map(c => `<td title="${esc(dbCell(r[c]))}">${dbTd(r, c)}</td>`).join("")}<td style="white-space:nowrap">${r.geloescht ? `<button class="act lite" data-act="dbRestore" data-arg="${esc(r.id)}">Zurückholen</button>` : weg ? "" : `<button class="act lite" data-act="dbEdit" data-arg="${esc(r.id)}" title="Bearbeiten">${ic("pen")}</button>${kv ? "" : `<button class="act lite" data-act="dbDel" data-arg="${esc(r.id)}" title="${DB.typ === "aufgabe" ? "Aufgabe löschen (Kopie im Papierkorb)" : "Als gelöscht markieren"}">${ic("trash")}</button>`}`}</td></tr>` }).join("") || `<tr><td colspan="${cols.length + 1}" class="mute">Keine Einträge.</td></tr>`}</table></div>
   <p class="small mute">Datei: ${esc(T.datei)} · Die Sicherung (Einstellungen › Sicherung) nimmt die Datenbank mit.</p>` }
 function dbRep(){ const r = DB.rep; if(!r) return "";
- if(r.kind === "ids") return `<div class="dbrep"><b>${r.applied ? "Erledigt" : "Probelauf"}:</b> ${r.applied ? `${r.changed === 1 ? "1 Aufgabe hat" : r.changed + " Aufgaben haben"} jetzt eine Nummer. Vorher wurde jede geänderte Datei in den Papierkorb kopiert („${esc(r.trash)}“), dort geht Rückgängig.` : r.tasks ? `${r.tasks === 1 ? "1 offene Aufgabe" : r.tasks + " offene Aufgaben"} in ${r.files === 1 ? "1 Datei" : r.files + " Dateien"} ${r.tasks === 1 ? "hat" : "haben"} noch keine Nummer, zum Beispiel in ${esc(r.examples.slice(0, 4).join(", "))}. Es wurde nichts geändert.` : "Alle offenen Aufgaben haben schon eine Nummer."}</div>`;
+
  if(r.kind === "build") return `<div class="dbrep"><b>${r.angewendet ? "Aufgebaut" : "Probelauf"}:</b> ${Object.entries(r.angelegt).map(([t, n]) => TYPN(n, t)).join(", ")}${r.fehler.length ? `<br><b>Nicht übernehmbar (${r.fehler.length})</b><ul>${r.fehler.slice(0, 30).map(x => `<li>${esc(x.datei)}: ${esc(x.text)}</li>`).join("")}</ul>` : ""}${r.hinweise.length ? `<b>Hinweise (${r.hinweise.length})</b><ul>${r.hinweise.slice(0, 30).map(x => `<li>${esc(x.datei)}: ${esc(x.text)}</li>`).join("")}</ul>` : ""}</div>`;
  if(r.kind === "import") return `<div class="dbrep"><b>CSV ${r.angewendet ? "importiert" : "Probelauf"} (${esc((DB_T.find(x => x[0] === r.typ) || [0, r.typ])[1])}):</b> ${r.neu} neu, ${r.geaendert} geändert, ${r.gleich} unverändert, ${r.fehler.length} Fehler${r.enc ? ` · gelesen als ${esc(r.enc)}` : ""}${r.unbekannte_spalten.length ? `<br>Unbekannte Spalten (werden ignoriert): ${esc(r.unbekannte_spalten.join(", "))}` : ""}${r.fehler.length ? `<ul>${r.fehler.slice(0, 40).map(x => `<li>Zeile ${x.zeile}: ${esc(x.text)}</li>`).join("")}</ul>` : ""}${(r.zeilen || []).length && !r.angewendet ? `<details><summary>Was sich ändert (${r.zeilen.length})</summary><ul>${r.zeilen.slice(0, 80).map(x => `<li>Zeile ${x.zeile}: ${esc(x.name)} · ${x.aktion === "neu" ? "neu" : "ändert " + x.felder.map(f => (DB.st.labels || {})[f] || f).join(", ")}</li>`).join("")}</ul></details>` : ""}
   ${!r.angewendet && (r.neu || r.geaendert) ? `<button class="bigbtn" data-act="dbImportGo">Jetzt übernehmen (${r.neu + r.geaendert === 1 ? "1 Zeile" : r.neu + r.geaendert + " Zeilen"})</button> <button class="act lite" data-act="dbRepClose">Verwerfen</button>` : `<button class="act lite" data-act="dbRepClose">Schließen</button>`}</div>`;
  return "" }
 async function dbNames(typ){ DB.names = DB.names || {}; if(!DB.names[typ]){ try { DB.names[typ] = (await API("/api/v3/kern/rows", {typ})).rows.map(r => r.name || r.titel).filter(Boolean).sort((a, b) => a.localeCompare(b)) } catch(e){ DB.names[typ] = [] } } return DB.names[typ] }
-const DB_AF = [["text", "text", true, ""], ["projekt", "verweis:projekt", false, "Projekt, in dem die Aufgabe steht"], ["person", "verweis:person", false, "Vorname Nachname"], ["frist", "datumzeit", false, ""], ["geplant", "datumzeit", false, ""], ["spalte", "spalte", false, ""], ["status", "auswahl:offen|erledigt", true, ""]];
+const DB_AF = [["text", "text", true, ""], ["projekt", "verweis:projekt", false, "Projekt, zu dem die Aufgabe gehört"], ["macht", "verweisliste:person", false, ""], ["bekommt", "verweisliste:person", false, ""], ["betrifft", "verweisliste:person", false, ""], ["frist", "datumzeit", false, ""], ["geplant", "datumzeit", false, ""], ["spalte", "spalte", false, ""], ["status", "auswahl:offen|in Arbeit|wartet|erledigt|freigegeben|entfallen", true, ""]];
 const DB_KAL = ["titel", "beginn", "ende", "ort"];
 const dbF = t => t === "aufgabe" ? DB_AF : DB.st.fields[t];
 async function dbDlg(row, typ){ typ = typ || DB.typ; DB.dt = typ; DB.dr = row || null; const F = dbF(typ), isNew = !row, kal = row && row.aus_kalender;
@@ -5578,9 +5567,9 @@ async function dbDlg(row, typ){ typ = typ || DB.typ; DB.dt = typ; DB.dr = row ||
   const ref = kind.startsWith("verweis") ? kind.split(":")[1] : "", multi = kind.startsWith("verweisliste"), ver = !v && row && row.vermutet ? dbCell(row.vermutet[f]) : "";
   if(multi && ref === "person") return `<div class="lblf" style="grid-column:span 2"><label for="db_${f}-t">${lab}</label>${pwHTML("db_" + f, v, ver ? pwTeile(ver).map(n => ({name: n, grund: "vermutet"})) : [])}</div>`;
   return `<label${multi || f === "alias" || f === "erkennung" || f === "weitere" || (typ === "termin" && f === "projekt") ? ' style="grid-column:span 2"' : ""}>${f === "alias" ? "Auch bekannt als" : lab}<input id="db_${f}" value="${esc(v)}" placeholder="${esc(hint || "")}"${ref ? ` list="dbl_${f}" autocomplete="off" data-ref="${ref}"` : ""}>${ref ? `<datalist id="dbl_${f}">${(DB.names[ref] || []).map(n => `<option value="${esc(n)}">`).join("")}</datalist>` : ""}${ver ? `<button type="button" class="act lite" data-act="dbVer" data-arg="${f}" data-v="${esc(ver)}" title="Vermutung übernehmen">${ic("check")}Vermutet: ${esc(ver)}</button>` : ""}</label>` };
- const fuss = typ === "projekt" && !isNew ? "Bei einem neuen Namen behalten der Ordner und die Überschrift der Projektnotiz den bisherigen Namen, damit alte Verweise weiter stimmen. Listen mit ; trennen." : typ === "aufgabe" ? (isNew ? "Ohne Projekt kommt die Aufgabe in die heutige Daily Note." : "Wechselst du das Projekt, zieht die Zeile mit ihren Unterpunkten in die andere Projektnotiz um, die Nummer bleibt. Vorher legt work/place Kopien in den Papierkorb.")
+ const fuss = typ === "projekt" && !isNew ? "Bei einem neuen Namen behalten der Ordner und die Überschrift der Projektnotiz den bisherigen Namen, damit alte Verweise weiter stimmen. Listen mit ; trennen." : typ === "aufgabe" ? (isNew ? "Ohne Projekt kommt die Aufgabe in die heutige Daily Note." : "Macht: wer die Aufgabe erledigt, leer heißt du selbst. Bekommt: wem du sie zugesagt hast. Wechselst du das Projekt, zieht die Zeile mit ihren Unterpunkten in die andere Projektnotiz um. Vorher legt work/place Kopien in den Papierkorb.")
   : kal ? "Titel, Zeit und Ort kommen aus deinem Kalender und werden dort geändert." : "Listen mit ; trennen. Verweise mit dem genauen Namen. Gespeichert wird nur, was die Prüfung besteht.";
- dlg(`<h3>${isNew ? "Neu: " + (typ === "aufgabe" ? "Aufgabe" : (DB.st.typ_labels || {})[typ] || typ) : esc(typ === "aufgabe" ? "Aufgabe " + row.nr : row.name || row.titel)}</h3>${row ? `<p class="small mute">${typ === "aufgabe" ? `<a class="lnk" data-act="path" data-arg="${esc(row.pfad)}">${esc(row.pfad)}</a>` : `${esc(row.nr || "")}${row.geaendert ? " · geändert am " + dbTag(row.geaendert) : ""}`}</p>` : ""}<div class="qform">${F.map(inp).join("")}</div>
+ dlg(`<h3>${isNew ? "Neu: " + (typ === "aufgabe" ? "Aufgabe" : (DB.st.typ_labels || {})[typ] || typ) : esc(typ === "aufgabe" ? "Aufgabe " + row.nr : row.name || row.titel)}</h3>${row ? `<p class="small mute">${typ === "aufgabe" ? `${row.pfad ? `<a class="lnk" data-act="path" data-arg="${esc(row.pfad)}">${esc(row.pfad)}</a>` : "Steht in keiner Notiz."}` : `${esc(row.nr || "")}${row.geaendert ? " · geändert am " + dbTag(row.geaendert) : ""}`}</p>` : ""}<div class="qform">${F.map(inp).join("")}</div>
   <p class="small mute">${fuss}</p>
   <div class="bb"><button class="hbtn" data-act="dlgClose">Abbrechen</button><button class="bigbtn" data-act="dbSave" data-arg="${row ? esc(row.id) : ""}">Speichern</button></div>`); }
 Object.assign(WPACT, {
@@ -5589,13 +5578,12 @@ Object.assign(WPACT, {
  dbView: a => { DB.view = a; store.set("db.view", a); R.einstellungen() },
  dbVer: (a, el) => { const i = $("#db_" + a); if(i) i.value = el.dataset.v; el.remove() },
  dbOpen: async a => { const [typ, key] = [a.slice(0, a.indexOf("|")), a.slice(a.indexOf("|") + 1)]; try { if(!DB.st || !DB.st.exists) DB.st = await API("/api/v3/kern/status", {}); const r = (await API("/api/v3/kern/rows", {typ})).rows.find(x => x.id === key || x.nr === key || x.name === key); if(!r) return toast("Diesen Eintrag gibt es nicht mehr.", "err"); await dbDlg(r, typ) } catch(e){ fail(e) } },
- dbIds: async a => { if(a === "1" && !(DB.rep && DB.rep.kind === "ids")) return; try { const r = await API("/api/v3/ids", {apply: a === "1"}); DB.rep = Object.assign(r, {kind: "ids"}); if(r.applied){ toast(r.changed === 1 ? "1 Aufgabe hat jetzt eine Nummer." : r.changed + " Aufgaben haben jetzt eine Nummer."); await load(true) } R.einstellungen() } catch(e){ fail(e) } },
  dbBuild: async a => { try { const r = await API("/api/v3/kern/build", {apply: a === "1"}); DB.rep = Object.assign(r, {kind: "build", probe: !r.angewendet}); if(r.angewendet){ toast("Datenbank aufgebaut."); DB.st = null; KT.d = null; PF.d = null; await load(true) } R.einstellungen() } catch(e){ fail(e) } },
  dbEdit: a => dbDlg(a ? (DB.rows || []).find(r => r.id === a) : null),
  dbSave: async a => { if(!await pwFertig($("#dlg"))) return; const typ = DB.dt, row = DB.dr, data = {}, vorher = {}, neu = $$("#dlg .pw").flatMap(b => pwNeue(pwNamen(b))); for(const [f] of dbF(typ)){ const el = $("#db_" + f); if(!el) continue; if(!row || el.value !== (f === "spalte" && !row.spalte ? DB.st.spalten[0].id : dbCell(row[f]))){ data[f] = el.value; if(row && row[f] !== undefined) vorher[f] = dbCell(row[f]) } }
   if(row && !Object.keys(data).length) return dlgClose();
   dlgSperre(1); try { await API("/api/v3/kern/do", {op: "save", typ, id: a || null, data, vorher, neu}); if(neu.length){ SUG.t = 0; DB.names = {} } dlgClose(); toast("Gespeichert."); if(typ === "projekt" || typ === "organisation") WP.list = WP.v = null; dbNach() } catch(e){ dlgSperre(0); fail(e) } },
- dbDel: async a => { const typ = DB.typ; try { const r = await API("/api/v3/kern/do", {op: "delete", typ, id: a}); if(typ === "aufgabe") undoToast(a + " gelöscht.", async () => { await API("/api/v2/undo", {id: r.trash}); dbNach() }); else toast("Als gelöscht markiert. Rückgängig im Protokoll oder über „Gelöschte zeigen“."); dbNach() } catch(e){ fail(e) } },
+ dbDel: async a => { const typ = DB.typ; try { const r = await API("/api/v3/kern/do", {op: "delete", typ, id: a}); if(typ === "aufgabe") taskUndo(r, a + " gelöscht.", () => dbNach()); else toast("Als gelöscht markiert. Rückgängig im Protokoll oder über „Gelöschte zeigen“."); dbNach() } catch(e){ fail(e) } },
  dbRestore: async a => { try { await API("/api/v3/kern/do", {op: "restore", typ: DB.typ, id: a}); toast("Zurückgeholt."); dbNach() } catch(e){ fail(e) } },
  dbUndo: async a => { try { await API("/api/v3/kern/do", {op: "undo", nr: +a}); toast("Zurückgenommen."); dbNach() } catch(e){ fail(e) } },
  dbSync: async () => { try { const r = await API("/api/v3/kern/do", {op: "sync"}); toast("Abgeglichen." + (r.hinweise.length ? " " + (r.hinweise.length === 1 ? "1 Hinweis" : r.hinweise.length + " Hinweise") + " unter „Prüfung“." : "")); DB.st = null; dbLoad(); load(true) } catch(e){ fail(e) } },
@@ -5896,6 +5884,16 @@ const FACT = {
    <div class="bb"><span style="flex:1"></span><button class="hbtn" data-act="dlgClose">Abbrechen</button><button class="bigbtn" data-act="fieldSave" data-arg="${esc(JSON.stringify([key, kd]))}">Speichern</button></div>`) },
  fieldSave: async a => { const [key, kind] = JSON.parse(a); const text = $("#fe_t").value; if(await dlgSave(() => API("/api/hint", {key, kind, text}).catch(fail))){ toast("Gespeichert."); softReload() } }};
 const KUACT = {
+ evEdit: a => { const i = (S.evAll || []).concat(S.evUndated || []).find(x => x.id && x.id === a) || {}, r = i.row || {}, W = ' style="grid-column:span 2"';
+  const T = (f, l, ph, w) => `<label${w ? W : ""}>${l}<input id="ev_${f}" value="${esc(r[f] || "")}" placeholder="${esc(ph || "")}"></label>`;
+  dlg(`<h3>${a ? "Veranstaltung ändern" : "Eigene Veranstaltung eintragen"}</h3><div class="qform"><label${W}><span class="micl">Titel * ${micBtn("ev_title")}</span><input id="ev_title" value="${esc(r.title || "")}"></label>${T("starts_on", "Von", "JJJJ-MM-TT oder JJJJ-MM")}${T("ends_on", "Bis", "leer bei einem Tag")}${T("place", "Ort", "Stadt oder Online")}${T("organizer", "Veranstalter")}
+   <label>Art<select id="ev_kind">${["", ...EVART.map(x => x[0])].concat(r.kind && !EVART.some(x => x[0] === r.kind) ? [r.kind] : []).map(k => `<option value="${esc(k)}" ${k === (r.kind || "") ? "selected" : ""}>${esc(k || "Automatisch erkennen")}</option>`).join("")}</select></label>
+   <label>Status<select id="ev_status">${[["", "Offen"], ...EVST].map(([k, t]) => `<option value="${k}" ${k === (i.status || "") ? "selected" : ""}>${t}</option>`).join("")}</select></label>
+   ${T("link", "Link", "https://…", 1)}${T("relation", "Bezug", "z. B. Projekt oder Kunde", 1)}<label${W}><span class="micl">Notiz ${micBtn("ev_note")}</span><textarea id="ev_note" rows="3">${esc(r.note || "")}</textarea></label></div>
+   <div class="bb">${a ? `<button class="hbtn dan" data-act="evDel" data-arg="${esc(a)}">Löschen</button><span style="flex:1"></span>` : ""}<button class="hbtn" data-act="dlgClose">Abbrechen</button><button class="bigbtn" data-act="evSave" data-arg="${esc(a || "")}">Speichern</button></div>`); if(!a) $("#ev_title").focus() },
+ evSave: async a => { const data = {}; for(const f of ["title", "starts_on", "ends_on", "place", "organizer", "kind", "status", "link", "relation", "note"]) data[f] = $("#ev_" + f).value.trim(); if(!data.title) return toast("Bitte einen Titel eintragen.", "err");
+  if(await dlgSave(() => API("/api/event", {op: "save", id: a, data}).catch(fail))){ toast(a ? "Veranstaltung geändert." : "Veranstaltung eingetragen."); await load(true) } },
+ evDel: async a => { try { const r = await API("/api/event", {op: "delete", id: a}); dlgClose(); undoToast("Veranstaltung gelöscht.", async () => { await API("/api/v3/kern/do", {op: "undo", nr: r.undo}); await load(true) }); await load(true) } catch(e){ fail(e) } },
  evLeer: () => { evOnly(""); R.events() },
  nwLeer: () => { nwF = "alle"; store.set("nwf", "alle"); ["nwq", "nwk", "nwt", "nws"].forEach(k => store.set(k, "")); R.news() },
  kuRole: a => { const [n, kz] = JSON.parse(a);
@@ -6412,12 +6410,10 @@ const ACT = {
  hintSave: async a => { const t = $("#hintt").value.trim(); if(!t) return toast("Bitte erst einen Hinweis eintragen.", "err"); if(await dlgSave(() => API("/api/hint", {key: a, text: t}).catch(fail))){ toast("Hinweis gespeichert."); softReload() } },
  tsel: a => { SEL = "task|" + a; SELPIN = true; R.heute(); const h = $("#v-heute .hero"); if(h && h.scrollIntoViewIfNeeded) h.scrollIntoViewIfNeeded(false) },
  tdone: async a => { const x = findTodo(a); if(!x) return; done.add(a); taskPaint();
-  try { if(x.kind === "zusage" && x.ext){ const r = await API("/api/zusage", {...x.ref, target: "done"}); /^\s*[-*]\s+\[.\]\s/.test(x.ref.raw || "") ? undoToast("Erledigt.", async () => { await API("/api/todo/restore", {path: x.ref.path, line: x.ref.line, raw: r.raw, old: x.ref.raw}); done.delete(a); await load() }) : toast("Erledigt.") } else if(x.ref){ const bt = (S.boardT || []).find(b => b.path === x.ref.path && b.raw === x.ref.raw) || {path: x.ref.path, text: x.text}; await todoUndoable(Object.assign({}, bt, x.ref), "done", "Erledigt.", () => { done.delete(a); softReload() }); if(bt.text) API("/api/v2/kanban", {done: [kbKey(bt)]}).then(r => { S.app.kanban = r }).catch(() => {}) }
+  try { if(x.ref) taskUndo(await API(x.kind === "zusage" ? "/api/zusage" : "/api/todo", {...x.ref, target: "done"}), "Erledigt.", async () => { done.delete(a); await load() });
    else if(x.kind === "follow"){ const r = await API("/api/followup", {project: x.m.project || "", title: x.m.title, start: x.m.start, date: x.f.date, persons: x.m.persons || [], meta: "Termin am " + dm(x.f.date), open: true}); if(r.view) noteView(r.path); toast(r.created ? "Gesprächsnotiz angelegt und geöffnet." : "Notiz gab es schon, ist geöffnet.") }
    softReload() } catch(e){ done.delete(a); taskPaint(); fail(e) } },
  tmove: a => { const x = findTodo(a); if(!x) return; done.add(a); taskPaint(); toast(planMsg()); return API(x.kind === "zusage" ? "/api/zusage" : "/api/todo", {...x.ref, target: "tomorrow"}).then(() => softReload()).catch(e => { done.delete(a); taskPaint(); fail(e) }) },
- aufrOpen: () => aufrOpen(),
- aufrGo: async () => { try { const r = await API("/api/v2/aufgaben/aufraeumen", {}); dlgClose(); PF.d = null; toast(r.changed ? `Erledigt: ${r.changed} Zeilen in ${r.files} Notizen. Kopien liegen im Papierkorb.${r.skipped ? ` ${r.skipped} Zeilen hatten sich gerade geändert und blieben unverändert.` : ""}` : "Es gab nichts zu ändern."); DB.st = null; await load(true); if(dbDa()) R.einstellungen() } catch(e){ fail(e) } },
  eingang: async a => { try { const r = await API("/api/v2/eingang", {what: a}); toast(!r.los.length ? "Es gibt nichts Neues zu lesen." : !r.ki ? "Das KI-Programm wurde nicht gefunden. Unter Einstellungen › KI & Aufnahme lässt es sich einrichten." : a === "sprachnotizen" ? "Auftrag gestartet." : "Die KI liest jetzt alles und sortiert ein. Das dauert ein paar Minuten, das Ergebnis erscheint dann hier auf der Seite.", r.ki ? "" : "err"); setTimeout(() => load(), 1500) } catch(e){ fail(e) } },
  wk: a => { wkOff = Math.max(CAL_MIN, Math.min(CAL_MAX, +a)); R.woche(); head() },
  calWk: a => { calN = 1; store.set("caln", 1); ACT.wk(a) },
@@ -6434,8 +6430,8 @@ const ACT = {
   const gone = a === "done" || a === "archiv", old = L.map(t => [t, t.col]);
   L.forEach(t => { if(gone) done.add("t" + t.id); else if(COLS.some(c => c[0] === a)) t.col = a });
   dlgClose(); bSel.clear(); if(PAGE === "board") R.board(); else if(PAGE === "heute") R.heute();
-  try { const r = await API("/api/v2/bulk", {target: a, items: L.map(t => ({path: t.path, line: t.line, raw: t.raw}))});
-   toast(`${r.changed} ${r.changed === 1 ? "Aufgabe" : "Aufgaben"} geändert${r.skipped.length ? `, ${r.skipped.length} übersprungen (inzwischen anderweitig geändert)` : ""}. Rückgängig im Papierkorb.`); softReload() }
+  try { const r = await API("/api/v2/bulk", {target: a, items: L.map(t => ({path: t.path, line: t.line, raw: t.raw}))}), n = (r.skipped || []).length;
+   taskUndo(r, `${r.changed} ${r.changed === 1 ? "Aufgabe" : "Aufgaben"} geändert${n ? `, ${n} übersprungen (inzwischen anderweitig geändert)` : ""}.`, () => { L.forEach(t => done.delete("t" + t.id)); load() }); softReload() }
   catch(e){ old.forEach(([t, c]) => { done.delete("t" + t.id); t.col = c }); if(PAGE === "board") R.board(); fail(e) } },
  undo: async (a, el) => { if(el) el.disabled = true; toast("Wird zurückgenommen …"); try { const r = await API("/api/v2/undo", {id: a}); toast(`Zurückgenommen (${r.restored} ${r.restored === 1 ? "Eintrag" : "Einträge"})${r.skipped.length ? `, ${r.skipped.length} nicht (seitdem geändert, die Kopie liegt im Papierkorb)` : ""}.`); WP.list = null; WP.v = null; KT.d = KT.v = KT.ov = null; load(true) } catch(e){ fail(e) } },
  pipeF: a => { pipeF = a; R.pipeline() },
@@ -6443,7 +6439,7 @@ const ACT = {
  pdone: async a => { const t = (S.pipeline || []).flatMap(p => p.todos || []).find(x => x.id === a); if(!t) return; done.add("t" + a); R.pipeline();
   try { await todoUndoable(t, "done", "Abgehakt.", () => softReload()); softReload() } catch(e){ done.delete("t" + a); R.pipeline(); fail(e) } },
  pmove: async a => { const t = (S.pipeline || []).flatMap(p => p.todos || []).find(x => x.id === a); if(!t) return;
-  try { await API("/api/todo", {path: t.path, line: t.line, raw: t.raw, target: "tomorrow"}); toast(planMsg()); softReload() } catch(e){ fail(e) } },
+  try { await todoUndoable(t, "tomorrow", planMsg(), () => softReload()); softReload() } catch(e){ fail(e) } },
  pslot: a => { let d = TODAY; for(let k = 1; k < 15; k++){ const x = isoAdd(k), w = d0(x).getDay(); if(w % 6 && zbFree(x).some(([p, q]) => q - p >= 60)){ d = x; break } } if(d === TODAY) d = isoAdd(1);
   Object.assign(ZB, {n: a, t: "", s: "09:00", e: "10:30", m: d.slice(0, 7)}); zbDay(d); zbRender() },
  zbMo: a => { const [y, m] = ZB.m.split("-").map(Number), x = new Date(y, m - 1 + +a, 1); ZB.m = x.getFullYear() + "-" + String(x.getMonth() + 1).padStart(2, "0"); zbRender() },
@@ -6471,8 +6467,8 @@ const ACT = {
  evA: a => { store.set("eva", a || ""); R.events() },
  evO: a => { store.set("evo", a || ""); R.events() },
  evSort: (a, el) => { evSort = el.value; store.set("evs", evSort); R.events() },
- evSt: async (a, el) => { const i = (S.evAll || [])[+el.dataset.i]; if(!i) return; const before = i.q; let free; i.q = new Promise(r => free = r); await before; const st = i.status === a ? "" : a; /* schnelle Klicks nacheinander: jeder braucht die Zeile, die der vorige geschrieben hat */
-  try { const r = i.src === "liste" && i.line ? await API("/api/event", {line: i.line, raw: i.raw, status: st}) : await API("/api/event", {event: i, status: st}); i.status = st; if(r.raw) i.raw = r.raw; R.events(); softReload() } catch(e){ fail(e) } finally { free() } },
+ evSt: async (a, el) => { const i = (S.evAll || [])[+el.dataset.i]; if(!i) return; const before = i.q; let free; i.q = new Promise(r => free = r); await before; const st = i.status === a ? "" : a; /* schnelle Klicks nacheinander: jeder braucht die Kennung, die der vorige angelegt hat */
+  try { const r = await API("/api/event", i.id ? {op: "status", id: i.id, status: st} : {op: "status", event: i, status: st}); i.id = r.id || i.id; i.status = st; R.events(); softReload() } catch(e){ fail(e) } finally { free() } },
  nwF: a => { nwF = a; store.set("nwf", a); R.news() },
  nwSel: (a, el) => { const v = el.dataset.v != null ? (store.get(a, "") === el.dataset.v ? "" : el.dataset.v) : el.value; store.set(a, v); R.news() },
  nwSort: (a, el) => { nwSort = el.value; R.news() },
@@ -6501,7 +6497,7 @@ const TASKACT = { todoAll: a => { tdMore[a] = true; R.heute() },
  splitAdd: () => { $("#fsl").insertAdjacentHTML("beforeend", splitRow("")); $("#fsl").lastElementChild.querySelector("input").focus() },
  splitDrop: (a, el) => el.closest(".fsrow").remove(),
  splitSave: async () => { const x = RC.splitX, parts = [...document.querySelectorAll("#fsl input")].map(i => i.value.trim()).filter(Boolean); if(parts.length < 2) return toast("Bitte mindestens zwei Aufgaben eintragen.", "err");
-  if(await dlgSave(async () => { try { const r = await API("/api/v2/task/split", {...x.ref, parts, note: $("#fsnote").value.trim()}); undoToast(`Aufgeteilt in ${parts.length} Aufgaben.`, async () => { await API("/api/v2/undo", {id: r.trash}); await load(true) }); return r } catch(e){ fail(e) } })) await load(true) }
+  if(await dlgSave(async () => { try { const r = await API("/api/v2/task/split", {...x.ref, parts, note: $("#fsnote").value.trim()}); taskUndo(r, `Aufgeteilt in ${parts.length} Aufgaben.`, () => load(true)); return r } catch(e){ fail(e) } })) await load(true) }
 };
 /* Vorbereitung von Hand abgehakt: gilt überall als fertig */
 async function prepMark(key){ const p = (S.prepplan || []).find(y => "meet|" + y.key === key), old = p && p.status; if(p) p.status = "ok"; taskPaint();
@@ -7083,7 +7079,7 @@ const HB = [
  {id: "events", t: "Events", i: "ticket", img: "events", w: "Unter „Horizont“: Veranstaltungen aus deiner Liste und aus Event-Kalendern, mit Suche, Filter und Sortierung.", s: ["Suchen und filtern: Alle, Meine, Neu aus Quellen, deine Region und Ausgeblendet. Dazu Format, Art und die Sortierung nach Datum, Relevanz oder Status.",
    "Status je Veranstaltung: Vortrag, Dabei, Geplant, Interessant oder Nein. Damit merkt sich work/place deine Entscheidung. „Nein“ blendet die Veranstaltung aus.",
    "Ein Klick auf den Titel öffnet die Seite der Veranstaltung im Browser.",
-   "Eigene Veranstaltungen stehen in der Notiz „Veranstaltungen.md“ im Ordner System. Event-Kalender trägst du unter Einstellungen › Quellen: News & Events ein.",
+   "Mit „Eigene Veranstaltung“ trägst du selbst etwas ein, „Ändern“ öffnet deinen Eintrag wieder. Zum Nachlesen schreibt work/place die Liste in die Notiz „Veranstaltungen.md“ im Ordner System. Event-Kalender trägst du unter Einstellungen › Quellen: News & Events ein.",
    "Unter Einstellungen › Quellen: News & Events › Quellen und Events sucht die KI auf Knopfdruck passende Kalender. Auf Veranstaltungsseiten findet work/place den Kalender-Link selbst, vorgeschlagen werden nur Kalender mit kommenden Terminen."], v: ""},
  {id: "news", t: "News", i: "news", img: "news", w: "Unter „Horizont“: Meldungen zu deinen Kunden und Themen.", s: ["Filtern: Alle, Kunden, Themen oder deine Region, dazu Auswahllisten für einen Kunden, ein Thema oder eine Quelle. Das Suchfeld durchsucht Titel und Text.",
    "Sortieren: Neueste zuerst oder nach Quelle. Daneben steht, von wann die Meldungen sind. „Jetzt abrufen“ holt neue.",
@@ -7213,7 +7209,7 @@ const HB = [
    "Suchbegriffe deiner Arbeitsfelder anpassen: Ändert die Begriffe hinter den gewählten Themen.",
    "Ausblenden: Fünf fertige Gruppen, etwa Blaulicht oder Prominente, dazu eigene Begriffe. Steht einer davon in der Überschrift, erscheint die Meldung nicht, außer sie gehört zu deinen Themen. Gehört eine Gruppe zu deinem Arbeitsfeld, bleiben ihre Meldungen sichtbar.",
    "Speichern: Themen, Region, Google-Suche, eigene Suchbegriffe und Ausblenden gelten nach „Speichern“. Bis dahin bleiben deine Änderungen beim Wechsel der Reiter stehen. Was du früher eingetragen hast, bleibt erhalten."],
-  v: "Quellen und Begriffe stehen lesbar in den Notizen „Quellen.md“ und „Veranstaltungen.md“ im Ordner System. Vor jeder Änderung legt work/place eine Kopie in den Papierkorb. Ortsdaten: GeoNames, CC BY 4.0."},
+  v: "Quellen und Begriffe stehen lesbar in der Notiz „Quellen.md“ im Ordner System, Event-Kalender in „Veranstaltungen.md“ unter „Feeds“. Vor jeder Änderung legt work/place eine Kopie in den Papierkorb. Ortsdaten: GeoNames, CC BY 4.0."},
  {id: "st-kanaele", t: "Einstellungen › Social Media: Kanäle", i: "people", img: "st-kanaele", st: "kanaele", w: "Verbindet work/place mit deinen Konten, damit du Beiträge per Knopf posten und ihre Wirkung sehen kannst. Gepostet wird nur, wenn du „Posten“ drückst.",
   s: ["LinkedIn, Umweg über eine eigene App: Mit deinem privaten LinkedIn-Konto allein geht die Verbindung nicht. Du legst einmal selbst eine App bei LinkedIn Developers an und meldest dich über sie an. Deine Beiträge erscheinen danach in deinem eigenen Profil.",
    "LinkedIn, Posten: Du legst auf developer.linkedin.com eine eigene App an, trägst dort die angezeigte Weiterleitung ein und fügst Client-ID und Client-Secret hier ein. „Verbinden“ öffnet die Anmeldung. Sie hält etwa zwei Monate, work/place erinnert dich rechtzeitig.",
@@ -7425,7 +7421,7 @@ function search(q){ q = q.trim().toLowerCase(); const Rr = $("#sres"); if(q.leng
   if(D && D.workplace){ (D.people || []).filter(p => hit(p.name) || (p.alias || []).some(hit) || hit(p.funktion)).slice(0, 6).forEach(p => out.push({t: "Person", h: p.name, s: [p.funktion, (p.orgs || []).map(o => o.name).join(", ") || p.org].filter(Boolean).join(" · "), go: () => { KT.tab = "p"; store.set("kt.tab", "p"); KT.v = null; ktOpen(p.name); go("kontakte") }}));
    (D.orgs || []).filter(o => hit(o.name) || (o.alias || []).some(hit) || hit(o.kurz)).slice(0, 4).forEach(o => out.push({t: "Organisation", h: o.name, s: [o.ort || o.region, o.art && orgArt(o.art)].filter(Boolean).join(" · "), go: () => { KT.tab = "o"; store.set("kt.tab", "o"); KT.ov = null; ktOrgOpen(o.name); go("kontakte") }})) } }
  ((S.eingang || {}).braindump || []).filter(hit).slice(0, 4).forEach(x => out.push({t: "Brain Dump", h: x.replace(/^[-*]\s+(\[.\]\s+)?/, "").replace(/\*\*/g, "").slice(0, 120), s: "Inbox", go: () => go("eingang")}));
- (S.boardT || []).filter(t => !t.zu && hit(t.text)).slice(0, 6).forEach(t => out.push({t: "Aufgabe", h: t.text, s: t.project, go: () => openPath(t.path)}));
+ (S.boardT || []).filter(t => !t.zu && !(t.tid && (S.zusall || []).some(z => z.tid === t.tid)) && hit(t.text)).slice(0, 6).forEach(t => out.push({t: "Aufgabe", h: t.text, s: t.project, go: () => openPath(t.path)}));
  (S.zusall || []).filter(z => hit(z.text) || hit(z.person)).slice(0, 4).forEach(z => out.push({t: z.mine ? "Zusage" : "Ich warte", h: z.text, s: z.person, go: () => openPath(z.path)}));
  (S.dailies || []).filter(x => hit(x.title) || x.kontakte.some(hit) || (x.body || []).some(b => hit(b.p || b.h))).slice(0, 4).forEach(x => out.push({t: "Daily Note", h: dnTitel(x), s: x.kontakte.join(", "), go: () => openPath(x.path)}));
  (S.newsAll || []).filter(n => hit(n.title)).slice(0, 4).forEach(n => out.push({t: "News", h: n.title, s: n.via || n.source, go: () => openUrl(n.link)}));
@@ -7684,25 +7680,12 @@ function aktDich(){ const L = [], now = new Date(), nowS = TODAY + "T" + String(
  if(ib >= 5 && !gone["i:" + TODAY]) L.push({k: "i:" + TODAY, c: "#64748b", t: `Inbox: ${ib} Einträge noch nicht einsortiert`, act: bdn === ib ? "ibWalk" : "nav", arg: bdn === ib ? "" : "eingang", l: bdn === ib ? "Per Sprache durchgehen" : "Zur Inbox"});
  const sa = AKT.d && AKT.d.social;
  if(sa && !gone["sl:" + sa.bis]) L.push({k: "sl:" + sa.bis, c: "#0a66c2", t: sa.days < 0 ? "Die Anmeldung bei LinkedIn ist abgelaufen. Posten geht erst nach neuem Verbinden." : `Die Anmeldung bei LinkedIn endet ${sa.days === 0 ? "heute" : sa.days === 1 ? "morgen" : "in " + sa.days + " Tagen"}.`, act: "smSet", arg: "", l: "Neu verbinden"});
- const af = S.aufr; if(af && (af.doppelt || af.ohne_id) && !gone["af:" + af.doppelt + ":" + af.ohne_id]) L.push({k: "af:" + af.doppelt + ":" + af.ohne_id, c: "#7048e8", t: af.doppelt ? `${af.doppelt} ${af.doppelt === 1 ? "Aufgabe steht" : "Aufgaben stehen"} an mehreren Stellen${af.ohne_id ? `, ${af.ohne_id} ohne feste Nummer` : ""}` : `${af.ohne_id} ${af.ohne_id === 1 ? "neue Aufgabe hat" : "neue Aufgaben haben"} noch keine feste Nummer`, act: "aufrOpen", arg: "", l: "Ansehen"});
+ const af = (S.aufr || {}).diff; if(af && !gone["af:" + af]) L.push({k: "af:" + af, c: "#7048e8", t: af === 1 ? "Bei 1 Aufgabe sagt die Notiz etwas anderes" : `Bei ${af} Aufgaben sagt die Notiz etwas anderes`, act: "pfLines", arg: "", l: "Ansehen"});
  const au = AKT.d && AKT.d.auth;
  const auD = au && (au.days === 0 ? "heute" : au.days === 1 ? "morgen" : "in " + au.days + " Tagen");
  if(au && au.key) L.unshift({k: "a:" + au.ends, c: "#e5483b", t: au.days < 0 ? "Der Zugangsschlüssel der KI ist älter als ein Jahr und muss erneuert werden." : `Der Zugangsschlüssel der KI läuft voraussichtlich ${auD} ab. Danach laufen Vorbereitungen und Routinen nicht mehr.`, act: "kiDauer", arg: "", l: "Schlüssel erneuern"});
  else if(au) L.unshift({k: "a:" + au.ends, c: "#e5483b", t: au.days < 0 ? "Die Anmeldung der KI ist abgelaufen. Vorbereitungen und Routinen laufen nicht." : `Die Anmeldung der KI endet ${auD}. Danach laufen Vorbereitungen und Routinen nicht mehr.`, act: "kiDauer", arg: "", l: "Dauerhaft anmelden"});
  return L }
-/* Aufgaben eindeutig machen: jede Aufgabe hat eine Heimat-Notiz und eine ID, Kopien werden zu Verweisen */
-const AUFR_K = {haupt: "Projekt", gespraech: "Gespräch", daily: "Daily Note"};
-const aufrNote = t => `<span class="small mute">${esc(AUFR_K[t.kind] || "")} · ${esc(String(t.path).split("/").pop().replace(/\.md$/i, ""))}</span>`;
-async function aufrOpen(){ let P; try { P = await API("/api/v2/aufgaben/plan", {}) } catch(e){ return fail(e) }
- const s = P.summary || {}, G = P.groups || [];
- if(!s.doppelt && !s.ohne_id){ toast("Alle Aufgaben sind eindeutig: jede steht an einer Stelle und hat eine Nummer."); return }
- dlg(`<h3>${ic("check")} Aufgaben eindeutig machen</h3>
-  <p>${s.doppelt ? `<b>${s.doppelt}</b> ${s.doppelt === 1 ? "Aufgabe steht" : "Aufgaben stehen"} an mehreren Stellen. Künftig steht jede Aufgabe nur noch an einer Stelle: im Projekt, sonst im Gespräch, sonst in der Daily Note. Die anderen Zeilen bleiben als Verweis ohne Kästchen stehen. ` : ""}${s.ohne_id ? `<b>${s.ohne_id}</b> offene ${s.ohne_id === 1 ? "Aufgabe bekommt" : "Aufgaben bekommen"} eine Nummer wie A-123. Sie steht am Ende der Zeile, damit work/place die Aufgabe überall wiedererkennt.` : ""}</p>
-  <p class="small mute">Vorher legt work/place eine Kopie jeder betroffenen Notiz in den Papierkorb. Dort nimmt „Zurücknehmen“ alles zurück. Gelöscht wird nichts.</p>
-  ${G.length ? `<div style="max-height:46vh;overflow:auto;border:1px solid var(--line);border-radius:10px;padding:4px 10px">${G.map(g => `<div style="padding:8px 0;border-bottom:1px solid var(--line)">
-   <div><b>${esc(g.home.text)}</b>${g.done ? ` <span class="small" style="color:#2f9e44">schon erledigt</span>` : ""}<br>${ic("pin")} Bleibt als Aufgabe: ${aufrNote(g.home)}</div>
-   ${g.refs.map(r => `<div style="margin-left:14px">↪ Wird zum Verweis: ${aufrNote(r)}</div>`).join("")}</div>`).join("")}</div>` : ""}
-  <div class="bb"><button class="hbtn" data-act="dlgClose">Abbrechen</button><button class="bigbtn" data-act="aufrGo">${ic("check")}Jetzt aufräumen</button></div>`) }
 const ZW = {L: [], i: 0, n: 0};
 /* Brain Dump per Sprache durchgehen: „Aufgabe für <Projekt>“, „Daily“, „weg“, „weiter“, „Schluss“ */
 const IW = {L: [], i: 0, n: 0};
