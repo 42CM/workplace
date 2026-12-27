@@ -26,6 +26,8 @@ python werkzeuge/tests/modeltest.py
 python werkzeuge/tests/billingtest.py
 python werkzeuge/tests/flowtest.py
 python werkzeuge/tests/storagetest.py
+python werkzeuge/catalog_check.py
+python werkzeuge/tests/catalogtest.py
 python werkzeuge/tests/teststand.py <arbeitsordner> --port 8801
 node werkzeuge/tests/rueckfalltest.js http://127.0.0.1:8801 <arbeitsordner> <ergebnisordner>
 node werkzeuge/tests/klicktest.js http://127.0.0.1:8801 <ergebnisordner>      # --limit 0 klickt jeden Knopf ohne Obergrenze
@@ -74,6 +76,7 @@ node werkzeuge/tests/inboxtest.js http://127.0.0.1:8801 <arbeitsordner> <ergebni
 | `modeltest.py` | Datenmodell der Projekte: Zufallsfolgen aus Anlegen, Ändern, Löschen, Zusammenlegen und Zurücknehmen, nach jedem Schritt die Prüfung der Verweise (unter einer Minute) |
 | `billingtest.py` | Buchen und Abrechnen ohne Oberfläche: Rundung, Sätze, Rahmenvertrag mit Abruf, Änderungsantrag, Rechnung, Storno, Zahlung, Nachweise, dazu zufällige Folgen mit Nachrechnen (unter einer Minute) |
 | `flowtest.py` | Ablauf eines Projekts: ein Status, der nie von selbst zurückgeht, vereinbarter Umfang und vereinbarte Sätze, Umstellung älterer Datenbanken (unter einer Minute) |
+| `catalogtest.py` | baut 16 Fehler ein, etwa ein Feld ohne Eintrag oder eine zweite Datenbank, und erwartet, dass `werkzeuge/catalog_check.py` jeden bemerkt |
 | `storagetest.py` | Speicherregel: ändert jede Quelle einmal und vergleicht alle Ausgaben, sucht doppelte Angaben in der ganzen Datenbank, prüft festgehaltene Stände und Spalten älterer Versionen, vergleicht mit `docs/storage.md` (unter einer Minute) |
 | `controllingtest.js` | Der ganze Weg über die Oberfläche: Einstellungen, Angebot, Zusage, drei Zwischenrechnungen, Schlussrechnung, Controlling mit Dokumenten und Ordnern, Zwischenbericht, internes Projekt. Dazu die Suche nach doppelten Dateien (unter zwei Minuten) |
 | `projectbillingtest.js` | Dasselbe über die Oberfläche: Angaben für Rechnungen, Stunden einsprechen und buchen, Änderung mit Zustimmung, Rechnung mit Dateien, Zahlung, Storno, Nachweis, verglichen mit Datenbank und Dateien (unter zwei Minuten) |

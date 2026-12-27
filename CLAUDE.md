@@ -44,7 +44,11 @@ Jede Angabe steht in genau einem Feld, jede Datei liegt an genau einem Ort. Alle
 - Festgehaltene Stände sind nur erlaubt, wenn sie ein Datum tragen und sich nicht mehr ändern: eine festgehaltene Version eines Angebots oder Berichts, die Sätze eines Vertrags ab der Zusage, eine gestellte Rechnung, der vereinbarte Plan.
 - Sicherungen, Papierkorb, Protokoll und Markdown-Dateien aus der Datenbank sind Ausgaben und werden nie als Quelle gelesen.
 - Vor einer neuen Spalte zuerst in [`docs/storage.md`](docs/storage.md) nachsehen, ob es die Angabe schon gibt. Neue Quellen kommen dort in die Tabelle und in `werkzeuge/tests/storagetest.py`.
-- Vor jedem Pull Request laufen `python werkzeuge/tests/storagetest.py` und `controllingtest.js` ohne Fehler.
+- Der Datenkatalog [`werkzeuge/data_catalog.json`](werkzeuge/data_catalog.json) führt jedes Feld, jeden Eintrag in `state.json`, jede Einstellung und jede Datei im Datenordner mit Bedeutung und Ziel. `python werkzeuge/catalog_check.py --near "Wörter"` zeigt, ob es eine Angabe schon gibt.
+- Der Datenkatalog ändert sich nur nach ausdrücklicher Zustimmung des Inhabers. Erst danach wird `--approve "was freigegeben wurde"` ausgeführt, nie um die Prüfung grün zu bekommen.
+- Nur ein Pull Request zur selben Zeit ändert die Datenbank. Ein Umbau der Oberfläche ändert keine Felder. Braucht er neue, kommt die Änderung der Datenbank vorher in einer eigenen Version.
+- Was eine Version ersetzt, entfernt sie auch. Alt und Neu laufen nicht nebeneinander weiter. Einzige Ausnahme ist der einmalige Umzug von Datenbanken älterer Versionen.
+- Vor jedem Pull Request laufen `python werkzeuge/catalog_check.py`, `python werkzeuge/tests/storagetest.py` und `controllingtest.js` ohne Fehler.
 
 ## 5. Arbeitsweise
 

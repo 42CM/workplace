@@ -1,0 +1,943 @@
+{
+ "about": "Datenkatalog von work/place: jede Angabe mit Bedeutung und einzigem Ort. Geprüft von werkzeuge/catalog_check.py. Änderungen nur mit Freigabe des Inhabers.",
+ "baseline": {"version": "2.5.0", "fields": 547},
+ "approval": {"date": "2026-12-27", "what": "Bestand von 2.5.0 als Ausgangspunkt", "fingerprint": "49d909324aff423b"},
+ "tables": {
+  "absence": {
+   "name": "Abwesenheit",
+   "fields": {
+    "id": {"meaning": "eindeutige Kennung", "kind": "technical", "plan": "keep"},
+    "person_id": {"meaning": "Person", "kind": "link", "plan": "keep"},
+    "starts_on": {"meaning": "Beginn", "kind": "fact", "plan": "keep"},
+    "ends_on": {"meaning": "Ende", "kind": "fact", "plan": "keep"},
+    "created": {"meaning": "angelegt am", "kind": "technical", "plan": "keep"},
+    "changed": {"meaning": "geändert am", "kind": "technical", "plan": "keep"},
+    "deleted": {"meaning": "gelöscht am (Papierkorb)", "kind": "technical", "plan": "keep"}
+   }
+  },
+  "alias": {
+   "name": "Weitere Namen und Stichwörter",
+   "fields": {
+    "name": {"meaning": "weiterer Name oder Stichwort", "kind": "fact", "plan": "keep"},
+    "typ": {"meaning": "wofür der Name gilt", "kind": "fact", "plan": "keep"},
+    "ref_id": {"meaning": "verweist auf Datensatz", "kind": "link", "plan": "keep"}
+   }
+  },
+  "aufgabe": {
+   "name": "Aufgabe",
+   "fields": {
+    "nr": {"meaning": "laufende Nummer", "kind": "fact", "plan": "keep"},
+    "pfad": {"meaning": "Notiz, in der die Aufgabe steht", "kind": "fact", "plan": "move", "to": "aufgabe.document_id", "note": "Verweis auf die Notiz, aus der die Aufgabe stammt"},
+    "text": {"meaning": "Text", "kind": "fact", "plan": "keep"},
+    "status": {"meaning": "Zustand", "kind": "fact", "plan": "keep", "note": "eine Liste: offen, in Arbeit, wartet, erledigt, freigegeben, entfallen"},
+    "erstellt": {"meaning": "angelegt am", "kind": "technical", "plan": "keep"},
+    "gesehen": {"meaning": "zuletzt in der Notiz gefunden", "kind": "technical", "plan": "drop", "note": "nur für den Abgleich mit der Notiz nötig, der Abgleich endet"},
+    "erledigt": {"meaning": "erledigt am", "kind": "fact", "plan": "keep"},
+    "frist": {"meaning": "Frist", "kind": "fact", "plan": "keep"},
+    "geplant": {"meaning": "eingeplant für", "kind": "fact", "plan": "keep"},
+    "projekt_id": {"meaning": "gehört zum Projekt", "kind": "link", "plan": "keep"},
+    "person_id": {"meaning": "Person", "kind": "link", "plan": "move", "to": "task_person", "note": "mehrere Personen mit Rolle: macht es, bekommt es"},
+    "spalte": {"meaning": "Spalte auf dem Aufgabenboard", "kind": "fact", "plan": "keep", "note": "nur eigene Unterspalte innerhalb des Zustands, nie ein zweiter Zustand"},
+    "note_text": {"meaning": "letzter Text in der Notiz", "kind": "technical", "plan": "drop", "note": "nur für den Abgleich mit der Notiz nötig, der Abgleich endet"},
+    "note_due": {"meaning": "letzte Frist in der Notiz", "kind": "technical", "plan": "drop", "note": "nur für den Abgleich mit der Notiz nötig, der Abgleich endet"},
+    "note_status": {"meaning": "letzter Zustand in der Notiz", "kind": "technical", "plan": "drop", "note": "nur für den Abgleich mit der Notiz nötig, der Abgleich endet"},
+    "conflict": {"meaning": "Widerspruch zwischen Notiz und Datenbank", "kind": "technical", "plan": "drop", "note": "nur für den Abgleich mit der Notiz nötig, der Abgleich endet"},
+    "state": {"meaning": "Spalte auf dem Projektboard", "kind": "fact", "plan": "drop", "note": "drei Zustandsfelder werden zu einem: aufgabe.status"},
+    "board_position": {"meaning": "Reihenfolge auf dem Board", "kind": "technical", "plan": "keep"},
+    "priority": {"meaning": "Priorität", "kind": "fact", "plan": "keep"}
+   }
+  },
+  "baseline": {
+   "name": "Vereinbarter Plan",
+   "fields": {
+    "id": {"meaning": "eindeutige Kennung", "kind": "frozen", "plan": "keep", "note": "trägt ein Datum und ändert sich nicht mehr"},
+    "contract_id": {"meaning": "gehört zum Auftrag", "kind": "frozen", "plan": "keep", "note": "trägt ein Datum und ändert sich nicht mehr"},
+    "version": {"meaning": "Nummer der Version", "kind": "frozen", "plan": "keep", "note": "trägt ein Datum und ändert sich nicht mehr"},
+    "reason": {"meaning": "Begründung", "kind": "frozen", "plan": "keep", "note": "trägt ein Datum und ändert sich nicht mehr"},
+    "fixed_on": {"meaning": "vereinbart am", "kind": "frozen", "plan": "keep", "note": "trägt ein Datum und ändert sich nicht mehr"},
+    "change_id": {"meaning": "Änderungsantrag", "kind": "frozen", "plan": "keep", "note": "trägt ein Datum und ändert sich nicht mehr"},
+    "created": {"meaning": "angelegt am", "kind": "frozen", "plan": "keep", "note": "trägt ein Datum und ändert sich nicht mehr"}
+   }
+  },
+  "baseline_package": {
+   "name": "Paket im vereinbarten Plan",
+   "fields": {
+    "baseline_id": {"meaning": "vereinbarter Plan", "kind": "frozen", "plan": "keep", "note": "trägt ein Datum und ändert sich nicht mehr"},
+    "package_id": {"meaning": "gehört zum Arbeitspaket", "kind": "frozen", "plan": "keep", "note": "trägt ein Datum und ändert sich nicht mehr"},
+    "name": {"meaning": "Bezeichnung", "kind": "frozen", "plan": "keep", "note": "trägt ein Datum und ändert sich nicht mehr"},
+    "starts_on": {"meaning": "Beginn", "kind": "frozen", "plan": "keep", "note": "trägt ein Datum und ändert sich nicht mehr"},
+    "ends_on": {"meaning": "Ende", "kind": "frozen", "plan": "keep", "note": "trägt ein Datum und ändert sich nicht mehr"},
+    "days": {"meaning": "Tage", "kind": "frozen", "plan": "keep", "note": "trägt ein Datum und ändert sich nicht mehr"},
+    "cents": {"meaning": "Betrag in Cent", "kind": "frozen", "plan": "keep", "note": "trägt ein Datum und ändert sich nicht mehr"},
+    "optional": {"meaning": "wahlweise angeboten", "kind": "frozen", "plan": "keep", "note": "trägt ein Datum und ändert sich nicht mehr"}
+   }
+  },
+  "beteiligt": {
+   "name": "Beteiligte (alt)",
+   "fields": {
+    "projekt_id": {"meaning": "gehört zum Projekt", "kind": "link", "plan": "move", "to": "team_member", "note": "zwei Tabellen für dieselbe Beziehung werden eine"},
+    "person_id": {"meaning": "Person", "kind": "link", "plan": "move", "to": "team_member", "note": "zwei Tabellen für dieselbe Beziehung werden eine"},
+    "rolle": {"meaning": "Rolle", "kind": "fact", "plan": "move", "to": "team_member", "note": "zwei Tabellen für dieselbe Beziehung werden eine"}
+   }
+  },
+  "change_item": {
+   "name": "Einzelne Änderung im Antrag",
+   "fields": {
+    "id": {"meaning": "eindeutige Kennung", "kind": "technical", "plan": "keep"},
+    "change_id": {"meaning": "Änderungsantrag", "kind": "link", "plan": "keep"},
+    "target_table": {"meaning": "betroffene Tabelle", "kind": "fact", "plan": "keep"},
+    "target_id": {"meaning": "betroffener Datensatz", "kind": "link", "plan": "keep"},
+    "field": {"meaning": "betroffene Angabe", "kind": "fact", "plan": "keep"},
+    "old_value": {"meaning": "bisheriger Wert", "kind": "fact", "plan": "keep"},
+    "new_value": {"meaning": "neuer Wert", "kind": "fact", "plan": "keep"},
+    "created": {"meaning": "angelegt am", "kind": "technical", "plan": "keep"},
+    "changed": {"meaning": "geändert am", "kind": "technical", "plan": "keep"},
+    "deleted": {"meaning": "gelöscht am (Papierkorb)", "kind": "technical", "plan": "keep"}
+   }
+  },
+  "change_request": {
+   "name": "Änderungsantrag",
+   "fields": {
+    "id": {"meaning": "eindeutige Kennung", "kind": "technical", "plan": "keep"},
+    "contract_id": {"meaning": "gehört zum Auftrag", "kind": "link", "plan": "keep"},
+    "number": {"meaning": "Nummer", "kind": "fact", "plan": "keep"},
+    "title": {"meaning": "Titel", "kind": "fact", "plan": "keep"},
+    "reason": {"meaning": "Begründung", "kind": "fact", "plan": "keep"},
+    "status": {"meaning": "Zustand", "kind": "fact", "plan": "keep"},
+    "sent_on": {"meaning": "versendet am", "kind": "fact", "plan": "keep"},
+    "decided_on": {"meaning": "entschieden am", "kind": "fact", "plan": "keep"},
+    "decided_by_id": {"meaning": "entschieden von", "kind": "link", "plan": "keep"},
+    "created": {"meaning": "angelegt am", "kind": "technical", "plan": "keep"},
+    "changed": {"meaning": "geändert am", "kind": "technical", "plan": "keep"},
+    "deleted": {"meaning": "gelöscht am (Papierkorb)", "kind": "technical", "plan": "keep"}
+   }
+  },
+  "contract": {
+   "name": "Auftrag",
+   "fields": {
+    "id": {"meaning": "eindeutige Kennung", "kind": "technical", "plan": "keep"},
+    "projekt_id": {"meaning": "gehört zum Projekt", "kind": "link", "plan": "keep"},
+    "parent_id": {"meaning": "übergeordneter Eintrag", "kind": "link", "plan": "keep"},
+    "position": {"meaning": "Reihenfolge", "kind": "technical", "plan": "keep"},
+    "name": {"meaning": "Bezeichnung", "kind": "fact", "plan": "keep"},
+    "kind": {"meaning": "Festpreis, Pakete, Aufwand oder Rahmenvertrag", "kind": "fact", "plan": "keep"},
+    "legal_form": {"meaning": "Dienst- oder Werkvertrag", "kind": "fact", "plan": "keep"},
+    "step": {"meaning": "Status eines Abrufs", "kind": "fact", "plan": "keep", "note": "nur für Abrufe aus Rahmenverträgen; der Status des Projekts steht in projekt.phase"},
+    "client_id": {"meaning": "abweichender Auftraggeber", "kind": "link", "plan": "keep", "note": "nur gefüllt, wenn abweichend vom Projekt; leer bedeutet: gilt wie im Projekt"},
+    "contact_id": {"meaning": "abweichende Ansprechperson", "kind": "link", "plan": "keep", "note": "nur gefüllt, wenn abweichend vom Projekt; leer bedeutet: gilt wie im Projekt"},
+    "order_number": {"meaning": "Auftragsnummer des Kunden", "kind": "fact", "plan": "keep"},
+    "funding_code": {"meaning": "Förderkennzeichen", "kind": "fact", "plan": "keep"},
+    "ordered_on": {"meaning": "beauftragt am", "kind": "fact", "plan": "keep"},
+    "starts_on": {"meaning": "Beginn", "kind": "fact", "plan": "keep"},
+    "ends_on": {"meaning": "Ende", "kind": "fact", "plan": "keep"},
+    "cap_cents": {"meaning": "Obergrenze in Cent", "kind": "fact", "plan": "keep"},
+    "expenses_cents": {"meaning": "Nebenkosten in Cent", "kind": "fact", "plan": "keep"},
+    "vat_percent": {"meaning": "Umsatzsteuer in Prozent", "kind": "fact", "plan": "keep"},
+    "payment_days": {"meaning": "Zahlungsziel in Tagen", "kind": "fact", "plan": "keep"},
+    "minutes_per_day": {"meaning": "Minuten je Personentag", "kind": "fact", "plan": "keep"},
+    "rounding_minutes": {"meaning": "Rundung der Zeiten", "kind": "fact", "plan": "keep"},
+    "offer_number": {"meaning": "Angebotsnummer", "kind": "fact", "plan": "keep"},
+    "offer_date": {"meaning": "Angebotsdatum", "kind": "fact", "plan": "keep"},
+    "offer_valid_until": {"meaning": "Angebot gültig bis", "kind": "fact", "plan": "keep"},
+    "offer_hide": {"meaning": "im Angebot ausgeblendete Teile", "kind": "fact", "plan": "keep"},
+    "offer_template": {"meaning": "Vorlage des Angebots", "kind": "fact", "plan": "keep"},
+    "folder": {"meaning": "Ordner des Auftrags", "kind": "fact", "plan": "keep"},
+    "note": {"meaning": "Notiz", "kind": "fact", "plan": "keep"},
+    "created": {"meaning": "angelegt am", "kind": "technical", "plan": "keep"},
+    "changed": {"meaning": "geändert am", "kind": "technical", "plan": "keep"},
+    "deleted": {"meaning": "gelöscht am (Papierkorb)", "kind": "technical", "plan": "keep"},
+    "bill_name": {"meaning": "Rechnungsempfänger", "kind": "fact", "plan": "keep"},
+    "bill_unit": {"meaning": "Abteilung", "kind": "fact", "plan": "keep"},
+    "bill_street": {"meaning": "Straße", "kind": "fact", "plan": "keep"},
+    "bill_postcode": {"meaning": "Postleitzahl", "kind": "fact", "plan": "keep"},
+    "bill_city": {"meaning": "Ort", "kind": "fact", "plan": "keep"},
+    "bill_email": {"meaning": "E-Mail für Rechnungen", "kind": "fact", "plan": "keep"},
+    "bill_vat_id": {"meaning": "USt-ID des Empfängers", "kind": "fact", "plan": "keep"},
+    "buyer_reference": {"meaning": "Leitweg-ID", "kind": "fact", "plan": "keep"},
+    "vat_note": {"meaning": "Hinweis zur Umsatzsteuer", "kind": "fact", "plan": "keep"},
+    "tender_kind": {"meaning": "Art der Vergabe", "kind": "fact", "plan": "keep"},
+    "tender_number": {"meaning": "Vergabenummer", "kind": "fact", "plan": "keep"},
+    "tender_url": {"meaning": "Adresse der Vergabeplattform", "kind": "fact", "plan": "keep"},
+    "tender_note": {"meaning": "Hinweise zur Vergabe", "kind": "fact", "plan": "keep"}
+   }
+  },
+  "contract_deadline": {
+   "name": "Vertragsfrist",
+   "fields": {
+    "id": {"meaning": "eindeutige Kennung", "kind": "technical", "plan": "keep"},
+    "contract_id": {"meaning": "gehört zum Auftrag", "kind": "link", "plan": "keep"},
+    "name": {"meaning": "Bezeichnung", "kind": "fact", "plan": "keep"},
+    "due_on": {"meaning": "fällig am", "kind": "fact", "plan": "keep"},
+    "due_time": {"meaning": "Uhrzeit der Frist", "kind": "fact", "plan": "keep"},
+    "done_on": {"meaning": "erledigt am", "kind": "fact", "plan": "keep"},
+    "note": {"meaning": "Notiz", "kind": "fact", "plan": "keep"},
+    "created": {"meaning": "angelegt am", "kind": "technical", "plan": "keep"},
+    "changed": {"meaning": "geändert am", "kind": "technical", "plan": "keep"},
+    "deleted": {"meaning": "gelöscht am (Papierkorb)", "kind": "technical", "plan": "keep"}
+   }
+  },
+  "contract_duty": {
+   "name": "Vertragliche Pflicht",
+   "fields": {
+    "id": {"meaning": "eindeutige Kennung", "kind": "technical", "plan": "move", "to": "aufgabe mit contract_id", "note": "Pflichten sind Aufgaben mit Zuständigem und Frist"},
+    "contract_id": {"meaning": "gehört zum Auftrag", "kind": "link", "plan": "move", "to": "aufgabe mit contract_id", "note": "Pflichten sind Aufgaben mit Zuständigem und Frist"},
+    "text": {"meaning": "Text", "kind": "fact", "plan": "move", "to": "aufgabe mit contract_id", "note": "Pflichten sind Aufgaben mit Zuständigem und Frist"},
+    "owner_id": {"meaning": "zuständige Person", "kind": "link", "plan": "move", "to": "aufgabe mit contract_id", "note": "Pflichten sind Aufgaben mit Zuständigem und Frist"},
+    "due_on": {"meaning": "fällig am", "kind": "fact", "plan": "move", "to": "aufgabe mit contract_id", "note": "Pflichten sind Aufgaben mit Zuständigem und Frist"},
+    "done_on": {"meaning": "erledigt am", "kind": "fact", "plan": "move", "to": "aufgabe mit contract_id", "note": "Pflichten sind Aufgaben mit Zuständigem und Frist"},
+    "source": {"meaning": "Herkunft", "kind": "fact", "plan": "move", "to": "aufgabe mit contract_id", "note": "Pflichten sind Aufgaben mit Zuständigem und Frist"},
+    "created": {"meaning": "angelegt am", "kind": "technical", "plan": "move", "to": "aufgabe (neu gesetzt)", "note": "Pflichten sind Aufgaben mit Zuständigem und Frist"},
+    "changed": {"meaning": "geändert am", "kind": "technical", "plan": "move", "to": "aufgabe (neu gesetzt)", "note": "Pflichten sind Aufgaben mit Zuständigem und Frist"},
+    "deleted": {"meaning": "gelöscht am (Papierkorb)", "kind": "technical", "plan": "move", "to": "aufgabe (neu gesetzt)", "note": "Pflichten sind Aufgaben mit Zuständigem und Frist"}
+   }
+  },
+  "criterion": {
+   "name": "Kriterium",
+   "fields": {
+    "id": {"meaning": "eindeutige Kennung", "kind": "technical", "plan": "keep"},
+    "package_id": {"meaning": "gehört zum Arbeitspaket", "kind": "link", "plan": "keep"},
+    "aufgabe_nr": {"meaning": "Aufgabe", "kind": "link", "plan": "keep"},
+    "position": {"meaning": "Reihenfolge", "kind": "technical", "plan": "keep"},
+    "text": {"meaning": "Text", "kind": "fact", "plan": "keep"},
+    "done_on": {"meaning": "erledigt am", "kind": "fact", "plan": "keep"},
+    "created": {"meaning": "angelegt am", "kind": "technical", "plan": "keep"},
+    "changed": {"meaning": "geändert am", "kind": "technical", "plan": "keep"},
+    "deleted": {"meaning": "gelöscht am (Papierkorb)", "kind": "technical", "plan": "keep"}
+   }
+  },
+  "current_state": {
+   "name": "Stand",
+   "fields": {
+    "id": {"meaning": "eindeutige Kennung", "kind": "technical", "plan": "keep"},
+    "projekt_id": {"meaning": "gehört zum Projekt", "kind": "link", "plan": "keep"},
+    "strand_id": {"meaning": "gehört zum Strang", "kind": "link", "plan": "keep"},
+    "text": {"meaning": "Text", "kind": "fact", "plan": "keep"},
+    "stated_on": {"meaning": "Stand vom", "kind": "fact", "plan": "keep"},
+    "source": {"meaning": "Herkunft", "kind": "fact", "plan": "keep"},
+    "created": {"meaning": "angelegt am", "kind": "technical", "plan": "keep"},
+    "changed": {"meaning": "geändert am", "kind": "technical", "plan": "keep"},
+    "deleted": {"meaning": "gelöscht am (Papierkorb)", "kind": "technical", "plan": "keep"}
+   }
+  },
+  "document_version": {
+   "name": "Festgehaltene Version",
+   "fields": {
+    "id": {"meaning": "eindeutige Kennung", "kind": "frozen", "plan": "keep", "note": "trägt ein Datum und ändert sich nicht mehr"},
+    "projekt_id": {"meaning": "gehört zum Projekt", "kind": "frozen", "plan": "keep", "note": "trägt ein Datum und ändert sich nicht mehr"},
+    "kind": {"meaning": "Art", "kind": "frozen", "plan": "keep", "note": "trägt ein Datum und ändert sich nicht mehr"},
+    "number": {"meaning": "Nummer", "kind": "frozen", "plan": "keep", "note": "trägt ein Datum und ändert sich nicht mehr"},
+    "version": {"meaning": "Nummer der Version", "kind": "frozen", "plan": "keep", "note": "trägt ein Datum und ändert sich nicht mehr"},
+    "issued_on": {"meaning": "ausgestellt am", "kind": "frozen", "plan": "keep", "note": "trägt ein Datum und ändert sich nicht mehr"},
+    "valid_until": {"meaning": "gültig bis", "kind": "frozen", "plan": "keep", "note": "trägt ein Datum und ändert sich nicht mehr"},
+    "recipient_id": {"meaning": "Empfänger", "kind": "frozen", "plan": "keep", "note": "trägt ein Datum und ändert sich nicht mehr"},
+    "total_cents": {"meaning": "Gesamtbetrag zum Zeitpunkt der Version", "kind": "frozen", "plan": "keep", "note": "trägt ein Datum und ändert sich nicht mehr"},
+    "content": {"meaning": "festgehaltener Inhalt", "kind": "frozen", "plan": "keep", "note": "trägt ein Datum und ändert sich nicht mehr"},
+    "file_path": {"meaning": "Ablageort der Datei", "kind": "frozen", "plan": "keep", "note": "trägt ein Datum und ändert sich nicht mehr"},
+    "status": {"meaning": "Zustand", "kind": "frozen", "plan": "keep", "note": "trägt ein Datum und ändert sich nicht mehr"},
+    "created": {"meaning": "angelegt am", "kind": "frozen", "plan": "keep", "note": "trägt ein Datum und ändert sich nicht mehr"},
+    "changed": {"meaning": "geändert am", "kind": "frozen", "plan": "keep", "note": "trägt ein Datum und ändert sich nicht mehr"},
+    "deleted": {"meaning": "gelöscht am (Papierkorb)", "kind": "frozen", "plan": "keep", "note": "trägt ein Datum und ändert sich nicht mehr"}
+   }
+  },
+  "evaluation": {
+   "name": "Auswertung",
+   "fields": {
+    "id": {"meaning": "eindeutige Kennung", "kind": "technical", "plan": "keep"},
+    "projekt_id": {"meaning": "gehört zum Projekt", "kind": "link", "plan": "keep"},
+    "evaluated_on": {"meaning": "Stand vom", "kind": "fact", "plan": "keep"},
+    "kind": {"meaning": "Art", "kind": "fact", "plan": "keep"},
+    "goal_answer": {"meaning": "Ziele erreicht", "kind": "fact", "plan": "keep"},
+    "effect_answer": {"meaning": "Veränderung", "kind": "fact", "plan": "keep"},
+    "economy_answer": {"meaning": "Aufwand und Nutzen", "kind": "fact", "plan": "keep"},
+    "lasting_answer": {"meaning": "was bleibt", "kind": "fact", "plan": "keep"},
+    "lessons_answer": {"meaning": "Erfahrungen", "kind": "fact", "plan": "keep"},
+    "created": {"meaning": "angelegt am", "kind": "technical", "plan": "keep"},
+    "changed": {"meaning": "geändert am", "kind": "technical", "plan": "keep"},
+    "deleted": {"meaning": "gelöscht am (Papierkorb)", "kind": "technical", "plan": "keep"},
+    "show_lessons": {"meaning": "Erfahrungen im Bericht zeigen", "kind": "fact", "plan": "keep"},
+    "period_from": {"meaning": "Zeitraum von", "kind": "fact", "plan": "keep"},
+    "period_to": {"meaning": "Zeitraum bis", "kind": "fact", "plan": "keep"}
+   }
+  },
+  "evidence": {
+   "name": "Nachweis",
+   "fields": {
+    "id": {"meaning": "eindeutige Kennung", "kind": "technical", "plan": "keep"},
+    "name": {"meaning": "Bezeichnung", "kind": "fact", "plan": "keep"},
+    "kind": {"meaning": "Art", "kind": "fact", "plan": "keep"},
+    "organisation_id": {"meaning": "Organisation", "kind": "link", "plan": "keep"},
+    "issued_on": {"meaning": "ausgestellt am", "kind": "fact", "plan": "keep"},
+    "valid_until": {"meaning": "gültig bis", "kind": "fact", "plan": "keep"},
+    "amount_cents": {"meaning": "Betrag in Cent", "kind": "fact", "plan": "keep"},
+    "file_path": {"meaning": "Ablageort der Datei", "kind": "fact", "plan": "move", "to": "document.path"},
+    "note": {"meaning": "Notiz", "kind": "fact", "plan": "keep"},
+    "created": {"meaning": "angelegt am", "kind": "technical", "plan": "keep"},
+    "changed": {"meaning": "geändert am", "kind": "technical", "plan": "keep"},
+    "deleted": {"meaning": "gelöscht am (Papierkorb)", "kind": "technical", "plan": "keep"}
+   }
+  },
+  "evidence_use": {
+   "name": "Nachweis zum Auftrag",
+   "fields": {
+    "evidence_id": {"meaning": "Nachweis", "kind": "link", "plan": "keep"},
+    "contract_id": {"meaning": "gehört zum Auftrag", "kind": "link", "plan": "keep"},
+    "required": {"meaning": "wird verlangt", "kind": "fact", "plan": "keep"}
+   }
+  },
+  "goal": {
+   "name": "Ziel",
+   "fields": {
+    "id": {"meaning": "eindeutige Kennung", "kind": "technical", "plan": "keep"},
+    "projekt_id": {"meaning": "gehört zum Projekt", "kind": "link", "plan": "keep"},
+    "position": {"meaning": "Reihenfolge", "kind": "technical", "plan": "keep"},
+    "text": {"meaning": "Text", "kind": "fact", "plan": "keep"},
+    "level": {"meaning": "Ebene des Ziels", "kind": "fact", "plan": "keep"},
+    "target_group": {"meaning": "Zielgruppe", "kind": "fact", "plan": "keep"},
+    "due_on": {"meaning": "fällig am", "kind": "fact", "plan": "keep"},
+    "accepted_by_id": {"meaning": "abgenommen von", "kind": "link", "plan": "keep"},
+    "accepted_on": {"meaning": "abgenommen am", "kind": "fact", "plan": "keep"},
+    "created": {"meaning": "angelegt am", "kind": "technical", "plan": "keep"},
+    "changed": {"meaning": "geändert am", "kind": "technical", "plan": "keep"},
+    "deleted": {"meaning": "gelöscht am (Papierkorb)", "kind": "technical", "plan": "keep"}
+   }
+  },
+  "goal_package": {
+   "name": "Ziel zum Paket",
+   "fields": {
+    "goal_id": {"meaning": "Ziel", "kind": "link", "plan": "keep"},
+    "package_id": {"meaning": "gehört zum Arbeitspaket", "kind": "link", "plan": "keep"}
+   }
+  },
+  "indicator": {
+   "name": "Messgröße",
+   "fields": {
+    "id": {"meaning": "eindeutige Kennung", "kind": "technical", "plan": "keep"},
+    "goal_id": {"meaning": "Ziel", "kind": "link", "plan": "keep"},
+    "name": {"meaning": "Bezeichnung", "kind": "fact", "plan": "keep"},
+    "unit": {"meaning": "Einheit", "kind": "fact", "plan": "keep"},
+    "baseline": {"meaning": "Ausgangswert", "kind": "fact", "plan": "keep"},
+    "target": {"meaning": "Zielwert", "kind": "fact", "plan": "keep"},
+    "source": {"meaning": "Herkunft", "kind": "fact", "plan": "keep"},
+    "rhythm": {"meaning": "Rhythmus der Messung", "kind": "fact", "plan": "keep"},
+    "collected_by": {"meaning": "erhoben von", "kind": "link", "plan": "keep"},
+    "created": {"meaning": "angelegt am", "kind": "technical", "plan": "keep"},
+    "changed": {"meaning": "geändert am", "kind": "technical", "plan": "keep"},
+    "deleted": {"meaning": "gelöscht am (Papierkorb)", "kind": "technical", "plan": "keep"}
+   }
+  },
+  "invoice": {
+   "name": "Rechnung",
+   "fields": {
+    "id": {"meaning": "eindeutige Kennung", "kind": "technical", "plan": "keep"},
+    "contract_id": {"meaning": "gehört zum Auftrag", "kind": "link", "plan": "keep"},
+    "number": {"meaning": "Nummer", "kind": "fact", "plan": "keep"},
+    "status": {"meaning": "Zustand", "kind": "fact", "plan": "keep"},
+    "issued_on": {"meaning": "ausgestellt am", "kind": "fact", "plan": "keep"},
+    "due_on": {"meaning": "fällig am", "kind": "fact", "plan": "keep"},
+    "paid_on": {"meaning": "bezahlt am", "kind": "fact", "plan": "keep"},
+    "paid_cents": {"meaning": "bezahlter Betrag", "kind": "fact", "plan": "keep"},
+    "period_from": {"meaning": "Zeitraum von", "kind": "fact", "plan": "keep"},
+    "period_to": {"meaning": "Zeitraum bis", "kind": "fact", "plan": "keep"},
+    "cancels_id": {"meaning": "storniert die Rechnung", "kind": "link", "plan": "keep"},
+    "file_path": {"meaning": "Ablageort der Datei", "kind": "fact", "plan": "keep"},
+    "note": {"meaning": "Notiz", "kind": "fact", "plan": "keep"},
+    "created": {"meaning": "angelegt am", "kind": "technical", "plan": "keep"},
+    "changed": {"meaning": "geändert am", "kind": "technical", "plan": "keep"},
+    "deleted": {"meaning": "gelöscht am (Papierkorb)", "kind": "technical", "plan": "keep"},
+    "snapshot": {"meaning": "festgehaltener Inhalt", "kind": "frozen", "plan": "keep", "note": "trägt ein Datum und ändert sich nicht mehr"},
+    "xml": {"meaning": "E-Rechnung", "kind": "frozen", "plan": "keep", "note": "trägt ein Datum und ändert sich nicht mehr"},
+    "xml_path": {"meaning": "Ablageort der E-Rechnung", "kind": "fact", "plan": "keep"},
+    "pdf_path": {"meaning": "Ablageort der PDF-Datei", "kind": "fact", "plan": "keep"},
+    "sheet_path": {"meaning": "Ablageort des Leistungsnachweises", "kind": "fact", "plan": "keep"},
+    "sent_on": {"meaning": "versendet am", "kind": "fact", "plan": "keep"},
+    "kind": {"meaning": "Art", "kind": "fact", "plan": "keep"}
+   }
+  },
+  "invoice_line": {
+   "name": "Rechnungsposition",
+   "fields": {
+    "id": {"meaning": "eindeutige Kennung", "kind": "technical", "plan": "keep"},
+    "invoice_id": {"meaning": "Rechnung", "kind": "link", "plan": "keep"},
+    "position": {"meaning": "Reihenfolge", "kind": "technical", "plan": "keep"},
+    "package_id": {"meaning": "gehört zum Arbeitspaket", "kind": "link", "plan": "keep"},
+    "text": {"meaning": "Text", "kind": "fact", "plan": "keep"},
+    "quantity": {"meaning": "Menge", "kind": "fact", "plan": "keep"},
+    "unit": {"meaning": "Einheit", "kind": "fact", "plan": "keep"},
+    "price_cents": {"meaning": "Preis in Cent", "kind": "fact", "plan": "keep"},
+    "vat_percent": {"meaning": "Umsatzsteuer in Prozent", "kind": "fact", "plan": "keep"},
+    "created": {"meaning": "angelegt am", "kind": "technical", "plan": "keep"},
+    "changed": {"meaning": "geändert am", "kind": "technical", "plan": "keep"},
+    "deleted": {"meaning": "gelöscht am (Papierkorb)", "kind": "technical", "plan": "keep"},
+    "source": {"meaning": "Herkunft", "kind": "fact", "plan": "keep"},
+    "milestone_id": {"meaning": "Meilenstein", "kind": "link", "plan": "keep"},
+    "rate_id": {"meaning": "Satz", "kind": "link", "plan": "keep"},
+    "share_percent": {"meaning": "Anteil in Prozent", "kind": "fact", "plan": "keep"},
+    "own_text": {"meaning": "eigener Text statt Paketname", "kind": "fact", "plan": "keep"}
+   }
+  },
+  "landmark": {
+   "name": "Moment in der Zeitreise",
+   "fields": {
+    "key": {"meaning": "Kennung der Notizzeile", "kind": "technical", "plan": "keep"},
+    "kind": {"meaning": "Art", "kind": "technical", "plan": "keep"},
+    "title": {"meaning": "Titel", "kind": "technical", "plan": "keep"},
+    "weight": {"meaning": "Gewicht", "kind": "technical", "plan": "keep"},
+    "checked": {"meaning": "geprüft", "kind": "technical", "plan": "keep"},
+    "mark": {"meaning": "von Hand gesetzt", "kind": "technical", "plan": "keep"},
+    "other": {"meaning": "weitere Angaben", "kind": "technical", "plan": "keep"},
+    "reason": {"meaning": "Begründung", "kind": "technical", "plan": "keep"}
+   }
+  },
+  "log_entry": {
+   "name": "Logbuch",
+   "fields": {
+    "id": {"meaning": "eindeutige Kennung", "kind": "technical", "plan": "keep"},
+    "projekt_id": {"meaning": "gehört zum Projekt", "kind": "link", "plan": "keep"},
+    "number": {"meaning": "Nummer", "kind": "fact", "plan": "keep"},
+    "kind": {"meaning": "Art", "kind": "fact", "plan": "keep"},
+    "text": {"meaning": "Text", "kind": "fact", "plan": "keep"},
+    "owner_id": {"meaning": "zuständige Person", "kind": "link", "plan": "keep"},
+    "recorded_on": {"meaning": "festgehalten am", "kind": "fact", "plan": "keep"},
+    "due_on": {"meaning": "fällig am", "kind": "fact", "plan": "move", "to": "aufgabe.frist", "note": "Frist der Maßnahme"},
+    "action": {"meaning": "Maßnahme", "kind": "fact", "plan": "move", "to": "aufgabe mit Verweis auf den Logbucheintrag", "note": "Maßnahmen sind Aufgaben"},
+    "priority": {"meaning": "Priorität", "kind": "fact", "plan": "keep"},
+    "status": {"meaning": "Zustand", "kind": "fact", "plan": "keep"},
+    "probability": {"meaning": "Wahrscheinlichkeit", "kind": "fact", "plan": "keep"},
+    "impact": {"meaning": "Auswirkung", "kind": "fact", "plan": "keep"},
+    "extra_days": {"meaning": "zusätzliche Tage", "kind": "fact", "plan": "move", "to": "change_request", "note": "Mehraufwand steht nur im Änderungsantrag"},
+    "extra_cents": {"meaning": "zusätzlicher Preis", "kind": "fact", "plan": "move", "to": "change_request", "note": "Mehraufwand steht nur im Änderungsantrag"},
+    "confirmed_on": {"meaning": "bestätigt am", "kind": "fact", "plan": "move", "to": "change_request", "note": "Mehraufwand steht nur im Änderungsantrag"},
+    "source": {"meaning": "Herkunft", "kind": "fact", "plan": "keep"},
+    "created": {"meaning": "angelegt am", "kind": "technical", "plan": "keep"},
+    "changed": {"meaning": "geändert am", "kind": "technical", "plan": "keep"},
+    "deleted": {"meaning": "gelöscht am (Papierkorb)", "kind": "technical", "plan": "keep"},
+    "shown": {"meaning": "im Bericht zeigen", "kind": "fact", "plan": "keep"}
+   }
+  },
+  "measurement": {
+   "name": "Messwert",
+   "fields": {
+    "id": {"meaning": "eindeutige Kennung", "kind": "technical", "plan": "keep"},
+    "indicator_id": {"meaning": "Messgröße", "kind": "link", "plan": "keep"},
+    "measured_on": {"meaning": "gemessen am", "kind": "fact", "plan": "keep"},
+    "value": {"meaning": "Wert", "kind": "fact", "plan": "keep"},
+    "source": {"meaning": "Herkunft", "kind": "fact", "plan": "keep"},
+    "note": {"meaning": "Notiz", "kind": "fact", "plan": "keep"},
+    "created": {"meaning": "angelegt am", "kind": "technical", "plan": "keep"},
+    "changed": {"meaning": "geändert am", "kind": "technical", "plan": "keep"},
+    "deleted": {"meaning": "gelöscht am (Papierkorb)", "kind": "technical", "plan": "keep"}
+   }
+  },
+  "meta": {
+   "name": "Interne Merker",
+   "fields": {
+    "k": {"meaning": "Name des Merkers", "kind": "technical", "plan": "keep", "note": "keine Quelle für Fachangaben"},
+    "v": {"meaning": "Wert des Merkers", "kind": "technical", "plan": "keep", "note": "keine Quelle für Fachangaben"}
+   }
+  },
+  "milestone": {
+   "name": "Meilenstein",
+   "fields": {
+    "id": {"meaning": "eindeutige Kennung", "kind": "technical", "plan": "keep"},
+    "projekt_id": {"meaning": "gehört zum Projekt", "kind": "link", "plan": "keep"},
+    "position": {"meaning": "Reihenfolge", "kind": "technical", "plan": "keep"},
+    "name": {"meaning": "Bezeichnung", "kind": "fact", "plan": "keep"},
+    "due_on": {"meaning": "fällig am", "kind": "fact", "plan": "keep"},
+    "original_due_on": {"meaning": "ursprünglicher Termin", "kind": "frozen", "plan": "keep", "note": "trägt ein Datum und ändert sich nicht mehr"},
+    "reached_on": {"meaning": "erreicht am", "kind": "fact", "plan": "keep"},
+    "decided_by_id": {"meaning": "entschieden von", "kind": "link", "plan": "keep"},
+    "payment_percent": {"meaning": "Zahlung in Prozent", "kind": "fact", "plan": "keep"},
+    "created": {"meaning": "angelegt am", "kind": "technical", "plan": "keep"},
+    "changed": {"meaning": "geändert am", "kind": "technical", "plan": "keep"},
+    "deleted": {"meaning": "gelöscht am (Papierkorb)", "kind": "technical", "plan": "keep"}
+   }
+  },
+  "organisation": {
+   "name": "Organisation",
+   "fields": {
+    "id": {"meaning": "eindeutige Kennung", "kind": "technical", "plan": "keep"},
+    "name": {"meaning": "Bezeichnung", "kind": "fact", "plan": "keep"},
+    "art": {"meaning": "Beziehung (Kunde, Partner, Netzwerk)", "kind": "fact", "plan": "keep"},
+    "kurz": {"meaning": "Kürzel", "kind": "fact", "plan": "keep"},
+    "region": {"meaning": "Region", "kind": "fact", "plan": "keep"},
+    "ort": {"meaning": "Ort", "kind": "fact", "plan": "keep"},
+    "adresse": {"meaning": "Adresse", "kind": "fact", "plan": "keep"},
+    "website": {"meaning": "Website", "kind": "fact", "plan": "keep"},
+    "telefon": {"meaning": "Telefon", "kind": "fact", "plan": "keep"},
+    "email": {"meaning": "E-Mail", "kind": "fact", "plan": "keep"},
+    "notiz": {"meaning": "Notiz", "kind": "fact", "plan": "keep"},
+    "erstellt": {"meaning": "angelegt am", "kind": "technical", "plan": "keep"},
+    "geaendert": {"meaning": "geändert am", "kind": "technical", "plan": "keep"},
+    "geloescht": {"meaning": "gelöscht am (Papierkorb)", "kind": "technical", "plan": "keep"},
+    "kundenstatus": {"meaning": "Kundenstatus", "kind": "fact", "plan": "keep"},
+    "wiedervorlage": {"meaning": "Wiedervorlage", "kind": "fact", "plan": "keep"},
+    "nr": {"meaning": "laufende Nummer", "kind": "fact", "plan": "keep"}
+   }
+  },
+  "package_dependency": {
+   "name": "Reihenfolge der Pakete",
+   "fields": {
+    "package_id": {"meaning": "gehört zum Arbeitspaket", "kind": "link", "plan": "keep"},
+    "predecessor_id": {"meaning": "vorheriges Paket", "kind": "link", "plan": "keep"},
+    "kind": {"meaning": "Art", "kind": "fact", "plan": "keep"},
+    "lag_days": {"meaning": "Abstand in Tagen", "kind": "fact", "plan": "keep"}
+   }
+  },
+  "package_meeting": {
+   "name": "Termin zum Paket",
+   "fields": {
+    "termin_id": {"meaning": "Termin", "kind": "link", "plan": "keep"},
+    "package_id": {"meaning": "gehört zum Arbeitspaket", "kind": "link", "plan": "keep"}
+   }
+  },
+  "package_member": {
+   "name": "Mitwirkende am Paket",
+   "fields": {
+    "package_id": {"meaning": "gehört zum Arbeitspaket", "kind": "link", "plan": "keep"},
+    "person_id": {"meaning": "Person", "kind": "link", "plan": "keep"}
+   }
+  },
+  "package_task": {
+   "name": "Aufgabe zum Paket (alt)",
+   "fields": {
+    "aufgabe_nr": {"meaning": "Aufgabe", "kind": "link", "plan": "move", "to": "aufgabe.nr", "note": "eine Aufgabe gehört zu höchstens einem Paket"},
+    "package_id": {"meaning": "gehört zum Arbeitspaket", "kind": "link", "plan": "move", "to": "aufgabe.package_id"},
+    "position": {"meaning": "Reihenfolge", "kind": "technical", "plan": "move", "to": "aufgabe.board_position"},
+    "parent_nr": {"meaning": "übergeordnete Aufgabe", "kind": "link", "plan": "move", "to": "aufgabe.parent_nr"}
+   }
+  },
+  "person": {
+   "name": "Person",
+   "fields": {
+    "id": {"meaning": "eindeutige Kennung", "kind": "technical", "plan": "keep"},
+    "name": {"meaning": "Bezeichnung", "kind": "fact", "plan": "keep"},
+    "organisation_id": {"meaning": "Organisation", "kind": "link", "plan": "move", "to": "zugehoerig.organisation_id", "note": "mit Zeitraum und Kennzeichen „aktuell“"},
+    "funktion": {"meaning": "Funktion", "kind": "fact", "plan": "move", "to": "zugehoerig.funktion"},
+    "email": {"meaning": "E-Mail", "kind": "fact", "plan": "keep"},
+    "telefon": {"meaning": "Telefon", "kind": "fact", "plan": "keep"},
+    "status": {"meaning": "Zustand", "kind": "fact", "plan": "keep"},
+    "notiz": {"meaning": "Notiz", "kind": "fact", "plan": "keep"},
+    "erstellt": {"meaning": "angelegt am", "kind": "technical", "plan": "keep"},
+    "geaendert": {"meaning": "geändert am", "kind": "technical", "plan": "keep"},
+    "geloescht": {"meaning": "gelöscht am (Papierkorb)", "kind": "technical", "plan": "keep"},
+    "nr": {"meaning": "laufende Nummer", "kind": "fact", "plan": "keep"}
+   }
+  },
+  "picture_entry": {
+   "name": "Anzeige im Projektbild",
+   "fields": {
+    "projekt_id": {"meaning": "gehört zum Projekt", "kind": "link", "plan": "keep"},
+    "entry": {"meaning": "Eintrag im Bild", "kind": "fact", "plan": "keep"},
+    "strand": {"meaning": "Strang als Text", "kind": "fact", "plan": "drop", "note": "ersetzt durch strand_id"},
+    "hidden": {"meaning": "ausgeblendet", "kind": "fact", "plan": "keep"},
+    "strand_id": {"meaning": "gehört zum Strang", "kind": "link", "plan": "keep"}
+   }
+  },
+  "project_plan": {
+   "name": "Projektplan",
+   "fields": {
+    "projekt_id": {"meaning": "gehört zum Projekt", "kind": "link", "plan": "keep"},
+    "background": {"meaning": "Ausgangslage", "kind": "fact", "plan": "keep"},
+    "objective": {"meaning": "Ziel des Projekts", "kind": "fact", "plan": "keep"},
+    "objective_note": {"meaning": "letzter Zieltext in der Notiz", "kind": "technical", "plan": "drop", "note": "nur für den Abgleich mit der Notiz nötig"},
+    "out_of_scope": {"meaning": "nicht enthalten", "kind": "fact", "plan": "keep"},
+    "client_input": {"meaning": "Beitrag des Kunden", "kind": "fact", "plan": "keep"},
+    "assumptions": {"meaning": "Annahmen", "kind": "fact", "plan": "keep"},
+    "contact_id": {"meaning": "Ansprechperson", "kind": "link", "plan": "keep"},
+    "contract_type": {"meaning": "Vertragsart", "kind": "fact", "plan": "drop", "note": "steht seit 2.5.0 beim Auftrag"},
+    "billing_type": {"meaning": "Art der Abrechnung", "kind": "fact", "plan": "drop", "note": "steht seit 2.5.0 beim Auftrag"},
+    "day_rate_cents": {"meaning": "Tagessatz in Cent", "kind": "fact", "plan": "drop", "note": "steht seit 2.5.0 bei den Sätzen (rate)"},
+    "expenses_cents": {"meaning": "Nebenkosten in Cent", "kind": "fact", "plan": "drop", "note": "steht seit 2.5.0 beim Auftrag"},
+    "cap_cents": {"meaning": "Obergrenze in Cent", "kind": "fact", "plan": "drop", "note": "steht seit 2.5.0 beim Auftrag"},
+    "vat_percent": {"meaning": "Umsatzsteuer in Prozent", "kind": "fact", "plan": "drop", "note": "steht seit 2.5.0 beim Auftrag"},
+    "order_number": {"meaning": "Auftragsnummer des Kunden", "kind": "fact", "plan": "drop", "note": "steht seit 2.5.0 beim Auftrag"},
+    "funding_code": {"meaning": "Förderkennzeichen", "kind": "fact", "plan": "drop", "note": "steht seit 2.5.0 beim Auftrag"},
+    "created": {"meaning": "angelegt am", "kind": "technical", "plan": "keep"},
+    "changed": {"meaning": "geändert am", "kind": "technical", "plan": "keep"},
+    "offer_number": {"meaning": "Angebotsnummer", "kind": "fact", "plan": "drop", "note": "steht seit 2.5.0 beim Auftrag"},
+    "offer_date": {"meaning": "Angebotsdatum", "kind": "fact", "plan": "drop", "note": "steht seit 2.5.0 beim Auftrag"},
+    "offer_valid_until": {"meaning": "Angebot gültig bis", "kind": "fact", "plan": "drop", "note": "steht seit 2.5.0 beim Auftrag"},
+    "offer_hide": {"meaning": "im Angebot ausgeblendete Teile", "kind": "fact", "plan": "drop", "note": "steht seit 2.5.0 beim Auftrag"},
+    "offer_template": {"meaning": "Vorlage des Angebots", "kind": "fact", "plan": "drop", "note": "steht seit 2.5.0 beim Auftrag"},
+    "client_budget_cents": {"meaning": "Budget des Kunden in Cent", "kind": "fact", "plan": "keep"},
+    "client_budget_note": {"meaning": "Erläuterung zum Budget", "kind": "fact", "plan": "keep"}
+   }
+  },
+  "projekt": {
+   "name": "Projekt",
+   "fields": {
+    "id": {"meaning": "eindeutige Kennung", "kind": "technical", "plan": "keep"},
+    "name": {"meaning": "Bezeichnung", "kind": "fact", "plan": "keep"},
+    "kunde_id": {"meaning": "Kunde", "kind": "link", "plan": "keep"},
+    "phase": {"meaning": "Status des Projekts", "kind": "fact", "plan": "keep"},
+    "erkennung": {"meaning": "Stichwörter für Termine", "kind": "fact", "plan": "move", "to": "alias", "note": "Stichwörter für Projekte an einer Stelle"},
+    "notiz_pfad": {"meaning": "Ablageort der Projektnotiz", "kind": "fact", "plan": "move", "to": "document.path", "note": "Ablageorte stehen nur noch im Dateiverzeichnis"},
+    "erstellt": {"meaning": "angelegt am", "kind": "technical", "plan": "keep"},
+    "geaendert": {"meaning": "geändert am", "kind": "technical", "plan": "keep"},
+    "geloescht": {"meaning": "gelöscht am (Papierkorb)", "kind": "technical", "plan": "keep"},
+    "paused": {"meaning": "pausiert", "kind": "fact", "plan": "keep"},
+    "nr": {"meaning": "laufende Nummer", "kind": "fact", "plan": "keep"}
+   }
+  },
+  "protokoll": {
+   "name": "Änderungsprotokoll",
+   "fields": {
+    "nr": {"meaning": "laufende Nummer", "kind": "technical", "plan": "keep", "note": "keine Quelle für Fachangaben"},
+    "zeit": {"meaning": "Zeitpunkt", "kind": "technical", "plan": "keep", "note": "keine Quelle für Fachangaben"},
+    "quelle": {"meaning": "ausgelöst durch", "kind": "technical", "plan": "keep", "note": "keine Quelle für Fachangaben"},
+    "typ": {"meaning": "Art des Datensatzes", "kind": "technical", "plan": "keep", "note": "keine Quelle für Fachangaben"},
+    "ref_id": {"meaning": "verweist auf Datensatz", "kind": "technical", "plan": "keep", "note": "keine Quelle für Fachangaben"},
+    "aktion": {"meaning": "Handlung", "kind": "technical", "plan": "keep", "note": "keine Quelle für Fachangaben"},
+    "text": {"meaning": "Text", "kind": "technical", "plan": "keep", "note": "keine Quelle für Fachangaben"},
+    "vorher": {"meaning": "Werte vorher", "kind": "technical", "plan": "keep", "note": "keine Quelle für Fachangaben"},
+    "nachher": {"meaning": "Werte nachher", "kind": "technical", "plan": "keep", "note": "keine Quelle für Fachangaben"},
+    "zurueck": {"meaning": "zurückgenommen", "kind": "technical", "plan": "keep", "note": "keine Quelle für Fachangaben"}
+   }
+  },
+  "rate": {
+   "name": "Stunden- oder Tagessatz",
+   "fields": {
+    "id": {"meaning": "eindeutige Kennung", "kind": "technical", "plan": "keep"},
+    "contract_id": {"meaning": "gehört zum Auftrag", "kind": "link", "plan": "keep"},
+    "label": {"meaning": "Bezeichnung", "kind": "fact", "plan": "keep"},
+    "person_id": {"meaning": "Person", "kind": "link", "plan": "keep"},
+    "unit": {"meaning": "Einheit", "kind": "fact", "plan": "keep"},
+    "cents": {"meaning": "Betrag in Cent", "kind": "fact", "plan": "keep"},
+    "valid_from": {"meaning": "gültig ab", "kind": "fact", "plan": "keep"},
+    "valid_until": {"meaning": "gültig bis", "kind": "fact", "plan": "keep"},
+    "created": {"meaning": "angelegt am", "kind": "technical", "plan": "keep"},
+    "changed": {"meaning": "geändert am", "kind": "technical", "plan": "keep"},
+    "deleted": {"meaning": "gelöscht am (Papierkorb)", "kind": "technical", "plan": "keep"},
+    "fixed_on": {"meaning": "festgeschrieben am", "kind": "frozen", "plan": "keep", "note": "trägt ein Datum und ändert sich nicht mehr"}
+   }
+  },
+  "spiegel": {
+   "name": "Merker für Spiegeldateien",
+   "fields": {
+    "pfad": {"meaning": "Spiegeldatei", "kind": "technical", "plan": "keep", "note": "keine Quelle für Fachangaben"},
+    "hash": {"meaning": "Prüfsumme", "kind": "technical", "plan": "keep", "note": "keine Quelle für Fachangaben"},
+    "ref_id": {"meaning": "verweist auf Datensatz", "kind": "technical", "plan": "keep", "note": "keine Quelle für Fachangaben"}
+   }
+  },
+  "strand": {
+   "name": "Strang",
+   "fields": {
+    "id": {"meaning": "eindeutige Kennung", "kind": "technical", "plan": "keep"},
+    "projekt_id": {"meaning": "gehört zum Projekt", "kind": "link", "plan": "keep"},
+    "position": {"meaning": "Reihenfolge", "kind": "technical", "plan": "keep"},
+    "name": {"meaning": "Bezeichnung", "kind": "fact", "plan": "keep"},
+    "note": {"meaning": "Notiz", "kind": "fact", "plan": "keep"},
+    "role": {"meaning": "Rolle", "kind": "fact", "plan": "keep"},
+    "status": {"meaning": "Zustand", "kind": "fact", "plan": "keep"},
+    "starts_on": {"meaning": "Beginn", "kind": "fact", "plan": "keep"},
+    "ends_on": {"meaning": "Ende", "kind": "fact", "plan": "keep"},
+    "created": {"meaning": "angelegt am", "kind": "technical", "plan": "keep"},
+    "changed": {"meaning": "geändert am", "kind": "technical", "plan": "keep"},
+    "deleted": {"meaning": "gelöscht am (Papierkorb)", "kind": "technical", "plan": "keep"}
+   }
+  },
+  "suggestion": {
+   "name": "Vorschlag",
+   "fields": {
+    "id": {"meaning": "eindeutige Kennung", "kind": "technical", "plan": "keep"},
+    "projekt_id": {"meaning": "gehört zum Projekt", "kind": "link", "plan": "keep"},
+    "target_table": {"meaning": "betroffene Tabelle", "kind": "fact", "plan": "keep"},
+    "target_id": {"meaning": "betroffener Datensatz", "kind": "link", "plan": "keep"},
+    "payload": {"meaning": "vorgeschlagene Werte", "kind": "fact", "plan": "keep"},
+    "text": {"meaning": "Text", "kind": "fact", "plan": "keep"},
+    "source_path": {"meaning": "Quelle des Vorschlags", "kind": "fact", "plan": "keep"},
+    "source_place": {"meaning": "Stelle in der Quelle", "kind": "fact", "plan": "keep"},
+    "status": {"meaning": "Zustand", "kind": "fact", "plan": "keep"},
+    "created": {"meaning": "angelegt am", "kind": "technical", "plan": "keep"},
+    "changed": {"meaning": "geändert am", "kind": "technical", "plan": "keep"},
+    "deleted": {"meaning": "gelöscht am (Papierkorb)", "kind": "technical", "plan": "keep"}
+   }
+  },
+  "task_strand": {
+   "name": "Aufgabe zum Strang (alt)",
+   "fields": {
+    "aufgabe_nr": {"meaning": "Aufgabe", "kind": "link", "plan": "move", "to": "aufgabe.nr"},
+    "strand_id": {"meaning": "gehört zum Strang", "kind": "link", "plan": "move", "to": "aufgabe.strand_id", "note": "nur gefüllt, wenn die Aufgabe kein Paket hat, sonst folgt der Strang aus dem Paket"}
+   }
+  },
+  "team_member": {
+   "name": "Team und Beteiligte",
+   "fields": {
+    "projekt_id": {"meaning": "gehört zum Projekt", "kind": "link", "plan": "keep"},
+    "person_id": {"meaning": "Person", "kind": "link", "plan": "keep"},
+    "available_days": {"meaning": "verfügbare Tage", "kind": "fact", "plan": "keep"},
+    "internal_rate_cents": {"meaning": "interner Satz in Cent", "kind": "fact", "plan": "keep"},
+    "level": {"meaning": "Ebene (Vorstand, Leitung, Team)", "kind": "fact", "plan": "keep"},
+    "side": {"meaning": "eigene Seite, Partner oder Kunde", "kind": "fact", "plan": "keep"},
+    "role": {"meaning": "Rolle", "kind": "fact", "plan": "keep", "note": "nimmt die Rolle aus beteiligt.rolle auf"},
+    "starts_on": {"meaning": "Beginn", "kind": "fact", "plan": "keep"},
+    "ends_on": {"meaning": "Ende", "kind": "fact", "plan": "keep"}
+   }
+  },
+  "teilnahme": {
+   "name": "Teilnahme am Termin",
+   "fields": {
+    "termin_id": {"meaning": "Termin", "kind": "link", "plan": "keep"},
+    "person_id": {"meaning": "Person", "kind": "link", "plan": "keep"}
+   }
+  },
+  "termin": {
+   "name": "Termin",
+   "fields": {
+    "id": {"meaning": "eindeutige Kennung", "kind": "technical", "plan": "keep"},
+    "titel": {"meaning": "Titel", "kind": "fact", "plan": "keep"},
+    "beginn": {"meaning": "Beginn", "kind": "fact", "plan": "keep"},
+    "ende": {"meaning": "Ende", "kind": "fact", "plan": "keep"},
+    "projekt_id": {"meaning": "gehört zum Projekt", "kind": "link", "plan": "move", "to": "meeting_project", "note": "Hauptprojekt und weitere Projekte in einer Tabelle"},
+    "ort": {"meaning": "Ort", "kind": "fact", "plan": "keep"},
+    "kalender_id": {"meaning": "Kennung aus dem Kalender", "kind": "link", "plan": "keep"},
+    "notiz": {"meaning": "Notiz", "kind": "fact", "plan": "keep"},
+    "erstellt": {"meaning": "angelegt am", "kind": "technical", "plan": "keep"},
+    "geaendert": {"meaning": "geändert am", "kind": "technical", "plan": "keep"},
+    "geloescht": {"meaning": "gelöscht am (Papierkorb)", "kind": "technical", "plan": "keep"},
+    "quelle": {"meaning": "Herkunft (Kalender, App, geplante Zeit)", "kind": "fact", "plan": "keep"},
+    "entfallen": {"meaning": "im Kalender entfallen", "kind": "fact", "plan": "keep"},
+    "kal_key": {"meaning": "Schlüssel für die Wiedererkennung", "kind": "fact", "plan": "keep"},
+    "frueher": {"meaning": "früherer Zeitpunkt", "kind": "fact", "plan": "keep"},
+    "mitbringen": {"meaning": "ich bringe ein", "kind": "fact", "plan": "keep"},
+    "erwarten": {"meaning": "ich erwarte", "kind": "fact", "plan": "keep"},
+    "hinweise": {"meaning": "Hinweise für die Vorbereitung", "kind": "fact", "plan": "keep"},
+    "fuer": {"meaning": "geplante Zeit für diesen Termin", "kind": "fact", "plan": "keep"},
+    "nr": {"meaning": "laufende Nummer", "kind": "fact", "plan": "keep"}
+   }
+  },
+  "time_entry": {
+   "name": "Zeitbuchung",
+   "fields": {
+    "id": {"meaning": "eindeutige Kennung", "kind": "technical", "plan": "keep"},
+    "package_id": {"meaning": "gehört zum Arbeitspaket", "kind": "link", "plan": "keep"},
+    "person_id": {"meaning": "Person", "kind": "link", "plan": "keep"},
+    "termin_id": {"meaning": "Termin", "kind": "link", "plan": "keep"},
+    "worked_on": {"meaning": "Datum", "kind": "fact", "plan": "keep"},
+    "days": {"meaning": "Tage", "kind": "fact", "plan": "drop", "note": "wird aus Minuten gerechnet"},
+    "activity": {"meaning": "Tätigkeit", "kind": "fact", "plan": "keep"},
+    "billable": {"meaning": "abrechenbar", "kind": "fact", "plan": "keep"},
+    "signed_on": {"meaning": "bestätigt am", "kind": "fact", "plan": "keep"},
+    "created": {"meaning": "angelegt am", "kind": "technical", "plan": "keep"},
+    "changed": {"meaning": "geändert am", "kind": "technical", "plan": "keep"},
+    "deleted": {"meaning": "gelöscht am (Papierkorb)", "kind": "technical", "plan": "keep"},
+    "minutes": {"meaning": "Minuten", "kind": "fact", "plan": "keep"},
+    "started_at": {"meaning": "Beginn der Zeitmessung", "kind": "fact", "plan": "keep"},
+    "ended_at": {"meaning": "Ende der Zeitmessung", "kind": "fact", "plan": "keep"},
+    "rate_id": {"meaning": "Satz", "kind": "link", "plan": "keep"},
+    "invoice_line_id": {"meaning": "abgerechnet in Position", "kind": "link", "plan": "keep"}
+   }
+  },
+  "valid_fact": {
+   "name": "Was jetzt gilt (alt)",
+   "fields": {
+    "id": {"meaning": "eindeutige Kennung", "kind": "technical", "plan": "move", "to": "log_entry", "note": "Entscheidungen und offene Fragen stehen nur noch im Logbuch"},
+    "projekt_id": {"meaning": "gehört zum Projekt", "kind": "link", "plan": "move", "to": "log_entry", "note": "Entscheidungen und offene Fragen stehen nur noch im Logbuch"},
+    "strand_id": {"meaning": "gehört zum Strang", "kind": "link", "plan": "move", "to": "log_entry.strand_id (neu)"},
+    "position": {"meaning": "Reihenfolge", "kind": "technical", "plan": "move", "to": "log_entry", "note": "Entscheidungen und offene Fragen stehen nur noch im Logbuch"},
+    "kind": {"meaning": "Art", "kind": "fact", "plan": "move", "to": "log_entry.kind", "note": "Rolle geht nach team_member, Dokument nach document"},
+    "text": {"meaning": "Text", "kind": "fact", "plan": "move", "to": "log_entry", "note": "Entscheidungen und offene Fragen stehen nur noch im Logbuch"},
+    "valid_from": {"meaning": "gültig ab", "kind": "fact", "plan": "move", "to": "log_entry.recorded_on"},
+    "ended_on": {"meaning": "gilt nicht mehr ab", "kind": "fact", "plan": "move", "to": "log_entry.ended_on (neu)"},
+    "source": {"meaning": "Herkunft", "kind": "fact", "plan": "move", "to": "log_entry", "note": "Entscheidungen und offene Fragen stehen nur noch im Logbuch"},
+    "created": {"meaning": "angelegt am", "kind": "technical", "plan": "move", "to": "log_entry (neu gesetzt)", "note": "Entscheidungen und offene Fragen stehen nur noch im Logbuch"},
+    "changed": {"meaning": "geändert am", "kind": "technical", "plan": "move", "to": "log_entry (neu gesetzt)", "note": "Entscheidungen und offene Fragen stehen nur noch im Logbuch"},
+    "deleted": {"meaning": "gelöscht am (Papierkorb)", "kind": "technical", "plan": "move", "to": "log_entry (neu gesetzt)", "note": "Entscheidungen und offene Fragen stehen nur noch im Logbuch"}
+   }
+  },
+  "work_package": {
+   "name": "Arbeitspaket",
+   "fields": {
+    "id": {"meaning": "eindeutige Kennung", "kind": "technical", "plan": "keep"},
+    "projekt_id": {"meaning": "gehört zum Projekt", "kind": "link", "plan": "keep"},
+    "milestone_id": {"meaning": "Meilenstein", "kind": "link", "plan": "keep"},
+    "position": {"meaning": "Reihenfolge", "kind": "technical", "plan": "keep"},
+    "name": {"meaning": "Bezeichnung", "kind": "fact", "plan": "keep"},
+    "description": {"meaning": "Beschreibung", "kind": "fact", "plan": "keep"},
+    "result": {"meaning": "Ergebnis", "kind": "fact", "plan": "keep"},
+    "done_when": {"meaning": "fertig, wenn", "kind": "fact", "plan": "keep"},
+    "client_input": {"meaning": "Beitrag des Kunden", "kind": "fact", "plan": "keep"},
+    "out_of_scope": {"meaning": "nicht enthalten", "kind": "fact", "plan": "keep"},
+    "responsible_id": {"meaning": "verantwortlich", "kind": "link", "plan": "keep"},
+    "planned_days": {"meaning": "geplante Personentage", "kind": "fact", "plan": "keep"},
+    "planned_is_estimate": {"meaning": "Aufwand ist geschätzt", "kind": "fact", "plan": "keep"},
+    "remaining_days": {"meaning": "noch nötige Tage", "kind": "fact", "plan": "keep"},
+    "starts_on": {"meaning": "Beginn", "kind": "fact", "plan": "keep"},
+    "ends_on": {"meaning": "Ende", "kind": "fact", "plan": "keep"},
+    "expenses_cents": {"meaning": "Nebenkosten in Cent", "kind": "fact", "plan": "keep"},
+    "optional": {"meaning": "wahlweise angeboten", "kind": "fact", "plan": "keep"},
+    "status": {"meaning": "Zustand", "kind": "fact", "plan": "keep", "note": "gleiche Zustandsliste wie bei Aufgaben"},
+    "done_on": {"meaning": "erledigt am", "kind": "fact", "plan": "keep"},
+    "approved_on": {"meaning": "freigegeben am", "kind": "fact", "plan": "keep"},
+    "approved_by_id": {"meaning": "freigegeben von", "kind": "link", "plan": "keep"},
+    "created": {"meaning": "angelegt am", "kind": "technical", "plan": "keep"},
+    "changed": {"meaning": "geändert am", "kind": "technical", "plan": "keep"},
+    "deleted": {"meaning": "gelöscht am (Papierkorb)", "kind": "technical", "plan": "keep"},
+    "strand": {"meaning": "Strang als Text", "kind": "fact", "plan": "drop", "note": "ersetzt durch strand_id"},
+    "parent_id": {"meaning": "übergeordneter Eintrag", "kind": "link", "plan": "keep"},
+    "kind": {"meaning": "Art", "kind": "fact", "plan": "keep"},
+    "contract_id": {"meaning": "gehört zum Auftrag", "kind": "link", "plan": "keep"},
+    "strand_id": {"meaning": "gehört zum Strang", "kind": "link", "plan": "keep"},
+    "billing": {"meaning": "Art der Abrechnung", "kind": "fact", "plan": "keep"},
+    "price_cents": {"meaning": "Preis in Cent", "kind": "fact", "plan": "keep"},
+    "priority": {"meaning": "Priorität", "kind": "fact", "plan": "keep"},
+    "progress_percent": {"meaning": "Fortschritt von Hand", "kind": "fact", "plan": "keep"},
+    "board_position": {"meaning": "Reihenfolge auf dem Board", "kind": "technical", "plan": "keep"},
+    "waiting": {"meaning": "wartet", "kind": "fact", "plan": "drop", "note": "wird ein Zustand in work_package.status"},
+    "waiting_for": {"meaning": "wartet auf", "kind": "fact", "plan": "keep"}
+   }
+  },
+  "zugehoerig": {
+   "name": "Zugehörigkeit zur Organisation",
+   "fields": {
+    "person_id": {"meaning": "Person", "kind": "link", "plan": "keep"},
+    "organisation_id": {"meaning": "Organisation", "kind": "link", "plan": "keep"},
+    "funktion": {"meaning": "Funktion", "kind": "fact", "plan": "keep"}
+   }
+  }
+ },
+ "stores": {
+  "state": {
+   "akt_log": {"meaning": "Zustand der App auf diesem Rechner", "plan": "keep"},
+   "auth_ends": {"meaning": "Zustand der App auf diesem Rechner", "plan": "keep"},
+   "db_check": {"meaning": "Zustand der App auf diesem Rechner", "plan": "keep"},
+   "db_neben": {"meaning": "Merker für den Abgleich mit der Datenbank", "plan": "drop"},
+   "dnd_until": {"meaning": "Zustand der App auf diesem Rechner", "plan": "keep"},
+   "focus": {"meaning": "Fokus des Tages als Text", "plan": "keep"},
+   "focus_off": {"meaning": "weggelegte Vorschläge für den Fokus", "plan": "keep"},
+   "focus_ref": {"meaning": "Aufgabe hinter dem Fokus", "plan": "keep"},
+   "force_days": {"meaning": "Tage mit festem Fokus", "plan": "keep"},
+   "hint": {"meaning": "Zustand der App auf diesem Rechner", "plan": "keep"},
+   "hint_hist": {"meaning": "Zustand der App auf diesem Rechner", "plan": "keep"},
+   "hint_later": {"meaning": "Zustand der App auf diesem Rechner", "plan": "keep"},
+   "hint_mute": {"meaning": "Zustand der App auf diesem Rechner", "plan": "keep"},
+   "hint_ok": {"meaning": "Zustand der App auf diesem Rechner", "plan": "keep"},
+   "inbox_log": {"meaning": "Zustand der App auf diesem Rechner", "plan": "keep"},
+   "inbox_vorschlag": {"meaning": "Vorschlag für die Ablage einer Datei", "plan": "move", "to": "suggestion"},
+   "kanban": {"meaning": "Spalten, Zuordnung und Bewegungen des Boards", "plan": "move", "to": "aufgabe.status und protokoll, nur die Spalten bleiben"},
+   "key_saved": {"meaning": "Zustand der App auf diesem Rechner", "plan": "keep"},
+   "kunde_ruhig": {"meaning": "Kunde nicht mehr als ruhig melden", "plan": "move", "to": "organisation"},
+   "kunde_status": {"meaning": "Kundenstatus", "plan": "move", "to": "organisation.kundenstatus"},
+   "kunde_wv": {"meaning": "Wiedervorlage eines Kunden", "plan": "move", "to": "organisation.wiedervorlage"},
+   "landmarks": {"meaning": "Zustand der App auf diesem Rechner", "plan": "keep"},
+   "last_backup": {"meaning": "Zustand der App auf diesem Rechner", "plan": "keep"},
+   "last_fail": {"meaning": "Zustand der App auf diesem Rechner", "plan": "keep"},
+   "last_full_backup": {"meaning": "Zustand der App auf diesem Rechner", "plan": "keep"},
+   "last_run": {"meaning": "Zustand der App auf diesem Rechner", "plan": "keep"},
+   "mac_ax_asked": {"meaning": "Zustand der App auf diesem Rechner", "plan": "keep"},
+   "mobil_log": {"meaning": "Zustand der App auf diesem Rechner", "plan": "keep"},
+   "msgs": {"meaning": "Zustand der App auf diesem Rechner", "plan": "keep"},
+   "namen": {"meaning": "frühere Namen", "plan": "drop"},
+   "nicht_doppelt": {"meaning": "keine doppelten Kontakte", "plan": "keep"},
+   "nr": {"meaning": "Zustand der App auf diesem Rechner", "plan": "keep"},
+   "office_chat": {"meaning": "Zustand der App auf diesem Rechner", "plan": "keep"},
+   "office_merk": {"meaning": "Zustand der App auf diesem Rechner", "plan": "keep"},
+   "prep_fail": {"meaning": "Zustand der App auf diesem Rechner", "plan": "keep"},
+   "quellen_ki": {"meaning": "Vorschläge für Quellen", "plan": "move", "to": "suggestion"},
+   "region_tried": {"meaning": "Zustand der App auf diesem Rechner", "plan": "keep"},
+   "release_seen": {"meaning": "Zustand der App auf diesem Rechner", "plan": "keep"},
+   "seen": {"meaning": "Zustand der App auf diesem Rechner", "plan": "keep"},
+   "slots": {"meaning": "geplante Zeiten", "plan": "drop"},
+   "stamm_geprueft": {"meaning": "geprüfte Kontakte", "plan": "keep"},
+   "stamm_tried": {"meaning": "Zustand der App auf diesem Rechner", "plan": "keep"},
+   "text": {"meaning": "Zustand der App auf diesem Rechner", "plan": "keep"},
+   "update_auto": {"meaning": "Zustand der App auf diesem Rechner", "plan": "keep"},
+   "vorschlaege": {"meaning": "Vorschläge der App", "plan": "move", "to": "suggestion"},
+   "vs_day": {"meaning": "Zustand der App auf diesem Rechner", "plan": "keep"},
+   "web_filled": {"meaning": "aus dem Netz ergänzte Kontakte", "plan": "keep"},
+   "wp_pinned": {"meaning": "Favoriten", "plan": "keep"},
+   "wp_recent": {"meaning": "zuletzt geöffnete Dokumente", "plan": "keep"},
+   "wp_visit": {"meaning": "letzter Besuch je Projekt", "plan": "keep"},
+   "x": {"meaning": "Zustand der App auf diesem Rechner", "plan": "keep"},
+   "y": {"meaning": "Zustand der App auf diesem Rechner", "plan": "keep"}
+  },
+  "settings": {
+   "calendar": ["calendar_export", "calendar_file", "calendar_folder_id", "calendar_html_url", "calendar_stale_days", "calendar_url"],
+   "folders": ["daily_subfolders", "linkedin_dir", "no_client_folders", "open_with", "tpl_dir", "tpl_roles", "vault_name", "vault_path", "workspaces"],
+   "worktime": ["contact_overdue_days", "daily_todo_days", "energy", "lunch", "quiet_in_meetings", "remind_after_on", "remind_before_min", "remind_before_on", "remind_evening_on", "remind_warten_on", "remind_zusagen_on", "workday_end", "workday_start"],
+   "profile": ["company", "invoice_sender", "self_names", "user_name", "user_role"],
+   "invoice": ["controlling", "invoice_format", "invoice_start", "invoice_start_year"],
+   "display": ["avatar", "avatar_anim", "avatar_every", "avatar_eyes", "avatar_icon", "avatar_me", "float_clickthrough", "float_compact", "float_hide_meeting", "float_hide_share", "float_on_start", "float_opacity", "float_px", "float_py", "float_x", "float_y", "lang", "logo_anim", "main_hide_share", "photo_anim", "photo_ring", "theme", "theme_dark", "theme_farben"],
+   "ai": ["claude_target", "doc_hint_docx", "doc_hint_pptx", "doc_model", "hotkeys_on", "internal_series", "landmarks_auto", "leser", "prep_auto", "prep_evening", "prep_from", "prep_until", "quellen_auto", "routines", "stamm_web", "style_file", "whisper_model", "whisper_vocab"],
+   "system": ["backup_clean", "backup_day", "backup_dir", "backup_every", "backup_keep_full", "backup_keep_min", "backup_keep_notes", "backup_max_gb", "backup_on", "backup_scope", "backup_time", "dev_mode", "mobil_dir", "mobil_every", "mobil_on", "port", "setup_done", "unterwegs_kontakte", "unterwegs_on", "unterwegs_url", "unterwegs_vorbereitung", "update_every", "update_source"]
+  },
+  "data_folder": {
+   "aliases.json": {"meaning": "Zuordnung von Terminen", "plan": "move", "to": "alias und meeting_project"},
+   "app.lock": {"meaning": "Sperre gegen doppelten Start", "plan": "keep"},
+   "aufnahmen": {"meaning": "Tonaufnahmen bis zum Einlesen", "plan": "keep"},
+   "backup": {"meaning": "Sicherungen von Programm und Einstellungen", "plan": "keep"},
+   "config.json": {"meaning": "Einstellungen, Einträge siehe settings", "plan": "keep"},
+   "data": {"meaning": "Zwischenspeicher für Kalender und Nachrichten", "plan": "keep"},
+   "firmenlogo.png": {"meaning": "Firmenlogo", "plan": "keep"},
+   "gesicht.ico": {"meaning": "Symbol aus dem Profilbild", "plan": "keep"},
+   "gesicht.png": {"meaning": "Profilbild als Symbol", "plan": "keep"},
+   "hints.json": {"meaning": "Hinweise zu Terminen", "plan": "move", "to": "termin"},
+   "inbox-bilder": {"meaning": "Seitenbilder eingescannter Dateien", "plan": "keep"},
+   "ki-zugang.txt": {"meaning": "Zugang zur KI", "plan": "keep"},
+   "logs": {"meaning": "Protokolle der App", "plan": "keep"},
+   "menueleiste-%s.png": {"meaning": "Symbol in der Menüleiste", "plan": "keep"},
+   "models": {"meaning": "Sprachmodelle", "plan": "keep"},
+   "profilbild-rand.jpg": {"meaning": "Profilbild mit Rand", "plan": "keep"},
+   "profilbild.jpg": {"meaning": "Profilbild", "plan": "keep"},
+   "routinen": {"meaning": "eigene Fassungen der KI-Aufträge", "plan": "keep"},
+   "social-zahlen.json": {"meaning": "Zahlen zu Beiträgen", "plan": "keep"},
+   "state.json": {"meaning": "Zustand der App, Einträge siehe state", "plan": "keep"},
+   "unterwegs": {"meaning": "Auszug und Aufnahmen für das Handy", "plan": "keep"},
+   "vorschau": {"meaning": "Vorschaubilder von Dokumenten", "plan": "keep"},
+   "webview": {"meaning": "Speicher des App-Fensters", "plan": "keep"}
+  },
+  "browser": {
+   "ck5.": {"meaning": "Anzeigezustand der App", "plan": "keep"},
+   "wp.board": {"meaning": "gewählte Ansicht des Boards", "plan": "keep"},
+   "wp.farben": {"meaning": "Farben des Projektfensters", "plan": "keep"},
+   "wp.theme": {"meaning": "Design des Projektfensters", "plan": "keep"},
+   "wu-geraet": {"meaning": "Kennung und Name des gekoppelten Handys", "plan": "keep"},
+   "wu-neu": {"meaning": "Merker für die Kopplung des Handys", "plan": "keep"}
+  }
+ },
+ "vault_files": [
+  {"file": "Tagesnotiz", "holds": "freier Text", "now": "Quelle für den Text", "then": "Aufgaben werden beim Einlesen einmal in die Datenbank übernommen. Danach zählt die Datenbank."},
+  {"file": "Gesprächsnotiz", "holds": "freier Text", "now": "Quelle für den Text", "then": "Verzeichniseintrag in document"},
+  {"file": "Projektnotiz", "holds": "Kopf, Ziel, Stand, Logbuch, Aufgaben, freier Text", "now": "Quelle nur für freien Text", "then": "Kopf, Ziel, Stand, Logbuch und Aufgaben kommen aus der Datenbank"},
+  {"file": "Dokumente (Word, PowerPoint, PDF, Excel)", "holds": "Datei", "now": "Quelle", "then": "ein Ort je Datei, Verzeichniseintrag in document"},
+  {"file": "Vorlagen, AGB, Nachweise", "holds": "Datei", "now": "Quelle", "then": "bleibt"},
+  {"file": "Profil, Quellen, Themen", "holds": "Einstellungen als Text", "now": "Quelle", "then": "bleibt, eine Datei je Thema"},
+  {"file": "Zusagen.md", "holds": "Zusagen", "now": "heute zweite Quelle", "then": "wird Ausgabe aus den Aufgaben"},
+  {"file": "Institutionen.md", "holds": "Personen und Organisationen", "now": "heute zweite Quelle", "then": "wird Ausgabe, danach entbehrlich"},
+  {"file": "Personen/, Organisationen/, Termine/", "holds": "Spiegeldateien", "now": "heute teils zurückgelesen", "then": "nur noch Ausgabe"},
+  {"file": "Hinweise für Vorbereitungen.md", "holds": "Terminhinweise", "now": "heute Ausgabe", "then": "bleibt Ausgabe"},
+  {"file": "Kalender.md, Wochenplan.md, Nachrichten.md, Veranstaltungen.md", "holds": "Übersichten", "now": "Ausgabe", "then": "bleibt Ausgabe"},
+  {"file": "Kontakt-Log.md, Projekt-Cockpit.md, Eingang offen.md, Board-Vorschläge.md", "holds": "ältere Listen", "now": "heute teils gelesen", "then": "Inhalt einmal übernehmen, danach nur Ausgabe"},
+  {"file": "Briefings, Vorbereitungen, Berichte", "holds": "Text von der KI", "now": "Ausgabe mit Datum", "then": "bleibt, wird nie als Quelle für Fakten gelesen"},
+  {"file": "Sicherungen, Papierkorb, Protokoll Routinen.md", "holds": "Kopien", "now": "Ausgabe", "then": "bleibt"},
+  {"file": "calendar.ics, calendar_cache.json", "holds": "Kalender von Outlook", "now": "Zulieferung", "then": "einzige automatische Quelle von außen, wird in termin übernommen"}
+ ],
+ "writers": {
+  "consistency.py": ["*"],
+  "invoices.py": ["invoice"],
+  "kern.py": ["*", "alias", "aufgabe", "beteiligt", "meta", "person", "projekt", "protokoll", "spiegel", "teilnahme", "termin", "zugehoerig"],
+  "landmarks.py": ["landmark"],
+  "project_plan.py": ["*", "current_state", "document_version", "project_plan", "protokoll", "suggestion"],
+  "project_schema.py": ["*", "beteiligt", "contract", "meta", "picture_entry", "project_plan", "rate", "strand", "team_member", "time_entry", "work_package"],
+  "project_status.py": ["meta", "projekt"],
+  "workplace.py": ["meta", "projekt"]
+ },
+ "open_database": ["daten.py", "kern.py", "landmarks.py"],
+ "old_paths": {
+  "Tabelle beteiligt": {"pattern": "\\b(?:FROM|JOIN|INTO|UPDATE)\\s+beteiligt\\b", "most": 24, "ends": "Fundament Teil 1"},
+  "Tabelle valid_fact": {"pattern": "\\b(?:FROM|JOIN|INTO|UPDATE)\\s+valid_fact\\b", "most": 1, "ends": "Fundament Teil 1"},
+  "Tabelle contract_duty": {"pattern": "\\b(?:FROM|JOIN|INTO|UPDATE)\\s+contract_duty\\b", "most": 0, "ends": "Fundament Teil 1"},
+  "Tabelle package_task": {"pattern": "\\b(?:FROM|JOIN|INTO|UPDATE)\\s+package_task\\b", "most": 8, "ends": "Fundament Teil 2"},
+  "Tabelle task_strand": {"pattern": "\\b(?:FROM|JOIN|INTO|UPDATE)\\s+task_strand\\b", "most": 4, "ends": "Fundament Teil 2"},
+  "Zusagen.md lesen": {"pattern": "\\bload_zusagen\\b", "most": 2, "ends": "Fundament Teil 2"},
+  "Institutionen.md": {"pattern": "Institutionen\\.md", "most": 21, "ends": "Fundament Teil 1"},
+  "hints.json": {"pattern": "\\bHINTS_PATH\\b", "most": 5, "ends": "Fundament Teil 2"},
+  "aliases.json": {"pattern": "\\bALIAS_PATH\\b", "most": 3, "ends": "Fundament Teil 2"},
+  "Abgleich Zusatzdaten": {"pattern": "\\bneben_sync\\b", "most": 2, "ends": "Fundament Teil 1"},
+  "Abgleich Ziel": {"pattern": "\\b_sync_objectives\\b", "most": 2, "ends": "Fundament Teil 1"},
+  "Abgleich Notizkopf": {"pattern": "\\b_head_changed\\b", "most": 2, "ends": "Fundament Teil 1"},
+  "Abgleich Aufgabentext": {"pattern": "\\bmerge_task\\b", "most": 3, "ends": "Fundament Teil 2"},
+  "Betrieb ohne Datenbank": {"pattern": "\\bnot (?:c\\.|cockpit\\.)?WORKPLACE\\b", "most": 9, "ends": "nach Fundament Teil 2"}
+ },
+ "unused": ["contracts.py:status_of", "kern.py:_fm", "kern.py:_real_name", "office.py:converter_name", "server.py:now_hm"]
+}
