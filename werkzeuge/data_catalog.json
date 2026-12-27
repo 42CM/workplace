@@ -1,7 +1,7 @@
 {
  "about": "Datenkatalog von work/place: jede Angabe mit Bedeutung und einzigem Ort. Geprüft von werkzeuge/catalog_check.py. Änderungen nur mit Freigabe des Inhabers.",
  "baseline": {"version": "2.5.0", "fields": 547},
- "approval": {"date": "2026-12-27", "what": "Bestand von 2.5.0 als Ausgangspunkt", "fingerprint": "49d909324aff423b"},
+ "approval": {"date": "2026-12-27", "what": "Inhaber am 27.12.2026: Auf die Frage „Darf die neue Seite ‚Heute‘ in main, und der Fokus-Satz aus dem Datenkatalog?“ hat er „Ja, beides“ gewählt. focus und focus_ref entfallen, focus_off heißt „von Hand abgehakte Vorbereitungen“.", "fingerprint": "77bd3252b9e9c979"},
  "tables": {
   "absence": {
    "name": "Abwesenheit",
@@ -803,9 +803,7 @@
    "db_check": {"meaning": "Zustand der App auf diesem Rechner", "plan": "keep"},
    "db_neben": {"meaning": "Merker für den Abgleich mit der Datenbank", "plan": "drop"},
    "dnd_until": {"meaning": "Zustand der App auf diesem Rechner", "plan": "keep"},
-   "focus": {"meaning": "Fokus des Tages als Text", "plan": "keep"},
-   "focus_off": {"meaning": "weggelegte Vorschläge für den Fokus", "plan": "keep"},
-   "focus_ref": {"meaning": "Aufgabe hinter dem Fokus", "plan": "keep"},
+   "focus_off": {"meaning": "von Hand abgehakte Vorbereitungen", "plan": "keep"},
    "force_days": {"meaning": "Tage mit festem Fokus", "plan": "keep"},
    "hint": {"meaning": "Zustand der App auf diesem Rechner", "plan": "keep"},
    "hint_hist": {"meaning": "Zustand der App auf diesem Rechner", "plan": "keep"},
