@@ -6475,7 +6475,7 @@ window.I18N.en = {
 "Pinnwand gespeichert.": "Pinboard saved.",
 "Pinnwand, Anheften, Phase, Projektnotiz, Zeitblock …": "Pinboard, pinning, phase, project note, time block …",
 "Pipeline": "Pipeline",
-"Pipeline: Ideen, Gespräche, Angebote und lose Aufgaben, die noch kein Projekt haben": "Pipeline: ideas, conversations, offers and loose tasks that have no project yet",
+"Pipeline: Ideen, Gespräche und Angebote, aus denen noch kein laufendes Projekt geworden ist": "Pipeline: ideas, conversations and offers that have not become a running project yet",
 "Pixel-Retro": "Pixel retro",
 "Planen": "Plan",
 "Planet": "Planet",
