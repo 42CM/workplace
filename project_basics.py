@@ -1,9 +1,8 @@
-"""Small pieces that several modules of the projects share: ids, minutes and days, names of strands, the line of a task in its note.
+"""Small pieces that several modules of the projects share: ids, minutes and days and names of strands.
 
 The tables themselves stand in schema.py. The functions take an open database connection and never import kern.
 """
 import datetime as dt
-import json
 import re
 import unicodedata
 import uuid
@@ -58,24 +57,3 @@ def strand_id(db, pid, name):
     pos = (db.execute("SELECT max(position) FROM strand WHERE projekt_id = ? AND deleted IS NULL", (pid,)).fetchone()[0] or 0) + 1
     db.execute("INSERT INTO strand (id, projekt_id, position, name, created, changed) VALUES (?, ?, ?, ?, ?, ?)", (sid, pid, pos, name, _now(), _now()))
     return sid, 1
-
-
-# ------------------------------------------------------------------ tasks: the line in the note and the record
-def merge_task(record, line, of_project):
-    """Compare the line of a task with its record, field by field. line: {"text", "frist", "status"} as the note says now.
-    Only the note changed since the last comparison: the new value counts. Only the record changed, or both differently: the record
-    stays and "conflict" keeps what the note says, until somebody decides. Tasks without a project follow their note, as before."""
-    seen = {"note_text": line["text"], "note_due": line["frist"], "note_status": line["status"]}
-    fields = (("text", "note_text"), ("frist", "note_due"), ("status", "note_status"))
-    if record is None or not of_project or record["status"] not in ("offen", "erledigt") or all(record[n] is None for _, n in fields):
-        return dict(line, conflict=None, **seen)
-    out, open_ = {}, {}
-    for f, n in fields:
-        now, last, mine = line[f], record[n], record[f]
-        if now == mine or (now != last and mine == last):
-            out[f] = now
-        else:
-            out[f], open_[f] = mine, now
-    if open_:                       # keep the old comparison for the fields in question, otherwise the case would vanish at the next look
-        seen.update({n: record[n] for f, n in fields if f in open_})
-    return dict(out, conflict=json.dumps(open_, ensure_ascii=False, sort_keys=True) if open_ else None, **seen)

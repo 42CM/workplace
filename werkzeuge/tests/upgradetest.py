@@ -331,7 +331,7 @@ def tasks():
                            6: ("offen", *none, 0), 7: ("offen", *none, 1), 8: ("entfallen", *none, 0), 9: ("offen", "prj-1", "pkg-1", None, None, 0), 10: ("offen", "prj-1", "pkg-1", None, 9, 0),
                            11: ("offen", "prj-1", None, "str-1", None, 0), 12: ("offen", *none, 0), 13: ("offen", *none, 0), 14: ("offen", "prj-1", None, None, None, 0),
                            31: ("in Arbeit", "prj-1", None, None, None, 0), 32: ("offen", "prj-1", None, None, None, 0)}, got
-            assert q("SELECT text, frist, log_id FROM aufgabe WHERE log_id IS NOT NULL ORDER BY nr") == [("Vertretung klären", "2026-12-20", "log-20"), ("Wer prüft den Bericht?", "2026-12-22", "log-21")]
+            assert q("SELECT text, frist, log_id FROM aufgabe WHERE log_id IS NOT NULL ORDER BY nr") == [("Vertretung klären", "2026-12-20", "log-20"), ("", "2026-12-22", "log-21")]
             assert q("SELECT * FROM task_person ORDER BY aufgabe_nr") == [(2, "per-1", "about"), (31, "per-1", "does")]
             assert q("SELECT * FROM meeting_project") == [("ter-1", "prj-1", 1)]
             assert q("SELECT path FROM document ORDER BY path") == [("Daily/a.md",), ("Nachweise/Haftpflicht.pdf",), ("Projekte/A.md",)]

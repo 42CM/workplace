@@ -116,7 +116,7 @@ Der Kopf einer Projektnotiz, die Abschnitte „Ziel“ und „Stand“ sowie die
 
 | Angabe | Quelle | Zweite Stelle |
 |---|---|---|
-| Text, Frist und Haken einer Aufgabe | Zeile in der Notiz | `aufgabe` in der Datenbank |
+| Text, Frist und Haken einer Aufgabe | `aufgabe` in der Datenbank | Zeile in der Notiz, von work/place geschrieben |
 
 Der Vermerk „intern“ oder „privat“ steht nur im Kopf der Projektnotiz. Freier Text steht nur in der Notiz.
 

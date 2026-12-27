@@ -11,7 +11,7 @@ import sqlite3
 
 import project_plan as P
 
-OUTSIDE = {"aufgabe": None, "spiegel": None, "termin": ("titel", "ort", "kal_key", "frueher")}          # come out of notes, files or the calendar and would return from there
+OUTSIDE = {"document": None, "spiegel": None, "termin": ("titel", "ort", "kal_key", "frueher")}          # come out of notes, files or the calendar and would return from there
 NAME = "Gelöschte Person"
 
 
@@ -80,9 +80,8 @@ def forget(k, rid):
     now = dt.datetime.now().isoformat(timespec="seconds")
     k.db.execute("PRAGMA secure_delete = ON")            # overwrites the old bytes in the file as well
     with k.lock, k._tx():
-        for t in ("alias", "zugehoerig", "teilnahme", "absence"):
+        for t in ("alias", "zugehoerig", "teilnahme", "absence", "task_person"):
             k.db.execute("DELETE FROM %s WHERE %s = ?" % (t, "ref_id" if t == "alias" else "person_id"), (rid,))
-        k.db.execute("UPDATE aufgabe SET person_id = NULL WHERE person_id = ?", (rid,))
         k.db.execute("UPDATE person SET name = ?, email = '', telefon = '', notiz = '', status = 'ehemalig', geloescht = coalesce(geloescht, ?), geaendert = ? WHERE id = ?", (new, now, now, rid))
         # the log of the person itself, and merging with another entry, hold every field: only the line stays
         k.db.execute("UPDATE protokoll SET vorher = NULL, nachher = NULL, zurueck = coalesce(zurueck, ?) WHERE typ = 'person' AND (ref_id = ? OR (aktion = 'zusammengeführt' AND instr(vorher, ?) > 0))", (now, rid, rid))

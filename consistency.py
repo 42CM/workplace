@@ -1,7 +1,7 @@
 """Check of the project data (from 2.2.0). It reads and reports, and changes nothing until somebody clicks.
 
 The database already forbids references to rows that never existed. This looks for what it cannot forbid: references to deleted records,
-sums that do not match, names that probably mean the same, and tasks that differ between note and database.
+sums that do not match, and names that probably mean the same.
 Every finding is {"art", "text", "id", "tun"}; "tun" says what a click may repair, None when only a person can decide.
 """
 import json
@@ -22,8 +22,8 @@ REFERENCES = (
     ("log_entry", "owner_id", "person", True, "text"), ("goal", "accepted_by_id", "person", True, "text"), ("indicator", "collected_by", "person", True, "name"), ("project_plan", "contact_id", "person", True, ""),
     ("change_request", "decided_by_id", "person", False, "title"), ("log_entry", "strand_id", "strand", True, "text"),
     ("time_entry", "person_id", "person", False, "activity"))
-LINKS = (("package_dependency", "package_id", "work_package"), ("package_dependency", "predecessor_id", "work_package"), ("package_task", "package_id", "work_package"),
-         ("task_strand", "strand_id", "strand"), ("package_member", "package_id", "work_package"), ("goal_package", "package_id", "work_package"), ("goal_package", "goal_id", "goal"),
+LINKS = (("package_dependency", "package_id", "work_package"), ("package_dependency", "predecessor_id", "work_package"), 
+         ("package_member", "package_id", "work_package"), ("goal_package", "package_id", "work_package"), ("goal_package", "goal_id", "goal"),
          ("evidence_use", "evidence_id", "evidence"), ("evidence_use", "contract_id", "contract"), ("team_member", "person_id", "person"), ("package_member", "person_id", "person"))
 WHAT = {"milestone": "Der Meilenstein", "strand": "Der Strang", "contract": "Der Auftrag", "work_package": "Das Arbeitspaket", "person": "Die Person", "organisation": "Die Organisation", "goal": "Das Ziel", "evidence": "Der Nachweis"}
 
@@ -71,11 +71,6 @@ def run(k):
     for project, a, b in strands.similar(k):
         add("strang", "%s: „%s“ und „%s“ sind vermutlich derselbe Strang." % (project, a["name"], b["name"]), a["id"], {"op": "strand", "project": a["projekt_id"], "id": b["id"], "into": a["id"], "name": a["name"]})
     out += _bookings(k, names, live) + _invoices(k, names, live) + _states(k, names, live)
-    for r in _rows(k, "SELECT * FROM aufgabe WHERE conflict IS NOT NULL AND status IN ('offen','erledigt') ORDER BY nr"):
-        note = json.loads(r["conflict"])
-        show = {"text": "Text", "frist": "Frist", "status": "Stand"}
-        add("uneins", "A-%d: %s" % (r["nr"], "; ".join("%s in der Notiz „%s“, in der Datenbank „%s“" % (show[f], v or "leer", r[f] or "leer") for f, v in note.items())), "A-%d" % r["nr"],
-            {"op": "task_conflict", "id": "A-%d" % r["nr"], "project": r["projekt_id"]})
     if k.plans_stale():
         add("export", "Ein Projektplan im Ordner ist nicht auf dem Stand der Datenbank.", "", {"op": "export"})
     return out

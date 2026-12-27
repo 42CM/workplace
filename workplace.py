@@ -1542,9 +1542,12 @@ def _sync_projects(vault, cfg, k, b, notes):
                 continue
         if paths and not r["geloescht"] and r["notiz_pfad"] not in paths:
             if not r["notiz_pfad"]:       # gerade angelegt: kein eigener Eintrag im Protokoll, sonst lässt sich das Anlegen nie zurücknehmen
-                k.db.execute("UPDATE projekt SET notiz_pfad = ? WHERE id = ?", (paths[0], r["id"]))
+                k.db.execute("UPDATE projekt SET document_id = ? WHERE id = ?", (k.document(paths[0]), r["id"]))
             else:
                 alt, neu_ = (re.sub(r"^! ", "", Path(x).stem) for x in (r["notiz_pfad"], paths[0]))
+                here, there = r["notiz_pfad"].rsplit("/", 1)[0], paths[0].rsplit("/", 1)[0]
+                if here != there and here.count("/") and not (vault / here).is_dir():
+                    k.moved(here, there)        # auch Aufgaben, Nachweise und Bilder aus diesem Ordner liegen jetzt dort
                 d = {"notiz_pfad": paths[0]}
                 if alt != neu_ and K.safe_file(r["name"]).casefold() == alt.casefold() and not k.find(neu_, "projekt")[1]:
                     d["name"] = neu_        # Projekt in einem anderen Programm umbenannt: der neue Name gilt
@@ -1570,7 +1573,7 @@ def _sync_projects(vault, cfg, k, b, notes):
                 except c.Conflict as ex:
                     notes.append({"art": "kern", "text": "Projekt %s: %s" % (r["name"], ex), "rel": ""})
                     continue
-                k.db.execute("UPDATE projekt SET notiz_pfad = ? WHERE id = ?", (rel, r["id"]))      # gehört zum Anlegen, kein eigener Eintrag
+                k.db.execute("UPDATE projekt SET document_id = ? WHERE id = ?", (k.document(rel), r["id"]))      # gehört zum Anlegen, kein eigener Eintrag
             else:
                 try:
                     k.delete("projekt", r["id"], SYNC_GONE + r["name"])

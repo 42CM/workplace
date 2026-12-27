@@ -151,11 +151,12 @@ def add_task(db, now, person=None, role="does", **v):
 
 
 def measures(db, U, rep, now):
-    """An entry with a measure or a date gets a task. Without a measure the entry itself is what has to be cleared until then."""
+    """An entry with a measure or a date gets a task. Without a measure the entry itself is what has to be
+    cleared until then: the text stays empty and is read from the entry (tasks.py)."""
     n = 0
     for x in _rows(db, "SELECT * FROM log_entry WHERE trim(action) <> '' OR coalesce(due_on, '') <> '' ORDER BY projekt_id, number"):
         done = (x["ended_on"] or x["changed"] or x["recorded_on"]) if x["status"] == "closed" else None
-        add_task(db, now, x["owner_id"], text=x["action"].strip() or x["text"], status="erledigt" if done else "in Arbeit" if x["status"] == "active" else "offen", projekt_id=x["projekt_id"],
+        add_task(db, now, x["owner_id"], text=x["action"].strip(), status="erledigt" if done else "in Arbeit" if x["status"] == "active" else "offen", projekt_id=x["projekt_id"],
                  strand_id=x["strand_id"], log_id=x["id"], frist=x["due_on"] or "", erstellt=x["created"], erledigt=done, geloescht=x["deleted"])
         n += 1
     rep["new"]["log_task"] = n
@@ -177,6 +178,7 @@ def move(db, U, rep, now):
     documents(db, U, now)
     meetings(db, U, rep)
     tasks(db, U, rep, now)
+    db.execute("UPDATE suggestion SET target_table = 'aufgabe' WHERE target_table = 'package_task'")
     U.rebuild(db, "suggestion", change={"projekt_id": "projekt_id TEXT REFERENCES projekt(id)"})
     after = [count("aufgabe"), count("aufgabe WHERE geloescht IS NULL AND status IN ('offen','in Arbeit','wartet')"), count("aufgabe WHERE status IN ('erledigt','freigegeben')"), count("aufgabe WHERE frist <> ''"),
              count("aufgabe WHERE geplant <> ''"), count("aufgabe WHERE document_id IS NOT NULL"), count("aufgabe WHERE package_id IS NOT NULL"), count("projekt WHERE document_id IS NOT NULL"),

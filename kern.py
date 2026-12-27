@@ -50,7 +50,9 @@ import project_log
 import project_plan
 import project_status
 import schema
+import tasks
 import upgrade
+import upgrade_tasks
 
 DB_REL = "System/kern.db"
 TYPES = ("organisation", "person", "projekt", "termin")
@@ -88,6 +90,7 @@ FIELDS = {
                 ("alias", "liste", False, "weitere Namen, mit ; getrennt"), ("notiz_pfad", "pfad", False, "Projektnotiz im Ordner (setzt die App)")],
     "termin": [("id", "id", False, "feste ID, leer = neu"), ("titel", "text", True, ""), ("beginn", "datumzeit", True, "JJJJ-MM-TT oder JJJJ-MM-TTThh:mm"),
                ("ende", "datumzeit", False, ""), ("projekt", "verweis:projekt", False, ""),
+               ("weitere_projekte", "verweisliste:projekt", False, "weitere Projekte, um die es geht, mit ; getrennt"),
                ("teilnehmende", "verweisliste:person", False, "Personen, mit ; getrennt"), ("ort", "text", False, ""),
                ("kalender_id", "text", False, "ID im Kalender, wenn bekannt"), ("mitbringen", "text", False, ""), ("erwarten", "text", False, ""),
                ("hinweise", "text", False, "Hinweise für die Vorbereitung, einer je Zeile"), ("notiz", "text", False, "")],
@@ -98,7 +101,7 @@ LABELS = {"id": "ID", "name": "Name", "art": "Beziehung", "kurz": "Kürzel", "al
           "adresse": "Adresse", "website": "Website", "telefon": "Telefon", "email": "E-Mail", "notiz": "Notiz", "organisation": "Organisation",
           "funktion": "Funktion", "status": "Status", "kunde": "Kunde", "phase": "Status", "beteiligte": "Beteiligte", "erkennung": "Termin-Stichwörter",
           "notiz_pfad": "Projektnotiz", "titel": "Titel", "beginn": "Beginn", "ende": "Ende", "projekt": "Projekt", "teilnehmende": "Teilnehmende",
-          "kalender_id": "Kalender-ID", "nr": "Nr.", "weitere": "Weitere Organisationen", "text": "Aufgabe", "frist": "Frist", "geplant": "Geplant für",
+          "kalender_id": "Kalender-ID", "nr": "Nr.", "weitere": "Weitere Organisationen", "weitere_projekte": "Weitere Projekte", "text": "Aufgabe", "frist": "Frist", "geplant": "Geplant für",
           "person": "Person", "spalte": "Spalte", "kundenstatus": "Kundenstatus", "wiedervorlage": "Wiedervorlage", "mitbringen": "Ich bringe ein",
           "erwarten": "Ich erwarte", "hinweise": "Hinweise für die Vorbereitung"}
 MEHRZEILIG = ("notiz", "adresse", "mitbringen", "erwarten", "hinweise")
@@ -108,12 +111,16 @@ ART_LABELS = {"kunde": "Kunde", "interessent": "Interessent", "partner": "Partne
 KAL_FELDER = ("titel", "beginn", "ende", "ort", "kalender_id")
 KAL_NEBEN = KAL_FELDER + ("kal_key", "frueher", "entfallen", "quelle")
 
-# How a record is read. The employer of a person stands in zugehoerig, the words that recognize the meetings of a project in alias. Both come
+# How a record is read. The employer of a person stands in zugehoerig, the words that recognize the meetings of a project in alias, the path of
+# its note in document, the project of a meeting in meeting_project. They come
 # along with the record, so that everything else can use them like a field of it. Writing goes through save() only.
-READ = {t: "SELECT x.* FROM %s x" % t for t in ("organisation", "termin")} | {
+READ = {
+    "organisation": "SELECT x.* FROM organisation x",
+    "termin": "SELECT x.*, m.projekt_id FROM termin x LEFT JOIN meeting_project m ON m.termin_id = x.id AND m.main = 1",
     "person": "SELECT x.*, z.organisation_id, coalesce(z.funktion, '') AS funktion FROM person x LEFT JOIN zugehoerig z ON z.person_id = x.id AND z.main = 1",
-    "projekt": "SELECT x.*, (SELECT coalesce(group_concat(name, '; '), '') FROM (SELECT name FROM alias WHERE ref_id = x.id AND kind = 'keyword' ORDER BY rowid)) AS erkennung FROM projekt x"}
-READ_ONLY = {"person": ("organisation_id", "funktion"), "projekt": ("erkennung",)}       # these come from the other tables
+    "projekt": "SELECT x.*, (SELECT coalesce(group_concat(name, '; '), '') FROM (SELECT name FROM alias WHERE ref_id = x.id AND kind = 'keyword' ORDER BY rowid)) AS erkennung, "
+               "d.path AS notiz_pfad FROM projekt x LEFT JOIN document d ON d.id = x.document_id"}
+READ_ONLY = {"person": ("organisation_id", "funktion"), "projekt": ("erkennung", "notiz_pfad"), "termin": ("projekt_id",)}       # these come from the other tables
 MEMBER = "(ends_on IS NULL OR ends_on >= date('now','localtime'))"                       # team_member: belongs to the project today
 
 BAD = re.compile(r'[\\/:*?"<>|#^\[\];\r\n]')
@@ -223,138 +230,27 @@ class Kern:
         self.db.execute("INSERT OR REPLACE INTO meta (k, v) VALUES (?, ?)", ("nr_" + typ, str(n)))
         return n
 
-    # ------------------------------------------------------------------ Verzeichnis der Aufgaben-IDs
-    # Text und ID stehen in der Markdown-Zeile („🆔 A-123“). Die Datenbank vergibt die Nummern (nie doppelt)
-    # und führt Fundort, Projekt, Person, Frist, Spalte und Status mit. So fallen doppelte und verschwundene IDs auf.
-    def task_ids(self, rows):
-        """rows: [(pfad, text)]. Reserviert je Zeile eine neue Nummer und gibt die Kennungen „A-<nr>“ zurück."""
-        out, t = [], now()
-        with _lock:
-            self.db.execute("BEGIN IMMEDIATE")
-            try:
-                m = self.db.execute("SELECT v FROM meta WHERE k = 'nr_aufgabe'").fetchone()
-                hi = self.db.execute("SELECT max(nr) FROM aufgabe").fetchone()[0] or 0
-                n = max(int(m[0]) if m and str(m[0]).isdigit() else 0, hi)
-                for pfad, text in rows:
-                    n += 1
-                    self.db.execute("INSERT INTO aufgabe (nr, pfad, text, erstellt, gesehen) VALUES (?, ?, ?, ?, ?)", (n, pfad, text[:300], t, t))
-                    out.append("A-%d" % n)
-                self.db.execute("INSERT OR REPLACE INTO meta (k, v) VALUES ('nr_aufgabe', ?)", (str(n),))
-                self.db.execute("COMMIT")
-            except Exception:
-                self.db.execute("ROLLBACK")
-                raise
-        return out
+    # ------------------------------------------------------------------ Dateien
+    def document(self, path):
+        """Kennung eines Pfads. Jeder Pfad steht einmal in document, alle anderen Tabellen verweisen darauf."""
+        return upgrade_tasks.document(self.db, str(path or "").replace("\\", "/"), now())
 
-    def task_sync(self, found, klaeren=None):
-        """found: [{tid, path, text, done, frist, geplant, projekt_id, person_id, spalte}] aus allen Notizen. Bringt das
-        Verzeichnis auf den Stand der Notizen und meldet Auffälliges. Bei Aufgaben eines Projekts führt die Datenbank: Was sich in
-        der Notiz geändert hat, wird übernommen, was auf beiden Seiten anders ist, meldet „uneins“ (project_basics.merge_task). klaeren(zeile) sagt zu einer offenen Aufgabe, deren
-        Zeile fehlt, was mit ihr geschah („archiviert“, „ersetzt“, „gelöscht“) oder None, wenn das unklar ist."""
-        t, seen, doppelt, fremd, unvollst = now(), {}, [], [], False
-        for f in found:
-            seen.setdefault(f["tid"], []).append(f)
-        felder = ("pfad", "text", "status", "frist", "geplant", "projekt_id", "person_id", "spalte")
+    def path_of(self, document_id):
+        r = self.db.execute("SELECT path FROM document WHERE id = ?", (document_id,)).fetchone() if document_id else None
+        return r[0] if r else ""
+
+    def moved(self, old, new):
+        """Eine Datei oder ein Ordner liegt jetzt woanders: Alle Verweise stimmen damit wieder."""
         with _lock, self._tx():
-            alt = {x["nr"]: dict(x) for x in self.db.execute("SELECT * FROM aufgabe")}
-            moved = []                      # (Nummer, vorher, nachher) für das Logbuch der Projekte
-            for tid, L in seen.items():
-                if len(L) > 1:
-                    doppelt.append({"tid": tid, "pfade": [x["path"] for x in L]})
-                m = re.fullmatch(r"A-(\d+)", tid)
-                if not m:
-                    fremd.append(tid)
-                    continue
-                f, nr = L[0], int(m.group(1))
-                st, o = "erledigt" if f["done"] else "offen", alt.get(nr)
-                neu = {"pfad": f["path"], "text": f["text"][:300], "status": st}
-                neu.update({k: f[k] or ("" if k not in ("projekt_id", "person_id") else None) for k in felder[3:] if k in f})
-                spalte_neu = o is not None and "spalte" in neu and neu["spalte"] != o["spalte"]
-                neu.update(project_basics.merge_task(o, {"text": neu["text"], "frist": neu.get("frist", (o or {}).get("frist") or ""), "status": st}, bool(neu.get("projekt_id") or (o or {}).get("projekt_id"))))
-                if spalte_neu and o["state"] in ("open", "active", "waiting"):
-                    neu["state"] = ""       # in der Liste aller Aufgaben verschoben: Diese Spalte zählt dann auch im Projekt
-                if o is None:       # von Hand geschrieben: aufnehmen, Nummer gilt ab jetzt als vergeben
-                    neu.update(nr=nr, erstellt=t, gesehen=t, erledigt=t if f["done"] else None)
-                    self.db.execute("INSERT INTO aufgabe (%s) VALUES (%s)" % (", ".join(neu), ", ".join("?" * len(neu))), list(neu.values()))
-                    moved.append((nr, None, neu))
-                elif any(o[k] != v for k, v in neu.items()):
-                    neu.update(gesehen=t, erledigt=(o["erledigt"] or t) if neu["status"] == "erledigt" else None)
-                    self.db.execute("UPDATE aufgabe SET %s WHERE nr = ?" % ", ".join("%s = ?" % k for k in neu), list(neu.values()) + [nr])
-                    moved.append((nr, None if o["projekt_id"] is None and o["gesehen"] == o["erstellt"] else o, dict(o, **neu)))
-            offen = [x for x in alt.values() if x["status"] == "offen"]
-            weg = [x for x in offen if "A-%d" % x["nr"] not in seen]
-            if len(weg) > max(20, len(offen) // 2):     # Projektordner gerade nicht erreichbar: nicht alles für verschwunden halten
-                unvollst, weg = True, []
-            for x in weg + [x for x in alt.values() if x["status"] == "fehlt" and "A-%d" % x["nr"] not in seen]:
-                neu_st = (klaeren(x) if klaeren else None) or "fehlt"
-                if neu_st != x["status"]:
-                    self.db.execute("UPDATE aufgabe SET status = ? WHERE nr = ?", (neu_st, x["nr"]))
-                    moved.append((x["nr"], x, dict(x, status=neu_st)))
-            if sum(1 for _, o, _n in moved if o is None) > 30:      # erstes Einlesen: Der Bestand ist keine Neuigkeit
-                moved = [m for m in moved if m[1] is not None]
-            for m in moved:
-                self.task_log(*m)
-            hi = self.db.execute("SELECT max(nr) FROM aufgabe").fetchone()[0] or 0
-            m = self.db.execute("SELECT v FROM meta WHERE k = 'nr_aufgabe'").fetchone()
-            if hi > (int(m[0]) if m and str(m[0]).isdigit() else 0):
-                self.db.execute("INSERT OR REPLACE INTO meta (k, v) VALUES ('nr_aufgabe', ?)", (str(hi),))
-        gone = [dict(x) for x in self.db.execute("SELECT nr, pfad, text FROM aufgabe WHERE status = 'fehlt' ORDER BY nr")]
-        uneins = [dict(x, note=json.loads(x["conflict"])) for x in self.db.execute("SELECT * FROM aufgabe WHERE conflict IS NOT NULL AND status IN ('offen','erledigt') ORDER BY nr")]
-        n = self.db.execute("SELECT status, count(*) FROM aufgabe GROUP BY status").fetchall()
-        return {"doppelt": doppelt, "uneins": uneins, "fehlt": gone, "fremd": fremd, "zahlen": {r[0]: r[1] for r in n}, "unvollstaendig": unvollst}
-
-    def aufgaben(self, alle=False):
-        """Aufgaben mit Namen statt IDs, offene nach Frist. alle=True zeigt auch erledigte, archivierte und gelöschte."""
-        prj = {x["id"]: x["name"] for x in self.db.execute("SELECT id, name FROM projekt WHERE geloescht IS NULL")}
-        per = {x["id"]: x["name"] for x in self.db.execute("SELECT id, name FROM person WHERE geloescht IS NULL")}
-        q_ = "SELECT * FROM aufgabe %s ORDER BY status <> 'offen', frist = '', frist, nr DESC" % ("" if alle else "WHERE status = 'offen'")
-        return [{"id": "A-%d" % x["nr"], "nr": "A-%d" % x["nr"], "text": x["text"], "projekt": prj.get(x["projekt_id"], ""),
-                 "person": per.get(x["person_id"], ""), "frist": x["frist"], "geplant": x["geplant"], "spalte": x["spalte"],
-                 "status": x["status"], "pfad": x["pfad"], "geaendert": x["gesehen"] or ""} for x in self.db.execute(q_)]
-
-    def erledigt(self, tage=14, n=15):
-        """Zuletzt abgehakte Aufgaben, neueste zuerst (Spalte „Erledigt“ im Board)."""
-        ab = (dt.date.today() - dt.timedelta(days=tage)).isoformat()
-        return [{"nr": "A-%d" % x["nr"], "text": x["text"], "erledigt": x["erledigt"],
-                 "projekt": self.name_of("projekt", x["projekt_id"]) if x["projekt_id"] else ""}
-                for x in self.db.execute("SELECT * FROM aufgabe WHERE status = 'erledigt' AND erledigt >= ? ORDER BY erledigt DESC, nr DESC LIMIT ?", (ab, n))]
-
-    def aufgabe(self, tid):
-        m = re.fullmatch(r"\s*A-(\d+)\s*", str(tid or ""))
-        r = self.db.execute("SELECT * FROM aufgabe WHERE nr = ?", (int(m.group(1)),)).fetchone() if m else None
-        return dict(r) if r else None
-
-    def aufgabe_setzen(self, tid, **werte):
-        r = self.aufgabe(tid)
-        if not r:
-            raise KernFehler("Aufgabe nicht gefunden: %s" % tid)
-        erlaubt = {k: v for k, v in werte.items() if k in ("status", "spalte", "frist", "geplant", "projekt_id", "person_id", "text", "pfad", "conflict")}
-        if "spalte" in erlaubt and r["state"] in ("open", "active", "waiting"):
-            erlaubt["state"] = ""           # siehe task_sync
-        self.db.execute("UPDATE aufgabe SET %s WHERE nr = ?" % ", ".join("%s = ?" % k for k in erlaubt), list(erlaubt.values()) + [r["nr"]])
-        self.task_log(r["nr"], r, dict(r, **erlaubt))
-
-    def task_log(self, nr, old, new):
-        """What happened to a task of a project, for the log of that project (project_log.py). Wherever the change came from: every way
-        to change a task passes task_sync or aufgabe_setzen. old=None: new. Only fields people know count, the column of a board does not."""
-        look = lambda x: {f: x.get(f) or "" for f in project_log.TASK_FIELDS + ("projekt_id",)} if x else None
-        a, b = look(old), look(new)
-        if a == b or not ((a or {}).get("projekt_id") or b["projekt_id"]):
-            return
-        said, home = b["text"], b["projekt_id"]
-        if b["status"] == "gelöscht":
-            action, text = "gelöscht", "Aufgabe gelöscht: "
-        elif b["status"] not in ("offen", "erledigt") or (a and a["status"] not in ("offen", "erledigt")):
-            return                          # archiviert, ersetzt, gerade nicht zu finden: keine Änderung am Projekt
-        elif a is None:
-            action, text = "angelegt", "Aufgabe angelegt: "
-        elif a["projekt_id"] != home:
-            action, text = "geändert", "Aufgabe gehört jetzt zu „%s“: " % self.name_of("projekt", home) if home else "Aufgabe gehört zu keinem Projekt mehr: "
-        elif a["status"] != b["status"]:
-            action, text = "geändert", "Aufgabe erledigt: " if b["status"] == "erledigt" else "Aufgabe wieder geöffnet: "
-        else:
-            action, text = "geändert", "Aufgabe geändert: "
-        self._log("aufgabe", "A-%d" % nr, action, (text + said)[:300], {**(a or {"projekt_id": home}), "papierkorb": "", "spalte": None}, b)
+            for r in self.db.execute("SELECT id, path FROM document WHERE path = ? OR substr(path, 1, ?) = ?", (old, len(old) + 1, old + "/")).fetchall():
+                path = new + r["path"][len(old):]
+                there = self.db.execute("SELECT id FROM document WHERE path = ?", (path,)).fetchone()
+                if there:                   # den neuen Pfad gab es schon: ein Eintrag bleibt
+                    for table in ("projekt", "aufgabe", "evidence", "post_image"):
+                        self.db.execute("UPDATE %s SET document_id = ? WHERE document_id = ?" % table, (there["id"], r["id"]))
+                    self.db.execute("DELETE FROM document WHERE id = ?", (r["id"],))
+                else:
+                    self.db.execute("UPDATE document SET path = ? WHERE id = ?", (path, r["id"]))
 
     # ------------------------------------------------------------------ Kalender
     # Jeder Termin aus dem Kalender bekommt eine Zeile mit fester Nummer (T-…). Zeit, Titel und Ort gibt der Kalender vor,
@@ -363,7 +259,7 @@ class Kern:
         """events: [{start, end, title, loc, allday, recurring, kid}] im Fenster von..bis (JJJJ-MM-TT). frisch=False (alter
         Zwischenstand): nur nachschlagen, nichts ändern. Gibt (zuordnung, bericht); zuordnung: „Beginn|Titel“ → Angaben."""
         E = kal_vorbereiten(events)
-        rows = [dict(x) for x in self.db.execute("SELECT * FROM termin WHERE geloescht IS NULL AND quelle <> 'block'")]
+        rows = [dict(x) for x in self.db.execute(READ["termin"] + " WHERE x.geloescht IS NULL AND x.quelle <> 'block'")]
         kal = [x for x in rows if x["quelle"] == "kalender"]
         frei, paar = {x["id"]: x for x in rows}, []
 
@@ -474,7 +370,7 @@ class Kern:
     # Eingeplante Arbeits- und Vorbereitungszeiten (Kalender › „Einplanen“): Termine der Datenbank, ohne eigene Datei
     def bloecke(self):
         return [{"id": r["id"], "nr": "T-%s" % r["nr"], "date": r["beginn"][:10], "start": r["beginn"][11:16], "end": r["ende"][11:16], "title": r["titel"], "for_key": r["fuer"], "projekt": self.name_of("projekt", r["projekt_id"]) if r["projekt_id"] else "",
-                 "status": "eingeplant"} for r in self.db.execute("SELECT * FROM termin WHERE quelle = 'block' AND geloescht IS NULL AND length(beginn) > 10 ORDER BY beginn")]
+                 "status": "eingeplant"} for r in self.db.execute(READ["termin"] + " WHERE x.quelle = 'block' AND x.geloescht IS NULL AND length(x.beginn) > 10 ORDER BY x.beginn")]
 
     def block_neu(self, datum, start, ende, titel, fuer="", projekt=""):
         titel = re.sub(r"^Arbeitsblock: ", "Arbeitsblock ", titel)        # so heißen alle, das Umbenennen des Projekts erkennt sie daran
@@ -617,6 +513,17 @@ class Kern:
         return [r["person_id"] for r in self.db.execute(
             "SELECT t.person_id FROM teilnahme t JOIN person p ON p.id = t.person_id WHERE t.termin_id = ? AND p.geloescht IS NULL ORDER BY p.name", (tid,))]
 
+    def other_projects(self, tid):
+        """Weitere Projekte eines Termins neben dem Hauptprojekt."""
+        return [r["projekt_id"] for r in self.db.execute(
+            "SELECT m.projekt_id FROM meeting_project m JOIN projekt p ON p.id = m.projekt_id WHERE m.termin_id = ? AND m.main = 0 AND p.geloescht IS NULL ORDER BY p.name", (tid,))]
+
+    def _meeting_projects(self, tid, main, others):
+        self.db.execute("DELETE FROM meeting_project WHERE termin_id = ?", (tid,))
+        for i, x in enumerate(dict.fromkeys([main] + list(others))):
+            if x and self.get("projekt", x):
+                self.db.execute("INSERT INTO meeting_project (termin_id, projekt_id, main) VALUES (?,?,?)", (tid, x, int(x == main)))
+
     def weitere(self, pid):
         """Weitere Organisationen einer Person neben der Hauptorganisation: [(organisation_id, name, funktion)]."""
         return [(r["organisation_id"], r["name"], r["funktion"]) for r in self.db.execute(
@@ -647,6 +554,8 @@ class Kern:
                 out[f] = self.name_of("organisation", row.get("kunde_id"))
             elif f == "projekt":
                 out[f] = self.name_of("projekt", row.get("projekt_id"))
+            elif f == "weitere_projekte":
+                out[f] = [self.name_of("projekt", x) for x in self.other_projects(row["id"])]
             elif f == "beteiligte":
                 out[f] = [self.name_of("person", x) for x in self.beteiligte(row["id"])]
             elif f == "teilnehmende":
@@ -753,6 +662,8 @@ class Kern:
                     oid = self._ref("organisation", on, f)
                     if oid:
                         links[oid] = clean_line(fu, 120).replace(";", ",")
+            elif f == "weitere_projekte":
+                cols[f] = [x for x in (self._ref("projekt", y, f) for y in as_list(v)) if x]
             elif kind.startswith("verweisliste:"):
                 links = [self._ref("person", x, f) for x in as_list(v)]
             elif f == "alias":
@@ -810,6 +721,7 @@ class Kern:
             r["_links"] = [dict(x) for x in self.db.execute("SELECT person_id, role, ends_on FROM team_member WHERE projekt_id = ? ORDER BY person_id", (rid,))]
         if typ == "termin":
             r["_links"] = [x["person_id"] for x in self.db.execute("SELECT person_id FROM teilnahme WHERE termin_id = ?", (rid,))]
+            r["_projects"] = [x["projekt_id"] for x in self.db.execute("SELECT projekt_id FROM meeting_project WHERE termin_id = ? AND main = 0 ORDER BY projekt_id", (rid,))]
         return r
 
     def _restore(self, typ, snap):
@@ -842,6 +754,7 @@ class Kern:
             for x in snap.get("_links") or []:
                 if self.get("person", x):
                     self.db.execute("INSERT OR IGNORE INTO teilnahme VALUES (?,?)", (rid, x))
+            self._meeting_projects(rid, snap.get("projekt_id"), snap.get("_projects") or [])
 
     def save(self, typ, data, rid=None, text=""):
         """Neu anlegen (rid=None) oder ändern. data in der Form von FIELDS. Gibt die ID."""
@@ -867,7 +780,9 @@ class Kern:
                             continue
                         raise KernFehler("Bitte „%s“ ausfüllen" % LABELS.get(f, f))
             cols, al, links = self._validate(typ, data, rid)
-            more = {f: cols.pop(f) for f in READ_ONLY.get(typ, ()) if f in cols}      # they belong in other tables
+            more = {f: cols.pop(f) for f in READ_ONLY.get(typ, ()) + ("weitere_projekte",) if f in cols}      # they belong in other tables
+            if "notiz_pfad" in more:
+                cols["document_id"] = self.document(more.pop("notiz_pfad"))
             try:
               with self._tx():
                 if rid:
@@ -895,10 +810,13 @@ class Kern:
                                 self._team_leave(rid, x)
                         for x in links:
                             self._team_join(rid, x)
-                elif links is not None:
-                    self.db.execute("DELETE FROM teilnahme WHERE termin_id = ?", (rid,))
-                    for x in dict.fromkeys(x for x in links if x):
-                        self.db.execute("INSERT OR IGNORE INTO teilnahme (termin_id, person_id) VALUES (?,?)", (rid, x))
+                else:
+                    if links is not None:
+                        self.db.execute("DELETE FROM teilnahme WHERE termin_id = ?", (rid,))
+                        for x in dict.fromkeys(x for x in links if x):
+                            self.db.execute("INSERT OR IGNORE INTO teilnahme (termin_id, person_id) VALUES (?,?)", (rid, x))
+                    if "projekt_id" in more or "weitere_projekte" in more:
+                        self._meeting_projects(rid, more.get("projekt_id", (old or {}).get("projekt_id")), more.get("weitere_projekte", (old or {}).get("_projects") or []))
                 if old and typ != "termin" and fold(old["name"]) != fold(cols.get("name", old["name"])):
                     # Umbenennen: alter Name bleibt als weiterer Name, damit alte [[Verweise]] weiter stimmen
                     self.db.execute("INSERT OR IGNORE INTO alias (name, typ, ref_id) VALUES (?,?,?)", (old["name"], typ, rid))
@@ -913,7 +831,7 @@ class Kern:
         if typ != "projekt":
             return
         name = self.name_of("projekt", rid)
-        for i, t in self.db.execute("SELECT id, titel FROM termin WHERE quelle = 'block' AND projekt_id = ? AND titel LIKE 'Arbeitsblock %'", (rid,)).fetchall():
+        for i, t in self.db.execute("SELECT t.id, t.titel FROM termin t JOIN meeting_project m ON m.termin_id = t.id AND m.main = 1 WHERE t.quelle = 'block' AND m.projekt_id = ? AND t.titel LIKE 'Arbeitsblock %'", (rid,)).fetchall():
             rest = t.split(" · ", 1)[1] if " · " in t else ""
             self.db.execute("UPDATE termin SET titel = ? WHERE id = ?", ("Arbeitsblock " + name + (" · " + rest if rest else ""), i))
 
@@ -1052,7 +970,7 @@ class Kern:
                                                                      "AND p.geloescht IS NULL ORDER BY c.name", (rid,))] +
                     [("Nachweis", r["name"]) for r in self.db.execute("SELECT name FROM evidence WHERE organisation_id = ? AND deleted IS NULL ORDER BY name", (rid,))])
         if typ == "projekt":
-            return ([("Termin", r["titel"]) for r in self.db.execute("SELECT titel FROM termin WHERE projekt_id = ? AND geloescht IS NULL", (rid,))] +
+            return ([("Termin", r["titel"]) for r in self.db.execute("SELECT t.titel FROM termin t JOIN meeting_project m ON m.termin_id = t.id WHERE m.projekt_id = ? AND t.geloescht IS NULL", (rid,))] +
                     [("Arbeitspaket", r["name"]) for r in self.db.execute("SELECT name FROM work_package WHERE projekt_id = ? AND deleted IS NULL ORDER BY position", (rid,))])
         if typ == "person":
             return [("Arbeitspaket", n) for n in project_plan.packages_of(self, rid)] + [("Buchung", n) for n in project_plan.booked_in(self, rid)]
@@ -1114,8 +1032,8 @@ class Kern:
                 raise KernFehler("Der weitere Name „%s“ gehört inzwischen zu einem anderen Datensatz." % a)
 
     def _before_upgrade(self, r):
-        """Einträge zu Personen und Projekten von vor 2.6.0 beschreiben Felder, die es so nicht mehr gibt."""
-        return r["nr"] <= upgrade.note(self.db).get("last", 0) and r["typ"] in ("person", "projekt", project_plan.LOG_TYPE)
+        """Einträge von vor der letzten Umstellung beschreiben Felder, die es so nicht mehr gibt."""
+        return r["nr"] <= upgrade.note(self.db).get("last", 0) and r["typ"] != "organisation"
 
     def undo(self, nr):
         with _lock:
@@ -1125,14 +1043,16 @@ class Kern:
             if r["zurueck"]:
                 raise KernFehler("Schon zurückgenommen")
             if self._before_upgrade(r):
-                raise KernFehler("Dieser Eintrag stammt aus der Zeit vor der Umstellung auf 2.6.0. Er bleibt lesbar, lässt sich aber nicht mehr zurücknehmen.")
+                raise KernFehler("Dieser Eintrag stammt aus der Zeit vor der Umstellung auf 2.7.0. Er bleibt lesbar, lässt sich aber nicht mehr zurücknehmen.")
             if r["typ"] == project_plan.LOG_TYPE and r["vorher"]:
                 return project_plan.undo(self, r)
+            if r["typ"] == "aufgabe":
+                return tasks.undo(self, r)
             if r["typ"] not in TYPES or not r["ref_id"] or r["aktion"] in project_plan.FINAL:
                 raise KernFehler("Dieser Eintrag lässt sich hier nicht zurücknehmen")
             cur = self._snapshot(r["typ"], r["ref_id"])
             after = json.loads(r["nachher"]) if r["nachher"] else None
-            neben = ("geaendert", "notiz_pfad", "frueher")      # den Pfad pflegt der Abgleich, er ist keine Änderung des Menschen
+            neben = ("geaendert", "notiz_pfad", "document_id", "frueher")      # den Pfad pflegt der Abgleich, er ist keine Änderung des Menschen
             if r["typ"] == "termin" and cur and aus_kalender(cur):
                 neben += KAL_NEBEN                    # seitdem im Kalender verschoben: das stört das Zurücknehmen nicht
             # Einträge aus älteren Versionen kennen neue Spalten nicht: fehlend und leer ist dasselbe
@@ -1144,8 +1064,8 @@ class Kern:
                     self._trennen(json.loads(r["vorher"]))
                 elif r["vorher"]:
                     before = json.loads(r["vorher"])
-                    if cur and "notiz_pfad" in before:
-                        before["notiz_pfad"] = cur["notiz_pfad"]
+                    if cur and "document_id" in cur:
+                        before["document_id"] = cur["document_id"]
                     if r["typ"] == "termin" and cur and aus_kalender(cur):
                         before.update({k: cur[k] for k in KAL_NEBEN})
                     if not before.get("geloescht"):
@@ -1207,8 +1127,7 @@ class Kern:
                 da = self.db.execute("SELECT 1 FROM teilnahme WHERE termin_id = ? AND person_id = ?", (x["termin_id"], b["id"])).fetchone()
                 zog["teilnahme"].append([x["termin_id"], bool(da)])
                 self.db.execute("INSERT OR IGNORE INTO teilnahme VALUES (?,?)", (x["termin_id"], b["id"]))
-            zog["aufgabe"] = [x["nr"] for x in self.db.execute("SELECT nr FROM aufgabe WHERE person_id = ?", (w["id"],)).fetchall()]
-            self.db.execute("UPDATE aufgabe SET person_id = ? WHERE person_id = ?", (b["id"], w["id"]))
+            zog["aufgabe"] = tasks.move_person(self, w["id"], b["id"])
             zog["plan"] = project_plan.move_person(self, w["id"], b["id"])
             self.db.execute("DELETE FROM teilnahme WHERE person_id = ?", (w["id"],))
             self.db.execute("DELETE FROM alias WHERE ref_id = ?", (w["id"],))
@@ -1247,8 +1166,7 @@ class Kern:
             if not da:
                 self.db.execute("DELETE FROM teilnahme WHERE termin_id = ? AND person_id = ?", (tid, b))
             self.db.execute("INSERT OR IGNORE INTO teilnahme VALUES (?,?)", (tid, w))
-        for nr in zog["aufgabe"]:
-            self.db.execute("UPDATE aufgabe SET person_id = ? WHERE nr = ? AND person_id = ?", (w, nr, b))
+        tasks.move_person_back(self, zog["aufgabe"], w, b)
         project_plan.move_person_back(self, zog.get("plan") or [], w, b)
 
     def doppelte(self):
@@ -1309,22 +1227,12 @@ class Kern:
 
     def protokoll(self, limit=100):
         """Jüngste Einträge zuerst; „geht“ sagt, ob sich der Eintrag hier zurücknehmen lässt."""
-        out, last = [], upgrade.note(self.db).get("last", 0)
-        for r in self.db.execute("SELECT nr, zeit, quelle, typ, ref_id, aktion, text, zurueck, vorher FROM protokoll WHERE typ <> 'aufgabe' OR nachher IS NULL ORDER BY nr DESC LIMIT ?", (limit,)):
+        out = []
+        for r in self.db.execute("SELECT nr, zeit, quelle, typ, ref_id, aktion, text, zurueck FROM protokoll ORDER BY nr DESC LIMIT ?", (limit,)):
             r = dict(r)
-            v = r.pop("vorher")
-            if r["typ"] == "aufgabe":
-                v = json.loads(v or "{}") or {}
-                r["geht"] = bool(v.get("papierkorb")) or v.get("spalte") is not None
-            else:
-                r["geht"] = r["typ"] in TYPES + (project_plan.LOG_TYPE,) and bool(r["ref_id"]) and not (r["nr"] <= last and r["typ"] not in ("organisation", "termin")) and r["aktion"] not in ("zurückgenommen",) + project_plan.FINAL
+            r["geht"] = r["typ"] in TYPES + (project_plan.LOG_TYPE, "aufgabe") and bool(r["ref_id"]) and not self._before_upgrade(r) and r["aktion"] not in ("zurückgenommen",) + project_plan.FINAL
             out.append(r)
         return out
-
-    def aufgabe_protokoll(self, tid, aktion, text, papierkorb="", spalte=None):
-        """Änderung an einer Aufgabe ins Protokoll. Zurücknehmen geht über die Kopie im Papierkorb, die Spalte über den alten Wert."""
-        with _lock, self._tx():
-            self._log("aufgabe", tid, aktion, text[:300], {"papierkorb": papierkorb or "", "spalte": spalte}, None)
 
     def protokoll_eintrag(self, nr):
         r = self.db.execute("SELECT * FROM protokoll WHERE nr = ?", (nr,)).fetchone()
