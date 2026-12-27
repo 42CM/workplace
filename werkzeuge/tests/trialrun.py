@@ -35,7 +35,7 @@ def ok(name, good, detail=""):
 
 def real():
     """Fingerabdruck der echten Dateien, die eine neue Version ändern würde."""
-    L = [VAULT / "System" / "kern.db"] + [DATA / f for f in ("config.json", "state.json", "aliases.json")]
+    L = [VAULT / "System" / "kern.db"] + [DATA / f for f in ("config.json", "state.json", "aliases.json", "hints.json")]
     return {str(p): hashlib.sha256(p.read_bytes()).hexdigest() for p in L if p.is_file()}
 
 
@@ -66,7 +66,7 @@ src = sqlite3.connect((VAULT / "System" / "kern.db").as_uri() + "?mode=ro", uri=
 dst = sqlite3.connect(str(tpl / "vault" / "System" / "kern.db"))
 src.backup(dst); src.close(); dst.close()
 (tpl / "data").mkdir()
-for f in ("config.json", "state.json", "aliases.json"):
+for f in ("config.json", "state.json", "aliases.json", "hints.json"):
     if (DATA / f).is_file():
         shutil.copy2(DATA / f, tpl / "data" / f)
 say("Kopiert: %d Textdateien, %d Platzhalter, Datenbank" % (n["Textdateien"], n["Platzhalter"]))
@@ -113,16 +113,17 @@ say("  geänderte Dateien nach Ordner: " + top(other))
 say("  neue Dateien nach Ordner:      " + top(new))
 
 db = sqlite3.connect((work / "vault" / "System" / "kern.db").as_uri() + "?mode=ro", uri=True)
-note = json.loads((db.execute("SELECT v FROM meta WHERE k = 'upgrade_260'").fetchone() or ["{}"])[0])
+notes = {name: json.loads((db.execute("SELECT v FROM meta WHERE k = ?", (key,)).fetchone() or ["{}"])[0]) for name, key in (("Datenbank", "upgrade_270"), ("Dateien", "files_taken_over"))}
 db.close()
-say("\nBericht der Umstellung (Zahlen)")
-for k, v in note.items():
-    if isinstance(v, dict):
-        say("  %s: %s" % (k, ", ".join("%s %s" % x for x in v.items() if not isinstance(x[1], (list, dict)))))
-    elif isinstance(v, list):
-        say("  %s: %d" % (k, len(v)))
-for x, k in Counter(x["what"] for x in note.get("left", [])).items():
-    say("     %d × %s" % (k, x))
+for name, note in notes.items():
+    say("\nBericht der Umstellung: %s (Zahlen)" % name)
+    for k, v in note.items():
+        if isinstance(v, dict):
+            say("  %s: %s" % (k, ", ".join("%s %s" % x for x in v.items() if not isinstance(x[1], (list, dict)))))
+        else:
+            say("  %s: %s" % (k, len(v) if isinstance(v, (list, str)) else v))
+    for x, k in Counter(x["what"] for x in note.get("left", [])).items():
+        say("     %d × %s" % (k, x))
 
 S = U.Stand(CODE, work, 8877, OUT / "stand.log", "--keep")
 try:
@@ -134,4 +135,4 @@ ok("ein zweiter Start ändert nichts", not again, "%d Unterschiede" % len(again)
 ok("die echten Dateien sind unverändert", real() == first, "oder work/place hat währenddessen gespeichert")
 say("\n%s" % ("Alles in Ordnung" if not bad else "%d Punkte offen" % bad))
 (OUT / "report.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
-(OUT / "details.json").write_text(json.dumps({"offen": open_, "geplant": why, "verschwunden": gone, "geändert": other, "neu": new, "umstellung": note, "zweiter Start": again}, ensure_ascii=False, indent=1, default=str), encoding="utf-8")
+(OUT / "details.json").write_text(json.dumps({"offen": open_, "geplant": why, "verschwunden": gone, "geändert": other, "neu": new, "umstellung": notes, "zweiter Start": again}, ensure_ascii=False, indent=1, default=str), encoding="utf-8")
