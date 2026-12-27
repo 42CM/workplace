@@ -417,7 +417,7 @@ TXT = {
   "foot_note": "All screenshots show a work/place with made-up sample data.",
   "ch_h": "What's new", "ch_title": "What's new: how work/place has changed",
   "ch_lead": "Every new version of work/place, with what changes for you. The list comes straight from the source code and is current with every update of this website.",
-  "ch_ver": "Version", "ch_older": "Show older versions", "ch_note": "The release notes are currently written in German only.",
+  "ch_ver": "Version", "ch_older": "Show older versions", "ch_note": "Release notes are in English from version 2.4.0. Older ones are in German only.",
   "ch_all": "All earlier versions on GitHub",
   "title_home": "work/place: walk into every meeting prepared. Free for Windows and Mac",
   "desc": "Walk into every meeting prepared, with a clear head. work/place is a free open-source app for Windows and Mac: it uses AI to prepare your meetings, keeps track of commitments and tells you what you haven't thought of yet.",
@@ -1331,12 +1331,15 @@ CHG_NEUTRAL = [
     ("an einen neuen LinkedIn-Export, weil LinkedIn keine Schnittstelle anbietet", "an einen neuen Datenexport aus deinem beruflichen Netzwerk, weil es dafür keine Schnittstelle gibt"),
     ("LinkedIn-Datenexport", "Datenexport aus dem beruflichen Netzwerk"), ("LinkedIn-Export", "Netzwerk-Export"),
     ("LinkedIn-Beiträge", "Beiträge in beruflichen Netzwerken"), ("LinkedIn", "berufliches Netzwerk"),
-    ("als Word-Datei", "als Dokument"),
+    ("als Word-Datei", "als Dokument"), ("Änderung als Word und", "Änderung als Textdokument und"),
 ]
 CHG_WARN = re.compile(r"\b(Obsidian|Anthropic|LinkedIn|Nextcloud|Outlook|PowerPoint|Word|Excel|Google|Teams|OneDrive|Dropbox|Whisper|OpenStreetMap)\b")
 
 
-def changelog():
+CHG_EN = [("as a Word file", "as a text document"), ("as Word", "as a text document"), ("in Obsidian", "in the vault")]
+
+
+def changelog(lang="de"):
     """Abschnitte „## Neu in X“ aus LIESMICH.md, mit Datum aus der Git-Geschichte von version.txt.
     Versionen vor der Geschichte dieses Repositorys stehen mit Datum in versionsdaten.json."""
     import subprocess
@@ -1366,7 +1369,10 @@ def changelog():
         elif line.startswith("## ") or line.startswith("# "):
             cur = None
         elif cur is not None:
-            for a, b in CHG_NEUTRAL:
+            m = re.match(r"^(\s*[-*] )?(.*?)\s*$", line)
+            known = lang == "en" and m.group(2) in EN          # the app shows the same text in its window after an update
+            line = (m.group(1) or "") + EN[m.group(2)] if known else line
+            for a, b in CHG_EN if known else CHG_NEUTRAL:
                 line = line.replace(a, b)
             for w in CHG_WARN.findall(line):
                 print("Hinweis Neuigkeiten %s: Produktname „%s“ ergänzen in CHG_NEUTRAL" % (cur["v"], w))
@@ -1406,7 +1412,7 @@ def page_changes(lang):
         y, m, dd = d.split("-")
         return "%s.%s.%s" % (dd, m, y) if lang == "de" else "%s-%s-%s" % (y, m, dd)
     items = []
-    for c in changelog():
+    for c in changelog(lang):
         sub = (" · " + E(c["sub"])) if c["sub"] else ""
         items.append('<article class="chg" id="v%s"><h2><span>%s %s</span>%s<time>%s</time></h2>%s</article>' % (
             E(c["v"]), E(T["ch_ver"]), E(c["v"]), sub, fd(c["d"]), md_block(c["lines"])))
