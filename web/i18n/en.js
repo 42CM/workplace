@@ -1121,7 +1121,7 @@ window.I18N.en = {
 "Frühere Stände": "Earlier statuses",
 "Frühere": "Earlier",
 "Noch kein Stand festgehalten.": "No status recorded yet.",
-"Entscheidung, Rahmen, Zuständigkeit oder offene Frage festhalten": "Record a decision, terms, a responsibility or an open question",
+"Entscheidung, Rahmen oder offene Frage festhalten": "Record a decision, terms or an open question",
 "Festlegung hinzufügen": "Add an agreement",
 "Festlegung ändern": "Change the agreement",
 "Ändern oder beenden": "Change or end",
