@@ -47,6 +47,9 @@ OPEN_FILES = {"System/Claude-Zugang.md": "nennt den Ort des Programms"}
 def planned(d, old, new):
     """Reason why the update may change this, or "". Where a value moves to another place, it must stand there."""
     t, key, col, a, b = d
+    why = tasks_270(d, old, new)
+    if why:
+        return why
     row, now = old.get(t, {}).get(key, {}), new.get(t, {}).get(key, {})
     rows = lambda table, **w: [r for r in new.get(table, {}).values() if all(r.get(k) == v for k, v in w.items())]
     before = lambda table, **w: [r for r in old.get(table, {}).values() if all(r.get(k) == v for k, v in w.items())]
@@ -59,7 +62,7 @@ def planned(d, old, new):
         if t == "zugehoerig" and (before(t, person_id=b["person_id"], organisation_id=b["organisation_id"]) or
                                   any((r.get("organisation_id"), r.get("funktion") or "") == (b["organisation_id"], b["funktion"]) for r in before("person", id=b["person_id"]))):
             return "Arbeitgeber und Funktion stehen bei den Organisationen der Person"
-        if t == "alias" and b["kind"] == "keyword" and any(b["name"] in (r["erkennung"] or "") for r in before("projekt", id=b["ref_id"])):
+        if t == "alias" and b["kind"] == "keyword" and any(b["name"] in (r.get("erkennung") or "") for r in before("projekt", id=b["ref_id"])):
             return "Stichwort für Termine"
         if t == "log_entry" and any(fold(r["text"]) == fold(b["text"]) for r in before("valid_fact", projekt_id=b["projekt_id"])):
             return "Festlegung steht im Logbuch"
@@ -119,13 +122,94 @@ def planned(d, old, new):
     return ""
 
 
+def tasks_270(d, old, new):
+    """The same for 2.7.0: tasks, promises, meetings, files, events and posts."""
+    if "task_person" in old or "task_person" not in new:
+        return ""
+    sys.path.insert(0, str(ROOT))
+    import upgrade_tasks as T
+    t, key, col, a, b = d
+    row, now = old.get(t, {}).get(key, {}), new.get(t, {}).get(key, {})
+    value = lambda k: json.loads(next((r["v"] for r in new["meta"].values() if r["k"] == k), "null") or "null") or {}
+    taken, left = value("files_taken_over"), json.dumps(value("upgrade_270").get("left", []), ensure_ascii=False)
+    got = taken.get("new", {})
+    where = lambda: next((r["path"] for r in new["document"].values() if r["id"] == now.get("document_id")), "")
+    if col == "*" and a is None:
+        if t == "document" and any(r.get("document_id") == b["id"] for x in ("aufgabe", "projekt", "evidence", "post_image") for r in new[x].values()):
+            return "Datei steht im Verzeichnis"
+        if t == "meeting_project" and any(r["id"] == b["termin_id"] and r["projekt_id"] == b["projekt_id"] for r in old["termin"].values()):
+            return "Projekt eines Termins"
+        if t == "aufgabe":
+            if b["log_id"]:
+                return "Maßnahme aus dem Logbuch ist eine Aufgabe" if any(r["id"] == b["log_id"] for r in old["log_entry"].values()) else ""
+            if any(fold(r["text"]) == fold(b["text"]) for r in old.get("contract_duty", {}).values()):
+                return "Pflicht aus einem Auftrag ist eine Aufgabe"
+            if any(r["typ"] == "aufgabe" and r["ref_id"] == "A-%d" % b["nr"] for r in new["protokoll"].values()):
+                return "Neue Aufgabe aus einer Notiz"
+            return "Zusage ist eine Aufgabe" if got.get("promise") else ""
+        if t == "protokoll" and b["typ"] == "aufgabe" and b["ref_id"] not in {"A-%d" % r["nr"] for r in old["aufgabe"].values()}:
+            return "Neue Aufgabe aus einer Notiz"
+        if t == "task_person":
+            was = next((r for r in old["aufgabe"].values() if r["nr"] == b["aufgabe_nr"]), None)
+            return "Person einer Aufgabe mit ihrer Rolle" if (was or {}).get("person_id") == b["person_id"] or not was or got.get("promise") or taken.get("joined") else ""
+        if t == "suggestion" and got.get("same") and "same_as" in b["payload"]:
+            return "Vielleicht dieselbe Aufgabe, zur Bestätigung"
+        if t in ("event", "post", "post_image") and any(got.get(x) for x in ("event", "post", "image", "post_image")):
+            return "Veranstaltungen und Beiträge aus ihren Notizen"
+        if t == "alias" and b["kind"] == "keyword" and got.get("keyword"):
+            return "Stichwort aus aliases.json"
+        return ""
+    if col == "*" and b is None:
+        task = lambda nr: next((r for r in new["aufgabe"].values() if r["nr"] == nr), {})
+        if t == "package_task" and task(a["aufgabe_nr"]).get("package_id") == a["package_id"]:
+            return "Paket steht an der Aufgabe"
+        if t == "task_strand" and (task(a["aufgabe_nr"]).get("strand_id") == a["strand_id"] or task(a["aufgabe_nr"]).get("package_id")):
+            return "Strang steht an der Aufgabe"
+        if t == "contract_duty" and any(fold(r["text"]) == fold(a["text"]) for r in new["aufgabe"].values()):
+            return "Pflicht aus einem Auftrag ist eine Aufgabe"
+        return ""
+    if t == "meta" and key == '["nr_aufgabe"]' and int(b) >= int(a):
+        return "Nächste freie Nummer"
+    if (t, col) == ("termin", "projekt_id") and (not a or any((r["termin_id"], r["projekt_id"]) == (row["id"], a) for r in new["meeting_project"].values())):
+        return "Projekt eines Termins"
+    if (t, col) in (("projekt", "notiz_pfad"), ("evidence", "file_path"), ("aufgabe", "pfad")) and (a or "") == where():
+        return "Ort der Datei steht im Verzeichnis"
+    if t == "log_entry" and col in ("action", "due_on") and (not a or any(r["log_id"] == row["id"] and (r["text"] == a.strip() or r["frist"] == a) for r in new["aufgabe"].values())):
+        return "Maßnahme aus dem Logbuch ist eine Aufgabe"
+    if t != "aufgabe":
+        return ""
+    state, binned = T.state_of(row)
+    ticked = got.get("ticked") and now.get("status") == "erledigt"
+    role = got.get("columns") or row.get("spalte") in T.OF_COLUMN                 # a column of one's own with a role sets the state
+    if col in ("status", "state", "erledigt"):
+        good = now.get("status") == state and (not binned or now.get("geloescht")) or ticked or role or (now.get("status") == "wartet" and "#zusage" in row["text"])
+        return "Ein Stand je Aufgabe" if good else ""
+    if col in ("note_text", "note_due", "note_status"):
+        return "Vergleich mit der Notiz wird gerechnet"
+    if col == "conflict" and (not a or "Verschiedenes" in left or binned):
+        return "Abweichung steht in der Datenprüfung"
+    if col == "person_id" and (not a or any((r["aufgabe_nr"], r["person_id"]) == (row["nr"], a) for r in new["task_person"].values())):
+        return "Person einer Aufgabe mit ihrer Rolle"
+    if col == "spalte" and not b and (a in ("arbeit", "wartet", "hold", "woche", "heute", "backlog") or now.get("status") in T.CLOSED or role):
+        return "Spalte folgt aus Stand und Datum"
+    if col == "geplant" and not a and row.get("spalte") == "woche":
+        return "„Diese Woche“ ist ein geplanter Tag"
+    if col == "frist" and not a and taken.get("joined"):
+        return "Frist kommt von der Zusage"
+    if col == "text" and "#zusage" in a and fold(b) in fold(a):
+        return "Zusage ist eine Aufgabe mit Person"
+    if col == "projekt_id" and any(r["aufgabe_nr"] == row["nr"] for r in old.get("package_task", {}).values()):
+        return "Projekt des Pakets"
+    return ""
+
+
 def fold(s):
     return re.sub(r"[\W_]+", " ", str(s or "").casefold()).strip()
 
 
 def derived(path):
-    """Project plans are written out of the database, their layout may change with a version."""
-    return Path(path).name.startswith("Projektplan ")
+    """These notes are written out of the database, their layout may change with a version."""
+    return Path(path).name.startswith("Projektplan ") or Path(path).name in ("Zusagen.md", "Veranstaltungen.md", "Workplace Beiträge.md")
 
 
 def git(*a):

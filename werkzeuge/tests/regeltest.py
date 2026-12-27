@@ -2787,6 +2787,26 @@ class ReleaseNotes(unittest.TestCase):
 
 
 
+class FilesOnce(Basis):
+    """2.7.0: Die früheren Dateien werden dort gelesen, wo sie liegen. Danach schreibt work/place sie aus der Datenbank."""
+    def test_promises_events_and_posts_from_their_folders(self):
+        with K.Kern(self.v, create=True) as k:
+            k.save("person", {"name": "Erika Musterfrau"})
+        self.notiz("System/Briefings/Zusagen.md", "# Zusagen\n\n## Offen\n- [ ] **Ich → Erika Musterfrau:** Bericht schicken · bis 30.12.2026\n- [ ] **Erika Musterfrau → Ich:** Zahlen liefern\n- [ ] Zeile ohne Namen\n")
+        self.notiz("System/Veranstaltungen.md", "## Veranstaltungen\n\n| Von | Bis | Veranstaltung | Ort | Status |\n|---|---|---|---|---|\n| 2027-03-01 | | Fachtag Beispiel | Musterstadt | dabei |\n")
+        self.notiz("System/Social Media/Texte/Workplace Beiträge.md", "Stand: 2026-12-01\n\n## Eine Idee\n- status: offen\n\nText\n")
+        cfg = {"vault_path": str(self.v)}
+        with mock.patch.object(server.workplace, "kern_on", lambda v: True), mock.patch.object(server, "kanban_get", lambda: {"cols": []}), mock.patch.object(server, "state_get", lambda: {}), mock.patch.object(server, "state_update", lambda f: None), mock.patch.object(server, "save_cfg_patch", lambda p: None):
+            server.files_once(cfg, self.v)
+            self.assertIsNone(server.files_once(cfg, self.v))
+        with K.Kern(self.v) as k:
+            q = lambda sql: [tuple(r) for r in k.db.execute(sql)]
+            self.assertEqual(q("SELECT a.text, a.status, a.frist, t.role FROM aufgabe a JOIN task_person t ON t.aufgabe_nr = a.nr ORDER BY a.nr"), [("Bericht schicken", "offen", "2026-12-30", "gets"), ("Zahlen liefern", "wartet", "", "does")])
+            self.assertEqual(q("SELECT title, status FROM event"), [("Fachtag Beispiel", "dabei")])
+            self.assertEqual(q("SELECT title FROM post"), [("Eine Idee",)])
+            self.assertIn("Zeile ohne Namen", q("SELECT v FROM meta WHERE k = 'files_taken_over'")[0][0])
+
+
 class TaskMatch(Basis):
     """2.7.0: Projekt für Aufgaben ohne Projekt vorschlagen, doppelte Aufgaben finden."""
     def setUp(self):

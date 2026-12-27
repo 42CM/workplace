@@ -8277,6 +8277,8 @@ window.I18N.en = {
 "Die Aufgabe steht in einem Arbeitspaket und gehört deshalb zu dessen Projekt.": "The task is in a work package and therefore belongs to its project.",
 "Die Zeile dieser Aufgabe steht nicht mehr in der Notiz. Bitte neu laden.": "The line of this task is no longer in the note. Please reload.",
 "Diese Aufgabe hat noch keine Nummer. Bitte neu laden.": "This task has no number yet. Please reload.",
+"Zeile in Zusagen.md, die sich keiner Zusage von dir oder an dich zuordnen lässt": "Line in Zusagen.md that cannot be matched to a commitment by you or to you",
+"Die Zusage nannte ein anderes Datum, es gilt das der Aufgabe": "The commitment named another date, the one of the task applies",
 "Person einer Zusage steht nicht in den Kontakten": "Person of a commitment is not in the contacts",
 "Zusage war zurückgestellt und ist jetzt eine offene Aufgabe ohne Termin": "Commitment was on hold and is now an open task without a date",
 "Hinweis zu einem Termin, den es nicht mehr gibt": "Hint for a meeting that no longer exists",

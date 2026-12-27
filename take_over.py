@@ -208,7 +208,7 @@ class Taker:
             self.count("planned", n)
 
     def take_promises(self, L):
-        pool = [(r, words(r["text"])) for r in self.rows("SELECT nr, text, status, projekt_id FROM aufgabe WHERE geloescht IS NULL AND status <> 'entfallen'")]
+        pool = [(r, words(r["text"])) for r in self.rows("SELECT nr, text, status, projekt_id, frist FROM aufgabe WHERE geloescht IS NULL AND status <> 'entfallen'")]
         for z in L:
             w = words(z["text"])
             same = next((r for r, _ in pool if fold(r["text"]) == fold(z["text"]) and (r["status"] in upgrade_tasks.CLOSED) == z["done"]), None)
@@ -216,6 +216,8 @@ class Taker:
                 nr = same["nr"]
                 self.db.execute("UPDATE aufgabe SET frist = CASE WHEN frist = '' THEN ? ELSE frist END WHERE nr = ?", (z["due"], nr))
                 self.rep["joined"] += 1
+                if z["due"] and same["frist"] not in ("", z["due"]):
+                    self.lost("Die Zusage nannte ein anderes Datum, es gilt das der Aufgabe", "A-%d %s" % (nr, z["text"]), z["due"])
             else:
                 state = "erledigt" if z["done"] else "offen" if z["mine"] else "wartet"
                 nr = upgrade_tasks.add_task(self.db, self.now, text=z["text"], status=state, frist=z["due"], erstellt=z["since"] or self.now, erledigt=self.now if z["done"] else None,
@@ -299,7 +301,12 @@ def run(db, find, sources, today=None, now=None):
     for nr, col in (s.get("places") or {}).items():
         db.execute("UPDATE aufgabe SET spalte = ? WHERE nr = ? AND status IN ('offen','in Arbeit','wartet')", (col, nr))
     t.columns(s.get("columns") or [])
-    t.take_promises(promises(s.get("promises"), {"ich"} | {n.casefold() for n in s.get("me") or ()}, today))
+    found = promises(s.get("promises"), {"ich"} | {n.casefold() for n in s.get("me") or ()}, today)
+    t.take_promises(found)
+    read = {x["raw"] for x in found}
+    for line in (s.get("promises") or "").splitlines():
+        if re.match(r"\s*[-*]\s+\[.\]\s+\S", line) and line.strip() not in read:
+            t.lost("Zeile in Zusagen.md, die sich keiner Zusage von dir oder an dich zuordnen lässt", line.strip())
     t.take_events(events(s.get("events"), s.get("talks"), today))
     t.take_posts(posts(s.get("posts")))
     t.take_hints(s.get("hints"), s.get("keys") or {})

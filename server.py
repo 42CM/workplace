@@ -1085,7 +1085,7 @@ def files_once(cfg, vault):
                 k.block_neu(x["date"], x["start"], x["end"], x.get("title") or "Eingeplant", x.get("for_key") or "")
         with k.lock, k._tx():
             rep = take_over.run(k.db, lambda n, t: k.find(n, t)[1], {
-                "promises": text("Zusagen.md"), "events": text("Veranstaltungen.md"), "talks": text("Speaking-Tracker.md"), "posts": text("Social Media/Texte/" + BT_DATEI) or text(BT_DATEI),
+                "promises": text("Briefings/Zusagen.md"), "events": text("Veranstaltungen.md"), "talks": text("Speaking-Tracker.md"), "posts": text("Social Media/Texte/" + BT_DATEI) or text(BT_DATEI),
                 "lines": [{"tid": t["tid"], "open": t["open"], "text": t["text"]} for t in rows], "columns": kanban_get()["cols"], "hints": load_json_kept(DATA_DIR / "hints.json"),
                 "keys": keys, "words": words.get("zuordnung") or [], "me": c.SELF_NAMES,
                 "places": {tasks.number(t[3:]): str(col)[:24] for t, col in (board.get("map") or {}).items() if str(t).startswith("id:A-") and tasks.number(t[3:])}})   # zuletzt galt der Datenordner
