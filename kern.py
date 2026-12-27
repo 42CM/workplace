@@ -9,7 +9,7 @@ Frontmatter der Projektnotizen. Damit funktionieren [[Verweise]] in Obsidian und
 der Kern nur über die App oder über diese Datei als Kommandozeile (siehe unten), nie direkt in den Spiegel-Dateien.
 
 Die Datenbank liegt im Workplace-Ordner unter System/kern.db und wandert so mit jeder Sicherung mit.
-Gelöscht wird nichts: Löschen setzt nur „geloescht“ und lässt sich zurücknehmen.
+Löschen setzt nur „geloescht“ und lässt sich zurücknehmen. Einzige Ausnahme sind die Daten einer Person auf deren Wunsch (privacy.py).
 
 Kommandozeile (für Claude und zum Prüfen):
   python kern.py <Workplace-Ordner> zeigen [organisation|person|projekt|termin] [Name]
@@ -1058,7 +1058,13 @@ class Kern:
         return []
 
     def _not_in_use(self, typ, old):
-        """Verständliche Meldung, wenn an einer Organisation oder Person noch etwas hängt."""
+        """Verständliche Meldung, wenn an einer Organisation, einer Person oder einem Projekt noch etwas hängt."""
+        if typ == "projekt":
+            booked = self.db.execute("SELECT coalesce(sum(t.minutes), 0) FROM time_entry t JOIN work_package w ON w.id = t.package_id WHERE w.projekt_id = ? AND t.deleted IS NULL", (old["id"],)).fetchone()[0]
+            bills = self.db.execute("SELECT count(*) FROM invoice i JOIN contract c ON c.id = i.contract_id WHERE c.projekt_id = ? AND i.deleted IS NULL AND i.status <> 'draft'", (old["id"],)).fetchone()[0]
+            if booked or bills:
+                raise KernFehler("„%s“ hat %s und bleibt deshalb erhalten. Mit dem Status „%s“ verschwindet es aus den laufenden Projekten." % (
+                    old["name"], " und ".join(x for x, n in (("gebuchte Stunden", booked), ("gestellte Rechnungen", bills)) if n), project_status.STATES[-1]))
         used = self.users(typ, old["id"]) if typ in ("organisation", "person") else []
         liste = lambda L: ", ".join(L[:6]) + (" und %d weitere" % (len(L) - 6) if len(L) > 6 else "")
         packs, booked = ([n for a, n in used if a == x] for x in ("Arbeitspaket", "Buchung"))
@@ -1093,6 +1099,8 @@ class Kern:
             old = self._snapshot(typ, rid)
             if not old or not old["geloescht"]:
                 raise KernFehler("Datensatz ist nicht gelöscht")
+            if typ == "person" and self.db.execute("SELECT 1 FROM protokoll WHERE typ = 'person' AND ref_id = ? AND aktion = ?", (rid, project_plan.FINAL[2])).fetchone():
+                raise KernFehler("Die Daten dieser Person wurden endgültig gelöscht und lassen sich nicht zurückholen.")
             if typ != "termin" and self._name_taken(old["name"], rid):
                 raise KernFehler("Der Name „%s“ ist inzwischen anders vergeben." % old["name"])
             self._aliases_free(old.get("_alias"), rid)
@@ -1119,7 +1127,7 @@ class Kern:
                 raise KernFehler("Dieser Eintrag stammt aus der Zeit vor der Umstellung auf 2.6.0. Er bleibt lesbar, lässt sich aber nicht mehr zurücknehmen.")
             if r["typ"] == project_plan.LOG_TYPE and r["vorher"]:
                 return project_plan.undo(self, r)
-            if r["typ"] not in TYPES or not r["ref_id"]:
+            if r["typ"] not in TYPES or not r["ref_id"] or r["aktion"] in project_plan.FINAL:
                 raise KernFehler("Dieser Eintrag lässt sich hier nicht zurücknehmen")
             cur = self._snapshot(r["typ"], r["ref_id"])
             after = json.loads(r["nachher"]) if r["nachher"] else None

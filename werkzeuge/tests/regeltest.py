@@ -36,6 +36,8 @@ import landmarks  # noqa: E402
 import neu  # noqa: E402
 import offer  # noqa: E402
 import plan_ai  # noqa: E402
+import privacy  # noqa: E402
+import project_log  # noqa: E402
 import project_picture  # noqa: E402
 import project_plan as pp  # noqa: E402
 import project_reports  # noqa: E402
@@ -444,6 +446,60 @@ class Kontakte(unittest.TestCase):
 
     def sicht(self):
         return self.k.view("person", self.k.get("person", self.p))
+
+    def test_former_employer_stays_with_its_last_day(self):
+        self.k.db.execute("UPDATE person SET erstellt = '2026-01-05T09:00:00'")
+        self.k.db.execute("UPDATE zugehoerig SET starts_on = '2026-01-05'")
+        self.k.save("person", {"organisation": "Stadtwerke Beispiel", "funktion": "Vorstand"}, self.p)
+        today = dt.date.today().isoformat()
+        F = self.k.frueher_bei(self.p)
+        self.assertEqual([(x["organisation"], x["funktion"], x["starts_on"], x["ends_on"]) for x in F], [("Stadt Musterstadt", "Amtsleitung", "2026-01-05", today)])
+        self.assertEqual((self.sicht()["organisation"], self.k.users("organisation", self.k.find("Stadt Musterstadt")[1]["id"])), ("Stadtwerke Beispiel", []))
+        self.k.frueher_weg(self.p, F[0]["id"])
+        self.assertEqual(self.k.frueher_bei(self.p), [])
+        self.k.undo(self.k.protokoll(1)[0]["nr"])
+        self.assertEqual(len(self.k.frueher_bei(self.p)), 1)
+
+    def test_data_of_a_person_deleted_for_good(self):
+        """GDPR: no table holds the name or the address any more, only the entry without a name stays, and it cannot come back."""
+        k = self.k
+        k.save("person", {"alias": ["Alexander Beispiel"], "email": "alex@example.org", "telefon": "Durchwahl Beispiel"}, self.p)
+        k.save("person", {"name": "Alexx Beispiel", "organisation": "Stadt Musterstadt"})
+        k.zusammenfuehren("Alexx Beispiel", "Alex Beispiel")
+        pid = k.save("projekt", {"name": "Projekt Beispiel", "kunde": "Stadt Musterstadt", "beteiligte": ["Alex Beispiel"]})
+        pp.save(k, pid, "log_entry", {"kind": "decision", "text": "Alex Beispiel übernimmt die Leitung"})
+        k.save("projekt", {"name": "Projekt Zweites", "kunde": "Stadt Musterstadt"})
+        pack = pp.save(k, pid, "work_package", {"name": "Analyse", "responsible_id": "Alex Beispiel"})
+        with self.assertRaisesRegex(K.KernFehler, "noch für offene Arbeitspakete"):
+            privacy.forget(k, self.p)
+        pp.save(k, pid, "work_package", {"responsible_id": ""}, pack)
+        got = privacy.forget(k, self.p)
+        k.mirror(trash=self.weg)
+        dump = "\n".join(k.db.iterdump())
+        for w in ("Alex Beispiel", "Alexander", "Alexx", "alex@example.org", "Durchwahl Beispiel", "Alter Text"):
+            self.assertFalse(w in dump, w)
+        self.assertRegex(got["new"], r"^Gelöschte Person \d+$")
+        self.assertIn(got["new"] + " übernimmt die Leitung", dump)
+        self.assertIsNone(k.find("Alex Beispiel")[1])
+        with self.assertRaisesRegex(K.KernFehler, "nicht zurückholen"):
+            k.restore("person", self.p)
+        self.assertFalse(k.protokoll(1)[0]["geht"])
+        self.assertEqual((k.db.execute("PRAGMA foreign_key_check").fetchall(), k.db.execute("PRAGMA integrity_check").fetchone()[0]), ([], "ok"))
+
+    def test_project_with_booked_hours_stays(self):
+        pid = self.k.save("projekt", {"name": "Projekt Beispiel", "kunde": "Stadt Musterstadt"})
+        pack = pp.save(self.k, pid, "work_package", {"name": "Analyse"})
+        t = pp.save(self.k, pid, "time_entry", {"package_id": pack, "worked_on": "2026-12-01", "minutes": 60})
+        with self.assertRaisesRegex(K.KernFehler, "gebuchte Stunden.*Abgeschlossen"):
+            self.k.delete("projekt", pid)
+        pp.remove(self.k, pid, "time_entry", t)
+        self.k.delete("projekt", pid)
+
+    def test_new_client_of_a_project_stands_in_the_log(self):
+        pid = self.k.save("projekt", {"name": "Projekt Beispiel", "kunde": "Stadt Musterstadt"})
+        self.k.save("projekt", {"kunde": "Stadtwerke Beispiel"}, pid)
+        x = next(x for x in project_log.rows(self.k, pid) if x["changes"])
+        self.assertEqual((x["changes"][0][:3], x["at"][:10]), (["Kunde", "Stadt Musterstadt", "Stadtwerke Beispiel"], dt.date.today().isoformat()))
 
     def test_viele_beteiligte_rolle_bleibt(self):
         namen = ["Person%02d Beispiel" % i for i in range(25)]

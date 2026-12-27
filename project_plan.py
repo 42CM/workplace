@@ -125,7 +125,7 @@ def _rows(k, sql, *args):
     return [dict(r) for r in k.db.execute(sql, args)]
 
 
-FINAL = ("gestellt", "storniert")            # an invoice went out or was cancelled: no way back in the log
+FINAL = ("gestellt", "storniert", "endgültig gelöscht")            # an invoice went out or was cancelled, the data of a person is gone: no way back in the log
 QUIET = ("changed",)                         # bookkeeping: no reason to refuse an undo, never restored by one
 
 

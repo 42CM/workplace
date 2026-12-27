@@ -539,7 +539,6 @@ def toggle_click(icon=None, item=None):
 
 
 def build_menu():
-    A = S.load_cfg()["app"]
     st = S.state_get()
     M = pystray.MenuItem
     return pystray.Menu(
@@ -924,7 +923,6 @@ def main():
     STATE["maximized_once"] = not hidden
     main_win = webview.create_window(MAIN_TITLE, url, width=1440, height=900, min_size=(1100, 680), hidden=hidden,
                                      maximized=not hidden, text_select=True, background_color="#F1F6FA")
-    A = S.load_cfg()["app"]
     l, t, r, b = work_area()
     fx, fy = int(r - 352), int(t + 16)      # vorläufig; die gemerkte Lage setzt show_float in Fensterpixeln
     float_win = webview.create_window(FLOAT_TITLE, url + "/float", width=340, height=470, x=fx, y=fy, frameless=True,

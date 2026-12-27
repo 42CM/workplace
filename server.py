@@ -67,6 +67,7 @@ import project_log
 import project_plan
 import upgrade
 import project_status
+import privacy
 import project_reports
 import task_split
 import secrets
@@ -1560,9 +1561,12 @@ def routine_prompt(name):
             "COCKPIT": c.PATHS["cockpit"], "DAILY": c.PATHS["daily"], "INBOX": c.PATHS["inbox"],
             "SOCIAL": bt_rel(), "SOCIAL_BILDER": bt_bilder_rel(),
             "PROJEKTE": c.PATHS["projects"], "BRIEFINGS": c.PATHS["cockpit"] + "/Briefings",
+            "KONTAKTE": "`Organisationen/` und `Personen/`" if c.WORKPLACE else "`%s`" % workplace.INST_FILE(),
             "SCHREIBSTIL": ("die Schreibregeln in `%s`" % A["style_file"]) if A.get("style_file") else "einen klaren, direkten Stil"}
     for k, v in vals.items():
         tpl = tpl.replace("{{" + k + "}}", v)
+    if c.WORKPLACE:                     # own versions in the data folder may still name the old file
+        tpl = tpl.replace("`%s`" % workplace.INST_FILE(), vals["KONTAKTE"])
     if name in task_split.JOBS:         # hier und nicht in der Datei, damit es auch für eigene Versionen im Datenordner gilt
         tpl = tpl.rstrip() + task_split.RULE + (task_split.RULE_COMMITMENTS if name == "morgenbriefing" else "")
     return tpl
@@ -1575,7 +1579,7 @@ def kunden_kontext(e):
         k = next((x for x in data.get("kunden") or [] if x["name"] == e.get("kunde")), None)
         if not k:
             return ""
-        out = ["", "", "Stand beim Kunden %s laut Workplace (aus Daily Notes und Institutionen, bitte berücksichtigen, nicht abschreiben):" % k["name"]]
+        out = ["", "", "Stand beim Kunden %s laut Workplace (aus Daily Notes und Kontakten, bitte berücksichtigen, nicht abschreiben):" % k["name"]]
         zs = k.get("zus") or []
         if zs:
             out.append("Offene Zusagen:")
@@ -6330,14 +6334,14 @@ def wp_view(cfg, name):
     v = workplace.view(vault, cfg, name, data, last, cfg.get("self_names") or [])
     now = dt.datetime.now().isoformat(timespec="minutes")
 
-    def upd(s):
+    def visited(s):
         vis = s.setdefault("wp_visit", {})
         # Besuch erst nach 30 Minuten neu zählen: ein Neuladen soll „Seit deinem letzten Besuch“ nicht leeren
         if not vis.get(key) or vis[key] < (dt.datetime.now() - dt.timedelta(minutes=30)).isoformat(timespec="minutes"):
             vis[key] = now
         rec = [x for x in s.get("wp_recent", []) if x != key]
         s["wp_recent"] = [key] + rec[:11]
-    state_update(upd)
+    state_update(visited)
     v["job"] = next((j["label"] for j in c.JOBS.values() if j["status"] == "running"), "")
     try:
         k = workplace.kern_of(vault)
@@ -6608,6 +6612,7 @@ def neben_jetzt(vault):
         if workplace.kern_on(vault):
             with workplace.kern_of(vault) as k:
                 names_to_ids(vault, k)
+                workplace.institutions_once(vault, k)
                 neben_sync(vault, k)
     except Exception as ex:
         print("Status und Hinweise in die Datenbank:", ex)
@@ -6750,7 +6755,36 @@ def person_view(cfg, name):
     hit = ix and (ix.find(name, "person") or ix.find(workplace.hiess(name, "person") or "-", "person"))
     if not hit:
         raise c.Conflict("Person nicht gefunden: " + name)
-    return ix.person_view(hit["rel"])
+    out, vault = ix.person_view(hit["rel"]), Path(cfg["vault_path"])
+    if workplace.kern_on(vault):
+        out["id"], out["former"] = workplace.kern_read(vault, lambda k: next(((r["id"], k.frueher_bei(r["id"])) for r in [k.find(out["name"], "person")[1]] if r), ("", [])))
+    return out
+
+
+def person_forget(cfg, vault, rid):
+    """Delete the data of a person for good, in the database, its generated file and the own memory of the app. Notes, backups and the
+    trash are left to the user, the answer says where the name still stands."""
+    done = {}
+
+    def act(k):
+        L = k.db.execute("SELECT pfad, hash FROM spiegel WHERE ref_id = ?", (rid,)).fetchall()
+        done.update(privacy.forget(k, rid))
+        for x in L:                 # written by work/place out of the database, so no copy goes to the trash. A file changed by hand does
+            f = vault / x["pfad"]
+            if f.is_file() and K._hash(K.read_text(f) or "") == x["hash"]:
+                f.unlink()
+        return {"ok": True}
+    workplace.kern_write(vault, cfg, act, "Daten einer Person endgültig gelöscht")
+    find = privacy.pattern(done["words"])
+
+    def forget_in_state(st):
+        new = privacy.replace(find, done["new"], dict(st))
+        st.clear()
+        st.update(new)
+    state_update(forget_in_state)
+    skip = vault / neu.trash_rel(cfg)
+    notes = [f for f in vault.rglob("*.md") if not c.inside(skip, f) and find.search(K.read_text(f) or "")]
+    return {"ok": True, "new": done["new"], "documents": done["frozen"], "notes": len(notes), "paths": [f.relative_to(vault).as_posix() for f in notes[:12]]}
 
 
 def kern_status(cfg):
@@ -6982,6 +7016,10 @@ def kern_do(cfg, req):
         rid = str(req.get("id"))
         lab = "Gelöscht: " + (workplace.kern_read(vault, lambda k: k.name_of(typ, rid)) or rid)
         return workplace.kern_write(vault, cfg, lambda k: k.delete(typ, rid, lab) or {"ok": True}, lab)
+    if op == "forget" and typ == "person":
+        return person_forget(cfg, vault, str(req.get("id")))
+    if op == "former_remove" and typ == "person":       # an employer that never was one
+        return workplace.kern_write(vault, cfg, lambda k: k.frueher_weg(str(req.get("id")), str(req.get("entry"))) or {"ok": True})
     if op == "restore":
         return workplace.kern_write(vault, cfg, lambda k: k.restore(typ, str(req.get("id"))) or {"ok": True})
     if op == "undo":
@@ -8310,7 +8348,7 @@ def claude_open(prompt, target):
 def zusage_change(vault, req, today):
     target = req.get("target")
 
-    def fn(line):
+    def changed(line):
         m = c.ZUSAGE_RE.match(line)
         if not m and re.match(r"^\s*[-*]\s+\[.\]\s", line) and "#zusage" in line:
             if target in ("plus7", "tomorrow", "week"):      # bei einer Zusage zählt die Frist: sie rückt mit
@@ -8337,7 +8375,7 @@ def zusage_change(vault, req, today):
             parts.insert(1, "bis " + ds)
             return " · ".join(parts)
         raise c.Conflict("Unbekanntes Ziel")
-    return c.modify_line(vault, req["path"], int(req["line"]), req["raw"], fn)
+    return c.modify_line(vault, req["path"], int(req["line"]), req["raw"], changed)
 
 
 def settings_view():
@@ -8939,14 +8977,12 @@ class Handler(c.Handler):
             if path == "/api/v2/trash":
                 cfg = load_cfg()
                 return self.send(200, json.dumps({"items": neu.trash_list(Path(cfg["vault_path"]), cfg, 1000), "dir": neu.trash_rel(cfg)}, ensure_ascii=False))
-            if path in ("/api/v2/office/pdf", "/api/v2/office/seite"):
+            if path == "/api/v2/office/seite":
                 cfg = load_cfg()
                 if (q.get("t") or [""])[0] != FILE_TOKEN:
                     return self.send(403, json.dumps({"error": "nicht erlaubt"}))
                 try:
                     pdf, k = office.preview_pdf(Path(cfg["vault_path"]), (q.get("rel") or [""])[0])
-                    if path.endswith("/pdf"):
-                        return self.send(200, pdf.read_bytes(), "application/pdf")
                     return self.send(200, office.page_png(pdf, k, int((q.get("nr") or ["1"])[0]), int((q.get("w") or ["480"])[0])), "image/png")
                 except (c.Conflict, ValueError) as ex:
                     return self.send(404, json.dumps({"error": str(ex)}, ensure_ascii=False))
@@ -9124,13 +9160,6 @@ class Handler(c.Handler):
                 state_update(lambda st: st.get("prep_fail", {}).pop(ev_key(e), None))
                 enqueue("prep", {"event": {k: e.get(k) for k in ("start", "end", "title", "loc", "project", "persons")},
                                  "renew": bool(req.get("renew"))}, front=True)
-                return ok({"queue": len(_queue)})
-            if path == "/api/prep/day":
-                d = req.get("date", "")
-                if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", d):
-                    raise c.Conflict("Datum ungültig")
-                state_update(lambda st: st.__setitem__("force_days", sorted(set(st.get("force_days", []) + [d]))[-10:]))
-                tick_preps(dict(cfg, app=dict(cfg["app"], prep_from="00:00", prep_until="23:59")), _ui["data"], dt.datetime.now())
                 return ok({"queue": len(_queue)})
             if path == "/api/routine/run":
                 nm = req.get("name")
@@ -9464,8 +9493,6 @@ class Handler(c.Handler):
                 return ok(vs_set(cfg, req))
             if path == "/api/v2/vorschlag/regionen":
                 return ok(vs_regionen(cfg, web=req.get("web", True) is not False))
-            if path == "/api/v2/vorschlag/kontakte":
-                return ok({"ok": True, "n": vs_linkedin(cfg)})
             if path == "/api/v2/aktiv":
                 return ok(aktiv_view(cfg))
             if path == "/api/v2/hinweis":
@@ -9522,9 +9549,6 @@ class Handler(c.Handler):
                 return ok(check_fix(load_cfg(), req))
             if path == "/api/v3/picture":    # Fenster „Projektbild“
                 return ok(picture_get(load_cfg(), str(req.get("project") or "")))
-            if path == "/api/v2/kunde/people":
-                cfg = load_cfg()
-                return ok(workplace.kunde_people(Path(cfg["vault_path"]), str(req.get("kunde") or ""), cfg.get("self_names") or []))
             if path == "/api/v2/werk/info":
                 return ok({"tpl": vorlagen.status(vault, cfg, str(req.get("kunde") or "")),
                            "sources": werk_sources(cfg, str(req.get("kunde") or ""), str(req.get("project_dir") or "")),

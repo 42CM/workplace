@@ -17,7 +17,6 @@ PAGE_NAMES = ("Controlling", "Auftrag")         # name in the menu and name of t
 PAGE_NAMES_EN = ("Controlling", "Contract")
 KINDS = {"fixed": "Festpreis", "packages": "Nach Paketen", "time": "Nach Aufwand", "framework": "Rahmenvertrag"}
 STEPS = {"offer": "Angebot", "order": "Beauftragt", "delivery": "In Arbeit", "acceptance": "Abgenommen", "closed": "Abgeschlossen"}      # of call-offs; "tender" and "invoice" come from older versions
-TENDER_KINDS = {"direct": "Direktauftrag", "negotiated": "Verhandlungsvergabe", "restricted": "Beschränkte Ausschreibung", "open": "Öffentliche Ausschreibung", "eu": "EU-weites Verfahren", "framework": "Abruf aus Rahmenvertrag"}
 BY_FIXED_PRICE = ("fixed", "packages")
 START_ID = "start-"         # rates of that contract, numbered as in START_RATES
 BLANK = "main"              # stands for the main contract as long as there is no record, see blank()

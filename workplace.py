@@ -1572,7 +1572,10 @@ def _sync_projects(vault, cfg, k, b, notes):
                     continue
                 k.db.execute("UPDATE projekt SET notiz_pfad = ? WHERE id = ?", (rel, r["id"]))      # gehört zum Anlegen, kein eigener Eintrag
             else:
-                k.delete("projekt", r["id"], SYNC_GONE + r["name"])
+                try:
+                    k.delete("projekt", r["id"], SYNC_GONE + r["name"])
+                except K.KernFehler as ex:          # booked hours and invoices keep the project
+                    notes.append({"art": "kern", "text": "Der Ordner von Projekt %s fehlt. %s Bitte den Ordner zurücklegen." % (r["name"], ex), "rel": r["notiz_pfad"]})
     for rid, paths in found.items():
         if rid and len(paths) > 1:
             notes.append({"art": "doppelt", "text": "Mehrere Projektnotizen mit derselben ID: " + ", ".join(paths), "rel": paths[1]})
@@ -1731,6 +1734,21 @@ def kern_sync(vault, cfg, k=None, label="Abgleich mit der Datenbank", persist=Tr
         if own:
             k.close()
     return notes
+
+
+def institutions_once(vault, k):
+    """Until 2.5 the file INST_FILE was read next to the database. Its names are compared once, what the
+    database does not know becomes a notice. Afterwards nothing reads the file any more."""
+    if _meta(k, "institutions_seen") is not None:
+        return
+    text = K.read_text(vault / INST_FILE()) or ""
+    body = c.frontmatter(text)[1] if text else ""
+    names = [("Person", x[0], "person") for x in c.md_table(body, "Personen") if x[0]] + [("Organisation", x[1], "organisation") for x in c.md_table(body, "Institutionen") if len(x) > 1 and x[1]]
+    new = ["%s %s" % (word, n) for word, n, t in names if not k.find(n, t)[1]]
+    if new:
+        k.hinweise_add([{"art": "kern", "text": "%d Einträge stehen nur in %s, nicht in den Kontakten: %s%s. Bitte bei Bedarf unter Kontakte anlegen, die Datei wird nicht mehr gelesen." % (
+            len(new), INST_FILE(), ", ".join(new[:15]), " und weitere" if len(new) > 15 else ""), "rel": INST_FILE()}])
+    k.db.execute("INSERT INTO meta (k, v) VALUES ('institutions_seen', ?)", (str(len(new)),))
 
 
 def kern_build(vault, cfg, apply=False):

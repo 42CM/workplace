@@ -23,7 +23,7 @@ Der Test ändert jede dieser Quellen einmal. Der neue Wert muss in allen genannt
 | Projektname | `projekt.name` | Projektseite, Angebot, Projektplan, Controlling, Rechnung, Leistungsnachweis |
 | Name des Kunden | `organisation.name` | Projektseite, Angebot, Projektplan, Controlling, Leistungsnachweis |
 | Name einer Person | `person.name` | Projektseite, Angebot, Projektplan, Leistungsnachweis |
-| Rolle im Projekt | `beteiligt.rolle` | Projektseite, Angebot, Projektplan |
+| Rolle im Projekt | `team_member.role` | Projektseite, Angebot, Projektplan |
 | Ausgangslage | `project_plan.background` | Projektseite, Angebot, Projektplan |
 | Ziel des Projekts | `project_plan.objective` | Projektseite, Angebot, Projektplan, Berichte |
 | Nicht enthalten | `project_plan.out_of_scope` | Projektseite, Angebot, Projektplan |
@@ -48,7 +48,7 @@ Der Test ändert jede dieser Quellen einmal. Der neue Wert muss in allen genannt
 | Logbuch | `log_entry.text` | Projektseite, Projektplan, Berichte. Der Verlauf daneben wird beim Öffnen aus der Tabelle `protokoll` gelesen (`project_log.py`) und nicht gespeichert |
 | Auswertung | `evaluation.goal_answer` | Projektseite, Projektplan, Berichte |
 | Kriterium | `criterion.text` | Projektseite |
-| Was jetzt gilt | `valid_fact.text` | Projektseite, Projektplan |
+| Was jetzt gilt | `log_entry.text`, Art „Rahmen“, „Entscheidung“ oder „Frage“ ohne `log_entry.ended_on` | Projektseite, Projektplan. Der Bereich wird aus dem Logbuch gelesen und hat keinen eigenen Speicher |
 | Stand | `current_state.text` | Projektseite |
 | Bezeichnung des Auftrags | `contract.name` | Projektseite, Controlling |
 | Auftragsnummer | `contract.order_number` | Projektseite, Rechnung, Leistungsnachweis |
@@ -97,21 +97,31 @@ Der Entwurf einer Rechnung ist kein festgehaltener Stand. Bezeichnung und Umsatz
 | Sätze, Zahlungsziel, Rundung und weitere Startwerte | `config.json`, Einstellungen › Controlling | Startwert beim Anlegen, danach gilt der Wert im Projekt |
 | Gemeinsamer Ordner für AGB, Vorlagen und Nachweise | `config.json`, Einstellungen › Controlling › Ordner | leer heißt: der Ordner „Controlling“ neben den Projekten |
 
-## Zwei Stellen zum Bearbeiten, eine Quelle
+## Angaben zu Kontakten
 
-Diese Angaben lassen sich auch in der Notiz ändern, weil der Vault mit anderen Programmen lesbar bleiben soll. work/place gleicht beide Stellen ab. Wurden beide seit dem letzten Abgleich verschieden geändert, gilt die genannte Quelle.
+| Angabe | Quelle | Ausgaben |
+|---|---|---|
+| Name einer Person oder Organisation | `person.name`, `organisation.name` | Kontakte, Projektseite, Dateien unter `Personen/` und `Organisationen/` |
+| Weitere Schreibweise eines Namens | `alias.name` mit `alias.kind` = `name` | Erkennung in Terminen, Notizen und Diktaten |
+| Stichwort, an dem ein Termin zu einem Projekt erkannt wird | `alias.name` mit `alias.kind` = `keyword` | Zuordnung von Terminen |
+| Arbeitgeber mit Zeitraum | `zugehoerig.organisation_id`, `starts_on`, `ends_on`, der aktuelle mit `main` | Kontakte, Projektseite, Personendatei |
+| Funktion bei einer Organisation | `zugehoerig.funktion` | Kontakte, Projektseite, Personendatei |
+| Wer am Projekt beteiligt ist | `team_member` mit Rolle und Zeitraum | Projektseite, Kontakte, Kopf der Projektnotiz |
+
+Wechselt eine Person den Arbeitgeber, bekommt der bisherige Eintrag ein Ende und ein neuer kommt hinzu. Frühere Arbeitgeber bleiben sichtbar.
+
+## Notizen: was Ausgabe ist und was gelesen wird
+
+Der Kopf einer Projektnotiz, die Abschnitte „Ziel“ und „Stand“ sowie die Dateien unter `Personen/` und `Organisationen/` entstehen aus der Datenbank. work/place liest sie nicht zurück. Geändert werden diese Angaben in work/place. `Institutionen.md` liest nur noch ein Ordner ohne Datenbank.
 
 | Angabe | Quelle | Zweite Stelle |
 |---|---|---|
-| Ziel des Projekts | `project_plan.objective` | Abschnitt „Ziel“ in der Projektnotiz |
-| Stand | Abschnitt „Stand“ in der Projektnotiz | `current_state` hält jeden Wortlaut mit seinem Tag fest, daraus entsteht der Verlauf |
 | Text, Frist und Haken einer Aufgabe | Zeile in der Notiz | `aufgabe` in der Datenbank |
-| Kunde, Status und Beteiligte im Kopf der Projektnotiz | Datenbank | Kopf der Notiz |
 
-Der Vermerk „intern“ oder „privat“ steht nur im Kopf der Projektnotiz.
+Der Vermerk „intern“ oder „privat“ steht nur im Kopf der Projektnotiz. Freier Text steht nur in der Notiz.
 
 „Heute“, Board, „Nach Datum“, „Nach Kunden“ und „Nach Projekten“ lesen alle aus derselben Funktion `allTasks()` in `web/cockpit.html`. Eine Ansicht ordnet nur und speichert keine eigene Liste.
 
-## Spalten älterer Versionen
+## Umzug älterer Datenbanken
 
-Diese Spalten bleiben, damit eine ältere Version die Datenbank noch öffnen kann. work/place schreibt dort nichts Neues hinein und liest sie nicht: `work_package.strand`, `picture_entry.strand`, `team_member.role`, `project_plan.contract_type`, `project_plan.expenses_cents`, `project_plan.cap_cents`, `project_plan.vat_percent`, `project_plan.order_number`, `project_plan.funding_code`, `project_plan.offer_number`, `project_plan.offer_date`, `project_plan.offer_valid_until`, `project_plan.offer_hide`, `project_plan.offer_template`, `project_plan.billing_type`, `project_plan.day_rate_cents`. `time_entry.days` wird für 2.3.0 mitgeschrieben und nicht gelesen.
+`upgrade.py` ordnet eine Datenbank aus einer älteren Version einmal um. Vorher entsteht unter `System/` eine vollständige Kopie. Felder und Tabellen, die dabei wegfallen, gibt es danach nicht mehr. Eine ältere Version öffnet die neue Datenbank nicht und verändert sie nicht.

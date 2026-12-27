@@ -56,7 +56,7 @@ def _show(k, table, field, x):
     if field == "projekt_id":
         return k.name_of("projekt", x), False
     if field.endswith("_id") and field != "bill_vat_id" or field == "collected_by":
-        return k.name_of("person", x), False
+        return k.name_of("person", x, deleted=True), False
     if field == "phase":
         return x, True
     if field.endswith("_cents") or field == "cents":
@@ -80,7 +80,7 @@ def _show(k, table, field, x):
 
 
 def _title(k, table, row):
-    return P._line(k.name_of("person", row["person_id"]) if table in ("team_member", "beteiligt") else row.get("name") or row.get("text"), 80)
+    return P._line(k.name_of("person", row["person_id"], deleted=True) if table in ("team_member", "beteiligt") else row.get("name") or row.get("text"), 80)
 
 
 def _changes(k, table, old, new):

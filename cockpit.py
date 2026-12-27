@@ -1872,6 +1872,9 @@ def md_table(body, heading):
 
 
 def load_institutions(vault: Path):
+    """Institutions and people of an older folder without a database. With a database they stand there and nowhere else."""
+    if WORKPLACE and (vault / "System" / "kern.db").is_file():
+        return {"path": None, "inst": {}, "people": {}}
     text = read(vault / PATHS["cockpit"] / "Institutionen.md")
     if not text:
         return {"path": None, "inst": {}, "people": {}}

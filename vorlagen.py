@@ -21,7 +21,6 @@ KINDS = {
     "angebot": ("Angebot", "docx", "ein Angebot als Word-Dokument (.docx)"),
     "memo": ("Kurzpapier / Memo", "docx", "ein kurzes Papier als Word-Dokument (.docx), höchstens zwei Seiten"),
 }
-ROLE_FOR = {"praesentation": "ppt", "konzept": "konzept", "brief": "brief", "protokoll": "protokoll", "angebot": "konzept", "memo": "konzept"}
 
 
 def own_dir(vault: Path, cfg):

@@ -8,7 +8,7 @@
 ## Regeln
 - Du arbeitest im Obsidian-Vault `{{VAULT}}`. Gibt es im Vault eine `CLAUDE.md`, lies sie zuerst und halte dich an die Regeln dort. Immer gilt: Datei frisch lesen, nur gezielt ändern, nichts löschen, was {{VORNAME}} selbst geschrieben hat.
 - Schreibe nach {{SCHREIBSTIL}}: Deutsch, direkt, aktive Sätze, keine Gedankenstriche als Satztrenner, keine Floskeln.
-- Verschriftung per Sprache macht Fehler bei Namen und Fachbegriffen. Korrigiere Namen anhand von `{{COCKPIT}}/Institutionen.md`, Projektnotizen und früheren Daily Notes. Bist du unsicher, markiere die Stelle mit ⚠️ und dem Hinweis „Schreibweise aus dem Diktat, bitte prüfen“.
+- Verschriftung per Sprache macht Fehler bei Namen und Fachbegriffen. Korrigiere Namen anhand von {{KONTAKTE}}, Projektnotizen und früheren Daily Notes. Bist du unsicher, markiere die Stelle mit ⚠️ und dem Hinweis „Schreibweise aus dem Diktat, bitte prüfen“.
 
 ## Schritte
 1. Lies die Daily Note `{{PFAD}}` und darin den Abschnitt `## Diktat {{ZEIT}}`.

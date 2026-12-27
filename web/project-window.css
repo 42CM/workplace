@@ -15,7 +15,7 @@ h1,h2,h3,p,ul,ol,dl,dd{margin:0;padding:0}ul,ol{list-style:none}button,input,tex
 button{cursor:pointer;background:none;border:0;border-radius:9px;min-height:38px;padding:6px 13px;font-weight:600}button:disabled{opacity:.5;cursor:default}
 :focus-visible{outline:3px solid color-mix(in srgb,var(--ui) 65%,#fff);outline-offset:2px}
 small,.s{font-size:13.5px;color:var(--mut);font-weight:400}.mis{color:var(--warn);font-weight:600}
-.bt{border:1px solid var(--line);background:#fff;color:var(--ui)}.bt:hover:not(:disabled){background:var(--uis)}.pri{background:var(--ui);color:#fff}.pri:hover{filter:brightness(.88)}
+.bt{border:1px solid var(--line);background:#fff;color:var(--ui)}.bt:hover:not(:disabled,.on){background:var(--uis)}.pri{background:var(--ui);color:#fff}.pri:hover{filter:brightness(.88)}
 .mic{background:var(--red);color:#fff}.mic:hover{background:#9f1d24}.del{color:var(--red)}.lk{color:var(--ui);padding:4px 8px;min-height:32px}.lk:hover{background:var(--uis)}
 /* Kopf */
 #head{display:flex;align-items:center;gap:8px 12px;flex-wrap:wrap;padding:14px 24px 12px}#head h1{font-size:22px;line-height:1.25;letter-spacing:-.01em}#head .nm{margin-right:auto}#head .nm small{display:block}

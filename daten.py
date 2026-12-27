@@ -364,7 +364,7 @@ class Index:
     def _scan_body(self, it):
         # Schnellprüfungen vor den regulären Ausdrücken: die meisten Zeilen sind Fließtext (Neuaufbau schneller)
         lines = it["body"].split("\n")
-        head, head_link, sec, section = "", None, None, None
+        head, head_link, section = "", None, None
         in_log, seen, code = False, set(), False
         for i, line in enumerate(lines):
             no = i + it["off"]

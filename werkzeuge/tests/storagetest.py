@@ -5,7 +5,6 @@
 
 outputs     changes every source once and compares all outputs: the new value arrives everywhere, the old one is gone everywhere
 one_field   looks for the new value in the whole database: it stands in one cell (the log keeps old states and does not count)
-no_reader   writes into columns that only older versions of the app use: no output changes
 decided     every column of the project tables is either a source in SOURCES or listed below with its reason
 documented  every source stands in docs/storage.md
 frozen      a sent offer, agreed rates and an issued invoice keep what they said when the source changes
