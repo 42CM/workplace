@@ -30,6 +30,13 @@ Eng begrenzt und mit Sicherungskopie: Aufgaben abhaken, verschieben oder ins Arc
 
 work/place ist kostenlos und wird ohne Gewähr bereitgestellt. Es gibt keinen Support. Die Nutzung geschieht auf eigene Verantwortung. Soweit gesetzlich zulässig, haftet der Herausgeber nicht für Schäden oder Datenverluste. Bitte sichere deine Daten selbst. Mehr unter „Rechtliche Hinweise“. Lizenz: EUPL-1.2 (Datei LICENSE). Die ausführliche Version steht in der README und im Handbuch.
 
+## Neu in 2.5.1
+
+Zwei kleine Verbesserungen an der Projektseite.
+
+- **Favoriten und Projekt getrennt:** Die Projektwahl mit den Favoriten steht in einer eigenen Leiste, darunter folgt das geöffnete Projekt.
+- **Hinweistexte in einer Zeile:** Kurze Erklärungen über den Seiten, zum Beispiel bei „Stränge“, nutzen die ganze Breite und brechen seltener um.
+
 ## Neu in 2.5.0
 
 Die Projektseite ist neu geordnet: Alle Projekte sind sichtbar, jede Seite hat ihre Knöpfe zum Einsprechen und für die KI, und das Logbuch schreibt mit.
