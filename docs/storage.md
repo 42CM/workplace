@@ -12,6 +12,8 @@
 
 Wer eine neue Spalte anlegt, trägt sie in `werkzeuge/tests/storagetest.py` ein: als Quelle mit allen Ausgaben (dann auch in die Tabelle hier) oder mit dem Grund, warum sie keine ist. Ohne Eintrag schlägt der Test fehl.
 
+Der Datenkatalog `werkzeuge/data_catalog.json` führt alle Felder der Datenbank, auch Kontakte, Termine und Aufgaben, dazu die Einträge in `state.json`, die Einstellungen und die Dateien im Datenordner. Je Eintrag nennt er die Bedeutung und was damit geplant ist: bleibt (`keep`), zieht um (`move`) oder entfällt (`drop`). `werkzeuge/catalog_check.py` vergleicht ihn mit dem Programm und weist jede Abweichung zurück. Änderungen am Datenkatalog gibt der Inhaber frei.
+
 ## Angaben zum Projekt
 
 Der Test ändert jede dieser Quellen einmal. Der neue Wert muss in allen genannten Ausgaben stehen, der alte darf in keiner mehr stehen, und der neue Wert darf in der Datenbank nur in diesem einen Feld vorkommen.

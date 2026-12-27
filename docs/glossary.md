@@ -120,6 +120,7 @@ The rule covers names only. Interface texts are still needed in German and Engli
 | `web/handbuch/` | images for the manual |
 | `werkzeuge/` | tools: privacy check, demo data, tests |
 | `werkzeuge/datenschutz_pruefung.py` | privacy check |
+| `werkzeuge/catalog_check.py`, `data_catalog.json` | data catalog: every value with its meaning and its one place |
 | `werkzeuge/tests/regeltest.py` | rule tests |
 | `werkzeuge/tests/teststand.py` | test bench: starts the app on a throwaway copy |
 | `website/bauen.py` | build: generates the website |
