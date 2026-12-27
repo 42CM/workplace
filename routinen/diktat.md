@@ -19,6 +19,6 @@
    > …
    ```
 3. Ergänze im Frontmatter `kontakte:` um alle genannten Personen (ohne {{VORNAME}} selbst) und `tags:` wie in den übrigen Daily Notes üblich. Bei Vorträgen, Workshops oder Keynotes durch {{VORNAME}} setze den Tag `vortrag` sowie `veranstaltung:` und `ort:` ins Frontmatter.
-4. Übertrage das Wichtige in die Projekte: neue Aufgaben, Zusagen, Entscheidungen und Kontakte kommen verdichtet in die betroffene Projektdatei. Zieldatei vorher frisch lesen, nur ergänzen.
+4. Übertrage das Wichtige in die Projekte: neue Aufgaben, Zusagen, Erkenntnisse und Entscheidungen kommen verdichtet in die betroffene Projektdatei. Zieldatei vorher frisch lesen, nur ergänzen.
 5. Hänge an `{{BRIEFINGS}}/Protokoll Routinen.md` eine Zeile an: `- JJJJ-MM-TT HH:MM · Diktat eingeordnet: <Datum der Daily Note> (<betroffene Projekte>)`.
 6. Antworte in zwei Sätzen, was du eingeordnet hast.

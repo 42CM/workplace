@@ -1569,6 +1569,8 @@ def routine_prompt(name):
         tpl = tpl.replace("`%s`" % workplace.INST_FILE(), vals["KONTAKTE"])
     if name in task_split.JOBS:         # hier und nicht in der Datei, damit es auch für eigene Versionen im Datenordner gilt
         tpl = tpl.rstrip() + task_split.RULE + (task_split.RULE_COMMITMENTS if name == "morgenbriefing" else "")
+    if name in workplace.HEAD_JOBS and c.WORKPLACE:
+        tpl = tpl.rstrip() + workplace.HEAD_RULE
     return tpl
 
 

@@ -660,6 +660,9 @@ def _():
     ki("aendern", "projekt", "Förderantrag", json.dumps({"phase": "Beauftragt"}))
     ki("beteiligen", "Förderantrag", "Mira Probe")
     ki("neu", "termin", json.dumps({"titel": "Termin der KI", "beginn": tag(2) + "T16:00", "projekt": "Förderantrag", "teilnehmende": "Mira Probe"}, ensure_ascii=False))
+    ki("plan", "neu", "Förderantrag", "project_plan", json.dumps({"objective": "Antrag ist bewilligt"}))
+    ki("stand", "Förderantrag", "Unterlagen liegen vor")
+    ist("Ziel und Stand stehen in der Notiz", [x in lies(zeile("projekt", "Förderantrag")["notiz_pfad"]) for x in ("Antrag ist bewilligt", "Unterlagen liegen vor")], [True, True])
     ist("Protokoll nennt die KI", any(x["quelle"] == "claude" and "Mira Probe" in x["text"] for x in post("/api/v3/kern/status")["protokoll"]), True)
     ist("Termin auf der Karte der Person", any("Termin der KI" in (x["name"] or "") for x in post("/api/v3/person", name="Mira Probe")["termine"]), True)
 
@@ -1051,7 +1054,7 @@ def _():
 
 @fall("Radar und Themen: Aufgabe aus einem Fund, Region")
 def _():
-    post("/api/v2/radar/task", text="Aufgabe aus dem Radar", project="Förderantrag"); post("/api/v2/radar/task", text="Radar ohne Projekt", project="")
+    post("/api/v2/radar/task", text="Aufgabe aus dem Radar", project="Förderantrag"); post("/api/v2/radar/task", text="Radar ohne Projekt", project=""); ui(True)      # the project follows with the next reading of the notes
     ist("Projekt", (zeile("aufgabe", "Aufgabe aus dem Radar") or {}).get("projekt"), "Förderantrag")
     post("/api/v2/radar/region", items=[{"org": "Kreis Probe Nord", "region": "Niedersachsen"}])
     ist("Region", zeile("organisation", "Kreis Probe Nord")["region"], "Niedersachsen")

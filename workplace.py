@@ -1595,6 +1595,14 @@ def _head_vals(phase, kunde, bet):
 
 # Projektnotiz und Datenbank: Kopf, Ziel und Stand gelten aus der Datenbank, die Notiz zeigt sie nur. Gelesen werden sie genau
 # einmal, wenn work/place eine Notiz zum ersten Mal sieht oder die Datenbank auf 2.6.0 umgezogen ist.
+# Added to every job that writes into project notes, also to own versions in the data folder.
+HEAD_JOBS = {"diktat", "sprachnotizen", "eingang"}
+HEAD_RULE = """
+
+## Status, Beteiligte, Ziel und Stand eines Projekts (gilt immer, auch wenn oben oder in CLAUDE.md etwas anderes steht)
+- Diese Angaben stehen in der Datenbank von work/place, die Projektnotiz zeigt sie nur an. Ändere in Projektnotizen weder den Kopf noch die Pinnwand (Ziel, Stand) und trage dort keine Kontakte oder Statusänderungen nach.
+- Nennt die Quelle einen neuen Status, ein neues Ziel, einen neuen Stand oder neue Beteiligte, schreib je Angabe eine Zeile ohne Kästchen in die Daily Note unter `## Unklar (bitte prüfen)`: `- In work/place eintragen: [[<Projekt-Hauptnotiz>]], <Angabe>: <neuer Wert>`.
+- Aufgaben, Erkenntnisse und Entscheidungen kommen weiter in die Projektnotiz."""
 NOTE_WORDS = {"phase": "Status", "kunde": "Kunde", "beteiligte": "Beteiligte", "ziel": "Ziel", "stand": "Stand"}
 
 

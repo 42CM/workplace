@@ -2886,6 +2886,21 @@ class TaskSplit(unittest.TestCase):
         self.assertNotIn("Teile vorhandene Einträge", server.routine_prompt("diktat"))
         self.assertNotIn("Eine Aufgabe je Zeile", server.routine_prompt("wochenabschluss"))
 
+    def test_jobs_leave_the_head_of_project_notes_alone(self):
+        own, was, load, cfg = server.DATA_DIR / "routinen", c.WORKPLACE, server.load_cfg, server.load_cfg()
+        own.mkdir(parents=True, exist_ok=True)
+        (own / "sprachnotizen.md").write_text("Statusänderungen in die Projektnotiz", encoding="utf-8")
+        server.load_cfg = lambda: cfg          # the real one sets c.WORKPLACE from the settings
+        try:
+            c.WORKPLACE = True
+            with_database = [server.routine_prompt(n) for n in ("sprachnotizen", "diktat", "morgenbriefing")]
+            c.WORKPLACE = False
+            without = server.routine_prompt("sprachnotizen")
+        finally:
+            c.WORKPLACE, server.load_cfg = was, load
+            (own / "sprachnotizen.md").unlink()
+        self.assertEqual([server.workplace.HEAD_RULE.strip() in t for t in with_database + [without]], [True, True, False, False])
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=1)

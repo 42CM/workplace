@@ -41,6 +41,7 @@ Projekte und Kontakte sind in der Datenbank neu geordnet: Jede Angabe steht nur 
 - **Daten einer Person löschen:** „Daten endgültig löschen …“ entfernt Name und Kontaktdaten aus der Datenbank und nennt die Notizen, in denen der Name noch steht.
 - **Projekte mit Stunden oder Rechnungen bleiben erhalten:** Sie lassen sich nicht löschen. Mit dem Status „Abgeschlossen“ verschwinden sie aus den laufenden Projekten.
 - **Ziel, Stand und Projektkopf nur in work/place ändern:** Die Notiz zeigt sie weiter an. Änderst du sie dort von Hand, gilt der Wert aus work/place, deine Version liegt im Papierkorb. Institutionen.md wird mit Datenbank nicht mehr gelesen.
+- **Neuer Status aus Diktat und Sprachnotiz:** Nennst du beim Einsprechen einen neuen Status, Stand oder Beteiligte, steht das in der Daily Note unter „Unklar (bitte prüfen)“, damit du es in work/place einträgst. Das gilt auch für eigene Aufträge im Datenordner.
 - **Entfallen:** Die Kurzfassung einer Änderung als Word und die Felder für zusätzliche Tage und Preis im Logbuch. Dafür gibt es den Änderungsantrag.
 - **Besser lesbar:** Schwache Kontraste in mehreren Design-Sets und im Spickzettel sind behoben, dazu fehlende englische Texte.
 

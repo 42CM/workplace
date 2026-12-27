@@ -23,6 +23,7 @@ Kommandozeile (für Claude und zum Prüfen):
   python kern.py <Workplace-Ordner> plan neu <Projekt> <Bereich> '<JSON>'
   python kern.py <Workplace-Ordner> plan aendern <Projekt> <Bereich> <ID> '<JSON>'
   python kern.py <Workplace-Ordner> plan loeschen <Projekt> <Bereich> <ID>
+  python kern.py <Workplace-Ordner> stand <Projekt> '<Text>'         neuer Stand, der bisherige bleibt mit seinem Datum erhalten
   python kern.py <Workplace-Ordner> protokoll
   python kern.py <Workplace-Ordner> spiegeln
   python kern.py <Workplace-Ordner> pruefen
@@ -2026,6 +2027,8 @@ Auch der Projektplan steht in der Datenbank (Auftrag, Ziele, Meilensteine, Arbei
 {py} "{kern}" "{root}" plan neu "Projekt" work_package '{{"name": "…", "result": "…", "responsible_id": "Vorname Nachname", "planned_days": 3, "ends_on": "2027-01-29"}}'
 {py} "{kern}" "{root}" plan aendern "Projekt" work_package pkg-… '{{"status": "done"}}'
 {py} "{kern}" "{root}" plan loeschen "Projekt" work_package pkg-…
+{py} "{kern}" "{root}" plan neu "Projekt" project_plan '{{"objective": "Ziel des Projekts in einem Satz"}}'
+{py} "{kern}" "{root}" stand "Projekt" "Wo das Projekt gerade steht"
 ```
 
 Die IDs zeigt `plan zeigen`. Bereiche und Felder: {plan}
@@ -2124,6 +2127,8 @@ def main(argv):
                 neu_ = rest[0] == "neu"
                 rid = project_plan.save(k, rest[1], rest[2], _arg_json(rest[3 if neu_ else 4]), None if neu_ else rest[3])
                 print("angelegt" if neu_ else "geändert", rid)
+        elif cmd == "stand" and len(rest) == 2 and rest[1].strip():
+            print("ok" if project_plan.set_state(k, project_plan.project_id(k, rest[0]), rest[1], source="claude") else "unverändert")
         elif cmd == "protokoll":
             for r in k.protokoll(50):
                 print("%(nr)s\t%(zeit)s\t%(quelle)s\t%(aktion)s\t%(text)s" % r)
@@ -2133,7 +2138,7 @@ def main(argv):
         elif cmd != "spiegeln":
             print(__doc__)
             return 2
-        if cmd in ("neu", "aendern", "beteiligen", "zuordnen", "zusammenfuehren", "loeschen", "spiegeln") or (cmd == "plan" and rest[0] != "zeigen"):
+        if cmd in ("neu", "aendern", "beteiligen", "zuordnen", "zusammenfuehren", "loeschen", "stand", "spiegeln") or (cmd == "plan" and rest[0] != "zeigen"):
             for n in k.mirror(trash=None):      # nichts wegräumen: das macht die App mit ihrem Papierkorb
                 print("Hinweis:", n["text"])
         return 0
