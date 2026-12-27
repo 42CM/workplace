@@ -968,8 +968,6 @@ def parse_ics(text, win_start, win_end):
     return events
 
 
-
-
 # ----------------------------------------------------------------- Outlook auf dem PC: Kategorien (Farben)
 # Der veröffentlichte Kalender liefert keine Kategorien. Das klassische Outlook auf diesem Rechner kennt sie.
 # Gelesen wird nur, wenn Outlook schon läuft (es wird nie gestartet), und nur lesend.

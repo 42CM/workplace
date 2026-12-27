@@ -622,7 +622,7 @@ class Kern:
             "SELECT z.organisation_id, o.name, z.funktion FROM zugehoerig z JOIN organisation o ON o.id = z.organisation_id "
             "WHERE z.person_id = ? AND z.main = 0 AND z.ends_on IS NULL AND o.geloescht IS NULL ORDER BY o.name COLLATE NOCASE", (pid,))]
 
-    def frueher_bei(self, pid):
+    def former_of(self, pid):
         """Frühere Arbeitgeber einer Person mit Zeitraum, der jüngste zuerst."""
         return [dict(r) for r in self.db.execute("SELECT z.id, o.name AS organisation, z.funktion, z.starts_on, z.ends_on FROM zugehoerig z LEFT JOIN organisation o ON o.id = z.organisation_id "
                                                  "WHERE z.person_id = ? AND z.ends_on IS NOT NULL ORDER BY z.ends_on DESC, z.id", (pid,))]
@@ -972,7 +972,7 @@ class Kern:
                 self.db.execute("INSERT INTO zugehoerig (id, person_id, organisation_id, funktion, main, starts_on) VALUES (?,?,?,?,?,?)",
                                 (project_basics.new_id("bel"), rid, o, f, main, today if main and moved else None))
 
-    def frueher_weg(self, rid, zid):
+    def former_remove(self, rid, zid):
         """Einen früheren Arbeitgeber aus der Liste nehmen, weil er nie einer war."""
         with _lock, self._tx():
             old = self._snapshot("person", rid)

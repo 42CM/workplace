@@ -397,11 +397,12 @@ def _():
 @fall("Kontakte: früherer Arbeitgeber, Eintrag entfernen, Daten endgültig löschen")
 def _():
     do("save", typ="person", data={"name": "Fiona Probe", "organisation": "Stadt Beispielhausen", "funktion": "Leitung"})
+    k = sqlite3.connect(V / "System" / "kern.db"); k.execute("UPDATE person SET erstellt = ? WHERE name = 'Fiona Probe'", (tag(-9),)); k.commit(); k.close()      # am selben Tag wäre es eine Korrektur
     post("/api/v3/person/save", name="Fiona Probe", funktion="Beratung", organisation="Landkreis Beispiel")
     p = post("/api/v3/person", name="Fiona Probe")
     ist("früher", [(x["organisation"], x["funktion"], x["ends_on"]) for x in p["former"]], [("Stadt Beispielhausen", "Leitung", tag(0))])
     do("former_remove", typ="person", id=p["id"], entry=p["former"][0]["id"]); ist("entfernt", post("/api/v3/person", name="Fiona Probe")["former"], [])
-    n = V / "03 Projekte" / "Probenotiz.md"; n.write_text("Gespräch mit [[Fiona Probe]]\n", encoding="utf-8")
+    n = V / "Projekte" / "Probenotiz.md"; n.write_text("Gespräch mit [[Fiona Probe]]\n", encoding="utf-8")
     x = do("forget", typ="person", id=p["id"]); n.unlink()
     ist("Name weg, Notiz genannt", (zeile("person", "Fiona Probe"), x["new"].startswith("Gelöschte Person"), "Probenotiz" in str(x["paths"]), list((V / "Personen").glob("Fiona Probe*"))), (None, True, True, []))
 

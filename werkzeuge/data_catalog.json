@@ -1,6 +1,6 @@
 {
  "about": "Datenkatalog von work/place: jede Angabe mit Bedeutung und einzigem Ort. Geprüft von werkzeuge/catalog_check.py. Änderungen nur mit Freigabe des Inhabers.",
- "baseline": {"version": "2.5.0", "fields": 547},
+ "baseline": {"version": "2.6.0", "fields": 498},
  "approval": {"date": "2026-12-27", "what": "Inhaber am 27.12.2026: Auf die Frage „Darf die neue Seite ‚Heute‘ in main, und der Fokus-Satz aus dem Datenkatalog?“ hat er „Ja, beides“ gewählt. focus und focus_ref entfallen, focus_off heißt „von Hand abgehakte Vorbereitungen“.", "fingerprint": "77bd3252b9e9c979"},
  "tables": {
   "absence": {
@@ -881,5 +881,5 @@
   "Abgleich Aufgabentext": {"pattern": "\\bmerge_task\\b", "most": 3, "ends": "Fundament Teil 2"},
   "Betrieb ohne Datenbank": {"pattern": "\\bnot (?:c\\.|cockpit\\.)?WORKPLACE\\b", "most": 9, "ends": "nach Fundament Teil 2"}
  },
- "unused": ["office.py:converter_name"]
+ "unused": []
 }

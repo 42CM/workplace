@@ -452,13 +452,13 @@ class Kontakte(unittest.TestCase):
         self.k.db.execute("UPDATE zugehoerig SET starts_on = '2026-01-05'")
         self.k.save("person", {"organisation": "Stadtwerke Beispiel", "funktion": "Vorstand"}, self.p)
         today = dt.date.today().isoformat()
-        F = self.k.frueher_bei(self.p)
+        F = self.k.former_of(self.p)
         self.assertEqual([(x["organisation"], x["funktion"], x["starts_on"], x["ends_on"]) for x in F], [("Stadt Musterstadt", "Amtsleitung", "2026-01-05", today)])
         self.assertEqual((self.sicht()["organisation"], self.k.users("organisation", self.k.find("Stadt Musterstadt")[1]["id"])), ("Stadtwerke Beispiel", []))
-        self.k.frueher_weg(self.p, F[0]["id"])
-        self.assertEqual(self.k.frueher_bei(self.p), [])
+        self.k.former_remove(self.p, F[0]["id"])
+        self.assertEqual(self.k.former_of(self.p), [])
         self.k.undo(self.k.protokoll(1)[0]["nr"])
-        self.assertEqual(len(self.k.frueher_bei(self.p)), 1)
+        self.assertEqual(len(self.k.former_of(self.p)), 1)
 
     def test_data_of_a_person_deleted_for_good(self):
         """GDPR: no table holds the name or the address any more, only the entry without a name stays, and it cannot come back."""

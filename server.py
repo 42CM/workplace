@@ -4798,7 +4798,8 @@ def person_merge(cfg, weg, bleibt):
     def act(k):
         rid = k.zusammenfuehren(weg, bleibt)
         return {"ok": True, "id": rid, "name": k.get("person", rid)["name"], "nr": k.db.execute("SELECT max(nr) FROM protokoll").fetchone()[0]}
-    r = workplace.kern_write(vault, cfg, act, "Zusammengeführt: %s" % weg)
+    gone = workplace.kern_read(vault, lambda k: (k.find(weg, "person")[1] or {}).get("name")) or weg
+    r = workplace.kern_write(vault, cfg, act, "Zusammengeführt: %s" % gone)
     neben_jetzt(vault)
     _an_stale()
     log_protocol("Workplace: Kontakte zusammengeführt")
@@ -6757,7 +6758,7 @@ def person_view(cfg, name):
         raise c.Conflict("Person nicht gefunden: " + name)
     out, vault = ix.person_view(hit["rel"]), Path(cfg["vault_path"])
     if workplace.kern_on(vault):
-        out["id"], out["former"] = workplace.kern_read(vault, lambda k: next(((r["id"], k.frueher_bei(r["id"])) for r in [k.find(out["name"], "person")[1]] if r), ("", [])))
+        out["id"], out["former"] = workplace.kern_read(vault, lambda k: next(((r["id"], k.former_of(r["id"])) for r in [k.find(out["name"], "person")[1]] if r), ("", [])))
     return out
 
 
@@ -7019,7 +7020,7 @@ def kern_do(cfg, req):
     if op == "forget" and typ == "person":
         return person_forget(cfg, vault, str(req.get("id")))
     if op == "former_remove" and typ == "person":       # an employer that never was one
-        return workplace.kern_write(vault, cfg, lambda k: k.frueher_weg(str(req.get("id")), str(req.get("entry"))) or {"ok": True})
+        return workplace.kern_write(vault, cfg, lambda k: k.former_remove(str(req.get("id")), str(req.get("entry"))) or {"ok": True})
     if op == "restore":
         return workplace.kern_write(vault, cfg, lambda k: k.restore(typ, str(req.get("id"))) or {"ok": True})
     if op == "undo":

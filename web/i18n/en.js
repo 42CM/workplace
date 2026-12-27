@@ -8606,6 +8606,7 @@ window.I18N.en = {
 ["„(.+)“ hat (gebuchte Stunden|gestellte Rechnungen|gebuchte Stunden und gestellte Rechnungen) und bleibt deshalb erhalten\\. Mit dem Status „(.+)“ verschwindet es aus den laufenden Projekten\\.", "“$1” has {{$2}} and is therefore kept. With the status “{{$3}}” it disappears from the current projects."],
 ["Frühere Organisation von (.+) entfernt", "Previous organisation of $1 removed"],
 ["Suchbegriffe geändert: (.+)", "Search terms changed: $1"],
+["Zusammengeführt: (.+): (\\d+ Datei(?:en)?)", "Merged: $1: {{$2}}"],
 ["Zusammengeführt: (.+)", "Merged: $1"],
 ["Zurückgenommen \\((\\d+) Eintr(?:ag|äge)\\), (\\d+) nicht \\(seitdem geändert, die Kopie liegt im Papierkorb\\)\\.", "Undone (entries: $1), not undone: $2 (changed since, the copy is in the bin)."],
 ["Zurückgenommen \\((\\d+) Eintr(?:ag|äge)\\)\\.", "Undone (entries: $1)."],
