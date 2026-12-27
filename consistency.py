@@ -10,7 +10,6 @@ import contracts
 import invoices
 import kern as K
 import project_plan
-import project_schema as schema
 import project_status
 import strands
 import time_booking
@@ -21,7 +20,7 @@ REFERENCES = (
     ("work_package", "parent_id", "work_package", True, "name"), ("work_package", "approved_by_id", "person", True, "name"), ("milestone", "decided_by_id", "person", True, "name"),
     ("contract", "contact_id", "person", True, "name"), ("contract", "client_id", "organisation", True, "name"), ("contract", "parent_id", "contract", True, "name"), ("rate", "person_id", "person", True, "label"),
     ("log_entry", "owner_id", "person", True, "text"), ("goal", "accepted_by_id", "person", True, "text"), ("indicator", "collected_by", "person", True, "name"), ("project_plan", "contact_id", "person", True, ""),
-    ("change_request", "decided_by_id", "person", False, "title"), ("valid_fact", "strand_id", "strand", True, "text"),
+    ("change_request", "decided_by_id", "person", False, "title"), ("log_entry", "strand_id", "strand", True, "text"),
     ("time_entry", "person_id", "person", False, "activity"))
 LINKS = (("package_dependency", "package_id", "work_package"), ("package_dependency", "predecessor_id", "work_package"), ("package_task", "package_id", "work_package"),
          ("task_strand", "strand_id", "strand"), ("package_member", "package_id", "work_package"), ("goal_package", "package_id", "work_package"), ("goal_package", "goal_id", "goal"),
@@ -62,7 +61,7 @@ def run(k):
                 {"op": "release", "project": r["projekt_id"], "table": "work_package", "id": r["id"], "field": title + "_id"})
     # people who are probably one person, inside the same team
     team = {}
-    for r in _rows(k, "SELECT b.projekt_id, p.id, p.name FROM beteiligt b JOIN person p ON p.id = b.person_id WHERE p.geloescht IS NULL ORDER BY p.name"):
+    for r in _rows(k, "SELECT b.projekt_id, p.id, p.name FROM team_member b JOIN person p ON p.id = b.person_id WHERE p.geloescht IS NULL AND (b.ends_on IS NULL OR b.ends_on >= date('now', 'localtime')) ORDER BY p.name"):
         team.setdefault(r["projekt_id"], []).append(r)
     for pid, L in team.items():
         for i, a in enumerate(L):
@@ -88,9 +87,6 @@ def _bookings(k, names, live):
     for r in _rows(k, "SELECT t.*, w.projekt_id, w.name, w.contract_id FROM time_entry t JOIN work_package w ON w.id = t.package_id WHERE t.deleted IS NULL ORDER BY t.worked_on"):
         if r["projekt_id"] not in live:
             continue
-        day = contracts.minutes_per_day(k, r["package_id"])
-        if not r["minutes"] or abs(r["days"] * day - r["minutes"]) > 1:
-            out.append({"art": "buchung", "text": "%s, „%s“ am %s: Tage und Minuten passen nicht zusammen." % (names[r["projekt_id"]], r["name"], project_plan._day(r["worked_on"])), "id": r["id"], "tun": {"op": "minutes", "id": r["id"], "project": r["projekt_id"]}})
         c = contracts.of_package(k, r["package_id"])
         if r["billable"] and c and c["kind"] in ("time", "framework") and not (contracts.pick_rate(contracts.rates_of(k, c["id"]), r["person_id"], r["worked_on"], r["rate_id"]) or {}).get("cents"):
             without[r["projekt_id"]] = without.get(r["projekt_id"], 0) + 1
@@ -128,10 +124,10 @@ def _states(k, names, live):
         text = "%s: Oben im Projekt stand „%s“, beim Auftrag „%s“. Seit 2.4.0 gibt es nur noch einen Status." % (x["name"], x["phase"], x["other"]) if x["other"] else \
             "%s ist pausiert. Welchen Status das Projekt davor hatte, ist nicht mehr bekannt. Angenommen ist „%s“." % (x["name"], x["phase"])
         out.append({"art": "status", "text": text, "id": x["id"], "tun": {"op": "status", "id": x["id"], "states": [x["phase"]] + ([x["other"]] if x["other"] else [])}})
-    for m in _rows(k, "SELECT m.* FROM milestone m WHERE m.deleted IS NULL AND m.reached_on IS NOT NULL AND EXISTS (SELECT 1 FROM work_package w WHERE w.milestone_id = m.id AND w.deleted IS NULL AND w.optional = 0 AND w.status IN ('open','active'))"):
+    for m in _rows(k, "SELECT m.* FROM milestone m WHERE m.deleted IS NULL AND m.reached_on IS NOT NULL AND EXISTS (SELECT 1 FROM work_package w WHERE w.milestone_id = m.id AND w.deleted IS NULL AND w.optional = 0 AND w.status IN ('open','active','waiting'))"):
         if m["projekt_id"] in live:
             out.append({"art": "stand", "text": "%s: Der Meilenstein „%s“ gilt als erreicht, hat aber offene Pakete." % (names[m["projekt_id"]], m["name"]), "id": m["id"], "tun": {"op": "project", "id": m["projekt_id"], "name": names[m["projekt_id"]], "page": "packages"}})
-    for a in _rows(k, "SELECT a.* FROM work_package a WHERE a.deleted IS NULL AND a.status IN ('done','approved') AND EXISTS (SELECT 1 FROM work_package c WHERE c.parent_id = a.id AND c.deleted IS NULL AND c.status IN ('open','active'))"):
+    for a in _rows(k, "SELECT a.* FROM work_package a WHERE a.deleted IS NULL AND a.status IN ('done','approved') AND EXISTS (SELECT 1 FROM work_package c WHERE c.parent_id = a.id AND c.deleted IS NULL AND c.status IN ('open','active','waiting'))"):
         if a["projekt_id"] in live:
             out.append({"art": "stand", "text": "%s: „%s“ gilt als fertig, hat aber offene Unterpakete." % (names[a["projekt_id"]], a["name"]), "id": a["id"], "tun": {"op": "project", "id": a["projekt_id"], "name": names[a["projekt_id"]], "page": "packages"}})
     return out
@@ -161,7 +157,7 @@ def release(k, project, table, rid, field):
         e, r = project_plan._Edit(k), project_plan._row(k, table, key)
         if not r or project_plan._owner(k, table, r) != pid:
             raise k.Error("Eintrag nicht gefunden. Bitte neu laden.")
-        e.put(table, key, dict({field: None}, **({"strand": ""} if (table, field) == ("work_package", "strand_id") else {})))
+        e.put(table, key, {field: None})
         e.log(pid, "geändert", "Verweis auf Gelöschtes entfernt: %s" % project_plan._title(table, r))
 
 
@@ -170,14 +166,3 @@ def clear_links(k):
     with k.lock, k._tx():
         for t, col, target in LINKS:
             k.db.execute("DELETE FROM %s WHERE %s IN (SELECT id FROM %s WHERE %s IS NOT NULL)" % (t, col, target, _gone(target)))
-
-
-def fix_minutes(k, project, rid):
-    pid = project_plan.project_id(k, project)
-    with k.lock, k._tx():
-        e, r = project_plan._Edit(k), project_plan._row(k, "time_entry", {"id": rid})
-        if not r or project_plan._owner(k, "time_entry", r) != pid:
-            raise k.Error("Eintrag nicht gefunden. Bitte neu laden.")
-        day = contracts.minutes_per_day(k, r["package_id"])
-        e.put("time_entry", {"id": rid}, {"days": schema.days_of(r["minutes"], day)} if r["minutes"] else {"minutes": schema.minutes_of(r["days"], day)})
-        e.log(pid, "geändert", "Buchung berichtigt: " + (r["activity"] or project_plan._day(r["worked_on"])))

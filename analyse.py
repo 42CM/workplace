@@ -93,9 +93,9 @@ def _kern(vault):
             prj = k.rows("projekt")
             plans = project_plan.overview(k)
             rol = defaultdict(dict)
-            for r in k.db.execute("SELECT projekt_id, person_id, rolle FROM beteiligt WHERE rolle != ''"):
+            for r in k.db.execute("SELECT projekt_id, person_id, role FROM team_member WHERE role <> '' AND " + K.MEMBER):
                 if r["person_id"] in per:
-                    rol[r["projekt_id"]][per[r["person_id"]]["name"]] = r["rolle"]
+                    rol[r["projekt_id"]][per[r["person_id"]]["name"]] = r["role"]
             return {"orgs": [{"name": o["name"], "art": o["art"], "nr": K.nr_label("organisation", o), "alias": k.aliases(o["id"]), "region": o["region"] or "",
                               "ort": o["ort"] or "", "kurz": o["kurz"] or ""} for o in org.values() if not o["geloescht"]],
                     "people": [{"name": p["name"], "org": (org.get(p["organisation_id"]) or {}).get("name", ""),

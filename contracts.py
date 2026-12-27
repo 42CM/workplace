@@ -10,14 +10,13 @@ import datetime as dt
 
 import offer
 import project_finance
-import project_schema as schema
+import project_basics as basics
 import project_status
 
 PAGE_NAMES = ("Controlling", "Auftrag")         # name in the menu and name of the tab in a project. Used everywhere from here, see /contract-name.js in server.py
 PAGE_NAMES_EN = ("Controlling", "Contract")
 KINDS = {"fixed": "Festpreis", "packages": "Nach Paketen", "time": "Nach Aufwand", "framework": "Rahmenvertrag"}
 STEPS = {"offer": "Angebot", "order": "Beauftragt", "delivery": "In Arbeit", "acceptance": "Abgenommen", "closed": "Abgeschlossen"}      # of call-offs; "tender" and "invoice" come from older versions
-TENDER_KINDS = {"direct": "Direktauftrag", "negotiated": "Verhandlungsvergabe", "restricted": "Beschränkte Ausschreibung", "open": "Öffentliche Ausschreibung", "eu": "EU-weites Verfahren", "framework": "Abruf aus Rahmenvertrag"}
 BY_FIXED_PRICE = ("fixed", "packages")
 START_ID = "start-"         # rates of that contract, numbered as in START_RATES
 BLANK = "main"              # stands for the main contract as long as there is no record, see blank()
@@ -43,10 +42,10 @@ def ensure(k, e, pid):
     c = main(k, pid)
     if c:
         return c
-    rid = schema.new_id("con")
-    e.put("contract", {"id": rid}, dict(START, projekt_id=pid, position=1, name=schema.MAIN_CONTRACT))
+    rid = basics.new_id("con")
+    e.put("contract", {"id": rid}, dict(START, projekt_id=pid, position=1, name=basics.MAIN_CONTRACT))
     for r in START_RATES:
-        e.put("rate", {"id": schema.new_id("rat")}, dict(r, contract_id=rid))
+        e.put("rate", {"id": basics.new_id("rat")}, dict(r, contract_id=rid))
     return main(k, pid)
 
 
@@ -109,8 +108,8 @@ def overlay(k, pid, plan):
     c, out = main(k, pid), dict(plan or {})
     if plan is None and not c:
         return {}
-    for f, col in schema.MOVED.items():
-        out[f] = c[col] if c else schema.EMPTY.get(f, 0 if f == "expenses_cents" else None if f in ("cap_cents", "offer_date", "offer_valid_until") else "")
+    for f, col in basics.MOVED.items():
+        out[f] = c[col] if c else basics.EMPTY.get(f, 0 if f == "expenses_cents" else None if f in ("cap_cents", "offer_date", "offer_valid_until") else "")
     out["billing_type"] = "fixed" if c and c["kind"] in BY_FIXED_PRICE else "effort"
     out["day_rate_cents"] = day_cents(k, c) if c else start_day_cents()
     return out
@@ -118,13 +117,13 @@ def overlay(k, pid, plan):
 
 def put_plan_fields(k, e, pid, values):
     """Values that came in under the names of the plan go into the main contract. Returns what stays in the plan."""
-    rest = {f: v for f, v in values.items() if f not in schema.MOVED_ALL}
-    mine = {f: v for f, v in values.items() if f in schema.MOVED_ALL}
+    rest = {f: v for f, v in values.items() if f not in basics.MOVED_ALL}
+    mine = {f: v for f, v in values.items() if f in basics.MOVED_ALL}
     now = overlay(k, pid, {})
-    if not mine or (not main(k, pid) and all((v or None) == (now.get(f, schema.EMPTY.get(f)) or None) or v == schema.EMPTY.get(f) for f, v in mine.items())):
+    if not mine or (not main(k, pid) and all((v or None) == (now.get(f, basics.EMPTY.get(f)) or None) or v == basics.EMPTY.get(f) for f, v in mine.items())):
         return rest                 # nothing to keep: no contract out of empty fields
     c = ensure(k, e, pid)
-    new = {schema.MOVED[f]: v for f, v in mine.items() if f in schema.MOVED}
+    new = {basics.MOVED[f]: v for f, v in mine.items() if f in basics.MOVED}
     if "billing_type" in mine:
         fixed = mine["billing_type"] == "fixed"
         if fixed != (c["kind"] in BY_FIXED_PRICE):
@@ -141,19 +140,13 @@ def put_plan_fields(k, e, pid, values):
         if r:
             e.put("rate", {"id": r["id"]}, {"cents": cents})
         elif cents:
-            e.put("rate", {"id": schema.new_id("rat")}, {"contract_id": c["id"], "unit": "day", "cents": cents})
+            e.put("rate", {"id": basics.new_id("rat")}, {"contract_id": c["id"], "unit": "day", "cents": cents})
     return rest
 
 
 def minutes_per_day(k, package):
     """How long a day is, for the contract a package belongs to."""
-    return (of_package(k, package) or {}).get("minutes_per_day") or schema.MINUTES_PER_DAY
-
-
-def status_of(k, c):
-    """The status of a contract: that of the project for the main contract, its own one for all others."""
-    first = main(k, c["projekt_id"])
-    return project_status.OF_STEP[c["step"]] if first and c["id"] != first["id"] else project_status.label(k.get("projekt", c["projekt_id"]))
+    return (of_package(k, package) or {}).get("minutes_per_day") or basics.MINUTES_PER_DAY
 
 
 def locked(k, c):
@@ -204,7 +197,7 @@ def blank(k, v):
     The record is created with the first value, so nobody has to create a contract first."""
     c = {r["name"]: r["dflt_value"] for r in k.db.execute("PRAGMA table_info(contract)")}
     c = {f: x if x is None else x[1:-1] if x.startswith("'") else float(x) if "." in x else int(x) for f, x in c.items()}
-    out = _filled(k, v, dict(c, **START, id=BLANK, projekt_id=v["project"]["id"], position=1, name=schema.MAIN_CONTRACT), None)
+    out = _filled(k, v, dict(c, **START, id=BLANK, projekt_id=v["project"]["id"], position=1, name=basics.MAIN_CONTRACT), None)
     out["rates"] = [dict(r, id="%s%d" % (START_ID, i), contract_id=BLANK, person_id=None, person="", valid_from=None, valid_until=None, fixed_on=None) for i, r in enumerate(START_RATES)]
     out["day_cents"] = start_day_cents()
     return out
@@ -227,7 +220,7 @@ def baselines(k, contract):
 def fix_baseline(k, e, contract, reason, packages, change=None):
     """Keep the agreed plan as it is now. packages: [{"id", "name", "starts_on", "ends_on", "days", "sum", "optional"}]. Never changed later, a change adds the next version."""
     n = (k.db.execute("SELECT max(version) FROM baseline WHERE contract_id = ?", (contract,)).fetchone()[0] or 0) + 1
-    rid = schema.new_id("bas")
+    rid = basics.new_id("bas")
     e.put("baseline", {"id": rid}, {"contract_id": contract, "version": n, "reason": reason[:300], "fixed_on": _today(), "change_id": change, "created": dt.datetime.now().isoformat(timespec="seconds")})
     for a in packages:
         if k.db.execute("SELECT 1 FROM work_package WHERE id = ?", (a["id"],)).fetchone():

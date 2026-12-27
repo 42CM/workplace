@@ -5,7 +5,6 @@
 
 outputs     changes every source once and compares all outputs: the new value arrives everywhere, the old one is gone everywhere
 one_field   looks for the new value in the whole database: it stands in one cell (the log keeps old states and does not count)
-no_reader   writes into columns that only older versions of the app use: no output changes
 decided     every column of the project tables is either a source in SOURCES or listed below with its reason
 documented  every source stands in docs/storage.md
 frozen      a sent offer, agreed rates and an issued invoice keep what they said when the source changes
@@ -27,11 +26,10 @@ import evidence as N  # noqa: E402
 import invoices as I  # noqa: E402
 import offer  # noqa: E402
 import project_plan as P  # noqa: E402
-import project_schema  # noqa: E402
 from billingtest import SENDER, Case, day  # noqa: E402
 
 PAGE, OFFER, PLAN, REPORT, CONTROL, INVOICE, SHEET = "page", "offer", "plan", "report", "controlling", "invoice", "timesheet"
-PROJECT_TABLES = ("project_plan", "work_package", "milestone", "goal", "indicator", "measurement", "log_entry", "evaluation", "strand", "contract", "rate", "contract_deadline", "criterion", "valid_fact", "current_state",
+PROJECT_TABLES = ("project_plan", "work_package", "milestone", "goal", "indicator", "measurement", "log_entry", "evaluation", "strand", "contract", "rate", "contract_deadline", "criterion", "current_state",
                   "time_entry", "team_member", "evidence", "invoice", "invoice_line", "change_request", "baseline", "baseline_package", "document_version")
 
 
@@ -55,11 +53,10 @@ class World:
         i["log_entry"] = s("log_entry", {"kind": "decision", "text": "Beschluss"})
         i["evaluation"] = s("evaluation", {"kind": "final", "evaluated_on": day(0), "goal_answer": "Ja"})
         i["criterion"] = s("criterion", {"package_id": i["work_package"], "text": "Liste liegt vor"})
-        i["valid_fact"] = s("valid_fact", {"kind": "decision", "text": "Es gilt der Plan"})
         i["contract_deadline"] = s("contract_deadline", {"contract_id": i["contract"], "name": "Abgabe", "due_on": day(12)})
         i["time_entry"] = w.book(i["work_package"], 60, activity="Termin vorbereitet")
         with k.lock, k._tx():
-            i["current_state"] = P.state_from_note(k, i["projekt"], "Der Stand ist gut") or k.db.execute("SELECT id FROM current_state").fetchone()[0]
+            i["current_state"] = P.set_state(k, i["projekt"], "Der Stand ist gut") and k.db.execute("SELECT id FROM current_state").fetchone()[0]
         i["evidence"] = N.save(k, {"name": "Haftpflicht", "kind": "insurance", "valid_until": day(15)})
         N.use(k, w.p, i["evidence"], i["contract"])
         i["invoice"] = I.create(k, w.p, i["contract"], "time", day(-5), day(5))
@@ -81,11 +78,11 @@ class World:
         k, rid = self.w.k, self.id.get(table)
         if table in ("projekt", "organisation", "person"):
             return k.save(table, {field: value}, rid)
-        if table == "beteiligt":
-            return self.w.set("team_member", {"person_id": "Alex Beispiel", "role": value})
+        if table == "team_member":
+            return self.w.set("team_member", {"person_id": "Alex Beispiel", field: value})
         if table == "current_state":
             with k.lock, k._tx():
-                return P.state_from_note(k, self.id["projekt"], value)
+                return P.set_state(k, self.id["projekt"], value)
         if table == "evidence":
             return N.save(k, {field: value}, rid)
         if table == "time_entry":           # while it stands in a draft it cannot be changed
@@ -106,7 +103,7 @@ SOURCES = [
     ("Projektname", "projekt", "name", (PAGE, OFFER, PLAN, CONTROL, INVOICE, SHEET)),
     ("Name des Kunden", "organisation", "name", (PAGE, OFFER, PLAN, CONTROL, SHEET)),
     ("Name einer Person", "person", "name", (PAGE, OFFER, PLAN, SHEET)),
-    ("Rolle im Projekt", "beteiligt", "rolle", (PAGE, OFFER, PLAN)),
+    ("Rolle im Projekt", "team_member", "role", (PAGE, OFFER, PLAN)),
     ("Ausgangslage", "project_plan", "background", (PAGE, OFFER, PLAN)),
     ("Ziel des Projekts", "project_plan", "objective", (PAGE, OFFER, PLAN, REPORT)),
     ("Nicht enthalten", "project_plan", "out_of_scope", (PAGE, OFFER, PLAN)),
@@ -131,7 +128,6 @@ SOURCES = [
     ("Logbuch", "log_entry", "text", (PAGE, PLAN, REPORT)),
     ("Auswertung", "evaluation", "goal_answer", (PAGE, PLAN, REPORT)),
     ("Kriterium", "criterion", "text", (PAGE,)),
-    ("Was jetzt gilt", "valid_fact", "text", (PAGE, PLAN)),
     ("Stand", "current_state", "text", (PAGE,)),
     ("Bezeichnung des Auftrags", "contract", "name", (PAGE, CONTROL)),
     ("Auftragsnummer", "contract", "order_number", (PAGE, INVOICE, SHEET)),
@@ -154,18 +150,17 @@ LINKS = "id projekt_id package_id contract_id milestone_id strand_id goal_id ind
         "collected_by owner_id decided_by_id recipient_id contact_id client_id cancels_id".split()
 TECH = "created changed deleted position board_position".split()
 OWN = {     # shown on the project page only, or chosen from a list: one field, checked by the click tests of the pages
-    "project_plan": "client_budget_cents objective_note", "work_package": "planned_is_estimate remaining_days expenses_cents optional status done_on approved_on kind billing price_cents priority progress_percent waiting waiting_for",
+    "project_plan": "client_budget_cents", "work_package": "planned_is_estimate remaining_days expenses_cents optional status done_on approved_on kind billing price_cents priority progress_percent waiting_for",
     "milestone": "original_due_on reached_on payment_percent", "goal": "level target_group due_on accepted_on", "indicator": "unit baseline target source rhythm", "measurement": "measured_on source note",
-    "log_entry": "number kind recorded_on due_on action priority status probability impact extra_days extra_cents confirmed_on source shown", "strand": "note role status starts_on ends_on",
+    "log_entry": "number kind recorded_on due_on action priority status probability impact source shown ended_on", "strand": "note role status starts_on ends_on",
     "evaluation": "evaluated_on kind effect_answer economy_answer lasting_answer lessons_answer show_lessons period_from period_to",
     "contract": "kind legal_form step ordered_on starts_on cap_cents expenses_cents payment_days minutes_per_day rounding_minutes offer_number offer_date offer_valid_until offer_hide offer_template folder note bill_unit bill_postcode bill_city "
                 "bill_email bill_vat_id vat_note tender_kind tender_url tender_note", "rate": "label unit valid_from valid_until fixed_on", "contract_deadline": "due_on due_time done_on note", "criterion": "aufgabe_nr done_on",
-    "valid_fact": "kind valid_from ended_on source", "current_state": "stated_on source", "time_entry": "worked_on billable signed_on started_at ended_at", "team_member": "available_days internal_rate_cents level side starts_on ends_on",
+    "current_state": "stated_on source", "time_entry": "worked_on billable signed_on started_at ended_at", "team_member": "available_days internal_rate_cents level side starts_on ends_on",
     "evidence": "kind issued_on valid_until amount_cents file_path note", "invoice": "number status issued_on due_on paid_on paid_cents period_from period_to file_path xml_path pdf_path sheet_path sent_on kind",
     "invoice_line": "text quantity unit price_cents vat_percent source share_percent own_text", "change_request": "number title reason status sent_on decided_on"}
 FROZEN = {  # dated states that never change again
     "document_version": "kind number version issued_on valid_until total_cents content file_path status", "invoice": "snapshot xml", "baseline": "version reason fixed_on", "baseline_package": "name starts_on ends_on days cents optional"}
-RETIRED = dict({t: " ".join(c) for t, c in project_schema.RETIRED.items()}, project_plan=" ".join(project_schema.MOVED_ALL))
 
 
 def _case(entry):
@@ -207,7 +202,7 @@ def _one(entry, also_one_field):
 
 
 OLD = {("projekt", "name"): "Datenplattform", ("organisation", "name"): None, ("person", "name"): "Erika Musterfrau", ("work_package", "name"): "Analyse", ("milestone", "name"): "Übergabe", ("strand", "name"): "Aufbau",
-       ("goal", "text"): "Alle nutzen dieselben Daten", ("log_entry", "text"): "Beschluss", ("criterion", "text"): "Liste liegt vor", ("valid_fact", "text"): "Es gilt der Plan", ("contract_deadline", "name"): "Abgabe",
+       ("goal", "text"): "Alle nutzen dieselben Daten", ("log_entry", "text"): "Beschluss", ("criterion", "text"): "Liste liegt vor", ("contract_deadline", "name"): "Abgabe",
        ("time_entry", "activity"): "Termin vorbereitet", ("evidence", "name"): "Haftpflicht", ("contract", "bill_street"): "Rathausplatz 1"}
 
 
@@ -227,26 +222,11 @@ def one_field():
     outputs(also_one_field=True)
 
 
-def no_reader():
-    w = World()
-    k, before = w.w.k, w.outputs()
-    for table, columns in RETIRED.items():
-        for c in columns.split():
-            kind = {r[1]: r[2] for r in k.db.execute("PRAGMA table_info(%s)" % table)}[c]
-            value = 987.0 if kind in ("REAL", "INTEGER") else {"contract_type": "work", "billing_type": "fixed", "offer_date": day(77), "offer_valid_until": day(78)}.get(c, "Altwert")
-            k.db.execute("UPDATE %s SET %s = ?" % (table, c), (value,))
-            now = w.outputs()
-            for o in now:
-                if now[o] != before[o]:
-                    i = next(i for i, (a, b) in enumerate(zip(now[o], before[o])) if a != b)
-                    raise AssertionError("%s.%s wird noch gelesen in %s: …%s…" % (table, c, o, now[o][max(0, i - 60):i + 60]))
-
-
 def decided():
     k, known = Case().k, {}
     for _, t, f, _ in SOURCES:
         known.setdefault(t, set()).add(f)
-    for more in (OWN, FROZEN, RETIRED):
+    for more in (OWN, FROZEN):
         for t, f in more.items():
             double = known.setdefault(t, set()) & set(f.split())
             assert not double, "Zweimal eingeordnet: %s %s" % (t, double)
@@ -287,7 +267,7 @@ def frozen():
             raise AssertionError("Ließ sich ändern: " + sql)
 
 
-CASES = (outputs, one_field, no_reader, decided, documented, frozen)
+CASES = (outputs, one_field, decided, documented, frozen)
 if __name__ == "__main__":
     bad = 0
     for f in CASES:

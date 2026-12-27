@@ -264,11 +264,11 @@ def auftrag_prompt(project_names):
 
 def handy_prompt(vorname, project_names):
     names = "\n".join("- " + n for n in project_names[:120]) or "- (keine)"
-    return ("\n\n## Vom Handy\nDieses Diktat kam vom Handy über den Eingang-Ordner. %s gibt darin oft Anweisungen. Führe sie so aus:\n"
+    return ("\n\n## Vom Handy\nDieses Diktat kam vom Handy über den Eingang-Ordner. " + (vorname or "Die Person") + " gibt darin oft Anweisungen. Führe sie so aus:\n"
             "- **Aufgabe anlegen:** in die Hauptnotiz des passenden Projekts unter `## Aufgaben` als `- [ ] …` (Frist als 📅 JJJJ-MM-TT). "
             "Jede Aufgabe steht nur EINMAL, in der Projektnotiz; in der Daily Note dann nur „Aufgaben: siehe [[…]]“. Ohne erkennbares Projekt bleibt sie in der Daily Note.\n"
             "- **Notizen, Gesprächsergebnisse, Zusagen, Ideen:** wie oben beschrieben einordnen.\n" + AUFTRAG_REGEL +
             "- **Was du nicht ausführen darfst oder kannst** (Mails senden, Termine verschicken, löschen, etwas außerhalb des Vaults): nicht ausführen, "
             "sondern als Aufgabe eintragen mit dem Zusatz „(vom Handy, bitte selbst erledigen)“.\n"
             "- Änderungen, für die die CLAUDE.md eine Rückfrage verlangt: nicht ausführen, sondern als Aufgabe eintragen.\n\n"
-            "Projekte im Workplace:\n%s" % (vorname or "Die Person", names))
+            "Projekte im Workplace:\n" + names)

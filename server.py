@@ -65,8 +65,9 @@ import controlling
 import project_finance
 import project_log
 import project_plan
-import project_schema
+import upgrade
 import project_status
+import privacy
 import project_reports
 import task_split
 import secrets
@@ -673,7 +674,6 @@ def build_ui():
     days = c.LAST.get("days", [])
     hide = c.LAST.get("hide_tags", set())
     projects = d["projects"]
-    pby = {p["name"]: p for p in projects}
     kmap = {p["name"]: p.get("kunde") for p in projects}
     # Institution einer Person (für Termine ohne Projekt und Zusagen)
     cinst = {}
@@ -1054,7 +1054,6 @@ def aufr_sync(vault, rows=None):
     try:
         rows = rows if rows is not None else aufgaben.scan(vault, load_cfg())
         with workplace.kern_of(vault) as k:
-            namen_merken(vault, k)
             prj = [(p["id"], p["notiz_pfad"], [p["name"]] + k.aliases(p["id"])) for p in k.rows("projekt")]
             per = {}
             for p in k.rows("person"):
@@ -1062,7 +1061,7 @@ def aufr_sync(vault, rows=None):
                     per.setdefault(n.casefold(), p["id"])
             r = k.task_sync(aufgaben.fuer_datenbank(rows, prj, per, kanban_get()["map"]), aufgaben.verbleib(
                 vault, rows, {p["id"] for p in k.rows("projekt", True) if p["geloescht"]}))
-            if workplace.plans_stale(vault, k):      # Aufgabe eines Arbeitspakets abgehakt oder Ziel in der Notiz geändert: Projektplan nachführen
+            if k.plans_stale():      # Aufgabe eines Arbeitspakets abgehakt: Projektplan nachführen
                 workplace.kern_sync(vault, load_cfg(), k, "Projektplan nachgeführt")
             return r
     except Exception as ex:
@@ -1562,11 +1561,16 @@ def routine_prompt(name):
             "COCKPIT": c.PATHS["cockpit"], "DAILY": c.PATHS["daily"], "INBOX": c.PATHS["inbox"],
             "SOCIAL": bt_rel(), "SOCIAL_BILDER": bt_bilder_rel(),
             "PROJEKTE": c.PATHS["projects"], "BRIEFINGS": c.PATHS["cockpit"] + "/Briefings",
+            "KONTAKTE": "`Organisationen/` und `Personen/`" if c.WORKPLACE else "`%s`" % workplace.INST_FILE(),
             "SCHREIBSTIL": ("die Schreibregeln in `%s`" % A["style_file"]) if A.get("style_file") else "einen klaren, direkten Stil"}
     for k, v in vals.items():
         tpl = tpl.replace("{{" + k + "}}", v)
+    if c.WORKPLACE:                     # own versions in the data folder may still name the old file
+        tpl = tpl.replace("`%s`" % workplace.INST_FILE(), vals["KONTAKTE"])
     if name in task_split.JOBS:         # hier und nicht in der Datei, damit es auch für eigene Versionen im Datenordner gilt
         tpl = tpl.rstrip() + task_split.RULE + (task_split.RULE_COMMITMENTS if name == "morgenbriefing" else "")
+    if name in workplace.HEAD_JOBS and c.WORKPLACE:
+        tpl = tpl.rstrip() + workplace.HEAD_RULE
     return tpl
 
 
@@ -1577,7 +1581,7 @@ def kunden_kontext(e):
         k = next((x for x in data.get("kunden") or [] if x["name"] == e.get("kunde")), None)
         if not k:
             return ""
-        out = ["", "", "Stand beim Kunden %s laut Workplace (aus Daily Notes und Institutionen, bitte berücksichtigen, nicht abschreiben):" % k["name"]]
+        out = ["", "", "Stand beim Kunden %s laut Workplace (aus Daily Notes und Kontakten, bitte berücksichtigen, nicht abschreiben):" % k["name"]]
         zs = k.get("zus") or []
         if zs:
             out.append("Offene Zusagen:")
@@ -2165,11 +2169,6 @@ def plan_view(cfg, vault, name, look=None):
             v["finance"] = project_finance.view(v)
         return project_plan.review(k, v)
     v = workplace.kern_read(vault, read)
-    if not v["plan"].get("objective") and v["plan"].get("objective_note") is None and v["project"]["path"]:      # vor dem ersten Eintrag: Ziel von der Pinnwand zeigen
-        try:
-            v["plan"]["objective"] = workplace.read_pin(c.read(c.safe_path(vault, v["project"]["path"])) or "")["ziel"]
-        except (OSError, c.Conflict):
-            pass
     v["preview"] = offer.blocks(offer.snapshot(v, plan_sender(cfg), v["offer"]["version"]))
     v["report"] = project_reports.final_report(v, next((x for x in v["evaluations"] if x["kind"] != "interim"), None), plan_sender(cfg), project_plan.reached)
     v["interim_reports"] = {x["id"]: {"title": project_reports.interim_title(x), "blocks": project_reports.final_report(v, x, plan_sender(cfg), project_plan.reached)} for x in v["evaluations"] if x["kind"] == "interim"}
@@ -2297,19 +2296,13 @@ def offer_act(cfg, vault, name, op, s):
             return {"id": s("id"), "file": rel}
         if op == "offer_status":
             return {"id": s("id"), "phase": project_plan.set_version_status(k, name, s("id"), s("status"))}
-        if op in ("change_word", "report_word"):
+        if op == "report_word":
             who, tpl = plan_sender(cfg), v["plan"].get("offer_template") or ""
-            if op == "change_word":
-                x = next((x for x in v["log"] if x["id"] == s("id") and x["kind"] == "change"), None)
-                if not x:
-                    raise c.Conflict("Eintrag nicht gefunden. Bitte neu laden.")
-                kind, number, title, B = "change", "Änderung %d" % x["number"], "Änderungsantrag %d %s" % (x["number"], v["project"]["name"]), project_reports.change_request(v, x, who)
-            else:
-                ev = next((x for x in v["evaluations"] if x["id"] == s("id") or not s("id") and x["kind"] != "interim"), None)
-                if s("id") and not ev:
-                    raise c.Conflict("Bericht nicht gefunden. Bitte neu laden.")
-                kind, number = "final", project_reports.interim_title(ev) if ev and ev["kind"] == "interim" else project_reports.KINDS[(ev or {}).get("kind") or "final"]
-                title, B = "%s %s" % (number, v["project"]["name"]), project_reports.final_report(v, ev, who, project_plan.reached)
+            ev = next((x for x in v["evaluations"] if x["id"] == s("id") or not s("id") and x["kind"] != "interim"), None)
+            if s("id") and not ev:
+                raise c.Conflict("Bericht nicht gefunden. Bitte neu laden.")
+            kind, number = "final", project_reports.interim_title(ev) if ev and ev["kind"] == "interim" else project_reports.KINDS[(ev or {}).get("kind") or "final"]
+            title, B = "%s %s" % (number, v["project"]["name"]), project_reports.final_report(v, ev, who, project_plan.reached)
             rel = offer_file(vault, cfg, k, name, title, B, tpl)
             return {"id": project_plan.add_version(k, name, kind, number, {"blocks": B}, None, rel), "file": rel}
         try:
@@ -2621,8 +2614,7 @@ def plan_draft(cfg, vault, name, op):
     elif op == "gaps_draft":
         lines = [facts] + ["- Annahmen: " + P.get("assumptions", "")] + ["- Beteiligt: %s, %s, %s" % (x["name"], x["role"] or x["position"] or "ohne Rolle", x["organisation"] or "ohne Organisation") for x in v["people"]]
     elif op == "packages_draft":
-        goal = P.get("objective") or workplace.read_pin(c.read(c.safe_path(vault, v["project"]["path"])) or "")["ziel"] if v["project"]["path"] else P.get("objective")
-        lines = ["- %s: %s" % (t, x) for t, x in (("Ziel", goal), ("Ausgangslage", P.get("background")), ("Gehört nicht dazu", P.get("out_of_scope")), ("Beitrag des Kunden", P.get("client_input"))) if x] + ["- Ziel: " + g["text"] for g in v["goals"]] + notes
+        lines = ["- %s: %s" % (t, x) for t, x in (("Ziel", P.get("objective")), ("Ausgangslage", P.get("background")), ("Gehört nicht dazu", P.get("out_of_scope")), ("Beitrag des Kunden", P.get("client_input"))) if x] + ["- Ziel: " + g["text"] for g in v["goals"]] + notes
         if not lines:
             raise c.Conflict("Dafür braucht es zuerst ein Ziel oder eine Notiz zum Projekt.")
     elif op == "tasks_draft":
@@ -2769,11 +2761,8 @@ def plan_act(cfg, req):
         if s("strand"):
             workplace.kern_read(vault, lambda k: project_plan.set_task(k, name, new, s("strand")))
         notes = True
-    elif op == "state":                         # „Stand“: steht in der Projektnotiz, frühere Texte in der Datenbank
-        rel = workplace.kern_read(vault, lambda k: k.get("projekt", project_plan.project_id(k, name))["notiz_pfad"])
-        pin = workplace.read_pin(c.read(c.safe_path(vault, rel)) or "")
-        workplace.pin_save(vault, cfg, rel, pin["ziel"], pin["kern"], s("text"))
-        workplace.kern_read(vault, lambda k: project_plan.state_from_note(k, project_plan.project_id(k, name), s("text"), dt.date.today().isoformat()))
+    elif op == "state":
+        workplace.kern_read(vault, lambda k: project_plan.set_state(k, project_plan.project_id(k, name), s("text")))
         notes = True
     elif op == "person_new":                    # neue Person direkt ins Team, mit der Dublettenprüfung der Kontakte
         new = team_person(vault, name, data, bool(req.get("anyway")))
@@ -2821,7 +2810,7 @@ def plan_act(cfg, req):
                     rows = [x for part in ("packages", "milestones", "goals", "log", "evaluations", "strands", "contracts", "facts_now") for x in now[part]]
                     rows += [x for a in now["packages"] + now["categories"] for x in a["children"]] + [i for g in now["goals"] for i in g["indicators"]] + now["categories"]
                     if s("table") == "project_plan":
-                        row = {f: v for f, v in now["plan"].items() if v or f != "objective"}      # ohne eigenen Eintrag zeigt das Feld das Ziel der Notiz
+                        row = now["plan"]
                     elif s("table") == "team_member":
                         row = next((x for x in now["people"] if x["id"] == data.get("person_id")), {})
                     else:
@@ -2968,7 +2957,7 @@ def check_fix(cfg, req):
         workplace.kern_sync(vault, cfg)
     else:
         run = {"release": lambda k: consistency.release(k, s("project"), s("table"), s("id"), s("field")), "clear_links": consistency.clear_links,
-               "minutes": lambda k: consistency.fix_minutes(k, s("project"), s("id")), "strand": lambda k: project_plan.merge_strands(k, s("project"), s("id"), s("into")),
+               "strand": lambda k: project_plan.merge_strands(k, s("project"), s("id"), s("into")),
                "status": lambda k: consistency.choose_status(k, s("id"), s("status"))}.get(op)
         if not run:
             raise c.Conflict("Unbekannte Aktion")
@@ -4437,7 +4426,7 @@ def stamm_fill(cfg, orgs, people, quelle="aus dem Internet"):
                 ch["region"] = d["land"]
             if ch:
                 k.save("organisation", ch, hit["id"], "Ergänzt %s (%s)" % (quelle, (d.get("beleg") or "")[:120]))
-                marks.append(("org:" + hit["name"], list(ch), d.get("beleg", "")))
+                marks.append(("org:" + hit["id"], list(ch), d.get("beleg", "")))
                 n += 1
         for d in people:
             _, hit = k.find(d["person"], "person")
@@ -4450,7 +4439,7 @@ def stamm_fill(cfg, orgs, people, quelle="aus dem Internet"):
                 ch["organisation"] = d["org"]
             if ch:
                 k.save("person", ch, hit["id"], "Ergänzt %s (%s)" % (quelle, (d.get("beleg") or "")[:120]))
-                marks.append(("person:" + hit["name"], list(ch), d.get("beleg", "")))
+                marks.append(("person:" + hit["id"], list(ch), d.get("beleg", "")))
                 n += 1
         return n
     n = workplace.kern_write(vault, cfg, act) if (orgs or people) else 0
@@ -4482,7 +4471,7 @@ def _stamm_stand(k):
     """Alle Einträge, die sich prüfen lassen, mit heutigem Stand: [(typ, {id, name, stand, umfeld, lücken})]."""
     on = {o["id"]: o for o in k.rows("organisation")}
     umfeld = {}
-    for x in k.db.execute("SELECT b.person_id, p.name, p.kunde_id FROM beteiligt b JOIN projekt p ON p.id = b.projekt_id WHERE p.geloescht IS NULL").fetchall():
+    for x in k.db.execute("SELECT b.person_id, p.name, p.kunde_id FROM team_member b JOIN projekt p ON p.id = b.projekt_id WHERE p.geloescht IS NULL AND (b.ends_on IS NULL OR b.ends_on >= date('now', 'localtime'))").fetchall():
         kd = on.get(x["kunde_id"])
         umfeld.setdefault(x["person_id"], []).append("Projekt %s%s" % (x["name"], " (%s)" % kd["name"] if kd else ""))
     out = []
@@ -4779,7 +4768,7 @@ def luecken_save(cfg, req):
                 fertig.extend(v["id"] for v in vs_)
                 von_ki = [v["daten"] for v in vs_ if v["art"] == "angabe" and str(data.get(v["daten"]["feld"]) or "") == v["daten"]["wert"]]
                 for d in von_ki:
-                    marks.append((("person:" if typ == "person" else "org:") + ok_[-1]["name"], [d["feld"]], d["quelle"]))
+                    marks.append((("person:" if typ == "person" else "org:") + entry_key(vault, ok_[-1]["name"], typ), [d["feld"]], d["quelle"]))
             except (K.KernFehler, c.Conflict) as ex:
                 errs.append({"id": rid, "name": (k.get(typ, rid) or {}).get("name") or "", "text": str(ex)[:200]})
         return {}
@@ -4811,7 +4800,8 @@ def person_merge(cfg, weg, bleibt):
     def act(k):
         rid = k.zusammenfuehren(weg, bleibt)
         return {"ok": True, "id": rid, "name": k.get("person", rid)["name"], "nr": k.db.execute("SELECT max(nr) FROM protokoll").fetchone()[0]}
-    r = workplace.kern_write(vault, cfg, act, "Zusammengeführt: %s" % weg)
+    gone = workplace.kern_read(vault, lambda k: (k.find(weg, "person")[1] or {}).get("name")) or weg
+    r = workplace.kern_write(vault, cfg, act, "Zusammengeführt: %s" % gone)
     neben_jetzt(vault)
     _an_stale()
     log_protocol("Workplace: Kontakte zusammengeführt")
@@ -4945,7 +4935,7 @@ def _quellen_ki_los(cfg, wunsch, auto):
         raise c.Conflict("Die KI ist nicht angemeldet. Anmelden unter Einstellungen › KI & Aufnahme.")
     vault, st = Path(cfg["vault_path"]), state_get()
     wunsch = re.sub(r"\s+", " ", str(wunsch or "")).strip()[:400]
-    ruht = [n for n, s in (st.get("kunde_status") or {}).items() if s in ("ruht", "ehemalig")]
+    ruht = [n for n, s in (named_state(vault).get("kunde_status") or {}).items() if s in ("ruht", "ehemalig")]
     p = quellenvorschlag.profil(ui_get() or {}, quellen.sources(vault)["items"], quellen.terms(vault), quellen.ev_feeds(vault)["items"], cfg["app"], ruht)
     if quellenvorschlag.leer(p) and not wunsch:
         raise c.Conflict("Im Vault stehen noch keine Kunden, Projekte oder Themen. Sag oder schreib kurz, wozu du Quellen suchst.")
@@ -5767,7 +5757,7 @@ def mobil_write(cfg, data=None, force=False):
     folder = Path(A["mobil_dir"])
     data = data or _ui.get("data") or {}
     now = dt.datetime.now()
-    st = state_get()
+    st = named_state(Path(cfg["vault_path"]))
     try:
         projects = workplace.project_list(data)
     except Exception:
@@ -5973,7 +5963,7 @@ def uw_spiegel(cfg, url, token, geraete, force=False):
     if not data:
         return
     now = dt.datetime.now()
-    st = state_get()
+    st = named_state(Path(cfg["vault_path"]))
     jobs = [j["label"] for j in c.JOBS.values() if j.get("status") == "running"]
     un = str(cfg["app"].get("user_name") or "").strip()
     try:
@@ -6342,18 +6332,19 @@ def wp_view(cfg, name):
     busy = any(j.get("status") == "running" for j in c.JOBS.values())
     data = ui_fresh(1.5 if busy else 60) or {}
     st = state_get()
-    last = (st.get("wp_visit") or {}).get(name, "")
+    key = entry_key(vault, name)
+    last = (st.get("wp_visit") or {}).get(key, "")
     v = workplace.view(vault, cfg, name, data, last, cfg.get("self_names") or [])
     now = dt.datetime.now().isoformat(timespec="minutes")
 
-    def upd(s):
+    def visited(s):
         vis = s.setdefault("wp_visit", {})
         # Besuch erst nach 30 Minuten neu zählen: ein Neuladen soll „Seit deinem letzten Besuch“ nicht leeren
-        if not vis.get(name) or vis[name] < (dt.datetime.now() - dt.timedelta(minutes=30)).isoformat(timespec="minutes"):
-            vis[name] = now
-        rec = [x for x in s.get("wp_recent", []) if x != name]
-        s["wp_recent"] = [name] + rec[:11]
-    state_update(upd)
+        if not vis.get(key) or vis[key] < (dt.datetime.now() - dt.timedelta(minutes=30)).isoformat(timespec="minutes"):
+            vis[key] = now
+        rec = [x for x in s.get("wp_recent", []) if x != key]
+        s["wp_recent"] = [key] + rec[:11]
+    state_update(visited)
     v["job"] = next((j["label"] for j in c.JOBS.values() if j["status"] == "running"), "")
     try:
         k = workplace.kern_of(vault)
@@ -6368,7 +6359,7 @@ def wp_view(cfg, name):
 
 def wp_list(cfg):
     data = ui_fresh(1.5 if any(j.get("status") == "running" for j in c.JOBS.values()) else 60) or {}
-    st = state_get()
+    st = named_state(Path(cfg["vault_path"]))
     pl = workplace.project_list(data)
     have = {p["name"] for p in pl}   # nach einem Wechsel des Arbeitsbereichs nur Projekte, die es hier gibt
     return {"projects": pl, "recent": [n for n in st.get("wp_recent", []) if n in have][:8], "pinned": st.get("wp_pinned", []),
@@ -6421,24 +6412,27 @@ def wp_act(cfg, req):
                     k.aufgabe_setzen(m_.group(1), status="gelöscht")
     elif op == "pin":
         rel = workplace.project(s("project"))["path"]
-        was = workplace.read_pin(c.read(c.safe_path(vault, rel)) or "")
+        was = workplace.pin_of(vault, s("project"), c.read(c.safe_path(vault, rel)) or "")
         pin, seen = {f: s(f) for f in ("ziel", "kern", "notiz")}, req.get("was") or {}      # was: so stand es beim Öffnen des Dialogs
         for f, t in (("ziel", "Ziel des Projekts"), ("kern", "Kernbotschaft"), ("notiz", "Aktueller Stand")):
             if f in seen and pin_lines(pin[f]) == pin_lines(seen[f]):
-                pin[f] = was[f]              # nicht angefasst: Es gilt, was inzwischen in der Notiz steht
+                pin[f] = was[f]              # nicht angefasst: Es gilt, was inzwischen gespeichert ist
             elif f in seen and not req.get("sure") and pin_lines(was[f]) not in (pin_lines(seen[f]), pin_lines(pin[f])):
                 raise c.Conflict("„%s“ wurde inzwischen an anderer Stelle geändert. Noch einmal speichern ersetzt die fremde Änderung." % t)
-        r = workplace.pin_save(vault, cfg, rel, pin["ziel"], pin["kern"], pin["notiz"])
-        if workplace.kern_on(vault):         # Ziel der Pinnwand = Ziel des Projektplans, sobald es einen gibt
-            with workplace.kern_of(vault) as k:
-                pid = (k.find(s("project"), "projekt")[1] or {}).get("id")
-                if pid:                      # Logbuch: Was die Datenbank nicht selbst kennt, steht dort mit altem und neuem Text
-                    if not project_plan.exists(k, pid):
-                        project_plan.note_log(k, pid, "Ziel des Projekts", was["ziel"], pin["ziel"])
-                    project_plan.note_log(k, pid, "Kernbotschaft", was["kern"], pin["kern"])
-                    project_plan.state_from_note(k, pid, pin["notiz"])
-                if workplace.plans_stale(vault, k):
-                    workplace.kern_sync(vault, cfg, k)
+        if workplace.kern_on(vault):         # Ziel und Stand stehen in der Datenbank, die Notiz zeigt sie
+            def put(k):
+                pid = project_plan.project_id(k, s("project"))
+                if pin_lines(pin["ziel"]) != pin_lines(was["ziel"]):
+                    project_plan.save(k, pid, "project_plan", {"objective": pin["ziel"]}, text="Ziel des Projekts geändert: " + s("project"))
+                project_plan.note_log(k, pid, "Kernbotschaft", was["kern"], pin["kern"])
+                project_plan.set_state(k, pid, pin["notiz"])
+                return {"changed": True}
+            if pin["kern"].strip() != was["kern"].strip():
+                now = workplace.read_pin(c.read(c.safe_path(vault, rel)) or "")
+                workplace.pin_save(vault, cfg, rel, now["ziel"], pin["kern"], now["notiz"])
+            r = workplace.kern_write(vault, cfg, put)
+        else:
+            r = workplace.pin_save(vault, cfg, rel, pin["ziel"], pin["kern"], pin["notiz"])
     elif op == "note_new":
         r = workplace.note_new(vault, cfg, s("project"), s("title"), s("kind") or "gespraech", s("text"),
                                [x for x in req.get("persons") or [] if isinstance(x, str)])
@@ -6498,7 +6492,7 @@ def wp_act(cfg, req):
         opened = os_open(d)
         return {"ok": True, "abs": str(d), "opened": opened}
     elif op == "pin_project":
-        nm = s("project")
+        nm = entry_key(vault, s("project"))
         state_update(lambda st: st.__setitem__("wp_pinned", ([x for x in st.get("wp_pinned", []) if x != nm] + ([] if req.get("off") else [nm]))[-200:]))      # Favoriten; kleine Grenze würde still die ältesten verlieren
         r = {"ok": True}
     else:
@@ -6559,7 +6553,7 @@ def pruefung(cfg):
             for g in sy["fehlt"]:
                 issues.append({"art": "weg", "text": "A-%d: %s" % (g["nr"], g["text"][:120]), "rel": g["pfad"], "line": None, "target": None,
                                "tun": {"op": "aufgabe_weg", "id": "A-%d" % g["nr"]}})
-        pr, notes, kal, found, moved = workplace.kern_read(vault, lambda k: (k.pruefen(), k.hinweise(), k.kalender_stand(), consistency.run(k), project_schema.migration_note(k)))
+        pr, notes, kal, found, moved = workplace.kern_read(vault, lambda k: (k.pruefen(), k.hinweise(), k.kalender_stand(), consistency.run(k), upgrade.note(k.db)))
         issues += [dict(i, rel="", line=None, target=None) for i in found]
         sm["umstellung"] = moved
         if kal.get("unsicher"):
@@ -6620,7 +6614,8 @@ def neben_jetzt(vault):
     try:
         if workplace.kern_on(vault):
             with workplace.kern_of(vault) as k:
-                namen_merken(vault, k)
+                names_to_ids(vault, k)
+                workplace.institutions_once(vault, k)
                 neben_sync(vault, k)
     except Exception as ex:
         print("Status und Hinweise in die Datenbank:", ex)
@@ -6630,8 +6625,7 @@ _neben_lock = threading.Lock()
 
 
 def neben_sync(vault, k):
-    """Kundenstatus und Wiedervorlage (Seite Kunden), „Ich bringe ein“, „Ich erwarte“ und Hinweise (Heute, Kalender, Spickzettel)
-    sowie eingeplante Zeiten stehen auch in der Datenbank. In beide Richtungen: Der zuletzt gemeinsame Stand zeigt, welche Seite
+    """„Ich bringe ein“, „Ich erwarte“ und Hinweise (Heute, Kalender, Spickzettel) sowie eingeplante Zeiten stehen auch in der Datenbank. In beide Richtungen: Der zuletzt gemeinsame Stand zeigt, welche Seite
     sich geändert hat. So kommen auch CSV, KI und „Rückgängig“ auf den Seiten an."""
     with _neben_lock:
         st = state_get()
@@ -6642,33 +6636,7 @@ def neben_sync(vault, k):
             state_update(lambda s: s.__setitem__("slots", []))
         basis = st.get("db_neben") or {}
         basis = basis.get("n") or {} if basis.get("vault") == str(vault) else {}
-        neu_b, heute = {}, dt.date.today().isoformat()
-        # ---- Organisationen: Kundenstatus, Wiedervorlage
-        norm = lambda s, w: [s if s in KUNDE_STATUS and s != "aktiv" else "", (w or "")[:10] if (w or "")[:10] > heute else ""]
-        ks, wv, ruhig, setzen = st.get("kunde_status") or {}, st.get("kunde_wv") or {}, st.get("kunde_ruhig") or [], {}
-        for r in k.rows("organisation"):
-            n = r["name"]
-            s = norm(ks.get(n) or ("nebenprojekt" if n in ruhig else ""), wv.get(n))
-            d, b = norm(r["kundenstatus"], r["wiedervorlage"]), basis.get(r["id"])
-            if s != d:
-                if d != b and (b is not None or not any(s)):
-                    setzen[n] = s = d
-                else:
-                    k.save("organisation", {"kundenstatus": s[0], "wiedervorlage": s[1]}, r["id"], "Kundenstatus: %s" % n)
-            if any(s) or b:
-                neu_b[r["id"]] = s
-        if setzen:
-            def tun(x):
-                a, w = dict(x.get("kunde_status") or {}), dict(x.get("kunde_wv") or {})
-                for n, (s_, w_) in setzen.items():
-                    a.pop(n, None)
-                    w.pop(n, None)
-                    a.update({n: s_} if s_ else {})
-                    w.update({n: w_} if w_ else {})
-                x["kunde_status"], x["kunde_wv"] = a, w
-                x["kunde_ruhig"] = sorted({y for y in x.get("kunde_ruhig") or [] if y not in setzen} | {n for n, v in setzen.items() if v[0] == "nebenprojekt"})
-            state_update(tun)
-        # ---- Termine: Felder und Hinweise
+        neu_b = {}
         T = k.termin_schluessel()
         da = {x[1] for x in T}
         hints_umziehen([(a, key) for _, key, fr, _ in T for a in fr if a not in da])
@@ -6703,43 +6671,86 @@ def slots_lesen(vault):
     return workplace.kern_read(vault, lambda k: k.bloecke()) if workplace.kern_on(vault) else state_get().get("slots") or []
 
 
-def umbenannt(r, art):
-    """Nach dem Umbenennen: Einstellungen, die am Namen hängen (Kundenstatus, Wiedervorlage, Herkunft aus dem Internet), mitnehmen."""
-    alt, neu_n = r.get("alt"), r.get("name")
-    if not alt:
+# Kundenstatus und Wiedervorlage stehen mit Datenbank nur dort. Favoriten, zuletzt geöffnete Projekte, Besuche und die Herkunft
+# von Angaben aus dem Internet stehen in state.json unter der ID des Eintrags, dann übersteht das jedes Umbenennen.
+ID_RE = re.compile(r"^(?:(?:org|person):)?(?:org|per|prj)-[0-9a-f]+$")
+MARK_TYPE = {"org": "organisation", "person": "person"}
+
+
+def entry_key(vault, name, typ="projekt"):
+    """ID eines Eintrags, ohne Datenbank sein Name."""
+    hit = workplace.kern_read(vault, lambda k: k.find(name, typ)[1]) if workplace.kern_on(vault) else None
+    return hit["id"] if hit else name
+
+
+def named_state(vault):
+    """state.json für die Anzeige: heutige Namen statt der IDs, Kundenstatus und Wiedervorlage aus der Datenbank."""
+    st = state_get()
+    if not workplace.kern_on(vault):
+        return st
+    P, O, W = workplace.kern_read(vault, lambda k: ({r["id"]: r["name"] for r in k.rows("projekt")}, k.rows("organisation"), {r["id"]: r["name"] for r in k.rows("person")} if st.get("web_filled") else {}))
+    today, names = dt.date.today().isoformat(), dict(P, **W, **{r["id"]: r["name"] for r in O})
+    st.update({f: [P[x] for x in st.get(f) or [] if x in P] for f in ("wp_pinned", "wp_recent")})
+    st["wp_visit"] = {P[x]: t for x, t in (st.get("wp_visit") or {}).items() if x in P}
+    st["web_filled"] = {"%s:%s" % (t, names[i]): v for (t, i), v in ((x.split(":", 1), v) for x, v in (st.get("web_filled") or {}).items()) if i in names}
+    st["kunde_status"] = {r["name"]: r["kundenstatus"] for r in O if r["kundenstatus"] not in ("", None, "aktiv")}
+    st["kunde_wv"] = {r["name"]: r["wiedervorlage"][:10] for r in O if (r["wiedervorlage"] or "")[:10] > today}
+    return st
+
+
+def client_set(vault, name, field, value):
+    """Kundenstatus oder Wiedervorlage eines Kunden. Ohne Datenbank in state.json."""
+    if workplace.kern_on(vault):
+        def put(k):
+            r = k.find(name, "organisation")[1]
+            if not r:
+                raise c.Conflict("„%s“ steht nicht als Organisation in deinen Kontakten." % name)
+            k.save("organisation", {field: value}, r["id"], "%s: %s" % (K.LABELS[field], r["name"]))
+        return workplace.kern_read(vault, put)
+    f = "kunde_status" if field == "kundenstatus" else "kunde_wv"
+    state_update(lambda s: s.__setitem__(f, {**{n: x for n, x in (s.get(f) or {}).items() if n != name}, **({name: value} if value else {})}))
+
+
+def names_to_ids(vault, k):
+    """Einmaliger Umzug aus Versionen vor 2.6.0, die sich Namen merkten. Was dieser Arbeitsbereich nicht kennt, gehört zu einem anderen und bleibt stehen."""
+    st = state_get()
+    marks = [x for f in ("wp_pinned", "wp_recent", "wp_visit", "web_filled") for x in st.get(f) or []]
+    clients = {**{n: "nebenprojekt" for n in st.get("kunde_ruhig") or []}, **(st.get("kunde_status") or {})}
+    later = st.get("kunde_wv") or {}
+    if not clients and not later and "namen" not in st and all(ID_RE.match(x) for x in marks):
         return
+    find = lambda x, t: x if ID_RE.match(x) else (k.find(x, t)[1] or {}).get("id") or x
 
-    def tun(st):
-        w = st.get("web_filled") or {}
-        if "%s:%s" % (art, alt) in w:
-            w["%s:%s" % (art, neu_n)] = w.pop("%s:%s" % (art, alt))
-        if art == "projekt":
-            if alt in (st.get("wp_visit") or {}):
-                st["wp_visit"][neu_n] = st["wp_visit"].pop(alt)
-            for f in ("wp_pinned", "wp_recent"):
-                if alt in (st.get(f) or []):
-                    st[f] = list(dict.fromkeys(neu_n if x == alt else x for x in st[f]))
-        if art == "org":
-            for f in ("kunde_status", "kunde_wv"):
-                if alt in (st.get(f) or {}):
-                    st[f][neu_n] = st[f].pop(alt)
-            if alt in (st.get("kunde_ruhig") or []):
-                st["kunde_ruhig"] = sorted({neu_n if x == alt else x for x in st["kunde_ruhig"]})
-    state_update(tun)
+    def web(x):
+        t, n = x.split(":", 1)
+        return "%s:%s" % (t, find(n, MARK_TYPE.get(t, "person")))
+    known = {x: web(x) if x in (st.get("web_filled") or {}) else find(x, "projekt") for x in marks}
+    last, done = (st.get("db_neben") or {}).get("n") or {}, set()
+    for n in set(clients) | set(later):
+        r = k.find(n, "organisation")[1]
+        if r:
+            done.add(n)
+            s = clients.get(n, "") if clients.get(n) in KUNDE_STATUS and clients.get(n) != "aktiv" else ""
+            now = [s, later.get(n, "")[:10]]
+            have = [r["kundenstatus"] if r["kundenstatus"] != "aktiv" else "", (r["wiedervorlage"] or "")[:10]]
+            if now != have and (not any(have) or now != last.get(r["id"], now)):
+                k.save("organisation", {"kundenstatus": now[0], "wiedervorlage": now[1]}, r["id"], "Kundenstatus: %s" % r["name"])
 
-
-def namen_merken(vault, k):
-    """Einstellungen, die am Namen hängen, nach jedem Umbenennen mitnehmen, egal auf welchem Weg: Datenbankseite,
-    Kontakte, CSV, KI oder „Rückgängig“. Dazu merkt sich work/place die zuletzt bekannten Namen je Eintrag."""
-    jetzt = {r["id"]: r["name"] for t in ("organisation", "person", "projekt") for r in k.rows(t)}
-    alt = state_get().get("namen") or {}
-    alt = alt.get("n") or {} if alt.get("vault") == str(vault) else {}
-    if alt == jetzt:
-        return
-    for i, n in jetzt.items():
-        if alt.get(i, n) != n:
-            umbenannt({"alt": alt[i], "name": n}, {"org": "org", "per": "person", "prj": "projekt"}.get(i[:3], ""))
-    state_update(lambda st: st.__setitem__("namen", {"vault": str(vault), "n": dict({i: n for i, n in alt.items() if i not in jetzt}, **jetzt)}))
+    def put(x):
+        for f in ("wp_pinned", "wp_recent"):
+            if x.get(f):
+                x[f] = list(dict.fromkeys(known.get(y, y) for y in x[f]))
+        for f in ("wp_visit", "web_filled"):
+            if x.get(f):
+                x[f] = {known.get(y, y): v for y, v in x[f].items()}
+        x["kunde_status"] = {n: s for n, s in clients.items() if n not in done}
+        x["kunde_wv"] = {n: d for n, d in (x.get("kunde_wv") or {}).items() if n not in done}
+        for f in ("kunde_status", "kunde_wv"):
+            if not x[f]:
+                x.pop(f)
+        x.pop("kunde_ruhig", None)
+        x.pop("namen", None)
+    state_update(put)
 
 
 def person_view(cfg, name):
@@ -6747,11 +6758,36 @@ def person_view(cfg, name):
     hit = ix and (ix.find(name, "person") or ix.find(workplace.hiess(name, "person") or "-", "person"))
     if not hit:
         raise c.Conflict("Person nicht gefunden: " + name)
-    return ix.person_view(hit["rel"])
+    out, vault = ix.person_view(hit["rel"]), Path(cfg["vault_path"])
+    if workplace.kern_on(vault):
+        out["id"], out["former"] = workplace.kern_read(vault, lambda k: next(((r["id"], k.former_of(r["id"])) for r in [k.find(out["name"], "person")[1]] if r), ("", [])))
+    return out
 
 
-def now_hm():
-    return dt.datetime.now().strftime("%d.%m. %H:%M")
+def person_forget(cfg, vault, rid):
+    """Delete the data of a person for good, in the database, its generated file and the own memory of the app. Notes, backups and the
+    trash are left to the user, the answer says where the name still stands."""
+    done = {}
+
+    def act(k):
+        L = k.db.execute("SELECT pfad, hash FROM spiegel WHERE ref_id = ?", (rid,)).fetchall()
+        done.update(privacy.forget(k, rid))
+        for x in L:                 # written by work/place out of the database, so no copy goes to the trash. A file changed by hand does
+            f = vault / x["pfad"]
+            if f.is_file() and K._hash(K.read_text(f) or "") == x["hash"]:
+                f.unlink()
+        return {"ok": True}
+    workplace.kern_write(vault, cfg, act, "Daten einer Person endgültig gelöscht")
+    find = done["find"]
+
+    def forget_in_state(st):
+        new = privacy.replace(find, done["new"], dict(st))
+        st.clear()
+        st.update(new)
+    state_update(forget_in_state)
+    skip = vault / neu.trash_rel(cfg)
+    notes = [f for f in vault.rglob("*.md") if not c.inside(skip, f) and find.search(K.read_text(f) or "")]
+    return {"ok": True, "new": done["new"], "documents": done["frozen"], "unsure": done["unsure"] if done["places"] else [], "places": done["places"], "kept": done["kept"], "notes": len(notes), "paths": [f.relative_to(vault).as_posix() for f in notes[:12]]}
 
 
 def kern_status(cfg):
@@ -6983,6 +7019,10 @@ def kern_do(cfg, req):
         rid = str(req.get("id"))
         lab = "Gelöscht: " + (workplace.kern_read(vault, lambda k: k.name_of(typ, rid)) or rid)
         return workplace.kern_write(vault, cfg, lambda k: k.delete(typ, rid, lab) or {"ok": True}, lab)
+    if op == "forget" and typ == "person":
+        return person_forget(cfg, vault, str(req.get("id")))
+    if op == "former_remove" and typ == "person":       # an employer that never was one
+        return workplace.kern_write(vault, cfg, lambda k: k.former_remove(str(req.get("id")), str(req.get("entry"))) or {"ok": True})
     if op == "restore":
         return workplace.kern_write(vault, cfg, lambda k: k.restore(typ, str(req.get("id"))) or {"ok": True})
     if op == "undo":
@@ -7902,12 +7942,10 @@ def _bt_bilder_set(cfg, iid, fn, label):
         i = next((n for n, l in enumerate(lines) if l.strip() == "- id: " + iid), None)
         if i is None:
             raise c.Conflict("Die Idee steht nicht mehr in der Datei. Bitte neu laden.")
-        j, alt, last = i + 1, [], i
+        j, alt = i + 1, []
         while j < len(lines) and re.match(r"^- (status|anlass|thema|format|warum|pruefen|bild):", lines[j]):
             if lines[j].startswith("- bild:"):
                 alt.append(_bt_bild(lines[j][7:]))
-            else:
-                last = j
             j += 1
         neu_ = fn([dict(b) for b in alt])[:social.MAX_BILDER]
         rest = [l for l in lines[i + 1:j] if not l.startswith("- bild:")]
@@ -8313,7 +8351,7 @@ def claude_open(prompt, target):
 def zusage_change(vault, req, today):
     target = req.get("target")
 
-    def fn(line):
+    def changed(line):
         m = c.ZUSAGE_RE.match(line)
         if not m and re.match(r"^\s*[-*]\s+\[.\]\s", line) and "#zusage" in line:
             if target in ("plus7", "tomorrow", "week"):      # bei einer Zusage zählt die Frist: sie rückt mit
@@ -8340,7 +8378,7 @@ def zusage_change(vault, req, today):
             parts.insert(1, "bis " + ds)
             return " · ".join(parts)
         raise c.Conflict("Unbekanntes Ziel")
-    return c.modify_line(vault, req["path"], int(req["line"]), req["raw"], fn)
+    return c.modify_line(vault, req["path"], int(req["line"]), req["raw"], changed)
 
 
 def settings_view():
@@ -8908,8 +8946,8 @@ class Handler(c.Handler):
                     data = ui_fresh(20) or data     # nach einer Änderung den neuen Stand zeigen, nicht den alten
                 if data is None:
                     return self.send(500, json.dumps({"error": _ui["error"] or "Daten nicht verfügbar"}, ensure_ascii=False))
-                CFG = load_cfg(); A = CFG["app"]
-                return self.send(200, json.dumps(dict(data, eingang=inbox_jetzt(data), aufr=aufr_summary(Path(CFG["vault_path"])) if CFG.get("vault_path") else None, ver=_ui.get("have", 0), built_at=int(_ui.get("built", 0) * 1000), ampel=ampel(), workday=[CFG.get("workday_start", 8), CFG.get("workday_end", 18)], app=dict({k: A[k] for k in ("prep_evening", "prep_auto", "claude_target", "user_name", "user_role", "doc_hint_pptx", "doc_hint_docx", "avatar", "avatar_anim", "avatar_every", "avatar_eyes", "avatar_icon", "avatar_me", "photo_anim", "photo_ring", "setup_done", "energy", "theme", "theme_dark", "theme_farben", "lang", "stamm_web", "logo_anim")}, web_filled=state_get().get("web_filled", {}), lang_eff=ui_lang(A), photo=(DATA_DIR / "profilbild.jpg").exists(), photo_rand=(DATA_DIR / "profilbild-rand.jpg").exists(), face=(DATA_DIR / "gesicht.png").exists(), logo=firmenlogo_stand(), setup_needed=setup_needed(), release_notes=release_notes_pending(), ws=ws_badge(CFG), beispiel=beispiel_info(CFG), open_with=open_with(CFG), obsidian=obsidian_installed(), lunch=A.get("lunch", ""), kunde_ruhig=state_get().get("kunde_ruhig", []), kunde_status=state_get().get("kunde_status", {}), kunde_wv={k: v for k, v in state_get().get("kunde_wv", {}).items() if v > dt.date.today().isoformat()}, workplace=c.WORKPLACE, company=A.get("company", ""), kanban=kanban_get(), wp_recent=[n for n in state_get().get("wp_recent", []) if n in {p["name"] for p in workplace.project_list(data)}][:5], ft=FILE_TOKEN)), ensure_ascii=False))
+                CFG = load_cfg(); A = CFG["app"]; ST = named_state(Path(CFG.get("vault_path") or ""))
+                return self.send(200, json.dumps(dict(data, eingang=inbox_jetzt(data), aufr=aufr_summary(Path(CFG["vault_path"])) if CFG.get("vault_path") else None, ver=_ui.get("have", 0), built_at=int(_ui.get("built", 0) * 1000), ampel=ampel(), workday=[CFG.get("workday_start", 8), CFG.get("workday_end", 18)], app=dict({k: A[k] for k in ("prep_evening", "prep_auto", "claude_target", "user_name", "user_role", "doc_hint_pptx", "doc_hint_docx", "avatar", "avatar_anim", "avatar_every", "avatar_eyes", "avatar_icon", "avatar_me", "photo_anim", "photo_ring", "setup_done", "energy", "theme", "theme_dark", "theme_farben", "lang", "stamm_web", "logo_anim")}, web_filled=ST.get("web_filled", {}), lang_eff=ui_lang(A), photo=(DATA_DIR / "profilbild.jpg").exists(), photo_rand=(DATA_DIR / "profilbild-rand.jpg").exists(), face=(DATA_DIR / "gesicht.png").exists(), logo=firmenlogo_stand(), setup_needed=setup_needed(), release_notes=release_notes_pending(), ws=ws_badge(CFG), beispiel=beispiel_info(CFG), open_with=open_with(CFG), obsidian=obsidian_installed(), lunch=A.get("lunch", ""), kunde_status=ST.get("kunde_status", {}), kunde_wv={k: v for k, v in ST.get("kunde_wv", {}).items() if v > dt.date.today().isoformat()}, workplace=c.WORKPLACE, company=A.get("company", ""), kanban=kanban_get(), wp_recent=[n for n in ST.get("wp_recent", []) if n in {p["name"] for p in workplace.project_list(data)}][:5], ft=FILE_TOKEN)), ensure_ascii=False))
             if path == "/api/float":
                 return self.send(200, json.dumps(float_data(), ensure_ascii=False))
             if path == "/api/status":
@@ -8942,14 +8980,12 @@ class Handler(c.Handler):
             if path == "/api/v2/trash":
                 cfg = load_cfg()
                 return self.send(200, json.dumps({"items": neu.trash_list(Path(cfg["vault_path"]), cfg, 1000), "dir": neu.trash_rel(cfg)}, ensure_ascii=False))
-            if path in ("/api/v2/office/pdf", "/api/v2/office/seite"):
+            if path == "/api/v2/office/seite":
                 cfg = load_cfg()
                 if (q.get("t") or [""])[0] != FILE_TOKEN:
                     return self.send(403, json.dumps({"error": "nicht erlaubt"}))
                 try:
                     pdf, k = office.preview_pdf(Path(cfg["vault_path"]), (q.get("rel") or [""])[0])
-                    if path.endswith("/pdf"):
-                        return self.send(200, pdf.read_bytes(), "application/pdf")
                     return self.send(200, office.page_png(pdf, k, int((q.get("nr") or ["1"])[0]), int((q.get("w") or ["480"])[0])), "image/png")
                 except (c.Conflict, ValueError) as ex:
                     return self.send(404, json.dumps({"error": str(ex)}, ensure_ascii=False))
@@ -9128,13 +9164,6 @@ class Handler(c.Handler):
                 enqueue("prep", {"event": {k: e.get(k) for k in ("start", "end", "title", "loc", "project", "persons")},
                                  "renew": bool(req.get("renew"))}, front=True)
                 return ok({"queue": len(_queue)})
-            if path == "/api/prep/day":
-                d = req.get("date", "")
-                if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", d):
-                    raise c.Conflict("Datum ungültig")
-                state_update(lambda st: st.__setitem__("force_days", sorted(set(st.get("force_days", []) + [d]))[-10:]))
-                tick_preps(dict(cfg, app=dict(cfg["app"], prep_from="00:00", prep_until="23:59")), _ui["data"], dt.datetime.now())
-                return ok({"queue": len(_queue)})
             if path == "/api/routine/run":
                 nm = req.get("name")
                 if not isinstance(nm, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,60}", nm) \
@@ -9299,7 +9328,6 @@ class Handler(c.Handler):
                     raise c.Conflict("Organisationen gibt es nur im work/place-Ordner")
                 f = {k: req[k] for k in ("art", "kurz", "region", "ort", "adresse", "website", "telefon", "email", "notiz", "notiz_alt", "alias", "neuer_name", "vorher") if k in req}
                 r = workplace.wp_org_save(vault, cfg, str(req.get("name") or ""), f, bool(req.get("create")))
-                umbenannt(r, "org")
                 if req.get("create"):
                     stamm_bald(cfg, str(req.get("name") or ""))
                 ui_refresh_soon()
@@ -9311,7 +9339,6 @@ class Handler(c.Handler):
                     raise c.Conflict("Kontaktkarten gibt es nur im work/place-Ordner")
                 f = {k: req[k] for k in ("funktion", "organisation", "weitere", "alias", "email", "telefon", "status", "notiz", "notiz_alt", "neuer_name", "vorher") if k in req}
                 r = workplace.wp_person_save(vault, cfg, str(req.get("name") or ""), f, bool(req.get("create")))
-                umbenannt(r, "person")
                 if req.get("create"):
                     stamm_bald(cfg, str(req.get("name") or ""))
                 ui_refresh_soon()
@@ -9469,8 +9496,6 @@ class Handler(c.Handler):
                 return ok(vs_set(cfg, req))
             if path == "/api/v2/vorschlag/regionen":
                 return ok(vs_regionen(cfg, web=req.get("web", True) is not False))
-            if path == "/api/v2/vorschlag/kontakte":
-                return ok({"ok": True, "n": vs_linkedin(cfg)})
             if path == "/api/v2/aktiv":
                 return ok(aktiv_view(cfg))
             if path == "/api/v2/hinweis":
@@ -9527,9 +9552,6 @@ class Handler(c.Handler):
                 return ok(check_fix(load_cfg(), req))
             if path == "/api/v3/picture":    # Fenster „Projektbild“
                 return ok(picture_get(load_cfg(), str(req.get("project") or "")))
-            if path == "/api/v2/kunde/people":
-                cfg = load_cfg()
-                return ok(workplace.kunde_people(Path(cfg["vault_path"]), str(req.get("kunde") or ""), cfg.get("self_names") or []))
             if path == "/api/v2/werk/info":
                 return ok({"tpl": vorlagen.status(vault, cfg, str(req.get("kunde") or "")),
                            "sources": werk_sources(cfg, str(req.get("kunde") or ""), str(req.get("project_dir") or "")),
@@ -9718,37 +9740,20 @@ class Handler(c.Handler):
                     raise c.Conflict("Unbekannte Aktion")
                 ui_refresh_soon()
                 return ok()
-            if path == "/api/v2/kunde/ruhig":         # Kunde als Nebenprojekt: Ampel nie rot (state.json, nichts im Vault)
-                n, on = str(req.get("kunde") or "").strip()[:200], bool(req.get("on"))
-                if not n:
-                    raise c.Conflict("Kunde fehlt")
-                state_update(lambda s: s.__setitem__("kunde_status", dict({a: b for a, b in (s.get("kunde_status") or {}).items() if a != n or b != "nebenprojekt"},
-                                                                          **({n: "nebenprojekt"} if on else {}))))
-                state_update(lambda s: s.__setitem__("kunde_ruhig", sorted(set([x for x in s.get("kunde_ruhig", []) if x != n] + ([n] if on else [])))))
-                return ok({"kunde_ruhig": state_get().get("kunde_ruhig", [])})
-            if path == "/api/v2/kunde/status":       # Kundenstatus (aktiv, nebenprojekt, ruht, ehemalig) in state.json, nichts im Vault
+            if path == "/api/v2/kunde/status":       # Kundenstatus (aktiv, nebenprojekt, ruht, ehemalig)
                 n, stt = str(req.get("kunde") or "").strip()[:200], str(req.get("status") or "aktiv").strip()
                 if not n or stt not in KUNDE_STATUS:
                     raise c.Conflict("Kunde oder Status fehlt")
-                def fn(s):
-                    d = dict(s.get("kunde_status", {}))
-                    if stt == "aktiv":
-                        d.pop(n, None)
-                    else:
-                        d[n] = stt
-                    s["kunde_status"] = d
-                    s["kunde_ruhig"] = sorted(set([x for x in s.get("kunde_ruhig", []) if x != n] + ([n] if stt == "nebenprojekt" else [])))
-                state_update(fn)
+                client_set(vault, n, "kundenstatus", "" if stt == "aktiv" else stt)
                 log_protocol("Kundenstatus: %s → %s" % (n, KUNDE_STATUS[stt]))
-                neben_jetzt(vault)
                 ui_refresh_soon()
-                return ok({"kunde_status": state_get().get("kunde_status", {})})
+                return ok({"kunde_status": named_state(vault).get("kunde_status", {})})
             if path == "/api/v2/kunde/wv":           # Wiedervorlage: Ampel schweigt bis zum Datum, dazu eine Aufgabe mit Frist in der Daily Note
                 n, tage = str(req.get("kunde") or "").strip()[:200], int(req.get("tage") or 0)
                 if not n or not 1 <= tage <= 120:
                     raise c.Conflict("Kunde oder Termin fehlt")
                 bis = (dt.date.today() + dt.timedelta(days=tage)).isoformat()
-                state_update(lambda s: s.__setitem__("kunde_wv", dict({k: v for k, v in s.get("kunde_wv", {}).items() if v > dt.date.today().isoformat()}, **{n: bis})))
+                client_set(vault, n, "wiedervorlage", bis)
                 r = {}
                 if req.get("task", True):
                     text = "Wiedervorlage: %s" % n

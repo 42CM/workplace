@@ -24,9 +24,9 @@ jobs:
         run: python werkzeuge/tests/regeltest.py
       - name: Datenmodell der Projekte
         run: python werkzeuge/tests/modeltest.py
-      - name: Ablauf, Abrechnung und Speicherregel
+      - name: Ablauf, Abrechnung, Speicherregel und Umzug
         shell: bash
-        run: python werkzeuge/tests/flowtest.py && python werkzeuge/tests/billingtest.py && python werkzeuge/tests/storagetest.py
+        run: python werkzeuge/tests/flowtest.py && python werkzeuge/tests/billingtest.py && python werkzeuge/tests/storagetest.py && python werkzeuge/tests/upgradetest.py
       - name: Kreislauf Datenbank und Notizen
         shell: pwsh
         run: |

@@ -48,41 +48,72 @@ def planned(d, old, new):
     """Reason why the update may change this, or "". Where a value moves to another place, it must stand there."""
     t, key, col, a, b = d
     row, now = old.get(t, {}).get(key, {}), new.get(t, {}).get(key, {})
-    find = lambda table, **w: next((r for r in new.get(table, {}).values() if all(r.get(k) == v for k, v in w.items())), {})
+    rows = lambda table, **w: [r for r in new.get(table, {}).values() if all(r.get(k) == v for k, v in w.items())]
+    before = lambda table, **w: [r for r in old.get(table, {}).values() if all(r.get(k) == v for k, v in w.items())]
+    find = lambda table, **w: next(iter(rows(table, **w)), {})
     if col == "*" and a is None:                      # new row
-        if t == "meta" or (t == "aufgabe" and not old.get(t)):
+        if t == "meta":
             return "Merker der Umstellung"
-        if t == "contract" and not any(r["projekt_id"] == b["projekt_id"] for r in old.get(t, {}).values()):
-            return "Auftrag aus den Angaben im Projektplan"
-        if t == "rate" and t not in old:
-            return "Satz aus dem Projektplan"
-        if t == "strand" and any(fold(r["strand"]) == fold(b["name"]) for x in ("work_package", "picture_entry") for r in old.get(x, {}).values() if r["projekt_id"] == b["projekt_id"]):
-            return "Strang aus einem Arbeitspaket"
-        if t == "beteiligt" and any(r["projekt_id"] == b["projekt_id"] and r["person_id"] == b["person_id"] for r in old.get("team_member", {}).values()):
-            return "Person aus dem Team"
+        if t == "team_member" and before("beteiligt", projekt_id=b["projekt_id"], person_id=b["person_id"]):
+            return "Beteiligte stehen im Team"
+        if t == "zugehoerig" and (before(t, person_id=b["person_id"], organisation_id=b["organisation_id"]) or
+                                  any((r.get("organisation_id"), r.get("funktion") or "") == (b["organisation_id"], b["funktion"]) for r in before("person", id=b["person_id"]))):
+            return "Arbeitgeber und Funktion stehen bei den Organisationen der Person"
+        if t == "alias" and b["kind"] == "keyword" and any(b["name"] in (r["erkennung"] or "") for r in before("projekt", id=b["ref_id"])):
+            return "Stichwort für Termine"
+        if t == "log_entry" and any(fold(r["text"]) == fold(b["text"]) for r in before("valid_fact", projekt_id=b["projekt_id"])):
+            return "Festlegung steht im Logbuch"
+        if t == "alias" and before(t, name=b["name"], typ=b["typ"], ref_id=b["ref_id"]):
+            return "Weiterer Name mit seiner Art"
+        if t == "project_plan" and not any(v for f, v in b.items() if f not in ("projekt_id", "objective", "created", "changed")):
+            return "Ziel aus der Projektnotiz, einmal gelesen"
+        if t == "protokoll" and b["quelle"] == "app" and b["text"].startswith("Ziel des Projekts geändert"):
+            return "Ziel aus der Projektnotiz, einmal gelesen"
+        if t in ("change_request", "change_item") and any(r["extra_days"] or r["extra_cents"] for r in old.get("log_entry", {}).values()):
+            return "Mehraufwand steht im Änderungsantrag"
         return ""
+    if col == "*" and b is None:                      # the row is gone
+        if t == "beteiligt" and (a["rolle"] or "") in ("", find("team_member", projekt_id=a["projekt_id"], person_id=a["person_id"]).get("role")):
+            return "Beteiligte stehen im Team"
+        if t == "valid_fact" and any(fold(r["text"]) == fold(a["text"]) for r in rows("log_entry", projekt_id=a["projekt_id"])):
+            return "Festlegung steht im Logbuch"
+        if t == "alias" and rows(t, name=a["name"], typ=a["typ"], ref_id=a["ref_id"]):
+            return "Weiterer Name mit seiner Art"
+        if t == "meta" and (a["k"].startswith("kopf_") or a["k"] in ("project_model", "status_model")):
+            return "Merker älterer Versionen"
+        if t == "zugehoerig" and (a["funktion"] or "") in ("", *(r["funktion"] for r in rows(t, person_id=a["person_id"], organisation_id=a["organisation_id"]))):
+            return "Eintrag mit eigener Nummer"
+        return ""
+    if (t, col) == ("meta", "v") and key == '["hinweise"]' and all(x in json.loads(b) for x in json.loads(a)):
+        return "Neuer Hinweis in der Datenprüfung"
     if (t, col) == ("aufgabe", "gesehen"):
         return "Zeitpunkt des letzten Abgleichs"
-    if (t, col) == ("team_member", "role") and b == "" and find("beteiligt", projekt_id=row["projekt_id"], person_id=row["person_id"]).get("rolle") == a:
-        return "Rolle steht bei den Beteiligten"
-    if (t, col) == ("beteiligt", "rolle") and any(r["role"] == b and r["projekt_id"] == row["projekt_id"] and r["person_id"] == row["person_id"] for r in old.get("team_member", {}).values()):
-        return "Rolle aus dem Team"
-    if t in ("work_package", "picture_entry") and col == "strand" and b == "" and fold(find("strand", id=now.get("strand_id")).get("name")) == fold(a):
+    if t == "person" and col in ("organisation_id", "funktion") and (not a or any(r[col] == a for r in rows("zugehoerig", person_id=row["id"]))):
+        return "Arbeitgeber und Funktion stehen bei den Organisationen der Person"
+    if (t, col) == ("projekt", "erkennung") and {fold(x) for x in re.split("[;,]", a or "") if x.strip()} <= {fold(r["name"]) for r in new["alias"].values()} | {fold(row["name"])}:
+        return "Stichwörter stehen bei den Namen"
+    if (t, col) == ("team_member", "role") and a in (None, "") and before("beteiligt", projekt_id=row["projekt_id"], person_id=row["person_id"], rolle=b):
+        return "Rolle kommt von den Beteiligten"
+    if (t, col) == ("team_member", "ends_on") and not a and not before("beteiligt", projekt_id=row["projekt_id"], person_id=row["person_id"]):
+        return "Hatte das Projekt schon verlassen"
+    if t in ("work_package", "picture_entry") and col == "strand" and (not a or fold(find("strand", id=now.get("strand_id")).get("name")) == fold(a)):
         return "Strang ist ein eigener Eintrag"
-    if t in ("work_package", "picture_entry") and col == "strand_id" and a is None and fold(find("strand", id=b).get("name")) == fold(row["strand"]):
-        return "Strang ist ein eigener Eintrag"
-    if (t, col) == ("time_entry", "minutes") and a is None and abs(b - row["days"] * 480) <= 1:
-        return "Tage in Minuten umgerechnet"
-    if (t, col) == ("contract", "contact_id") and b is None and find("project_plan", projekt_id=row["projekt_id"]).get("contact_id") == a:
-        return "Ansprechperson steht am Projektplan"
-    if (t, col) == ("project_plan", "contact_id") and any(r.get("contact_id") == b and r["projekt_id"] == row["projekt_id"] for r in old.get("contract", {}).values()):
-        return "Ansprechperson aus dem Auftrag"
-    if (t, col) == ("contract", "client_id") and b is None and find("projekt", id=row["projekt_id"]).get("kunde_id") == a:
-        return "Kunde steht am Projekt"
-    if t == "projekt" and col == "phase" and {"aktiv": "Beauftragt", "abgeschlossen": "Abgeschlossen"}.get(a) == b:
-        return "Status mit neuem Wort"
-    if t == "projekt" and col == "phase" and a == "pausiert" and now.get("paused") == 1:
-        return "Pause ist ein eigenes Merkmal"
+    if (t, col) == ("work_package", "waiting") and (not a or now.get("status") == "waiting"):
+        return "„Wartet“ ist ein Status"
+    if (t, col) == ("work_package", "status") and b == "waiting" and row.get("waiting"):
+        return "„Wartet“ ist ein Status"
+    if (t, col) == ("time_entry", "days") and now.get("minutes") and (row.get("minutes") is not None or abs(now["minutes"] - a * 480) <= 1):
+        return "Tage werden aus den Minuten gerechnet"
+    if t == "log_entry" and col == "confirmed_on" and (not a or a in (now.get("recorded_on"), now.get("ended_on")) or a in (now.get("text") or "")):
+        return "Tag der Entscheidung ist das Datum des Eintrags"
+    if t == "log_entry" and col == "recorded_on" and b == row.get("confirmed_on"):
+        return "Tag der Entscheidung ist das Datum des Eintrags"
+    if t == "log_entry" and col in ("extra_days", "extra_cents") and (not a or rows("change_item", change_id="chr-" + row["id"], new_value=json.dumps(a)) or now.get("text") != row["text"]):
+        return "Mehraufwand steht im Änderungsantrag"
+    if t == "project_plan" and col not in now:        # moved to the contract with 2.2.0, a second value was kept until 2.5
+        same = {"day_rate_cents": "cents", "billing_type": "kind", "contract_type": "kind"}.get(col, col)
+        if not a or any(r.get(same) == a for r in rows("contract", projekt_id=row["projekt_id"]) + rows("rate")) or col in ("billing_type", "contract_type", "vat_percent", "offer_hide", "offer_template", "objective_note"):
+            return "Angabe steht beim Auftrag"
     if (t, col) == ("spiegel", "hash") and derived(json.loads(key)[0]):
         return "Ausgabe der Datenbank neu geschrieben"
     return ""
@@ -191,7 +222,7 @@ def compare(old, new):
     D = []
     for t, rows in old.items():
         if t not in new:
-            D.append((t, "", "*", "Tabelle mit %d Zeilen" % len(rows), None))
+            D += [(t, k, "*", r, None) for k, r in rows.items()]
             continue
         for k, r in rows.items():
             n = new[t].get(k)

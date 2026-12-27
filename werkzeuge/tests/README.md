@@ -26,6 +26,7 @@ python werkzeuge/tests/modeltest.py
 python werkzeuge/tests/billingtest.py
 python werkzeuge/tests/flowtest.py
 python werkzeuge/tests/storagetest.py
+python werkzeuge/tests/upgradetest.py
 python werkzeuge/catalog_check.py
 python werkzeuge/tests/catalogtest.py
 python werkzeuge/tests/teststand.py <arbeitsordner> --port 8801
@@ -75,7 +76,9 @@ node werkzeuge/tests/inboxtest.js http://127.0.0.1:8801 <arbeitsordner> <ergebni
 | `projecttest.js` | Fenster „Projektmanagement“: Vorschläge der KI, Pakete, Aufgaben, Personen, Ziele, Zeitplan, Haken aus Obsidian, Unterlage über die Inbox, Löschen und Rückgängig, verglichen mit Notiz und Projektplan auf der Platte (unter einer Minute) |
 | `modeltest.py` | Datenmodell der Projekte: Zufallsfolgen aus Anlegen, Ändern, Löschen, Zusammenlegen und Zurücknehmen, nach jedem Schritt die Prüfung der Verweise (unter einer Minute) |
 | `billingtest.py` | Buchen und Abrechnen ohne Oberfläche: Rundung, Sätze, Rahmenvertrag mit Abruf, Änderungsantrag, Rechnung, Storno, Zahlung, Nachweise, dazu zufällige Folgen mit Nachrechnen (unter einer Minute) |
-| `flowtest.py` | Ablauf eines Projekts: ein Status, der nie von selbst zurückgeht, vereinbarter Umfang und vereinbarte Sätze, Umstellung älterer Datenbanken (unter einer Minute) |
+| `flowtest.py` | Ablauf eines Projekts: ein Status, der nie von selbst zurückgeht, vereinbarter Umfang und vereinbarte Sätze (unter einer Minute) |
+| `upgradetest.py` | Umzug älterer Datenbanken auf 2.6.0: steht jede Angabe danach am richtigen Ort, ist der Aufbau derselbe wie bei einer neuen Datenbank, ändert ein abgebrochener Umzug nichts (unter einer Sekunde). Datenbanken veröffentlichter Versionen prüft `updatetest.py` |
+| `trialrun.py` | Probe einer neuen Version mit einer Kopie echter Daten, vor der Auslieferung auf dem eigenen Rechner: liest nur, stellt die Kopie um und vergleicht jede Tabelle. Der Bericht enthält nur Zahlen |
 | `catalogtest.py` | baut 16 Fehler ein, etwa ein Feld ohne Eintrag oder eine zweite Datenbank, und erwartet, dass `werkzeuge/catalog_check.py` jeden bemerkt |
 | `storagetest.py` | Speicherregel: ändert jede Quelle einmal und vergleicht alle Ausgaben, sucht doppelte Angaben in der ganzen Datenbank, prüft festgehaltene Stände und Spalten älterer Versionen, vergleicht mit `docs/storage.md` (unter einer Minute) |
 | `controllingtest.js` | Der ganze Weg über die Oberfläche: Einstellungen, Angebot, Zusage, drei Zwischenrechnungen, Schlussrechnung, Controlling mit Dokumenten und Ordnern, Zwischenbericht, internes Projekt. Dazu die Suche nach doppelten Dateien (unter zwei Minuten) |

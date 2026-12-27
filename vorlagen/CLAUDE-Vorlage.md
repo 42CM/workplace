@@ -4,10 +4,10 @@ Diese Datei legt work/place an, wenn es noch keine CLAUDE.md gibt. Passe sie an 
 
 ## Aufbau
 
-- `{{COCKPIT}}/` Übersichten, Briefings, Institutionen, Veranstaltungen. Hier schreibt das Cockpit seine Briefings hinein.
+- `{{COCKPIT}}/` Übersichten, Briefings, Veranstaltungen. Hier schreibt das Cockpit seine Briefings hinein.
 - `{{DAILY}}/` eine Notiz pro Tag, Dateiname `JJJJ-MM-TT.md`.
 - `{{INBOX}}/` Eingang: `Sprachnotizen.md`, `Brain Dump.md` und der Ordner `Inbox Upload/` für Dateien.
-- `{{PROJECTS}}/` ein Ordner pro Kunde oder Bereich, darin ein Ordner pro Projekt. Jedes Projekt hat eine Übersichtsnotiz `! Projektname.md` mit Frontmatter (`status`, `kunde`, `tags`) und Aufgaben als `- [ ]`.
+- `{{PROJECTS}}/` ein Ordner pro Kunde oder Bereich, darin ein Ordner pro Projekt. Jedes Projekt hat eine Übersichtsnotiz `! Projektname.md` mit Frontmatter und Aufgaben als `- [ ]`. Den Kopf sowie Ziel und Stand in der Pinnwand schreibt work/place aus seiner Datenbank, dort nichts von Hand ändern.
 
 ## Handarbeit respektieren
 

@@ -47,7 +47,6 @@ def _w_points(scale, dx, dy):
 
 def _base(S=256):
     """Logo: abgerundeter Rahmen in Nachtblau, Innenfeld Himmel, w in App-Blau unten links, Kopf gelb."""
-    k = S / 100.0
     big = S * 4                      # glatte Kanten: groß zeichnen, dann verkleinern
     K = big / 100.0
     img = Image.new("RGBA", (big, big), (0, 0, 0, 0))

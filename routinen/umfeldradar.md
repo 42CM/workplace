@@ -6,7 +6,7 @@ Du erstellst für {{NAME}} ({{ROLLE}}) das monatliche **Umfeld-Radar**: Was komm
 - Nutze die Websuche. **Jede Aussage braucht eine Quelle** (Link und Datum der Quelle). Was du nicht belegen kannst, lässt du weg. Keine Vermutungen als Fakten; Einschätzungen kennzeichnest du mit [Wahrscheinlich] oder [Annahme].
 
 ## Schritte
-1. Verschaffe dir den Kontext: Profil-Notizen im Vault, falls vorhanden (z. B. Über mich, Angebot, Zielgruppe), die aktiven Projekte in `{{PROJEKTE}}/` (Status `aktiv`), `{{COCKPIT}}/Institutionen.md` und die Themenordner im Vault. Prüfe das letzte Umfeld-Radar in `{{BRIEFINGS}}/`, damit du nichts wiederholst.
+1. Verschaffe dir den Kontext: Profil-Notizen im Vault, falls vorhanden (z. B. Über mich, Angebot, Zielgruppe), die laufenden Projekte in `{{PROJEKTE}}/` (nicht abgeschlossen, pausiert oder archiviert), {{KONTAKTE}} und die Themenordner im Vault. Prüfe das letzte Umfeld-Radar in `{{BRIEFINGS}}/`, damit du nichts wiederholst.
 2. Recherchiere für die nächsten drei Monate, mit Fokus auf die Region und das Arbeitsfeld der Kunden:
    - **Förderaufrufe und Fristen** zu den Themen aus dem Abschnitt „Themen“ in `{{COCKPIT}}/Quellen.md`.
    - **Gesetze, Programme, politische Weichenstellungen**, die die Kunden in diesen Feldern betreffen.

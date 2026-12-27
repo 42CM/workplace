@@ -118,9 +118,9 @@ def build(v, bilanz, choice, contacts, me="", company="", today=""):
         goals.append({"id": g["id"], "t": g["text"], "s": state, "done": state == "erreicht", "due": g["due_on"] or "", "lane": max(set(L), key=L.count) if L else REST[0]})
     for x in v["log"]:
         if x["kind"] == "decision" and x["status"] == "closed":
-            add("log:" + x["id"], "mark", x["confirmed_on"] or x["recorded_on"], x["text"], "", [x["owner"]], k="fork", w=3, shown=bool(x["shown"]))
-        elif x["kind"] == "change" and x["confirmed_on"]:
-            add("log:" + x["id"], "mark", x["confirmed_on"], x["text"], "", [x["owner"]], k="compass", w=2, shown=bool(x["shown"]))
+            add("log:" + x["id"], "mark", x["recorded_on"], x["text"], "", [x["owner"]], k="fork", w=3, shown=bool(x["shown"]))
+        elif x["kind"] == "change" and x["status"] == "closed":
+            add("log:" + x["id"], "mark", x["recorded_on"], x["text"], "", [x["owner"]], k="compass", w=2, shown=bool(x["shown"]))
 
     # What the notes say
     B = bilanz or {}

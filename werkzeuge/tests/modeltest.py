@@ -26,10 +26,10 @@ import project_plan as P  # noqa: E402
 import time_booking  # noqa: E402
 
 PEOPLE = ("Erika Musterfrau", "Alex Beispiel", "Kim Muster", "Toni Probe")
-TABLES = [t for t in P.KEYS if t not in ("project_plan", "beteiligt", "aufgabe")] + list(P.PREFIX)
+TABLES = [t for t in P.KEYS if t not in ("project_plan", "aufgabe")] + list(P.PREFIX)
 FIELDS = {t: f for t, f in P.TABLES.items() if t not in P.OWN_MODULES}
 SENDER = invoices.clean_sender({"name": "Alex Beispiel", "street": "Musterweg 1", "postcode": "12345", "city": "Musterstadt", "tax_number": "12/345", "phone": "030", "email": "alex@example.org", "iban": "DE89370400440532013000"})
-OF_PROJECT = ("milestone", "work_package", "goal", "strand", "contract", "valid_fact", "log_entry")
+OF_PROJECT = ("milestone", "work_package", "goal", "strand", "contract", "log_entry")
 
 
 def rows(k, sql, *a):
@@ -134,7 +134,7 @@ class World:
         elif what == "merge":
             P.merge_strands(k, p, self.one("strand", p), self.one("strand", p))
         elif what == "order":
-            t = r.choice(["milestone", "work_package", "goal", "strand", "valid_fact"])
+            t = r.choice(["milestone", "work_package", "goal", "strand", "log_entry"])
             L = [x["id"] for x in rows(k, "SELECT id FROM %s WHERE deleted IS NULL" % t)]
             r.shuffle(L)
             P.order(k, p, t, L)
@@ -232,8 +232,7 @@ class World:
                     b = rows(k, "SELECT a.id FROM %s a JOIN %s b ON b.id = a.%s WHERE a.deleted IS NULL AND a.projekt_id <> b.projekt_id" % (t, x, f))
                     assert not b, "%s.%s zeigt in ein anderes Projekt" % (t, f)
         for a in rows(k, "SELECT w.*, s.name AS s FROM work_package w LEFT JOIN strand s ON s.id = w.strand_id WHERE w.deleted IS NULL"):
-            assert a["strand"] == (a["s"] or "") or a["strand_id"], "Name des Strangs ohne Strang: %s" % a["name"]
-            assert not (a["waiting"] and a["status"] in ("done", "approved")), "Fertiges Paket wartet: %s" % a["name"]
+            assert a["status"] == "waiting" or not a["waiting_for"], "Paket wartet nicht und nennt doch, worauf: %s" % a["name"]
             assert bool(a["done_on"]) == (a["status"] in ("done", "approved")), "Datum und Status passen nicht: %s" % a["name"]
         double = rows(k, "SELECT aufgabe_nr FROM task_strand WHERE aufgabe_nr IN (SELECT aufgabe_nr FROM package_task)")
         assert not double, "Aufgabe hat Paket und eigenen Strang: %s" % double

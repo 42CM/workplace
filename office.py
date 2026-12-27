@@ -107,12 +107,6 @@ def _soffice_pdf(f: Path, out: Path):
             pass
 
 
-def converter_name():
-    if os.name == "nt":
-        return "office"
-    return "libreoffice" if soffice() else ""
-
-
 def preview_pdf(vault: Path, rel):
     """PDF der Datei aus dem Zwischenspeicher, sonst neu erzeugt. Gibt (Pfad, Schlüssel) oder löst Conflict aus."""
     f = _file(vault, rel)

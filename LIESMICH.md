@@ -30,6 +30,21 @@ Eng begrenzt und mit Sicherungskopie: Aufgaben abhaken, verschieben oder ins Arc
 
 work/place ist kostenlos und wird ohne Gewähr bereitgestellt. Es gibt keinen Support. Die Nutzung geschieht auf eigene Verantwortung. Soweit gesetzlich zulässig, haftet der Herausgeber nicht für Schäden oder Datenverluste. Bitte sichere deine Daten selbst. Mehr unter „Rechtliche Hinweise“. Lizenz: EUPL-1.2 (Datei LICENSE). Die ausführliche Version steht in der README und im Handbuch.
 
+## Neu in 2.6.0
+
+Projekte und Kontakte sind in der Datenbank neu geordnet: Jede Angabe steht nur noch an einem Ort. Beim ersten Start stellt work/place deine Daten einmal um und legt vorher eine vollständige Kopie ab.
+
+- **Umstellung beim ersten Start:** Die Datenbank von vorher bleibt als „kern vor 2.6.0.db“ im Ordner System. Stimmen die Zahlen nach der Umstellung nicht mit denen davor überein, bleibt alles, wie es war, und work/place sagt es dir. Doppelte Angaben werden zusammengeführt, unklare Werte stehen unter Einstellungen › Datenbank.
+- **Alle Geräte aktualisieren:** Eine ältere Version öffnet die neue Datenbank nicht. Nutzt du denselben Notizordner auf mehreren Rechnern, aktualisiere work/place auf allen.
+- **Was jetzt gilt:** Entscheidungen, Rahmen und offene Fragen stehen im Logbuch und erscheinen von dort im Überblick. Im Logbuch gibt es dafür die Art „Rahmen“ und das Feld „Gilt bis“.
+- **Frühere Arbeitgeber:** Wechselt eine Person die Organisation, bleibt die alte auf der Karte unter „Früher“ mit dem Zeitraum stehen.
+- **Daten einer Person löschen:** „Daten endgültig löschen …“ entfernt Name und Kontaktdaten aus der Datenbank und nennt die Notizen, in denen der Name noch steht.
+- **Projekte mit Stunden oder Rechnungen bleiben erhalten:** Sie lassen sich nicht löschen. Mit dem Status „Abgeschlossen“ verschwinden sie aus den laufenden Projekten.
+- **Ziel, Stand und Projektkopf nur in work/place ändern:** Die Notiz zeigt sie weiter an. Änderst du sie dort von Hand, gilt der Wert aus work/place, deine Version liegt im Papierkorb. Institutionen.md wird mit Datenbank nicht mehr gelesen.
+- **Neuer Status aus Diktat und Sprachnotiz:** Nennst du beim Einsprechen einen neuen Status, Stand oder Beteiligte, steht das in der Daily Note unter „Unklar (bitte prüfen)“, damit du es in work/place einträgst. Das gilt auch für eigene Aufträge im Datenordner.
+- **Entfallen:** Die Kurzfassung einer Änderung als Word und die Felder für zusätzliche Tage und Preis im Logbuch. Dafür gibt es den Änderungsantrag.
+- **Besser lesbar:** Schwache Kontraste in mehreren Design-Sets und im Spickzettel sind behoben, dazu fehlende englische Texte.
+
 ## Neu in 2.5.2
 
 „Heute“ zeigt deine Aufgaben nur noch einmal, und das kleine Menü zeigt denselben Bestand als Board, nach Datum, nach Kunden und nach Projekten.

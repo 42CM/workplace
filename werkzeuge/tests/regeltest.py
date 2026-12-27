@@ -36,6 +36,8 @@ import landmarks  # noqa: E402
 import neu  # noqa: E402
 import offer  # noqa: E402
 import plan_ai  # noqa: E402
+import privacy  # noqa: E402
+import project_log  # noqa: E402
 import project_picture  # noqa: E402
 import project_plan as pp  # noqa: E402
 import project_reports  # noqa: E402
@@ -445,6 +447,82 @@ class Kontakte(unittest.TestCase):
     def sicht(self):
         return self.k.view("person", self.k.get("person", self.p))
 
+    def test_former_employer_stays_with_its_last_day(self):
+        self.k.db.execute("UPDATE person SET erstellt = '2026-01-05T09:00:00'")
+        self.k.db.execute("UPDATE zugehoerig SET starts_on = '2026-01-05'")
+        self.k.save("person", {"organisation": "Stadtwerke Beispiel", "funktion": "Vorstand"}, self.p)
+        today = dt.date.today().isoformat()
+        F = self.k.former_of(self.p)
+        self.assertEqual([(x["organisation"], x["funktion"], x["starts_on"], x["ends_on"]) for x in F], [("Stadt Musterstadt", "Amtsleitung", "2026-01-05", today)])
+        self.assertEqual((self.sicht()["organisation"], self.k.users("organisation", self.k.find("Stadt Musterstadt")[1]["id"])), ("Stadtwerke Beispiel", []))
+        self.k.former_remove(self.p, F[0]["id"])
+        self.assertEqual(self.k.former_of(self.p), [])
+        self.k.undo(self.k.protokoll(1)[0]["nr"])
+        self.assertEqual(len(self.k.former_of(self.p)), 1)
+
+    def test_data_of_a_person_deleted_for_good(self):
+        """GDPR: no table holds the name or the address any more, only the entry without a name stays, and it cannot come back."""
+        k = self.k
+        k.save("person", {"alias": ["Alexander Beispiel"], "email": "alex@example.org", "telefon": "Durchwahl Beispiel"}, self.p)
+        k.save("person", {"name": "Alexx Beispiel", "organisation": "Stadt Musterstadt"})
+        k.zusammenfuehren("Alexx Beispiel", "Alex Beispiel")
+        pid = k.save("projekt", {"name": "Projekt Beispiel", "kunde": "Stadt Musterstadt", "beteiligte": ["Alex Beispiel"]})
+        pp.save(k, pid, "log_entry", {"kind": "decision", "text": "Alex Beispiel übernimmt die Leitung"})
+        k.save("projekt", {"name": "Projekt Zweites", "kunde": "Stadt Musterstadt"})
+        pack = pp.save(k, pid, "work_package", {"name": "Analyse", "responsible_id": "Alex Beispiel"})
+        with self.assertRaisesRegex(K.KernFehler, "noch für offene Arbeitspakete"):
+            privacy.forget(k, self.p)
+        pp.save(k, pid, "work_package", {"responsible_id": ""}, pack)
+        got = privacy.forget(k, self.p)
+        k.mirror(trash=self.weg)
+        dump = "\n".join(k.db.iterdump())
+        for w in ("Alex Beispiel", "Alexander", "Alexx", "alex@example.org", "Durchwahl Beispiel", "Alter Text"):
+            self.assertFalse(w in dump, w)
+        self.assertRegex(got["new"], r"^Gelöschte Person \d+$")
+        self.assertIn(got["new"] + " übernimmt die Leitung", dump)
+        self.assertIsNone(k.find("Alex Beispiel")[1])
+        with self.assertRaisesRegex(K.KernFehler, "nicht zurückholen"):
+            k.restore("person", self.p)
+        self.assertFalse(k.protokoll(1)[0]["geht"])
+        self.assertEqual((k.db.execute("PRAGMA foreign_key_check").fetchall(), k.db.execute("PRAGMA integrity_check").fetchone()[0]), ([], "ok"))
+
+    def test_deleting_a_person_leaves_everybody_else_alone(self):
+        """A surname, a central number or an info@ address belongs to others as well: only what means this person alone is replaced."""
+        k, both = self.k, {"email": "info@example.org", "telefon": "Zentrale 00 11"}
+        k.save("organisation", dict(both, name="Mustermann GmbH", art="kunde"))
+        k.save("person", dict(both, name="Alex Mustermann"))
+        k.save("person", {"name": "Kim Mustermann-Beispiel", "email": "b-kim@example.org"})
+        rid = k.save("person", dict(both, name="Kim Mustermann", alias=["Mustermann", "K. Mustermann"]))
+        pid = k.save("projekt", {"name": "Coaching Kim Mustermann", "kunde": "Mustermann GmbH", "beteiligte": ["Kim Mustermann"]})
+        note = pp.save(k, pid, "log_entry", {"kind": "decision", "text": "Kim Mustermann und K. Mustermann klären es mit Kim Mustermann-Beispiel und Mustermann, Anruf Zentrale 00 11"})
+        got = privacy.forget(k, rid)
+        for typ, name in (("organisation", "Mustermann GmbH"), ("person", "Alex Mustermann")):
+            r = k.find(name, typ)[1]
+            self.assertEqual((r["name"], r["email"], r["telefon"]), (name, both["email"], both["telefon"]))
+        self.assertEqual(k.find("Kim Mustermann-Beispiel", "person")[1]["email"], "b-kim@example.org")
+        self.assertEqual(k.get("projekt", pid)["name"], "Coaching Kim Mustermann")       # the name of a folder
+        text = k.db.execute("SELECT text FROM log_entry WHERE id = ?", (note if isinstance(note, str) else note["id"],)).fetchone()[0]
+        self.assertEqual(text, "{0} und {0} klären es mit Kim Mustermann-Beispiel und Mustermann, Anruf Zentrale 00 11".format(got["new"]))
+        self.assertEqual(got["unsure"], ["Mustermann"])
+        self.assertGreater(got["places"], 0)
+        self.assertEqual(got["kept"], ["Coaching Kim Mustermann"])
+        self.assertEqual(privacy.replace(got["find"], got["new"], {"a": ["Mustermann GmbH", "Frage an Kim Mustermann"]}), {"a": ["Mustermann GmbH", "Frage an " + got["new"]]})
+
+    def test_project_with_booked_hours_stays(self):
+        pid = self.k.save("projekt", {"name": "Projekt Beispiel", "kunde": "Stadt Musterstadt"})
+        pack = pp.save(self.k, pid, "work_package", {"name": "Analyse"})
+        t = pp.save(self.k, pid, "time_entry", {"package_id": pack, "worked_on": "2026-12-01", "minutes": 60})
+        with self.assertRaisesRegex(K.KernFehler, "gebuchte Stunden.*Abgeschlossen"):
+            self.k.delete("projekt", pid)
+        pp.remove(self.k, pid, "time_entry", t)
+        self.k.delete("projekt", pid)
+
+    def test_new_client_of_a_project_stands_in_the_log(self):
+        pid = self.k.save("projekt", {"name": "Projekt Beispiel", "kunde": "Stadt Musterstadt"})
+        self.k.save("projekt", {"kunde": "Stadtwerke Beispiel"}, pid)
+        x = next(x for x in project_log.rows(self.k, pid) if x["changes"])
+        self.assertEqual((x["changes"][0][:3], x["at"][:10]), (["Kunde", "Stadt Musterstadt", "Stadtwerke Beispiel"], dt.date.today().isoformat()))
+
     def test_viele_beteiligte_rolle_bleibt(self):
         namen = ["Person%02d Beispiel" % i for i in range(25)]
         for n in namen:
@@ -453,7 +531,7 @@ class Kontakte(unittest.TestCase):
         self.k.rolle("Datenplattform", namen[1], "Leitung Technik")
         self.k.save("projekt", {"beteiligte": namen}, j)
         self.assertEqual(self.k.view("projekt", self.k.get("projekt", j))["beteiligte"], namen)
-        rollen = lambda: [r[0] for r in self.k.db.execute("SELECT rolle FROM beteiligt WHERE projekt_id = ? AND rolle <> ''", (j,))]
+        rollen = lambda: [r[0] for r in self.k.db.execute("SELECT role FROM team_member WHERE projekt_id = ? AND role <> ''", (j,))]
         self.assertEqual(rollen(), ["Leitung Technik"])
         self.k.save("projekt", {"beteiligte": [n for n in namen if n != namen[1]]}, j)
         self.assertEqual(rollen(), [])
@@ -572,21 +650,6 @@ class Kontakte(unittest.TestCase):
         server.nicht_ueberholt({"beteiligte": ["X Y", "Z W"]}, {"beteiligte": "X Y; Z W"}, {"beteiligte": ""})
         with self.assertRaises(c.Conflict):
             server.nicht_ueberholt({"notiz": "aus Fenster A"}, {"notiz": ""}, {"notiz": "aus Fenster B"})
-
-    def test_alte_datenbank_wird_gesichert_und_bleibt_vollstaendig(self):
-        self.k.db.execute("DROP TABLE zugehoerig")      # Stand bis 2.0.88
-        vorher = [tuple(r) for r in self.k.db.execute("SELECT * FROM person")]
-        self.k.close()
-        self.k = K.Kern(self.v)
-        kopie = self.v / "System" / "kern vor 2.0.89.db"
-        self.assertTrue(kopie.is_file())
-        import sqlite3
-        db = sqlite3.connect(str(kopie))
-        self.assertEqual([tuple(r) for r in db.execute("SELECT * FROM person")], vorher)
-        self.assertEqual(db.execute("SELECT count(*) FROM sqlite_master WHERE name = 'zugehoerig'").fetchone()[0], 0)
-        db.close()
-        self.assertEqual([tuple(r) for r in self.k.db.execute("SELECT * FROM person")], vorher)
-        self.k.undo(self.k.protokoll(1)[0]["nr"])      # alte Protokolleinträge bleiben rücknehmbar
 
     def test_csv_hin_und_zurueck(self):
         self.k.zuordnen("Alex Beispiel", "Stadtwerke Beispiel", "Aufsichtsrat")
@@ -1024,14 +1087,20 @@ class Datenbank(Basis):
         self.k.fuer_umziehen([("2026-12-29T10:00|Runde", "2026-12-30T10:00|Runde")])
         self.assertEqual([(b["title"], b["for_key"]) for b in self.k.bloecke()], [("Vorbereiten", "2026-12-30T10:00|Runde")])
 
-    def test_kundenstatus_in_beide_richtungen(self):
+    def test_kundenstatus_zieht_einmal_um(self):
         spaeter = (dt.date.today() + dt.timedelta(days=9)).isoformat()
-        server.state_update(lambda s: s.update(kunde_status={"Stadt Musterstadt": "ruht", "Landkreis Beispiel": "unbekannt"}))
-        server.neben_sync(self.v, self.k)
+        prj = self.k.rows("projekt")[0]
+        server.state_update(lambda s: s.update(kunde_status={"Stadt Musterstadt": "ruht", "Anderer Vault": "ruht"}, kunde_ruhig=[], namen={"n": {}}, wp_pinned=[prj["name"], "Fremdes Projekt"]))
+        server.names_to_ids(self.v, self.k)
         self.assertEqual(self.k.get("organisation", self.org)["kundenstatus"], "ruht")
-        self.k.save("organisation", {"kundenstatus": "", "wiedervorlage": spaeter}, self.org)
-        server.neben_sync(self.v, self.k)
-        self.assertEqual((server.state_get()["kunde_status"], server.state_get()["kunde_wv"]), ({"Landkreis Beispiel": "unbekannt"}, {"Stadt Musterstadt": spaeter}))
+        st = server.state_get()
+        self.assertEqual((st["kunde_status"], st["wp_pinned"], "namen" in st, "kunde_ruhig" in st), ({"Anderer Vault": "ruht"}, [prj["id"], "Fremdes Projekt"], False, False))
+        server.client_set(self.v, "Stadt Musterstadt", "kundenstatus", "")
+        server.client_set(self.v, "Stadt Musterstadt", "wiedervorlage", spaeter)
+        self.k.save("organisation", {"name": "Stadt Neustadt"}, self.org)
+        self.k.save("projekt", {"name": "Neuer Name"}, prj["id"])
+        st = server.named_state(self.v)
+        self.assertEqual((st["kunde_status"], st["kunde_wv"], st["wp_pinned"]), ({}, {"Stadt Neustadt": spaeter}, ["Neuer Name"]))
 
     def test_frueherer_name_fuehrt_zum_eintrag(self):
         self.k.save("projekt", {"name": "Strategie 2031"}, self.p1)
@@ -1093,17 +1162,6 @@ class Datenbank(Basis):
         self.assertEqual(p.read_text(encoding="utf-8"), "- [ ] Anruf bei Erika Musterfrau wegen Plan 🆔 A-7\n")
 
     # ---- Umstellung, Prüfung, Sicherung
-    def test_alte_datenbank_wird_ergaenzt(self):
-        for sp in ("quelle", "entfallen", "kal_key", "frueher"):
-            self.k.db.execute("ALTER TABLE termin DROP COLUMN %s" % sp)
-        for sp in ("frist", "geplant", "projekt_id", "person_id", "spalte"):
-            self.k.db.execute("ALTER TABLE aufgabe DROP COLUMN %s" % sp)
-        self.k.db.execute("INSERT INTO aufgabe (nr, pfad, text) VALUES (3, 'x.md', 'Alt')")
-        self.k.close()
-        self.k = K.Kern(self.v)
-        self.assertEqual((self.k.aufgabe("A-3")["text"], self.k.aufgabe("A-3")["frist"]), ("Alt", ""))
-        self.assertTrue((K.db_path(self.v).with_name("kern vor 2.0.91.db")).exists())
-
     def _followups(self, events, projekte=(("Strategie", A + "/! Strategie.md"),)):
         E = [dict({"title": t, "start": "2026-12-20T" + h, "end": "2026-12-20T" + h, "project": p, "meeting": True, "talk": False}) for t, h, p in events]
         c.find_followups(self.v, E, [{"name": n, "path": pf, "is_dir": True} for n, pf in projekte], "2026-12-14", "2026-12-21T08:00")
@@ -1486,16 +1544,6 @@ class ProjectPlan(Basis):
         v = self.view()
         self.assertEqual((v["packages"], v["milestones"], v["goals"], len(v["suggestions"])), ([], [], [], 5))
 
-    def test_copy_before_the_first_start(self):
-        with K.Kern(self.v) as k:
-            for (t,) in k.db.execute("SELECT name FROM sqlite_master WHERE type = 'table'").fetchall():
-                if t in pp.TABLES or t in pp.KEYS and t != "beteiligt" or t in ("document_version", "suggestion"):
-                    k.db.execute("PRAGMA foreign_keys = OFF")
-                    k.db.execute("DROP TABLE " + t)
-        with K.Kern(self.v) as k:
-            self.assertEqual(len(k.rows("person")), 2)
-        self.assertTrue((self.v / "System" / "kern vor 2.1.16.db").is_file())
-
     def test_offer_adds_up_and_a_kept_version_stays(self):
         m = self.save("milestone", {"name": "Bericht", "due_on": "2027-05-31", "payment_percent": 40})
         a = self.save("work_package", {"name": "Interviews", "planned_days": "2,5", "expenses_cents": 10000, "milestone_id": m})
@@ -1537,12 +1585,12 @@ class ProjectPlan(Basis):
         return project_picture.build(v, {"items": list(items), "marks": []}, choice, [], today="2026-12-20")
 
     def test_log_entries_change_the_plan_only_on_request(self):
-        c1 = self.save("log_entry", {"kind": "change", "text": "Zusätzlicher Workshop", "extra_days": 2, "extra_cents": 150000})
+        c1 = self.save("log_entry", {"kind": "change", "text": "Zusätzlicher Workshop"})
         self.assertEqual(self.view()["packages"], [])
         self.do(lambda k: pp.change_to_package(k, "Strategie", c1))
         v = self.view()
-        self.assertEqual([(p["name"], p["planned_days"]) for p in v["packages"]], [("Zusätzlicher Workshop", 2)])
-        self.assertTrue(v["log"][0]["confirmed_on"])
+        self.assertEqual([p["name"] for p in v["packages"]], ["Zusätzlicher Workshop"])
+        self.assertEqual(v["log"][0]["status"], "closed")
         self.undo()
         self.assertEqual(self.view()["packages"], [])
         self.save("log_entry", {"kind": "decision", "text": "Betrieb klären", "due_on": "2027-02-01"})
@@ -1550,8 +1598,9 @@ class ProjectPlan(Basis):
         self.assertEqual(self.view()["decision"]["text"], "Pilot zuerst")
 
     def test_picture_uses_strands_and_own_choices(self):
+        lanes = {n: self.save("strand", {"name": n}) for n in ("Beteiligung", "Technik")}
         for n, s in (("Interviews", "Beteiligung"), ("Schnittstelle", "Technik"), ("Bericht", "Beteiligung")):
-            self.save("work_package", {"name": n, "strand": s})
+            self.save("work_package", {"name": n, "strand_id": lanes[s]})
         self.assertEqual([x[1] for x in self.picture()["lanes"]], ["Beteiligung", "Technik"])
         self.save("log_entry", {"kind": "risk", "text": "Heikel"})
         self.assertFalse(self.picture()["hints"][0]["shown"])            # only released points appear in the presentation
@@ -1571,33 +1620,30 @@ class ProjectPlan(Basis):
         P = c.load_projects(self.v, dt.date.today())
         self.assertEqual([(p["name"], p["path"]) for p in P], [("Strategie", A + "/! Strategie.md")])
 
-    def test_goal_on_the_pin_board_and_in_the_plan_are_one(self):
+    def test_goal_and_state_of_the_note_are_read_once(self):
         rel = A + "/! Strategie.md"
-        ziel = lambda: workplace.read_pin(c.read(self.v / rel))["ziel"]
-        workplace.pin_save(self.v, CFG, rel, "Leitfaden für alle", "Kurz halten", "Merkzettel")
-        self.save("work_package", {"name": "Interviews"})
-        self.assertEqual(self.view()["plan"]["objective"], "Leitfaden für alle")            # taken over with the first entry
-        self.save("project_plan", {"objective": "Leitfaden für alle Bereiche"})
-        self.assertEqual(ziel(), "Leitfaden für alle Bereiche")
-        self.assertEqual(workplace.read_pin(c.read(self.v / rel))["kern"], "Kurz halten")
-        workplace.pin_save(self.v, CFG, rel, "Von Hand geändert", "Kurz halten", "Merkzettel")
-        server.aufr_sync(self.v)
-        self.assertEqual(self.view()["plan"]["objective"], "Von Hand geändert")
-        self.assertIn("Von Hand geändert", self.text())
+        pin = lambda: workplace.read_pin(c.read(self.v / rel))
+        workplace.pin_save(self.v, CFG, rel, "Leitfaden für alle", "Kurz halten", "Erster Stand")
         with K.Kern(self.v) as k:
-            self.assertFalse(workplace.plans_stale(self.v, k))
-        self.assertRaises(c.Conflict, self.undo)          # the edit it would take back has been overwritten in the note
-        self.assertEqual(ziel(), "Von Hand geändert")
-
-    def test_undo_leaves_the_goal_of_the_note_alone(self):
-        rel = A + "/! Strategie.md"
-        workplace.pin_save(self.v, CFG, rel, "Leitfaden für alle", "", "")
+            k.db.execute("DELETE FROM meta WHERE k LIKE 'note_%'")       # a note nobody has read yet
+            workplace.kern_sync(self.v, CFG, k)
         self.save("work_package", {"name": "Interviews"})
+        self.assertEqual((self.view()["plan"]["objective"], self.view()["states"][0]["text"]), ("Leitfaden für alle", "Erster Stand"))
+        self.undo()                                         # the goal came from the note: no obstacle, no loss
+        self.assertEqual((self.view()["packages"], self.view()["plan"]["objective"]), ([], "Leitfaden für alle"))
+        self.save("project_plan", {"objective": "Leitfaden für alle Bereiche"})
+        self.do(lambda k: pp.set_state(k, pp.project_id(k, "Strategie"), "Zweiter Stand"))
+        self.assertEqual(pin(), {"ziel": "Leitfaden für alle Bereiche", "kern": "Kurz halten", "notiz": "Zweiter Stand"})
+        workplace.pin_save(self.v, CFG, rel, "Von Hand geändert", "Neuer Kern", "Von Hand")
         server.aufr_sync(self.v)
-        self.undo()                                         # the goal came from the note after the entry: no obstacle, no loss
-        self.assertEqual(self.view()["packages"], [])
-        server.aufr_sync(self.v)
-        self.assertEqual(workplace.read_pin(c.read(self.v / rel))["ziel"], "Leitfaden für alle")
+        with K.Kern(self.v) as k:
+            notes = workplace.kern_sync(self.v, CFG, k)
+        self.assertIn("Ziel, Stand", "".join(n["text"] for n in notes))
+        self.assertEqual(pin(), {"ziel": "Leitfaden für alle Bereiche", "kern": "Neuer Kern", "notiz": "Zweiter Stand"})
+        self.assertTrue([f for f in self.v.rglob("*") if f.is_file() and "Von Hand geändert".encode() in f.read_bytes()])     # the version of the note is in the bin
+        with K.Kern(self.v) as k:
+            self.assertEqual(workplace.kern_sync(self.v, CFG, k), [])
+            self.assertFalse(k.plans_stale())
 
     def test_suggestions_for_existing_entries_show_the_difference(self):
         a = self.save("work_package", {"name": "Interviews", "planned_days": 4})
@@ -1771,7 +1817,7 @@ class Doppelte(Basis):
         self.falsch = s("person", {"name": "Erik Mussem", "notiz": "Aus dem Diktat.", "telefon": "0000 1"})
         self.p = s("projekt", {"name": "Strategie", "kunde": "Stadt Musterstadt"})
         self.p2 = s("projekt", {"name": "Leitbild", "kunde": "Stadt Musterstadt"})
-        self.k.link("Strategie", "Erik Mussem", rolle="Experte")
+        self.k.rolle("Strategie", "Erik Mussem", "Experte")
         self.k.link("Leitbild", "Erik Mussem")
         self.k.link("Leitbild", "Erik Muhsam")
         self.t = s("termin", {"titel": "Abstimmung", "beginn": "2026-12-28T10:00", "teilnehmende": ["Erik Mussem"]})
@@ -1782,7 +1828,7 @@ class Doppelte(Basis):
 
     def stand(self):
         t = lambda q: [tuple(r) for r in self.k.db.execute(q)]
-        return (t("SELECT id, name, organisation_id, funktion, email, notiz, geloescht IS NULL FROM person ORDER BY id"), t("SELECT * FROM beteiligt ORDER BY 1, 2"),
+        return (t("SELECT id, name, email, notiz, geloescht IS NULL FROM person ORDER BY id"), t("SELECT * FROM team_member ORDER BY 1, 2"),
                 t("SELECT * FROM teilnahme ORDER BY 1, 2"), t("SELECT * FROM alias ORDER BY 1, 3"), t("SELECT * FROM zugehoerig ORDER BY 1, 2"))
 
     def test_vorschlag_nur_fuer_wirklich_aehnliche(self):
@@ -2546,8 +2592,8 @@ class ProjectLog(unittest.TestCase):
 
     def test_state_and_goal_of_the_note(self):
         k, P = self.k, self.P
-        P.state_from_note(k, self.pid, "Der Pilot läuft.")
-        P.state_from_note(k, self.pid, "Der Pilot ist fertig.")
+        P.set_state(k, self.pid, "Der Pilot läuft.")
+        P.set_state(k, self.pid, "Der Pilot ist fertig.")
         P.note_log(k, self.pid, "Ziel des Projekts", "Alt", "Neu")
         P.note_log(k, self.pid, "Ziel des Projekts", "Neu", " Neu ")
         self.assertEqual(sorted(t for t in self.texts() if not t.startswith("Projekt ")), ["Stand festgehalten", "Stand geändert", "Ziel des Projekts geändert"])
@@ -2839,6 +2885,21 @@ class TaskSplit(unittest.TestCase):
         self.assertTrue(t.startswith("Eigener Auftrag") and "Eine Aufgabe je Zeile" in t and "Teile vorhandene Einträge nicht auf" in t)
         self.assertNotIn("Teile vorhandene Einträge", server.routine_prompt("diktat"))
         self.assertNotIn("Eine Aufgabe je Zeile", server.routine_prompt("wochenabschluss"))
+
+    def test_jobs_leave_the_head_of_project_notes_alone(self):
+        own, was, load, cfg = server.DATA_DIR / "routinen", c.WORKPLACE, server.load_cfg, server.load_cfg()
+        own.mkdir(parents=True, exist_ok=True)
+        (own / "sprachnotizen.md").write_text("Statusänderungen in die Projektnotiz", encoding="utf-8")
+        server.load_cfg = lambda: cfg          # the real one sets c.WORKPLACE from the settings
+        try:
+            c.WORKPLACE = True
+            with_database = [server.routine_prompt(n) for n in ("sprachnotizen", "diktat", "morgenbriefing")]
+            c.WORKPLACE = False
+            without = server.routine_prompt("sprachnotizen")
+        finally:
+            c.WORKPLACE, server.load_cfg = was, load
+            (own / "sprachnotizen.md").unlink()
+        self.assertEqual([server.workplace.HEAD_RULE.strip() in t for t in with_database + [without]], [True, True, False, False])
 
 
 if __name__ == "__main__":

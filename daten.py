@@ -41,7 +41,7 @@ def vault_layout():
 
 
 def project_records(root):
-    """Projects as the database holds them, {id: {"name", "status", "phase", "paused", "kunde", "beteiligte"}}. The head of a project note is only
+    """Projects as the database holds them, {id: {"name", "status", "phase", "paused", "kunde", "beteiligte", "goal"}}. The head of a project note is only
     an output of these values, so every page that lists projects takes them from here. {} without a database."""
     f = Path(root) / "System" / "kern.db"
     if not f.is_file():
@@ -52,9 +52,10 @@ def project_records(root):
             db.row_factory = sqlite3.Row
             org = {r["id"]: r["name"] for r in db.execute("SELECT id, name FROM organisation WHERE geloescht IS NULL")}
             who = {}
-            for r in db.execute("SELECT b.projekt_id, p.name FROM beteiligt b JOIN person p ON p.id = b.person_id WHERE p.geloescht IS NULL ORDER BY b.rowid"):
+            for r in db.execute("SELECT b.projekt_id, p.name FROM team_member b JOIN person p ON p.id = b.person_id WHERE p.geloescht IS NULL AND (b.ends_on IS NULL OR b.ends_on >= date('now', 'localtime')) ORDER BY b.rowid"):
                 who.setdefault(r["projekt_id"], []).append(r["name"])
-            return {r["id"]: {"name": r["name"], "status": project_status.label(dict(r)), "phase": project_status.read(r["phase"])[0] or r["phase"], "paused": project_status.label(dict(r)) == project_status.PAUSED,
+            goals = {r["projekt_id"]: " ".join(r["objective"].split()) for r in db.execute("SELECT projekt_id, objective FROM project_plan")}
+            return {r["id"]: {"goal": goals.get(r["id"], ""), "name": r["name"], "status": project_status.label(dict(r)), "phase": project_status.read(r["phase"])[0] or r["phase"], "paused": project_status.label(dict(r)) == project_status.PAUSED,
                               "kunde": org.get(r["kunde_id"], ""), "beteiligte": who.get(r["id"], [])} for r in db.execute("SELECT * FROM projekt WHERE geloescht IS NULL")}
         finally:
             db.close()
@@ -363,7 +364,7 @@ class Index:
     def _scan_body(self, it):
         # Schnellprüfungen vor den regulären Ausdrücken: die meisten Zeilen sind Fließtext (Neuaufbau schneller)
         lines = it["body"].split("\n")
-        head, head_link, sec, section = "", None, None, None
+        head, head_link, section = "", None, None
         in_log, seen, code = False, set(), False
         for i, line in enumerate(lines):
             no = i + it["off"]
@@ -745,7 +746,6 @@ def load(root, today=None):
 
 
 if __name__ == "__main__":
-    import json
     import sys
     ix = Index(sys.argv[1])
     print(json.dumps(ix.summary(), ensure_ascii=False, indent=1))

@@ -394,6 +394,19 @@ def _():
     ist("Datenbank", (r["funktion"], r["organisation"], r["email"], r["telefon"], r["notiz"].strip()), ("Referentin", "Landkreis Beispiel", "neu@example.org", "0000 3", "Neue Notiz"))
 
 
+@fall("Kontakte: früherer Arbeitgeber, Eintrag entfernen, Daten endgültig löschen")
+def _():
+    do("save", typ="person", data={"name": "Fiona Probe", "organisation": "Stadt Beispielhausen", "funktion": "Leitung"})
+    k = sqlite3.connect(V / "System" / "kern.db"); k.execute("UPDATE person SET erstellt = ? WHERE name = 'Fiona Probe'", (tag(-9),)); k.commit(); k.close()      # am selben Tag wäre es eine Korrektur
+    post("/api/v3/person/save", name="Fiona Probe", funktion="Beratung", organisation="Landkreis Beispiel")
+    p = post("/api/v3/person", name="Fiona Probe")
+    ist("früher", [(x["organisation"], x["funktion"], x["ends_on"]) for x in p["former"]], [("Stadt Beispielhausen", "Leitung", tag(0))])
+    do("former_remove", typ="person", id=p["id"], entry=p["former"][0]["id"]); ist("entfernt", post("/api/v3/person", name="Fiona Probe")["former"], [])
+    n = V / "Projekte" / "Probenotiz.md"; n.write_text("Gespräch mit [[Fiona Probe]]\n", encoding="utf-8")
+    x = do("forget", typ="person", id=p["id"]); n.unlink()
+    ist("Name weg, Notiz genannt", (zeile("person", "Fiona Probe"), x["new"].startswith("Gelöschte Person"), "Probenotiz" in str(x["paths"]), list((V / "Personen").glob("Fiona Probe*"))), (None, True, True, []))
+
+
 @fall("Person einem Projekt zuordnen (Projektseite)")
 def _():
     act("person_add", kunde="", name="Karla Kreis", funktion="", project="Datenplattform")
@@ -557,7 +570,8 @@ def _():
     m = re.search(r"(?m)^(status|phase): .*$", t)
     f.write_text(t.replace(m.group(0), m.group(1) + ": Gespräch", 1), encoding="utf-8")
     time.sleep(3.2); ui(True); do("sync")
-    ist("Phase", next(x["phase"] for x in rows("projekt") if x["id"] == r["id"]), "Gespräch")
+    ist("die Datenbank gilt", next(x["phase"] for x in rows("projekt") if x["id"] == r["id"]), r["phase"])
+    ist("die Notiz steht wieder wie vorher", re.search(r"(?m)^(status|phase): .*$", f.read_text(encoding="utf-8")).group(0), m.group(0))
 
 
 @fall("Projekt mit Aufgaben löschen und zurückholen")
@@ -646,6 +660,9 @@ def _():
     ki("aendern", "projekt", "Förderantrag", json.dumps({"phase": "Beauftragt"}))
     ki("beteiligen", "Förderantrag", "Mira Probe")
     ki("neu", "termin", json.dumps({"titel": "Termin der KI", "beginn": tag(2) + "T16:00", "projekt": "Förderantrag", "teilnehmende": "Mira Probe"}, ensure_ascii=False))
+    ki("plan", "neu", "Förderantrag", "project_plan", json.dumps({"objective": "Antrag ist bewilligt"}))
+    ki("stand", "Förderantrag", "Unterlagen liegen vor")
+    ist("Ziel und Stand stehen in der Notiz", [x in lies(zeile("projekt", "Förderantrag")["notiz_pfad"]) for x in ("Antrag ist bewilligt", "Unterlagen liegen vor")], [True, True])
     ist("Protokoll nennt die KI", any(x["quelle"] == "claude" and "Mira Probe" in x["text"] for x in post("/api/v3/kern/status")["protokoll"]), True)
     ist("Termin auf der Karte der Person", any("Termin der KI" in (x["name"] or "") for x in post("/api/v3/person", name="Mira Probe")["termine"]), True)
 
@@ -792,8 +809,8 @@ def _():
     post("/api/v2/kunde/status", kunde=n, status="ruht")
     ist("ruht in der Datenbank", r()["kundenstatus"], "ruht")
     do("save", typ="organisation", id=r()["id"], data={"kundenstatus": "nebenprojekt"})
-    u = A(); ist("zurück auf der Seite", ((u.get("kunde_status") or {}).get(n), n in (u.get("kunde_ruhig") or [])), ("nebenprojekt", True))
-    post("/api/v2/kunde/ruhig", kunde=n, on=False)
+    u = A(); ist("zurück auf der Seite", (u.get("kunde_status") or {}).get(n), "nebenprojekt")
+    post("/api/v2/kunde/status", kunde=n, status="aktiv")
     ist("wieder aktiv", r()["kundenstatus"], "")
     post("/api/v2/kunde/wv", kunde=n, tage=10)
     ist("Wiedervorlage", (r()["wiedervorlage"], bool(zeile("aufgabe", "Wiedervorlage: " + n))), (tag(10), True))
@@ -903,8 +920,7 @@ def _():
     pid = plan("view")["packages"][0]["id"]
     plan("save", table="time_entry", data={"package_id": pid, "worked_on": tag(0), "days": "0,5", "activity": "Leitfaden Probe"})
     ist("Aufwand in der Datei", steht("Leitfaden Probe"), True)
-    n = plan("save", table="log_entry", data={"kind": "change", "text": "Workshop Probe", "extra_days": 1})["new"]
-    ist("Änderungsantrag als Word", (V / plan("change_word", id=n)["new"]["file"]).is_file(), True)
+    n = plan("save", table="log_entry", data={"kind": "change", "text": "Workshop Probe"})["new"]
     plan("change_package", id=n); ist("Änderung wird Paket", [x["name"] for x in plan("view")["packages"]][-1], "Workshop Probe")
     plan("save", table="evaluation", data={"kind": "interim", "goal_answer": "Antwort Probe"}); ist("Auswertung in der Datei", steht("Antwort Probe"), True)
     ist("Bericht als Word", (V / plan("report_word")["new"]["file"]).is_file(), True)
@@ -1038,7 +1054,7 @@ def _():
 
 @fall("Radar und Themen: Aufgabe aus einem Fund, Region")
 def _():
-    post("/api/v2/radar/task", text="Aufgabe aus dem Radar", project="Förderantrag"); post("/api/v2/radar/task", text="Radar ohne Projekt", project="")
+    post("/api/v2/radar/task", text="Aufgabe aus dem Radar", project="Förderantrag"); post("/api/v2/radar/task", text="Radar ohne Projekt", project=""); ui(True)      # the project follows with the next reading of the notes
     ist("Projekt", (zeile("aufgabe", "Aufgabe aus dem Radar") or {}).get("projekt"), "Förderantrag")
     post("/api/v2/radar/region", items=[{"org": "Kreis Probe Nord", "region": "Niedersachsen"}])
     ist("Region", zeile("organisation", "Kreis Probe Nord")["region"], "Niedersachsen")

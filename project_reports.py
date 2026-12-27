@@ -5,7 +5,6 @@ The final report goes to the client: no fee, no days worked, no risks, and lesso
 """
 import datetime as dt
 
-import offer
 from offer import day, days, money, num
 
 QUESTIONS = (("goal_answer", "Wurden die Ziele erreicht?"), ("effect_answer", "Was hat sich dadurch verändert?"),
@@ -16,35 +15,6 @@ KINDS = {"interim": "Zwischenbericht", "final": "Abschlussbericht", "follow_up":
 def _head(v, sender, title, lines):
     left = [x for x in (v["project"]["kunde"], v["plan"].get("contact")) if x]
     return [["two", left, [x for x in (sender.get("name"), sender.get("company")) if x] + lines], ["title", title], ["subtitle", v["project"]["name"]]]
-
-
-def change_request(v, entry, sender, today=None):
-    """An addition to the order for one change of the log: what, why, days and price. Follows the calculation of the accepted offer."""
-    c = (v["accepted"] or {}).get("costs") or v["costs"]
-    extra, cents = entry["extra_days"], entry["extra_cents"]
-    if cents is None and extra and c["rate"]:
-        cents = offer.whole(offer._dec(extra) * c["rate"])
-    ref = (v["accepted"] or {}).get("number") or v["plan"].get("order_number")
-    B = _head(v, sender, "Änderungsantrag", ["Änderung %d" % entry["number"], day((today or dt.date.today()).isoformat())])
-    if ref:
-        B.append(["p", "Zum Angebot %s." % ref if v["accepted"] else "Auftragsnummer: %s" % ref])
-    B += [["h1", "Änderung"], ["p", entry["text"]]]
-    if entry["action"]:
-        B += [["h1", "Umsetzung"], ["p", entry["action"]]]
-    B.append(["h1", "Auswirkung"])
-    facts = [["Aufwand", ("%s zusätzlich" if extra > 0 else "%s weniger") % days(abs(extra)) if extra else "unverändert" if extra == 0 else ""]]
-    if cents is not None:
-        vat = offer.whole(offer._dec(cents) * offer._dec(c["vat_percent"]) / 100)
-        facts += [["Preis netto", money(cents)]] + ([["Umsatzsteuer %s %%" % num(c["vat_percent"]), money(vat)], ["Preis gesamt", money(cents + vat)]] if vat else [])
-    if entry["due_on"]:
-        facts.append(["Entscheidung bis", day(entry["due_on"])])
-    B.append(["facts", [x for x in facts if x[1]]])
-    if extra is None:
-        B.append(["gap", "Die Auswirkung auf die Tage fehlt noch."])
-    if cents is None and extra != 0:
-        B.append(["gap", "Der Preis fehlt noch."])
-    B += [["p", "Alle übrigen Vereinbarungen bleiben unverändert. Die Arbeiten beginnen nach der Bestätigung."], ["sign", "Ort, Datum, Auftragnehmer", "Ort, Datum, Auftraggeber"]]
-    return B
 
 
 def goal_state(g, reached):
@@ -68,7 +38,7 @@ def of_period(v, a, b):
     return dict(v, goals=[dict(g, indicators=[dict(i, values=[w for w in i["values"] if w["measured_on"] <= b]) for i in g["indicators"]]) for g in v["goals"]],
                 packages=[p if done(p) else dict(p, status="active") for p in v["packages"] if not done(p) or into(p["done_on"] or p["approved_on"]) or not (p["done_on"] or p["approved_on"])],
                 milestones=[m if m["reached_on"] and m["reached_on"] <= b else dict(m, reached_on=None) for m in v["milestones"] if not m["reached_on"] or m["reached_on"] >= a],
-                log=[x for x in v["log"] if x["kind"] == "decision" and into(x["confirmed_on"] or x["recorded_on"])])
+                log=[x for x in v["log"] if x["kind"] == "decision" and into(x["recorded_on"])])
 
 
 def final_report(v, ev, sender, reached, today=None):
@@ -102,7 +72,7 @@ def final_report(v, ev, sender, reached, today=None):
         B += [["h1", "Meilensteine"], ["table", ["Meilenstein", "Geplant", "Erreicht"], [[m["name"], day(m["original_due_on"] or m["due_on"]) or "–", day(m["reached_on"]) or "offen"] for m in v["milestones"]], 0, [1, 2]]]
     dec = [x for x in v["log"] if x["kind"] == "decision" and x["status"] == "closed"]
     if dec:
-        B += [["h1", "Entscheidungen"], ["table", ["Datum", "Entscheidung"], [[day(x["confirmed_on"] or x["recorded_on"]), x["text"]] for x in sorted(dec, key=lambda x: x["confirmed_on"] or x["recorded_on"])], 0, []]]
+        B += [["h1", "Entscheidungen"], ["table", ["Datum", "Entscheidung"], [[day(x["recorded_on"]), x["text"]] for x in sorted(dec, key=lambda x: x["recorded_on"])], 0, []]]
     for f, q in QUESTIONS:
         if ev.get(f) or not interim:            # an interim report shows only what somebody answered
             B += [["h1", q], ["p", ev[f]] if ev.get(f) else ["gap", "Antwort fehlt noch."]]
@@ -139,4 +109,4 @@ def own_facts(v):
     out = ["Geplant oder vereinbart: %s, geleistet: %s." % (days(ef["agreed"]), days(ef["spent"]))] if ef["spent"] and ef["agreed"] else []
     out += ["„%s“ hat %s gebraucht, geplant waren %s." % (r["name"], days(r["spent"]), num(r["planned"])) for r in ef["rows"] if r["planned"] and r["spent"] > r["planned"]]
     n = [x for x in v["log"] if x["kind"] == "change"]
-    return out + (["%s im Logbuch, davon %d bestätigt." % ("1 Änderung" if len(n) == 1 else "%d Änderungen" % len(n), sum(bool(x["confirmed_on"]) for x in n))] if n else [])
+    return out + (["%s im Logbuch, davon %d bestätigt." % ("1 Änderung" if len(n) == 1 else "%d Änderungen" % len(n), sum(x["status"] == "closed" for x in n))] if n else [])

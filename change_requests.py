@@ -11,7 +11,7 @@ import json
 import contracts
 import offer
 import project_plan as P
-import project_schema as schema
+import project_basics as basics
 
 STATUS = {"draft": "In Vorbereitung", "sent": "Beim Kunden", "accepted": "Vereinbart", "rejected": "Abgelehnt"}
 # what a request may change, with the name people read
@@ -53,7 +53,7 @@ def _live(k, pid, x):
 
 # ------------------------------------------------------------------ writing
 def create(k, project, title, contract="", reason="", log=""):
-    """New request for a contract. log: an entry of the log ("Der Kunde möchte …") it grows out of; its days become a new package in the request."""
+    """New request for a contract. log: an entry of the log ("Der Kunde möchte …") it grows out of."""
     pid, x = P.project_id(k, project), None
     if log:
         x = P._row(k, "log_entry", {"id": log})
@@ -69,11 +69,8 @@ def create(k, project, title, contract="", reason="", log=""):
         if not c or c["deleted"] or c["projekt_id"] != pid:
             raise k.Error("Auftrag nicht gefunden")
         n = (k.db.execute("SELECT max(number) FROM change_request WHERE contract_id = ?", (c["id"],)).fetchone()[0] or 0) + 1
-        rid = schema.new_id("chr")
+        rid = basics.new_id("chr")
         e.put("change_request", {"id": rid}, {"contract_id": c["id"], "number": n, "title": title, "reason": str(reason or "").strip()[:5000]})
-        if x and ((x["extra_days"] or 0) > 0 or (x["extra_cents"] or 0) > 0):
-            v = {"name": title[:80], "planned_days": x["extra_days"] if (x["extra_days"] or 0) > 0 else None, "price_cents": x["extra_cents"] if (x["extra_cents"] or 0) > 0 else None, "result": x["action"]}
-            _write(k, e, pid, rid, "work_package", NEW + "1", v)
         e.log(pid, "angelegt", "Änderungsantrag %d angelegt: %s" % (n, title))
     return rid
 
@@ -108,7 +105,7 @@ def _write(k, e, pid, rid, table, target, values):
         elif x:
             e.put("change_item", {"id": x["id"]}, {"new_value": json.dumps(v, ensure_ascii=False), "old_value": json.dumps(now, ensure_ascii=False)})
         else:
-            e.put("change_item", {"id": schema.new_id("chi")}, {"change_id": rid, "target_table": table, "target_id": target, "field": f, "old_value": json.dumps(now, ensure_ascii=False), "new_value": json.dumps(v, ensure_ascii=False)})
+            e.put("change_item", {"id": basics.new_id("chi")}, {"change_id": rid, "target_table": table, "target_id": target, "field": f, "old_value": json.dumps(now, ensure_ascii=False), "new_value": json.dumps(v, ensure_ascii=False)})
 
 
 def _periods(k, pid, rid):
@@ -242,13 +239,12 @@ def _by_record(items):
 
 def _team(k, e, pid, person, F):
     if F.get("joins"):
-        P._put(k, e, pid, "team_member", {"person_id": k.name_of("person", person)})
+        P._join(k, e, pid, person)
     elif F.get("leaves"):
-        busy = P._rows(k, "SELECT name FROM work_package WHERE projekt_id = ? AND responsible_id = ? AND deleted IS NULL AND status IN ('open','active')", pid, person)
+        busy = P._rows(k, "SELECT name FROM work_package WHERE projekt_id = ? AND responsible_id = ? AND deleted IS NULL AND status IN ('open','active','waiting')", pid, person)
         if busy:
             raise k.Error("%s ist noch für „%s“ verantwortlich. Trag dort zuerst jemand anderen ein." % (k.name_of("person", person), busy[0]["name"]))
-        for t in ("team_member", "beteiligt"):
-            e.put(t, {"projekt_id": pid, "person_id": person}, None)
+        P.leave(k, e, pid, person)
 
 
 def _remove_package(k, e, pid, rid):

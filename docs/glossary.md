@@ -58,7 +58,12 @@ The rule covers names only. Interface texts are still needed in German and Engli
 | `allTasks`, `bView` | all tasks, view (UI: „Board“, „Nach Datum“, „Nach Kunden“, „Nach Projekten“) | the one list all task views read; `wait` marks what others owe the user (UI: „Du wartest auf“) |
 | `package_task.parent_nr`, `package_meeting` | subtask (UI: „Unteraufgabe“), meeting („Termin“) | a task below another task of the same package; an appointment that belongs to a package |
 | `overview`, `report` in `project_plan.py` | overview, report | progress of all projects for status page and calendar; facts of one plan for documents |
-| `project_schema.py` | tables of the project data and the steps from 2.1 to 2.2 and 2.3 | creates tables and columns, moves contracts, strands and minutes once |
+| `schema.py` | tables of the database | the one place where all tables, triggers and the version number of the database stand |
+| `upgrade.py` | upgrade (UI: „Umstellung“) | moves a database of an older version once to the tables of today, after a complete copy |
+| `project_basics.py` | shared helpers for project data | new ids, comparison of names, state and percentage of a task |
+| `privacy.py`, `forget` | data deletion (UI: „Daten endgültig löschen“) | removes a person from the database for good, the name becomes „Gelöschte Person“ with a number |
+| `zugehoerig`, `former` | membership (UI: „Gehört zu“, „Früher“) | person at an organisation with position and period, `main` marks the current main employer |
+| `alias.kind` | name or keyword (UI: „weitere Namen“, „Termine erkennen an“) | another spelling of a name, or a word that recognises the meetings of a project |
 | `contract`, `contracts.py`, `web/contracts.js` | contract (UI: „Auftrag“, menu item „Controlling“) | agreement with a client: term, folder, deadlines; the name in the interface is `PAGE_NAMES` |
 | `project_status.py`, `phase`, `paused` | status (UI: „Status“, „Pausiert“) | the one status of a project, from idea to closing; paused is a switch |
 | `step` of a contract | status of a call-off | only for call-offs of a framework contract, the main contract follows the project |
@@ -69,7 +74,7 @@ The rule covers names only. Interface texts are still needed in German and Engli
 | `tender_kind` | award procedure (UI: „Vergabe“) | how the client awards the contract, part of the offer |
 | storage rule | „Speicherregel“ | every value in one field, every file in one place, see [storage.md](storage.md) |
 | `strands.py`, `strand` | strand (UI: „Strang“) | a thread within a project with role, status, packages and tasks |
-| `valid_fact` | agreement (UI: „Was jetzt gilt“, „Festlegung“) | decision, terms, responsibility or open question that applies right now |
+| `facts_now`, kind `frame` of a `log_entry` | what applies now (UI: „Was jetzt gilt“, „Rahmen“) | decisions, terms and open questions of the log without an end date |
 | `board.py`, `web/project-board.js` | board (UI: „Board“) | packages or tasks as cards in columns |
 | `consistency.py` | consistency check (UI: „Prüfung“) | finds references, sums and statuses that do not match, and repairs them after a click |
 | `project_metrics.py` | figures of a project | progress and planned progress from the work packages |
