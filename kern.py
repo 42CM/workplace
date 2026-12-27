@@ -1205,14 +1205,14 @@ class Kern:
                                  "jemand anderes, dann mit \"trotzdem\": true." % p["name"])
 
     def hinweise_add(self, notes):
-        """Hinweise aus Abgleichen dauerhaft merken (die Datenprüfung zeigt sie), höchstens 50."""
+        """Hinweise aus Abgleichen dauerhaft merken (die Datenprüfung zeigt sie). Ältere Hinweise fallen erst bei mehr als 500 weg, damit eine Umstellung keine verdrängt."""
         if not notes:
             return
         old = self.hinweise()
         stamp = now()[:16].replace("T", " ")
         new = [dict(n, zeit=stamp) for n in notes]
         keep = [o for o in old if not any(o.get("text") == n.get("text") for n in new)]
-        self.db.execute("INSERT OR REPLACE INTO meta VALUES ('hinweise', ?)", (json.dumps((keep + new)[-50:], ensure_ascii=False),))
+        self.db.execute("INSERT OR REPLACE INTO meta VALUES ('hinweise', ?)", (json.dumps((keep + new)[-500:], ensure_ascii=False),))
 
     def hinweise(self):
         r = self.db.execute("SELECT v FROM meta WHERE k = 'hinweise'").fetchone()

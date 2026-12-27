@@ -176,6 +176,8 @@ def tasks_270(d, old, new):
         return "Ort der Datei steht im Verzeichnis"
     if t == "log_entry" and col in ("action", "due_on") and (not a or any(r["log_id"] == row["id"] and (r["text"] == a.strip() or r["frist"] == a) for r in new["aufgabe"].values())):
         return "Maßnahme aus dem Logbuch ist eine Aufgabe"
+    if (t, col, a, b) == ("suggestion", "target_table", "package_task", "aufgabe"):
+        return "Vorschlag gehört zur Aufgabe, das Paket steht dort"
     if t != "aufgabe":
         return ""
     state, binned = T.state_of(row)
@@ -198,6 +200,8 @@ def tasks_270(d, old, new):
         return "Frist kommt von der Zusage"
     if col == "text" and "#zusage" in a and fold(b) in fold(a):
         return "Zusage ist eine Aufgabe mit Person"
+    if col == "board_position" and any(r["aufgabe_nr"] == row["nr"] and r["position"] == b for r in old.get("package_task", {}).values()):
+        return "Platz im Paket"
     if col == "projekt_id" and any(r["aufgabe_nr"] == row["nr"] for r in old.get("package_task", {}).values()):
         return "Projekt des Pakets"
     return ""

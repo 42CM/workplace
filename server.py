@@ -1012,7 +1012,7 @@ def note_tasks(cfg, force=False):
                 r = tasks_note.read(vault, cfg, k, rows, old, tasks_note.QUIET if old is None else 0)
                 if r["changed"]:
                     rows = aufgaben.scan(vault, cfg)
-                _notes["diff"] = tasks_note.differences(k, rows)
+                _notes["diff"] = tasks_note.differences(k, rows, vault)
             if old is not None:
                 state_update(lambda st: st.__setitem__("kanban", {"cols": (st.get("kanban") or {}).get("cols") or []}))
             _notes["rows"] = [t for t in rows if t["tid"]]

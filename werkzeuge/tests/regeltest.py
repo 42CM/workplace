@@ -1006,7 +1006,7 @@ class Datenbank(Basis):
         """Neue Zeilen übernehmen. Gibt zurück, wo Notiz und Aufgabe auseinandergehen: {Text: Angaben der Notiz}."""
         TN = server.tasks_note
         TN.read(self.v, CFG, self.k, quiet=0)
-        return {x["text"]: x["note"] for x in TN.differences(self.k, aufgaben.scan(self.v, CFG))}
+        return {x["text"]: x["note"] for x in TN.differences(self.k, aufgaben.scan(self.v, CFG), self.v)}
 
     def t(self, text):
         return next(x for x in server.tasks.rows(self.k, True, bin=True) if x["text"] == text)
@@ -1046,7 +1046,16 @@ class Datenbank(Basis):
         server.tasks_note.settle(self.v, CFG, self.k, self.tid("Raum buchen"), "note")
         self.assertEqual((self.lauf(), p.read_text("utf-8")), ({}, old.replace("Raum buchen", "Großen Raum buchen")))
         p.write_text("", encoding="utf-8")                       # die Zeile ist weg, die Aufgabe bleibt
-        self.assertEqual((self.lauf(), self.t("Bericht prüfen")["status"]), ({}, "offen"))
+        self.assertEqual((self.lauf(), self.t("Bericht prüfen")["status"]), ({"Bericht prüfen": {"gone": "line"}, "Großen Raum buchen": {"gone": "line"}}, "offen"))
+        server.tasks_note.settle(self.v, CFG, self.k, self.tid("Bericht prüfen"), "task")
+        server.tasks_note.settle(self.v, CFG, self.k, self.tid("Großen Raum buchen"), "note")
+        self.assertEqual((self.lauf(), "Bericht prüfen" in p.read_text("utf-8"), [r["text"] for r in server.tasks.rows(self.k)]), ({}, True, ["Bericht prüfen", "Vorhandene Aufgabe"]))
+        q = self.notiz(A + "/Gespräche/Runde.md", "- [ ] Protokoll senden\n")
+        self.lauf()
+        q.unlink()                                               # die ganze Notiz ist weg
+        self.assertEqual(self.lauf(), {"Protokoll senden": {"gone": "note"}})
+        server.tasks_note.settle(self.v, CFG, self.k, self.tid("Protokoll senden"), "task")
+        self.assertEqual((self.lauf(), "Protokoll senden" in p.read_text("utf-8")), ({}, True))
 
     def test_line_that_lost_its_number_gets_it_back(self):
         p = self.notiz(A + "/! Strategie.md", "- [ ] Bericht prüfen\n")

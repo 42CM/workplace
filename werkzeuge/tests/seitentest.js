@@ -59,7 +59,7 @@ async function rundgang(){
  const ICH = (await (await fetch(URL_ + "/api/ui", {headers: {"X-Cockpit": "1"}})).json()).app.user_name;
  const kurz = s => String(s || "").replace(/\[\[(?:[^\]|]*\|)?([^\]]*)\]\]/g, "$1").replace(/[*_`]/g, "").replace(/\s+/g, " ").trim();
  /* Neuer Name: nur der letzte Buchstabe (bei Aufgaben: des ersten Wortes) ändert sich, so bleibt die Reihenfolge der Listen gleich */
- const anders = (t, s) => t === "aufgabe" ? s.replace(/^(\S*?)\S(\s)/, "$1x$2") : s.slice(0, -1) + "x";
+ const anders = (t, s) => t === "aufgabe" ? s.replace(/^(\S*?)\S(\s|$)/, "$1x$2") : s.slice(0, -1) + "x";
  const T = await rows("termin"), E = {};
  for(const t of ["organisation", "person", "projekt", "termin", "aufgabe"]) E[t] = (t === "termin" ? T.filter(x => !x.aus_kalender) : await rows(t)).map(r => { const v = t === "aufgabe" ? r.text : r.name || r.titel, w = kurz(v).replace(/#\S+\s?/g, ""); return {typ: t, id: r.id, voll: anders(t, v), alt: t === "aufgabe" ? w.slice(0, 26) : w, neu: t === "aufgabe" ? anders(t, w).slice(0, 26) : anders(t, w)} });
  NAMEN = E.person.flatMap(e => [e.alt, e.neu]); await laden(); await page.evaluate(() => { NET.people = true; NET.built = false }); const vor = await rundgang(), namen = Object.keys(vor), funde = [], zahl = {}, texte = {vor};

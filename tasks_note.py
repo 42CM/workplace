@@ -235,15 +235,27 @@ def read(vault, cfg, k, rows=None, columns=None, quiet=QUIET):
     return dict(r, new=new)
 
 
-def differences(k, rows):
-    """Lines that say something else than their task: {tid, text, path, line, raw, note: {field: value}}. A task whose line is gone has "gone"."""
-    at, out = {}, []
+def differences(k, rows, vault=None):
+    """Lines that say something else than their task: {tid, text, path, line, raw, note: {field: value}}. An open task without a line in any
+    note has {"gone": "line"}, or {"gone": "note"} when its note is not there any more either."""
+    at, out, there = {}, [], {}
     for t in rows:
         if t["tid"]:
             at.setdefault(tasks.number(t["tid"]), []).append(t)
     for r in tasks.rows(k, True, "a.status <> 'entfallen'"):
         L = at.get(r["nr"]) or []
         if not L:
+            rel = r["pfad"]
+            if vault and r["status"] in tasks.OPEN and rel.endswith(".md"):
+                if rel not in there:
+                    try:
+                        there[rel] = neu._read_lines(c.safe_path(vault, rel))[0]
+                    except FileNotFoundError:
+                        there[rel] = []
+                    except (OSError, UnicodeDecodeError, c.Conflict):
+                        there[rel] = None                     # not readable right now: nobody can say
+                if there[rel] is not None and find_line(there[rel], r["nr"]) is None:
+                    out.append({"tid": "A-%d" % r["nr"], "text": r["text"], "path": rel, "line": None, "raw": "", "note": {"gone": "line" if there[rel] else "note"}})
             continue
         t = next((x for x in L if x["path"] == r["pfad"]), L[0])
         v, closed = said(t["raw"]), r["status"] in tasks.CLOSED
@@ -260,12 +272,26 @@ def differences(k, rows):
 
 
 def settle(vault, cfg, k, tid, keep):
-    """One of these lines: keep="note" takes over what it says, keep="task" writes the task into the note."""
+    """One of these lines: keep="note" takes over what it says (a line that is gone deletes the task), keep="task" writes the task into the note.
+    Without its note a task goes on in the note of its project, or only in the database."""
     t = tasks.get(k, tid)
-    lines, _ = neu._read_lines(c.safe_path(vault, t["pfad"])) if t and t["pfad"] else ([], None)
-    i = find_line(lines, t["nr"]) if t else None
+    if not t or not t["pfad"]:
+        raise c.Conflict("Aufgabe nicht gefunden. Bitte neu laden.")
+    try:
+        lines, _ = neu._read_lines(c.safe_path(vault, t["pfad"]))
+    except FileNotFoundError:
+        lines = None
+        if keep != "note":
+            tasks.save(k, {"pfad": ""}, tid)
+            home(vault, cfg, k, [tid])
+            return None
+    lines = lines or []
+    i = find_line(lines, t["nr"])
     if i is None:
-        raise c.Conflict("Die Zeile dieser Aufgabe steht nicht mehr in der Notiz. Bitte neu laden.")
+        if keep == "note":
+            return tasks.delete(k, tid)
+        write(vault, cfg, k, [tid], add=True)
+        return None
     if keep == "note":
         v = said(lines[i].rstrip("\r"))
         if t["status"] in tasks.OPEN and v["status"] in tasks.OPEN:

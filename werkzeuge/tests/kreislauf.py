@@ -105,9 +105,7 @@ def abgleich(U=None):
     # Aufgaben: Board gegen Datenbank gegen Notiz
     db = {r["nr"]: r for r in rows("aufgabe")}
     board = {t["tid"]: t for t in U["boardT"] if t.get("tid")}
-    zus = {(z["path"], z["raw"]) for z in U["zusall"]}       # Zusagen stehen nicht als Karte auf dem Board, sondern unter „Heute“ und am Projekt
-    dbz = {nr for nr, d in db.items() if (aufgabe_in_notiz(nr) or [("", "")])[0] in zus}
-    ist("offene Aufgaben Board und Zusagen/Datenbank", sorted(set(board) | dbz), sorted(db))
+    ist("offene Aufgaben Board und Zusagen/Datenbank", sorted(set(board) | {z["tid"] for z in U["zusall"]}), sorted(db))       # was andere schulden, steht nur unter „Heute“ und am Projekt
     offen = {}
     for p in V.rglob("*.md"):
         if {"Papierkorb", "Vorlagen"} & set(p.parts) or p.name.startswith("Protokoll"):
@@ -117,8 +115,6 @@ def abgleich(U=None):
             if m and "#archiv" not in z:
                 offen.setdefault(m.group(1), []).append(p.relative_to(V).as_posix())
     ist("offene Aufgaben Notizen/Datenbank", sorted(offen), sorted(db))
-    kan = U["kanban"]
-    spalte = lambda nr: kan["map"].get("id:" + nr, kan["cols"][0]["id"])
     for nr in sorted(set(db) & set(board)):
         d, b = db[nr], board[nr]
         ist(nr + " Text", glatt(b["text"]), glatt(d["text"]))
@@ -126,11 +122,11 @@ def abgleich(U=None):
         ist(nr + " geplant", b.get("sched") or "", d["geplant"])
         ist(nr + " Ort", b["path"], d["pfad"])
         ist(nr + " Projekt", b.get("project") if d["projekt"] else "", d["projekt"])
-        ist(nr + " Spalte", spalte(nr), d["spalte"] or kan["cols"][0]["id"])
+        ist(nr + " Spalte", b["kb"], d["spalte"])
         ist(nr + " genau eine Zeile", len(offen.get(nr, [])), 1)
-        if d["person"]:
-            k = post("/api/v3/person", name=d["person"])
-            ist(nr + " auf der Karte von " + d["person"], any(nr in x["raw"] for x in k["aufgaben"] + k["zusagen"]), True)
+        for who in d["macht"] + d["bekommt"] + d["betrifft"]:
+            k = post("/api/v3/person", name=who)
+            ist(nr + " auf der Karte von " + who, any(nr in x["raw"] for x in k["aufgaben"] + k["zusagen"]), True)
     # Projekte
     P = {r["name"]: r for r in rows("projekt")}
     pip = {p["name"]: p for p in U["pipeline"]}
@@ -212,13 +208,29 @@ def brett(text):
     return next((t for t in ui()["boardT"] if glatt(t["text"]).startswith(text)), None)
 
 
+def fresh():
+    """The page is built in the background: the first answer may still be the one from before."""
+    for _ in range(2):
+        since, end = time.time() * 1000, time.time() + 15
+        u = ui(True)
+        while u["built_at"] < since and time.time() < end:
+            time.sleep(.2)
+            u = ui()
+    return u
+
+
 def note_at_rest():
     """New tasks are taken over once a note has been left alone for half a minute. The test does not wait, it dates the notes back."""
     old = time.time() - 60
     for p in V.rglob("*.md"):
         if p.stat().st_mtime > old:
             os.utime(p, (old, old))
-    ui(True)
+    fresh()
+
+
+def deviation(nr):
+    """What „Prüfung“ says about the line of this task, None when note and task agree."""
+    return next((i for i in post("/api/v3/pruefung")["issues"] if (i.get("tun") or {}).get("op") == "task_line" and i["tun"]["id"] == nr), None)
 
 
 @fall("Jede offene Aufgabe hat eine Nummer")
@@ -230,17 +242,17 @@ def _():
 # ---------- Aufgaben: Datenbank → Funktionen
 @fall("Aufgabe in der Datenbank anlegen")
 def _():
-    do("save", typ="aufgabe", data={"text": "Probe Kreislauf", "projekt": "Datenplattform", "person": "Tom Schulz", "frist": tag(5)})
+    do("save", typ="aufgabe", data={"text": "Probe Kreislauf", "projekt": "Datenplattform", "bekommt": "Tom Schulz", "frist": tag(5)})
     ist("auf dem Board", bool(brett("Probe Kreislauf")), True)
 
 
 @fall("Aufgabe in der Datenbank: Text, Frist, Person ändern")
 def _():
     r = next(x for x in rows("aufgabe") if x["text"].startswith("Probe Kreislauf"))
-    do("save", typ="aufgabe", id=r["id"], data={"text": "Probe Kreislauf geändert", "frist": tag(9), "person": "Jan Hofmann"})
+    do("save", typ="aufgabe", id=r["id"], data={"text": "Probe Kreislauf geändert", "frist": tag(9), "bekommt": "Jan Hofmann"})
     p, z = aufgabe_in_notiz(r["nr"])[0]
     ist("Notizzeile", ("geändert" in z, tag(9) in z, "Jan Hofmann" in z, tag(5) in z), (True, True, True, False))
-    ist("Person in Datenbank", zeile("aufgabe", r["nr"])["person"], "Jan Hofmann")
+    ist("Person in Datenbank", zeile("aufgabe", r["nr"])["bekommt"], ["Jan Hofmann"])
     ist("Person in Kontakten", any(a["raw"] == z for a in post("/api/v3/person", name="Jan Hofmann")["aufgaben"] + post("/api/v3/person", name="Jan Hofmann")["zusagen"]), True)
 
 
@@ -249,7 +261,7 @@ def _():
     r = next(x for x in rows("aufgabe") if x["text"].startswith("Probe Kreislauf"))
     cols = ui()["kanban"]["cols"]
     do("save", typ="aufgabe", id=r["id"], data={"spalte": cols[1]["id"]})
-    ist("Spalte Board", ui()["kanban"]["map"].get("id:" + r["nr"]), cols[1]["id"])
+    ist("Spalte Board", brett("Probe Kreislauf")["kb"], cols[1]["id"])
 
 
 @fall("Aufgabe in der Datenbank: Projekt wechseln")
@@ -266,7 +278,7 @@ def _():
     ist("nicht mehr auf dem Board", brett("Probe Kreislauf"), None)
     ist("Haken in der Notiz", "[x]" in aufgabe_in_notiz(r["nr"])[0][1], True)
     abgleich()
-    e = next(x for x in post("/api/v3/kern/status")["protokoll"] if x["geht"] and r["nr"] in x["text"])
+    e = next(x for x in post("/api/v3/kern/status")["protokoll"] if x["geht"] and x["ref_id"] == r["nr"])
     do("undo", nr=e["nr"])
     ist("wieder offen", bool(brett("Probe Kreislauf")), True)
 
@@ -287,10 +299,10 @@ def _():
 @fall("Aufgabe in der Datenbank löschen und zurückholen")
 def _():
     r = next(x for x in rows("aufgabe") if x["text"].startswith("Probe Kreislauf"))
-    t = do("delete", typ="aufgabe", id=r["id"])["trash"]
+    t = do("delete", typ="aufgabe", id=r["id"])["undo"]
     ist("weg", (brett("Probe Kreislauf"), aufgabe_in_notiz(r["nr"])), (None, []))
     abgleich()
-    post("/api/v2/undo", id=t)
+    post("/api/todo/undo", undo=t)
     ist("wieder da", bool(brett("Probe Kreislauf")), True)
 
 
@@ -300,7 +312,7 @@ def _():
     t = brett("Probe Kreislauf")
     r = post("/api/todo", path=t["path"], line=t["line"], raw=t["raw"], target="done")
     ist("Status", zeile("aufgabe", t["tid"])["status"] if ui() else 0, "erledigt")
-    post("/api/todo/restore", path=t["path"], line=t["line"], raw=r["raw"], old=t["raw"])
+    post("/api/todo/undo", undo=r["undo"])
     ui()
     ist("Status", zeile("aufgabe", t["tid"])["status"], "offen")
 
@@ -319,7 +331,7 @@ for ziel in ("today", "tomorrow", "week", "nextweek"):
 def _():
     t = brett("Probe Kreislauf")
     c = ui()["kanban"]["cols"][-1]["id"]
-    post("/api/v2/kanban", move=[{"key": "id:" + t["tid"], "col": c}])
+    post("/api/v2/kanban", move=[{"tid": t["tid"], "col": c}])
     ist("Spalte in der Datenbank", zeile("aufgabe", t["tid"])["spalte"], c)
 
 
@@ -328,7 +340,7 @@ def _():
     t = brett("Offener Punkt ohne Datum")
     post("/api/v2/bulk", target="archiv", items=[{"path": t["path"], "line": t["line"], "raw": t["raw"]}])
     ui()
-    ist("Status", zeile("aufgabe", t["tid"])["status"], "archiviert")
+    ist("Status", zeile("aufgabe", t["tid"])["status"], "entfallen")
 
 
 @fall("Projektseite: Aufgabe anlegen, ändern, löschen")
@@ -342,7 +354,7 @@ def _():
     abgleich()
     act("task_delete", path=t["path"], line=t["line"], raw=t["raw"])
     ui()
-    ist("Status", zeile("aufgabe", t["tid"])["status"], "gelöscht")
+    ist("im Papierkorb der Datenbank", bool(zeile("aufgabe", t["tid"])["geloescht"]), True)
 
 
 @fall("Festhalten: Aufgabe in die Daily Note")
@@ -355,28 +367,32 @@ def _():
 def _():
     p = V / next(r["notiz_pfad"] for r in rows("projekt") if r["name"] == "Lenkungskreis Digitalisierung")
     p.write_text(p.read_text(encoding="utf-8").rstrip("\n") + "\n- [ ] Von Hand in der Notiz 📅 %s\n" % tag(6), encoding="utf-8")
-    U = ui(True); time.sleep(3.2); U = ui(True)
-    t = brett("Von Hand in der Notiz")
-    ist("auf dem Board", bool(t), True)
-    ist("noch ohne Nummer, die Notiz ist gerade erst geändert", bool(t["tid"]), False)
     note_at_rest()
     t = brett("Von Hand in der Notiz")
-    z = t["raw"]
-    p.write_text(p.read_text(encoding="utf-8").replace(z, z.replace("Von Hand", "Von Hand anders").replace(tag(6), tag(8))), encoding="utf-8")
-    time.sleep(3.2); ui(True)
+    ist("auf dem Board mit Nummer", bool(t and t["tid"]), True)
+    z = aufgabe_in_notiz(t["tid"])[0][1]
+    p.write_text(lies(p.relative_to(V)).replace(z, z.replace("Von Hand", "Von Hand anders").replace(tag(6), tag(8))), encoding="utf-8")
+    fresh()
     r = zeile("aufgabe", t["tid"])
-    ist("Text und Frist", (r["text"], r["frist"]), ("Von Hand anders in der Notiz", tag(8)))
+    ist("die Aufgabe gilt weiter", (r["text"], r["frist"]), ("Von Hand in der Notiz", tag(6)))
+    ist("Abweichung gemeldet", (deviation(t["tid"]) or {}).get("note"), {"text": "Von Hand anders in der Notiz", "frist": tag(8)})
+    post("/api/v3/check/fix", op="task_line", id=t["tid"], keep="note"); fresh()
+    r = zeile("aufgabe", t["tid"])
+    ist("aus der Notiz übernommen", (r["text"], r["frist"], deviation(t["tid"])), ("Von Hand anders in der Notiz", tag(8), None))
     abgleich()
     z = aufgabe_in_notiz(t["tid"])[0][1]
-    p.write_text(p.read_text(encoding="utf-8").replace(z + "\n", ""), encoding="utf-8")
+    p.write_text(lies(p.relative_to(V)).replace(z + "\n", ""), encoding="utf-8")
     q = V / next(r["notiz_pfad"] for r in rows("projekt") if r["name"] == "Strategie 2030")
     q.write_text(q.read_text(encoding="utf-8").rstrip("\n") + "\n" + z + "\n", encoding="utf-8")
-    time.sleep(3.2); ui(True)
-    ist("Projekt nach dem Verschieben", zeile("aufgabe", t["tid"])["projekt"], "Strategie 2030")
+    fresh()
+    r = zeile("aufgabe", t["tid"])
+    ist("Zeile in einer anderen Notiz: der Ort folgt, das Projekt bleibt", (r["pfad"], r["projekt"]), (q.relative_to(V).as_posix(), "Lenkungskreis Digitalisierung"))
     abgleich()
     q.write_text(q.read_text(encoding="utf-8").replace(z, z.replace("[ ]", "[x]")), encoding="utf-8")
-    time.sleep(3.2); ui(True)
-    ist("Status nach Haken", zeile("aufgabe", t["tid"])["status"], "erledigt")
+    fresh()
+    ist("Haken in der Notiz", (zeile("aufgabe", t["tid"])["status"], (deviation(t["tid"]) or {}).get("note")), ("offen", {"status": "erledigt"}))
+    post("/api/v3/check/fix", op="task_line", id=t["tid"], keep="task"); fresh()
+    ist("Notiz angeglichen", (aufgabe_in_notiz(t["tid"])[0][1], deviation(t["tid"])), (z, None))
 
 
 # ---------- Personen und Organisationen
@@ -424,11 +440,11 @@ def _():
 
 @fall("Aufgabe mit Person, danach Person umbenennen")
 def _():
-    do("save", typ="aufgabe", data={"text": "Aufgabe für Karla", "projekt": "Datenplattform", "person": "Karla Kreis"})
-    nr = brett("Aufgabe für Karla")["tid"]
+    do("save", typ="aufgabe", data={"text": "Aufgabe für Karla", "projekt": "Datenplattform", "macht": "Karla Kreis"})
+    nr = zeile("aufgabe", "Aufgabe für Karla")["nr"]
     post("/api/v3/person/save", name="Karla Kreis", neuer_name="Karla Kreis-Beispiel", alias=[])
     ui()
-    ist("Aufgabe zeigt die Person", zeile("aufgabe", nr)["person"], "Karla Kreis-Beispiel")
+    ist("Aufgabe zeigt die Person", zeile("aufgabe", nr)["macht"], ["Karla Kreis-Beispiel"])
     ist("Projekt zeigt die Person", "Karla Kreis-Beispiel" in zeile("projekt", "Datenplattform")["beteiligte"], True)
     p = post("/api/v3/person", name="Karla Kreis-Beispiel")
     ist("Karte zeigt die Aufgabe", any("Aufgabe für Karla" in a["text"] for a in p["aufgaben"] + p["zusagen"]), True)
@@ -439,7 +455,7 @@ def _():
     r = zeile("person", "Karla Kreis-Beispiel")
     do("save", typ="person", id=r["id"], data={"name": "Karla Neu"})
     ist("alter Name findet die Person", post("/api/v3/person", name="Karla Kreis-Beispiel")["name"], "Karla Neu")
-    ist("Aufgabe zeigt die Person", next(x["person"] for x in rows("aufgabe") if x["text"].startswith("Aufgabe für")), "Karla Neu")
+    ist("Aufgabe zeigt die Person", next(x["macht"] for x in rows("aufgabe") if x["text"].startswith("Aufgabe für")), ["Karla Neu"])
 
 
 @fall("Zu ergänzen: Zeile speichern, danach zwei Schreibweisen zusammenführen und zurücknehmen")
@@ -1044,7 +1060,7 @@ def _():
     z = next(x for x in ui()["zusall"] if "Unterlagen schicken" in x["raw"])
     r = post("/api/zusage", path=z["path"], line=z["line"], raw=z["raw"], target="done"); ui()
     ist("Zusage erledigt", zeile("aufgabe", re.search(r"A-\d+", z["raw"]).group(0))["status"], "erledigt")
-    post("/api/todo/restore", path=z["path"], line=z["line"], raw=r["raw"], old=z["raw"]); ui()
+    post("/api/todo/undo", undo=r["undo"]); ui()
     ist("Zusage wieder offen", zeile("aufgabe", re.search(r"A-\d+", z["raw"]).group(0))["status"], "offen")
 
 
@@ -1055,10 +1071,10 @@ def _():
     r = post("/api/v2/task/split", path=z["path"], line=z["line"], raw=z["raw"], parts=["Unterlagen schicken", "Raum für Mira buchen"]); ui()
     neue = next((r for r in rows("aufgabe", True) if r["text"].startswith("Raum für Mira buchen")), {})
     ist("Zweite Aufgabe in der Datenbank", (neue.get("nr") not in (None, "", nr), neue.get("status"), neue.get("projekt"), neue.get("frist")), (True, "offen", zeile("aufgabe", nr)["projekt"], zeile("aufgabe", nr)["frist"]))
-    ist("Person steht in beiden Zeilen", [wer in x for x in r["rows"]], [True, True])
-    post("/api/v2/undo", id=r["trash"]); ui()
-    ist("Rückgängig: wieder eine Zeile", (len(aufgabe_in_notiz(nr)), z["raw"] in lies(z["path"]), aufgabe_in_notiz(neue.get("nr", "A-0"))), (1, True, []))
-    ist("Rückgängig: zweite Aufgabe gilt als gelöscht", (zeile("aufgabe", neue["nr"]) or {}).get("status"), "gelöscht")
+    ist("Person steht in beiden Zeilen", [wer in aufgabe_in_notiz(x)[0][1] for x in r["tids"]], [True, True])
+    post("/api/todo/undo", undo=r["undo"]); ui()
+    ist("Rückgängig: wieder eine Zeile", ([all(x in l for x in ("Unterlagen schicken", wer)) for _, l in aufgabe_in_notiz(nr)], aufgabe_in_notiz(neue.get("nr", "A-0"))), ([True], []))
+    ist("Rückgängig: zweite Aufgabe gilt als gelöscht", bool((zeile("aufgabe", neue["nr"]) or {}).get("geloescht")), True)
 
 
 @fall("Radar und Themen: Aufgabe aus einem Fund, Region")
@@ -1078,19 +1094,20 @@ def _():
     t = zeile("aufgabe", "Im Editor geschrieben")
     ist("Datenbank", t and t["projekt"], "Förderantrag")
     n = post("/api/v2/note/read", path=rel)
-    post("/api/v2/note/save", path=rel, text=re.sub(r"- \[ \] (Im Editor geschrieben)", r"- [x] \1", n["text"]), mtime=n["mtime"]); ui(True)
-    ist("erledigt", zeile("aufgabe", t["nr"])["status"], "erledigt")
+    post("/api/v2/note/save", path=rel, text=re.sub(r"- \[ \] (Im Editor geschrieben)", r"- [x] \1", n["text"]), mtime=n["mtime"]); fresh()
+    ist("Haken wird gemeldet", (zeile("aufgabe", t["nr"])["status"], (deviation(t["nr"]) or {}).get("note")), ("offen", {"status": "erledigt"}))
+    post("/api/v3/check/fix", op="task_line", id=t["nr"], keep="note"); fresh()
+    ist("nach dem Klick erledigt", (zeile("aufgabe", t["nr"])["status"], deviation(t["nr"])), ("erledigt", None))
 
 
 @fall("Papierkorb: gelöschte Notiz mit Aufgabe zurückholen")
 def _():
     f = next(V.rglob("*Notiz der KI.md")); rel = f.relative_to(V).as_posix()
     t = zeile("aufgabe", "Aufgabe der KI")["nr"]
-    r = act("trash", path=rel, label="Notiz weg"); ui(True)
-    ist("Aufgabe nicht mehr offen", [x for x in rows("aufgabe") if x["nr"] == t], [])
-    abgleich()
-    post("/api/v2/undo", id=r["trash"]); ui(True)
-    ist("wieder da", (f.is_file(), zeile("aufgabe", t)["status"]), (True, "offen"))
+    r = act("trash", path=rel, label="Notiz weg"); fresh()
+    ist("Aufgabe bleibt, Prüfung nennt sie", (zeile("aufgabe", t)["status"], (deviation(t) or {}).get("note")), ("offen", {"gone": "note"}))
+    post("/api/v2/undo", id=r["trash"]); fresh()
+    ist("wieder da", (f.is_file(), zeile("aufgabe", t)["status"], deviation(t)), (True, "offen", None))
 
 
 @fall("Prüfung: Verweis setzen und ins Leere zeigenden Verweis ersetzen")
@@ -1104,16 +1121,17 @@ def _():
     ist("beide Verweise", (t.count("[[Lea Kraus]]"), "Kraxx" in t), (2, False))
 
 
-@fall("Prüfung: Aufgabe, deren Zeile verschwunden ist, aus dem Verzeichnis nehmen")
+@fall("Prüfung: Zeile einer Aufgabe ist verschwunden: wieder einfügen oder Aufgabe löschen")
 def _():
     r = zeile("aufgabe", "Aufgabe der KI")
-    f = V / aufgabe_in_notiz(r["nr"])[0][0]
-    f.write_text("\n".join(z for z in lies(f.relative_to(V)).split("\n") if "🆔 %s" % r["nr"] not in z), encoding="utf-8")
-    time.sleep(3.2); ui(True)
-    ist("fehlt", zeile("aufgabe", r["nr"])["status"], "fehlt")
-    ist("die Prüfung nennt sie", any(r["nr"] in json.dumps(i, ensure_ascii=False) for i in post("/api/v3/pruefung")["issues"]), True)
-    do("weg", typ="aufgabe", id=r["id"]); do("clear_notes"); ui(True)
-    ist("aus dem Verzeichnis", zeile("aufgabe", r["nr"])["status"], "gelöscht")
+    for keep, there in (("task", True), ("note", False)):
+        f = V / aufgabe_in_notiz(r["nr"])[0][0]
+        f.write_text("\n".join(z for z in lies(f.relative_to(V)).split("\n") if "🆔 %s" % r["nr"] not in z), encoding="utf-8")
+        fresh()
+        ist("Aufgabe bleibt, Prüfung nennt sie", (zeile("aufgabe", r["nr"])["status"], (deviation(r["nr"]) or {}).get("note")), ("offen", {"gone": "line"}))
+        post("/api/v3/check/fix", op="task_line", id=r["nr"], keep=keep); fresh()
+        ist("nach dem Klick", (len(aufgabe_in_notiz(r["nr"])) == 1, not zeile("aufgabe", r["nr"])["geloescht"], deviation(r["nr"])), (there, there, None))
+    do("clear_notes")
 
 
 @fall("Datenbankseite: Datei aus einem anderen Programm übernehmen")
@@ -1199,6 +1217,33 @@ def _():
     post("/api/v3/contracts", op="folders")
     ist("vorhandene Datei bleibt", (d / "Probe.txt").read_text(encoding="utf-8"), "bleibt")
     (d / "Probe.txt").unlink()
+
+
+@fall("Veranstaltung: Status aus einem Kalender-Feed merken und ändern")
+def _():
+    e = {"von": tag(20), "title": "Fachtag Beispiel", "link": ""}
+    r = post("/api/event", op="status", event=e, status="geplant")
+    ist("dieselbe Veranstaltung, kein zweiter Eintrag", post("/api/event", op="status", event=e, status="dabei")["id"], r["id"])
+    post("/api/event", op="delete", id=r["id"])
+
+
+@fall("Aufgaben ordnen: Projekt bestätigen, doppelte zusammenlegen, verschiedene merken")
+def _():
+    for text in ("Vergleichsangebot Druckerei einholen", "Vergleichsangebot Druckerei einholen", "Einladung Ortsrat Beispielhausen verschicken", "Einladung Ortsrat Beispielhausen verschicken"):
+        do("save", typ="aufgabe", data={"text": text})
+    pair = lambda word: next(({x["keep"]["tid"], x["drop"]["tid"]} for x in post("/api/v3/tasks/match")["same"] if word in x["keep"]["text"]), None)
+    a, b = sorted(x["nr"] for x in rows("aufgabe") if "Druckerei" in x["text"])
+    ist("beide Paare genannt", (pair("Druckerei"), len(pair("Ortsrat") or ())), ({a, b}, 2))
+    r = post("/api/v3/tasks/match", op="merge", keep=a, drop=b)
+    ist("eine Aufgabe bleibt", (sorted(x["nr"] for x in rows("aufgabe") if "Druckerei" in x["text"]), pair("Druckerei")), ([a], None))
+    post("/api/todo/undo", undo=r["undo"])
+    ist("zurückgenommen", pair("Druckerei"), {a, b})
+    post("/api/v3/tasks/match", op="different", keep=a, drop=b)
+    ist("verschieden: nicht noch einmal fragen", (pair("Druckerei"), sorted(x["nr"] for x in rows("aufgabe") if "Druckerei" in x["text"])), (None, [a, b]))
+    r = post("/api/v3/tasks/match", op="assign", items=[{"tid": a, "project": next(p["id"] for p in post("/api/v3/tasks/match")["running"])}]); ui()
+    ist("Projekt zugeordnet", (bool(zeile("aufgabe", a)["projekt"]), len(aufgabe_in_notiz(a))), (True, 1))
+    post("/api/todo/undo", undo=r["undo"])
+    ist("Zuordnung zurückgenommen", zeile("aufgabe", a)["projekt"] or "", "")
 
 
 # Alles, was die Oberfläche aufrufen kann, ist entweder oben geprüft oder steht hier mit dem Grund, warum es keinen Eintrag der
