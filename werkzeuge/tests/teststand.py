@@ -1,11 +1,13 @@
 """Startet work/place auf einer Wegwerf-Kopie, damit Klick- und Aufgabentests nie einen echten Ordner berühren.
 
-Aufruf: python werkzeuge/tests/teststand.py <arbeitsordner> [--port 8801] [--vorlage <ordner>] [--neu] [--seen <version>]
+Aufruf: python werkzeuge/tests/teststand.py <arbeitsordner> [--port 8801] [--vorlage <ordner>] [--neu] [--seen <version>] [--keep]
 
 Ohne --vorlage entsteht der Beispiel-Workplace mit erfundenen Namen (workplace_demo.py) samt Zusatzdaten für die Tests.
 Mit --vorlage wird <ordner>/vault und <ordner>/data (config.json, state.json, aliases.json) kopiert; die Vorlage bleibt unverändert.
 Mit --seen gilt diese Version als zuletzt gezeigt, dann erscheint das Fenster mit den Neuerungen wie nach einem Update.
 Mit --neu ist noch nichts eingerichtet, wie direkt nach der Installation (für ersterstart.js).
+
+Mit --keep startet ein vorhandener Teststand noch einmal, ohne ihn neu aufzubauen: Neustart der App oder, von einer anderen Version aus, ein Update.
 
 Im Teststand gilt immer: kein Netz, kein Mikrofon (Diktat liefert den Text aus <arbeitsordner>/diktat.txt), keine echte KI (ein Platzhalter-Programm antwortet), nichts wird in Word, Obsidian oder
 im Browser geöffnet. Was geöffnet worden wäre, steht in <arbeitsordner>/geoeffnet.log.
@@ -314,9 +316,13 @@ def main():
     ap.add_argument("--vorlage")
     ap.add_argument("--neu", action="store_true")
     ap.add_argument("--seen", default="")
+    ap.add_argument("--keep", action="store_true")
     o = ap.parse_args()
     ziel = Path(o.ordner).resolve()
-    aufbauen(ziel, o.port, o.vorlage, o.neu, o.seen)
+    if not o.keep:
+        aufbauen(ziel, o.port, o.vorlage, o.neu, o.seen)
+    elif not (ziel / "teststand.txt").exists():
+        sys.exit("Kein Teststand: %s" % ziel)
     tot = "http://127.0.0.1:9"
     os.environ.update(BRIEFING_DATA=str(ziel / "data"), HOME=str(ziel / "home"), USERPROFILE=str(ziel / "home"), APPDATA=str(ziel / "home"), TMP=str(ziel / "tmp"), TEMP=str(ziel / "tmp"),
                       PATH=str(ziel / "bin") + os.pathsep + os.environ.get("PATH", ""),

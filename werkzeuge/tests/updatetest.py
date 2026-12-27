@@ -1,0 +1,351 @@
+"""Update mit Daten älterer Versionen und Rückspielen einer Sicherung: geht dabei etwas verloren?
+
+    python werkzeuge/tests/updatetest.py <ergebnisordner>                      von den letzten beiden veröffentlichten Versionen
+    python werkzeuge/tests/updatetest.py <ergebnisordner> --from v2.1.20 v2.4.0
+
+Je Version: Der alte Programmstand (aus git, Marke v…) startet auf einem Teststand und füllt ihn mit seinen eigenen Klicktests, also so, wie ein
+Mensch es mit dieser Version getan hätte. Dann übernimmt der neue Stand denselben Ordner. Geprüft wird:
+
+  1. Jeder Eintrag der Datenbank ist noch da, jedes Feld hat denselben Wert. Was eine Umstellung absichtlich ändert, steht mit Grund in planned().
+  2. Jede Notiz und jede Datei ist unverändert, jede Einstellung hat denselben Wert.
+  3. Ein zweiter Start ändert nichts mehr.
+  4. Wird die App beim ersten Start nach dem Update hart beendet, kommt danach dasselbe heraus.
+  5. Eine Sicherung der neuen und eine der alten Version, in einen leeren Ordner zurückgespielt, enthält alles.
+
+Unterschiede stehen vollständig in <ergebnisordner>/<version>/<test>/differences.json. Rund fünf Minuten, vier Fälle gleichzeitig.
+Neue Umstellungen brauchen eine Zeile in planned().
+"""
+import argparse
+import hashlib
+import io
+import json
+import os
+import re
+import shutil
+import signal
+import sqlite3
+import subprocess
+import sys
+import tarfile
+import time
+import urllib.request
+import zipfile
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parent.parent
+# Tests of the old version that fill the stand, each on a stand of its own, and the table that must have entries afterwards
+FILL = {"controllingtest": "invoice", "projectbillingtest": "time_entry", "projectoffertest": "log_entry", "projectboardtest": "strand", "projecttest": "work_package"}
+SETTINGS = {"theme": "natur", "theme_dark": True, "remind_before_min": 25, "quiet_in_meetings": False, "backup_keep_min": 5}
+SETTINGS_DIR = "_work-place-Einstellungen"
+KILL_AFTER = (.4, .8, 1.3, 2)             # seconds after the start of the program
+LOGS = ("System/Briefings/Protokoll Routinen.md",)          # every start may add lines, none may go
+OPEN_FILES = {"System/Claude-Zugang.md": "nennt den Ort des Programms"}
+
+
+def planned(d, old, new):
+    """Reason why the update may change this, or "". Where a value moves to another place, it must stand there."""
+    t, key, col, a, b = d
+    row, now = old.get(t, {}).get(key, {}), new.get(t, {}).get(key, {})
+    find = lambda table, **w: next((r for r in new.get(table, {}).values() if all(r.get(k) == v for k, v in w.items())), {})
+    if col == "*" and a is None:                      # new row
+        if t == "meta" or (t == "aufgabe" and not old.get(t)):
+            return "Merker der Umstellung"
+        if t == "contract" and not any(r["projekt_id"] == b["projekt_id"] for r in old.get(t, {}).values()):
+            return "Auftrag aus den Angaben im Projektplan"
+        if t == "rate" and t not in old:
+            return "Satz aus dem Projektplan"
+        if t == "strand" and any(fold(r["strand"]) == fold(b["name"]) for x in ("work_package", "picture_entry") for r in old.get(x, {}).values() if r["projekt_id"] == b["projekt_id"]):
+            return "Strang aus einem Arbeitspaket"
+        if t == "beteiligt" and any(r["projekt_id"] == b["projekt_id"] and r["person_id"] == b["person_id"] for r in old.get("team_member", {}).values()):
+            return "Person aus dem Team"
+        return ""
+    if (t, col) == ("aufgabe", "gesehen"):
+        return "Zeitpunkt des letzten Abgleichs"
+    if (t, col) == ("team_member", "role") and b == "" and find("beteiligt", projekt_id=row["projekt_id"], person_id=row["person_id"]).get("rolle") == a:
+        return "Rolle steht bei den Beteiligten"
+    if (t, col) == ("beteiligt", "rolle") and any(r["role"] == b and r["projekt_id"] == row["projekt_id"] and r["person_id"] == row["person_id"] for r in old.get("team_member", {}).values()):
+        return "Rolle aus dem Team"
+    if t in ("work_package", "picture_entry") and col == "strand" and b == "" and fold(find("strand", id=now.get("strand_id")).get("name")) == fold(a):
+        return "Strang ist ein eigener Eintrag"
+    if t in ("work_package", "picture_entry") and col == "strand_id" and a is None and fold(find("strand", id=b).get("name")) == fold(row["strand"]):
+        return "Strang ist ein eigener Eintrag"
+    if (t, col) == ("time_entry", "minutes") and a is None and abs(b - row["days"] * 480) <= 1:
+        return "Tage in Minuten umgerechnet"
+    if (t, col) == ("contract", "contact_id") and b is None and find("project_plan", projekt_id=row["projekt_id"]).get("contact_id") == a:
+        return "Ansprechperson steht am Projektplan"
+    if (t, col) == ("project_plan", "contact_id") and any(r.get("contact_id") == b and r["projekt_id"] == row["projekt_id"] for r in old.get("contract", {}).values()):
+        return "Ansprechperson aus dem Auftrag"
+    if (t, col) == ("contract", "client_id") and b is None and find("projekt", id=row["projekt_id"]).get("kunde_id") == a:
+        return "Kunde steht am Projekt"
+    if t == "projekt" and col == "phase" and {"aktiv": "Beauftragt", "abgeschlossen": "Abgeschlossen"}.get(a) == b:
+        return "Status mit neuem Wort"
+    if t == "projekt" and col == "phase" and a == "pausiert" and now.get("paused") == 1:
+        return "Pause ist ein eigenes Merkmal"
+    if (t, col) == ("spiegel", "hash") and derived(json.loads(key)[0]):
+        return "Ausgabe der Datenbank neu geschrieben"
+    return ""
+
+
+def fold(s):
+    return re.sub(r"[\W_]+", " ", str(s or "").casefold()).strip()
+
+
+def derived(path):
+    """Project plans are written out of the database, their layout may change with a version."""
+    return Path(path).name.startswith("Projektplan ")
+
+
+def git(*a):
+    return subprocess.run(["git", *a], cwd=ROOT, capture_output=True, check=True).stdout
+
+
+def releases():
+    """The last two published versions before this one."""
+    num = lambda s: tuple(int(x) for x in re.findall(r"\d+", s))
+    own = num((ROOT / "version.txt").read_text(encoding="utf-8"))
+    tags = sorted((t for t in git("tag", "-l", "v*").decode().split() if re.fullmatch(r"v\d+\.\d+\.\d+", t)), key=num)
+    return [t for t in tags if num(t) < own][-2:]
+
+
+class Stand:
+    def __init__(self, code, work, port, log, *args):
+        self.url, self.work = "http://127.0.0.1:%d" % port, work
+        self.log = open(log, "a", encoding="utf-8")
+        self.p = subprocess.Popen([sys.executable, str(code / "werkzeuge" / "tests" / "teststand.py"), str(work), "--port", str(port), *args], stdout=self.log, stderr=self.log)
+
+    def ready(self):
+        for _ in range(180):
+            try:
+                self.post("/api/ui")
+                return self
+            except OSError:
+                if self.p.poll() is not None:
+                    break
+                time.sleep(.5)
+        self.stop()
+        raise RuntimeError("Der Teststand startet nicht, siehe " + self.log.name)
+
+    def post(self, path, data=None):
+        body = None if data is None else json.dumps(data).encode()
+        with urllib.request.urlopen(urllib.request.Request(self.url + path, body, {"X-Cockpit": "1", "Content-Type": "application/json"}), timeout=60) as r:
+            return json.loads(r.read())
+
+    def settle(self):
+        """Wait until the app has nothing left to write: note files and database stay the same for two seconds."""
+        look = lambda: {f: f.stat().st_mtime_ns for f in (self.work / "vault").rglob("*") if f.is_file()}
+        last, since, t = look(), time.time(), time.time()
+        while time.time() - since < 2 and time.time() - t < 30:
+            time.sleep(.4)
+            now = look()
+            if now != last:
+                last, since = now, time.time()
+
+    def backup(self, work):
+        """Make a backup in the app and return the file."""
+        self.post("/api/v2/backup/now", {})
+        for _ in range(120):
+            time.sleep(.5)
+            if not self.post("/api/v2/backup/status", {})["running"]:
+                break
+        return max((work / "sicher").glob("*.zip"), key=lambda f: f.stat().st_mtime)
+
+    def stop(self, sig=signal.SIGTERM):
+        if self.p.poll() is None:
+            self.p.send_signal(sig)
+        self.p.wait()
+        self.log.close()
+
+
+def database(work):
+    """{table: {key: row}} without changing the file."""
+    db = sqlite3.connect((work / "vault" / "System" / "kern.db").as_uri() + "?mode=ro", uri=True)
+    db.row_factory = sqlite3.Row
+    out = {}
+    for (t,) in db.execute("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'").fetchall():
+        info = db.execute("PRAGMA table_info(%s)" % t).fetchall()
+        key = [c["name"] for c in sorted(info, key=lambda c: c["pk"]) if c["pk"]] or [c["name"] for c in info]
+        out[t] = {json.dumps([r[k] for k in key], ensure_ascii=False, default=repr): dict(r) for r in db.execute("SELECT * FROM %s" % t)}
+    ok = [r[0] for r in db.execute("PRAGMA integrity_check")] == ["ok"] and not db.execute("PRAGMA foreign_key_check").fetchall()
+    db.close()
+    return out, ok
+
+
+def files(work):
+    v = work / "vault"
+    out = {f.relative_to(v).as_posix(): f for f in v.rglob("*") if f.is_file() and f.suffix not in (".db", ".db-journal")}
+    return {n: f.read_text(encoding="utf-8").splitlines() if n in LOGS else hashlib.sha256(f.read_bytes()).hexdigest() for n, f in out.items()}
+
+
+def file_kept(old, new):
+    return old == new if isinstance(old, str) or new is None else set(old) <= set(new)
+
+
+def settings(work):
+    return json.loads((work / "data" / "config.json").read_text(encoding="utf-8-sig"))
+
+
+def compare(old, new):
+    """Every difference as (table, key, column, old value, new value). A new table or column is no difference, a missing one is."""
+    D = []
+    for t, rows in old.items():
+        if t not in new:
+            D.append((t, "", "*", "Tabelle mit %d Zeilen" % len(rows), None))
+            continue
+        for k, r in rows.items():
+            n = new[t].get(k)
+            D += [(t, k, "*", r, None)] if n is None else [(t, k, c, v, n.get(c)) for c, v in r.items() if n.get(c) != v or c not in n]
+    for t, rows in new.items():
+        D += [(t, k, "*", None, r) for k, r in rows.items() if k not in old.get(t, {})]
+    return D
+
+
+def snapshot(work):
+    db, whole = database(work)
+    return {"db": db, "whole": whole, "files": files(work), "settings": settings(work)}
+
+
+class Case:
+    """One old version, filled by one of its tests."""
+
+    def __init__(self, tag, fill, port, out):
+        self.tag, self.fill, self.port, self.dir, self.log, self.bad = tag, fill, port, out / tag / fill, [], 0
+        self.code = out / tag / "code"
+        self.dir.mkdir(parents=True)
+        self.differences = {}
+
+    def ok(self, name, good, detail=""):
+        self.log.append(("ok      " if good else "FEHLER  ") + name + ("" if good else "  " + str(detail)[:900]))
+        self.bad += not good
+        return good
+
+    def start(self, work, code=ROOT, *args):
+        return Stand(code, work, self.port, self.dir / "stand.log", *args)
+
+    def same(self, name, a, b, update=False):
+        """Compare two snapshots. update: changes with a reason in planned() are fine."""
+        D = [(d, planned(d, a["db"], b["db"]) if update or d[2] == "gesehen" else "") for d in compare(a["db"], b["db"])]
+        self.differences[name] = [dict(zip(("table", "key", "column", "old", "new", "reason"), (*d, r))) for d, r in D]
+        left = [d for d, r in D if not r]
+        self.ok("%s: Datenbank unversehrt" % name, b["whole"])
+        self.ok("%s: jeder Eintrag und jedes Feld (%d Einträge, %d geplante Änderungen)" % (name, sum(map(len, a["db"].values())), len(D) - len(left)), not left, "%d Abweichungen: %s" % (len(left), left[:4]))
+        F = [f for f, h in a["files"].items() if not file_kept(h, b["files"].get(f)) and f not in OPEN_FILES and not (update and derived(f) and f in b["files"])]
+        self.ok("%s: jede Datei (%d)" % (name, len(a["files"])), not F, F[:8])
+        flat = lambda c: {**{k: v for k, v in c.items() if k not in ("app", "vault_path", "port")}, **{"app." + k: v for k, v in c.get("app", {}).items() if k != "backup_dir"}}
+        x, y = flat(a["settings"]), flat(b["settings"])
+        self.ok("%s: jede Einstellung (%d)" % (name, len(x)), all(y.get(k) == v for k, v in x.items()), {k: (v, y.get(k)) for k, v in x.items() if y.get(k) != v})
+
+    def once(self, work):
+        """Start the new version, let it settle, end it."""
+        s = self.start(work, ROOT, "--keep").ready()
+        s.settle()
+        s.stop()
+        return snapshot(work)
+
+    def restore(self, archive, name, want, update):
+        """Unpack a backup into an empty folder, as LIESMICH.txt in the archive says, and open it with the new version."""
+        work = self.dir / name
+        for x in ("vault", "data", "sicher", "tmp", "home"):
+            (work / x).mkdir(parents=True)
+        shutil.copytree(self.dir / "work" / "bin", work / "bin")
+        (work / "teststand.txt").write_text("Wegwerf-Ordner von updatetest.py\n", encoding="utf-8")
+        with zipfile.ZipFile(archive) as z:
+            z.extractall(work / "vault")
+        shutil.copytree(work / "vault" / SETTINGS_DIR, work / "data", dirs_exist_ok=True)
+        shutil.rmtree(work / "vault" / SETTINGS_DIR)
+        c = settings(work)
+        c.update(vault_path=str(work / "vault"), port=self.port)
+        c["app"]["backup_dir"] = str(work / "sicher")
+        (work / "data" / "config.json").write_text(json.dumps(c, ensure_ascii=False), encoding="utf-8")
+        self.same("Sicherung der %s Version zurückgespielt" % ("alten" if update else "neuen"), want, self.once(work), update)
+
+    def run(self):
+        try:
+            self.steps()
+        except Exception as ex:
+            self.ok("Ablauf", False, "%s: %s" % (type(ex).__name__, ex))
+        (self.dir / "differences.json").write_text(json.dumps(self.differences, ensure_ascii=False, indent=1, default=repr), encoding="utf-8")
+        return self
+
+    def steps(self):
+        work, js = self.dir / "work", self.code / "werkzeuge" / "tests" / (self.fill + ".js")
+        s = self.start(work, self.code).ready()
+        try:
+            s.post("/api/v2/aufgaben/aufraeumen", {})          # from then on every task has a number and a record
+            r = subprocess.run(["node", str(js), s.url, str(work), str(self.dir / "fill")], capture_output=True, text=True, encoding="utf-8", timeout=400)
+            (self.dir / "fill.log").write_text(r.stdout + r.stderr, encoding="utf-8")
+            s.post("/api/settings", {"app": SETTINGS})
+            s.settle()
+            logs = {n: x for n, x in files(work).items() if n in LOGS}          # the note about the backup itself comes after it
+            before_backup = s.backup(work)
+        finally:
+            s.stop()
+        old = snapshot(work)
+        n = len(old["db"].get(FILL[self.fill], {}))
+        self.ok("Alte Version hat Testdaten angelegt (%s: %d)" % (FILL[self.fill], n), n and len(old["db"]["projekt"]) > 3 and len(old["db"].get("aufgabe", {"": 1})) and all(old["settings"]["app"].get(k) == v for k, v in SETTINGS.items()), (self.dir / "fill.log").read_text(encoding="utf-8")[-600:])
+        shutil.copytree(work, self.dir / "broken")
+        new = self.once(work)
+        self.same("Update", old, new, True)
+        # hard end during the first start after the update, several times at different moments
+        broken = self.dir / "broken"
+        c = settings(broken)
+        c["vault_path"] = str(broken / "vault")
+        (broken / "data" / "config.json").write_text(json.dumps(c, ensure_ascii=False), encoding="utf-8")
+        for t in KILL_AFTER:
+            s = self.start(broken, ROOT, "--keep")
+            time.sleep(t)
+            s.stop(signal.SIGKILL)
+        self.same("Update nach viermal hartem Beenden", old, self.once(broken), True)
+        s = self.start(work, ROOT, "--keep").ready()
+        try:
+            s.settle()
+            archive = s.backup(work)
+        finally:
+            s.stop()
+        self.same("Zweiter Start", new, snapshot(work))
+        self.restore(archive, "restored", new, False)
+        self.restore(before_backup, "restored-old", dict(old, files={**old["files"], **logs}), True)
+
+
+def main():
+    a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    a.add_argument("out")
+    a.add_argument("--from", dest="tags", nargs="*", help="Marken wie v2.4.0")
+    a.add_argument("--fill", nargs="*", default=list(FILL), help="nur diese Tests zum Füllen: " + ", ".join(FILL))
+    a.add_argument("-j", type=int, default=4)
+    a.add_argument("--port", type=int, default=11100)
+    o = a.parse_args()
+    out = Path(o.out).resolve()
+    try:
+        git("fetch", "-q", "--tags")
+    except subprocess.CalledProcessError:
+        pass                                          # without a network the tags at hand count
+    tags = o.tags or releases()
+    if not tags:
+        sys.exit("Keine frühere Version gefunden (git tag -l „v*“).")
+    cases = []
+    for tag in tags:
+        shutil.rmtree(out / tag, ignore_errors=True)
+        (out / tag / "code").mkdir(parents=True)
+        with tarfile.open(fileobj=io.BytesIO(git("archive", tag))) as t:
+            t.extractall(out / tag / "code", filter="data")
+        for f in o.fill:
+            if (out / tag / "code" / "werkzeuge" / "tests" / (f + ".js")).exists():
+                cases.append(Case(tag, f, o.port + 10 * len(cases), out))
+    print("Versionen: %s · %d Fälle" % (", ".join(tags), len(cases)), flush=True)
+    bad = 0
+    with ThreadPoolExecutor(o.j) as pool:
+        for f in as_completed([pool.submit(c.run) for c in cases]):
+            c = f.result()
+            bad += c.bad
+            print("\n%s, gefüllt mit %s\n%s" % (c.tag, c.fill, "\n".join(c.log)), flush=True)
+            if not c.bad:                             # the folders are only needed to look at a finding
+                for x in ("work", "broken", "restored", "restored-old"):
+                    shutil.rmtree(c.dir / x, ignore_errors=True)
+    print("\n%d Prüfungen, %d Fehler" % (sum(len(c.log) for c in cases), bad))
+    sys.exit(1 if bad or not cases else 0)
+
+
+if __name__ == "__main__":
+    main()
