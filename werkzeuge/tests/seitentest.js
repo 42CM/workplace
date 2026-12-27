@@ -50,7 +50,7 @@ async function rundgang(){
  return out }
 
 (async () => { const b = await chromium.launch(), ctx = await b.newContext({viewport: {width: 1500, height: 920}, locale: "de-DE", timezoneId: "Europe/Berlin"}); page = await ctx.newPage(); const js = []; page.on("pageerror", e => js.push(String(e).slice(0, 300)));
- await post("/api/v2/aufgaben/aufraeumen"); await ui();
+ await ui();
  const morgen = new Date(Date.now() + 864e5).toISOString().slice(0, 10); await post("/api/v3/kern/do", {op: "save", typ: "termin", data: {titel: "Rundgang Eigentermin", beginn: morgen + "T11:00", ende: morgen + "T11:30", projekt: (await rows("projekt"))[0].name, teilnehmende: (await rows("person"))[0].name}}); await ui();
  /* Heißt ein Termin wie ein Projekt oder eine Notiz, ließen sie sich im Text nicht unterscheiden: eigene Namen vergeben */
  { const N = ["Auftakttreffen im Rathaus", "Werkstatt am Nachmittag", "Runde der Fachleute", "Ausklang im Innenhof"]; for(const t of await rows("termin")) if(!t.aus_kalender && N.length) await post("/api/v3/kern/do", {op: "save", typ: "termin", id: t.id, data: {titel: N.shift()}}); await ui() }

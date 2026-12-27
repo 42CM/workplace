@@ -288,13 +288,16 @@ class Taker:
 
 
 def run(db, find, sources, today=None, now=None):
-    """sources: {"promises", "events", "talks", "posts": text; "lines": tasks in notes; "columns"; "hints"; "keys"; "words"; "me": own names}.
+    """sources: {"promises", "events", "talks", "posts": text; "lines": tasks in notes; "columns", "places": the board, {number: column};
+    "hints"; "keys"; "words"; "me": own names}.
     find(name, type) gives the row of a person or project or None. The caller holds the transaction. None when it was done before."""
     if db.execute("SELECT 1 FROM meta WHERE k = ?", (DONE,)).fetchone():
         return None
     today, now, s = today or dt.date.today(), now or dt.datetime.now().isoformat(timespec="seconds"), sources
     t = Taker(db, find, today, now)
     t.last_look(s.get("lines") or [])
+    for nr, col in (s.get("places") or {}).items():
+        db.execute("UPDATE aufgabe SET spalte = ? WHERE nr = ? AND status IN ('offen','in Arbeit','wartet')", (col, nr))
     t.columns(s.get("columns") or [])
     t.take_promises(promises(s.get("promises"), {"ich"} | {n.casefold() for n in s.get("me") or ()}, today))
     t.take_events(events(s.get("events"), s.get("talks"), today))

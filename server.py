@@ -1083,14 +1083,12 @@ def files_once(cfg, vault):
         for x in st.get("slots") or []:         # bis 2.0.90 nur im Datenordner
             if x.get("status") == "eingeplant" and str(x.get("date")) >= dt.date.today().isoformat() and x.get("start") and x.get("end"):
                 k.block_neu(x["date"], x["start"], x["end"], x.get("title") or "Eingeplant", x.get("for_key") or "")
-        for tid, col in (board.get("map") or {}).items():        # zuletzt galt der Datenordner, die Datenbank lief mit
-            if str(tid).startswith("id:A-") and tasks.number(tid[3:]):
-                k.db.execute("UPDATE aufgabe SET spalte = ? WHERE nr = ? AND status IN ('offen','in Arbeit','wartet')", (str(col)[:24], tasks.number(tid[3:])))
         with k.lock, k._tx():
             rep = take_over.run(k.db, lambda n, t: k.find(n, t)[1], {
                 "promises": text("Zusagen.md"), "events": text("Veranstaltungen.md"), "talks": text("Speaking-Tracker.md"), "posts": text("Social Media/Texte/" + BT_DATEI) or text(BT_DATEI),
                 "lines": [{"tid": t["tid"], "open": t["open"], "text": t["text"]} for t in rows], "columns": kanban_get()["cols"], "hints": load_json_kept(DATA_DIR / "hints.json"),
-                "keys": keys, "words": words.get("zuordnung") or [], "me": c.SELF_NAMES})
+                "keys": keys, "words": words.get("zuordnung") or [], "me": c.SELF_NAMES,
+                "places": {tasks.number(t[3:]): str(col)[:24] for t, col in (board.get("map") or {}).items() if str(t).startswith("id:A-") and tasks.number(t[3:])}})   # zuletzt galt der Datenordner
         if rep["left"]:
             k.hinweise_add([{"art": "umstellung", "text": "Umstellung auf 2.7.0, %s: %s (%s)" % (x["of"], x["what"], str(x["value"])[:200]), "rel": ""} for x in rep["left"]])
     own = (json.loads(c.CONFIG_PATH.read_text(encoding="utf-8-sig") or "{}") if c.CONFIG_PATH.exists() else {}).get("app") or {}

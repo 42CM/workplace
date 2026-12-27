@@ -212,10 +212,19 @@ def brett(text):
     return next((t for t in ui()["boardT"] if glatt(t["text"]).startswith(text)), None)
 
 
-@fall("Aufräumen: jede Aufgabe bekommt eine Nummer")
+def note_at_rest():
+    """New tasks are taken over once a note has been left alone for half a minute. The test does not wait, it dates the notes back."""
+    old = time.time() - 60
+    for p in V.rglob("*.md"):
+        if p.stat().st_mtime > old:
+            os.utime(p, (old, old))
+    ui(True)
+
+
+@fall("Jede offene Aufgabe hat eine Nummer")
 def _():
-    post("/api/v2/aufgaben/aufraeumen")
-    ist("ohne Nummer", ui()["aufr"]["ohne_id"], 0)
+    note_at_rest()
+    ist("ohne Nummer", [t["text"] for t in ui()["boardT"] if not t["tid"]], [])
 
 
 # ---------- Aufgaben: Datenbank → Funktionen
@@ -349,8 +358,8 @@ def _():
     U = ui(True); time.sleep(3.2); U = ui(True)
     t = brett("Von Hand in der Notiz")
     ist("auf dem Board", bool(t), True)
-    ist("bekommt eine Nummer angeboten", bool(t["tid"]) or U["aufr"]["ohne_id"] >= 1, True)
-    post("/api/v2/aufgaben/aufraeumen")
+    ist("noch ohne Nummer, die Notiz ist gerade erst geändert", bool(t["tid"]), False)
+    note_at_rest()
     t = brett("Von Hand in der Notiz")
     z = t["raw"]
     p.write_text(p.read_text(encoding="utf-8").replace(z, z.replace("Von Hand", "Von Hand anders").replace(tag(6), tag(8))), encoding="utf-8")
@@ -674,7 +683,7 @@ def _():
     f.parent.mkdir(exist_ok=True)
     f.write_text("---\ntyp: gespraech\ndatum: %s\nprojekt: \"[[%s]]\"\nteilnehmende: [\"[[Mira Probe]]\"]\n---\n\n# Notiz der KI\n\n- [ ] Aufgabe der KI 📅 %s\n- [ ] Unterlagen schicken #zusage an [[Mira Probe]]\n- [ ] \n" % (tag(0), pf.stem, tag(4)), encoding="utf-8")
     time.sleep(3.2); ui(True)
-    post("/api/v2/aufgaben/aufraeumen"); ui()
+    note_at_rest()
     r = zeile("aufgabe", "Aufgabe der KI")
     ist("Aufgabe der KI", r and (r["projekt"], r["frist"], bool(re.match(r"A-\d+$", r["nr"]))), ("Förderantrag", tag(4), True))
     ist("Zusage unter Heute", any("Unterlagen schicken" in z["raw"] for z in ui()["zusall"]), True)
@@ -1065,7 +1074,7 @@ def _():
     rel = zeile("projekt", "Förderantrag")["notiz_pfad"]
     n = post("/api/v2/note/read", path=rel)
     post("/api/v2/note/save", path=rel, text=n["text"].rstrip("\n") + "\n- [ ] Im Editor geschrieben\n", mtime=n["mtime"]); ui(True)
-    post("/api/v2/aufgaben/aufraeumen"); ui(True)
+    note_at_rest()
     t = zeile("aufgabe", "Im Editor geschrieben")
     ist("Datenbank", t and t["projekt"], "Förderantrag")
     n = post("/api/v2/note/read", path=rel)

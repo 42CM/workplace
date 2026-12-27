@@ -1,7 +1,7 @@
 {
  "about": "Datenkatalog von work/place: jede Angabe mit Bedeutung und einzigem Ort. Geprüft von werkzeuge/catalog_check.py. Änderungen nur mit Freigabe des Inhabers.",
  "baseline": {"version": "2.6.0", "fields": 498},
- "approval": {"date": "2026-12-27", "what": "Datenkatalog für 2.7.0 (Aufgaben, Zusagen, Termine, Dateiverzeichnis, Veranstaltungen, Beiträge) freigegeben vom Inhaber am 27.12.2026", "fingerprint": "c2c6effa605c253c"},
+ "approval": {"date": "2026-12-27", "what": "Nachtrag für 2.7.0 freigegeben vom Inhaber am 27.12.2026: zuständige Programmteile der neuen Tabellen, zwei Einstellungen aus aliases.json, zwei Reste vom Umzug, sieben kürzer gewordene alte Wege. Davor am selben Tag: Datenkatalog für 2.7.0 (Aufgaben, Zusagen, Termine, Dateiverzeichnis, Veranstaltungen, Beiträge)", "fingerprint": "e98f3f34f065d336"},
  "tables": {
   "absence": {
    "name": "Abwesenheit",
@@ -795,6 +795,7 @@
    "akt_log": {"meaning": "Zustand der App auf diesem Rechner", "plan": "keep"},
    "auth_ends": {"meaning": "Zustand der App auf diesem Rechner", "plan": "keep"},
    "db_check": {"meaning": "Zustand der App auf diesem Rechner", "plan": "keep"},
+   "db_neben": {"meaning": "Stand des früheren Abgleichs von Zusatzdaten", "plan": "drop", "note": "wird beim ersten Start entfernt"},
    "dnd_until": {"meaning": "Zustand der App auf diesem Rechner", "plan": "keep"},
    "focus_off": {"meaning": "von Hand abgehakte Vorbereitungen", "plan": "keep"},
    "force_days": {"meaning": "Tage mit festem Fokus", "plan": "keep"},
@@ -828,6 +829,7 @@
    "region_tried": {"meaning": "Zustand der App auf diesem Rechner", "plan": "keep"},
    "release_seen": {"meaning": "Zustand der App auf diesem Rechner", "plan": "keep"},
    "seen": {"meaning": "Zustand der App auf diesem Rechner", "plan": "keep"},
+   "slots": {"meaning": "geblockte Vorbereitungszeiten bis 2.0.90", "plan": "drop", "note": "wird beim ersten Start in die Datenbank übernommen und entfernt"},
    "stamm_geprueft": {"meaning": "geprüfte Kontakte", "plan": "keep"},
    "stamm_tried": {"meaning": "Zustand der App auf diesem Rechner", "plan": "keep"},
    "text": {"meaning": "Zustand der App auf diesem Rechner", "plan": "keep"},
@@ -847,8 +849,8 @@
    "worktime": ["contact_overdue_days", "daily_todo_days", "energy", "lunch", "quiet_in_meetings", "remind_after_on", "remind_before_min", "remind_before_on", "remind_evening_on", "remind_warten_on", "remind_zusagen_on", "workday_end", "workday_start"],
    "profile": ["company", "invoice_sender", "self_names", "user_name", "user_role"],
    "invoice": ["controlling", "invoice_format", "invoice_start", "invoice_start_year"],
-   "display": ["avatar", "avatar_anim", "avatar_every", "avatar_eyes", "avatar_icon", "avatar_me", "float_clickthrough", "float_compact", "float_hide_meeting", "float_hide_share", "float_on_start", "float_opacity", "float_px", "float_py", "float_x", "float_y", "lang", "logo_anim", "main_hide_share", "photo_anim", "photo_ring", "theme", "theme_dark", "theme_farben"],
-   "ai": ["claude_target", "doc_hint_docx", "doc_hint_pptx", "doc_model", "hotkeys_on", "internal_series", "landmarks_auto", "leser", "prep_auto", "prep_evening", "prep_from", "prep_until", "quellen_auto", "routines", "stamm_web", "style_file", "whisper_model", "whisper_vocab"],
+   "display": ["avatar", "avatar_anim", "avatar_every", "avatar_eyes", "avatar_icon", "avatar_me", "float_clickthrough", "float_compact", "float_hide_meeting", "float_hide_share", "float_on_start", "float_opacity", "float_px", "float_py", "float_x", "float_y", "hidden_tags", "lang", "logo_anim", "main_hide_share", "photo_anim", "photo_ring", "theme", "theme_dark", "theme_farben"],
+   "ai": ["claude_target", "doc_hint_docx", "doc_hint_pptx", "doc_model", "hotkeys_on", "internal_series", "landmarks_auto", "leser", "optional_meetings", "prep_auto", "prep_evening", "prep_from", "prep_until", "quellen_auto", "routines", "stamm_web", "style_file", "whisper_model", "whisper_vocab"],
    "system": ["backup_clean", "backup_day", "backup_dir", "backup_every", "backup_keep_full", "backup_keep_min", "backup_keep_notes", "backup_max_gb", "backup_on", "backup_scope", "backup_time", "dev_mode", "mobil_dir", "mobil_every", "mobil_on", "port", "setup_done", "unterwegs_kontakte", "unterwegs_on", "unterwegs_url", "unterwegs_vorbereitung", "update_every", "update_source"]
   },
   "data_folder": {
@@ -907,26 +909,32 @@
  ],
  "writers": {
   "consistency.py": ["*"],
+  "events_posts.py": ["*", "post_image", "protokoll"],
   "invoices.py": ["invoice"],
-  "kern.py": ["*", "alias", "aufgabe", "meta", "person", "projekt", "protokoll", "spiegel", "team_member", "teilnahme", "termin", "zugehoerig"],
+  "kern.py": ["*", "alias", "aufgabe", "document", "meeting_project", "meta", "person", "projekt", "protokoll", "spiegel", "team_member", "teilnahme", "termin", "zugehoerig"],
   "landmarks.py": ["landmark"],
   "privacy.py": ["*", "aufgabe", "person", "protokoll"],
   "project_basics.py": ["strand"],
   "project_plan.py": ["*", "current_state", "document_version", "project_plan", "protokoll", "suggestion"],
   "project_status.py": ["meta"],
+  "take_over.py": ["alias", "aufgabe", "event", "meta", "task_person", "termin"],
+  "task_match.py": ["suggestion"],
+  "tasks.py": ["aufgabe", "meta", "protokoll", "task_person"],
+  "tasks_note.py": ["aufgabe"],
   "upgrade.py": ["*", "change_item", "change_request", "contract", "log_entry", "meta", "picture_entry", "project_plan", "projekt", "rate", "team_member", "time_entry", "work_package"],
+  "upgrade_tasks.py": ["*", "meta", "suggestion"],
   "workplace.py": ["meta", "projekt"]
  },
  "open_database": ["daten.py", "kern.py", "landmarks.py", "upgrade.py"],
  "old_paths": {
-  "Tabelle package_task": {"pattern": "\\b(?:FROM|JOIN|INTO|UPDATE)\\s+package_task\\b", "most": 8, "ends": "Fundament Teil 2"},
-  "Tabelle task_strand": {"pattern": "\\b(?:FROM|JOIN|INTO|UPDATE)\\s+task_strand\\b", "most": 4, "ends": "Fundament Teil 2"},
-  "Zusagen.md lesen": {"pattern": "\\bload_zusagen\\b", "most": 2, "ends": "Fundament Teil 2"},
+  "Tabelle package_task": {"pattern": "\\b(?:FROM|JOIN|INTO|UPDATE)\\s+package_task\\b", "most": 1, "ends": "Fundament Teil 2"},
+  "Tabelle task_strand": {"pattern": "\\b(?:FROM|JOIN|INTO|UPDATE)\\s+task_strand\\b", "most": 1, "ends": "Fundament Teil 2"},
+  "Zusagen.md lesen": {"pattern": "\\bload_zusagen\\b", "most": 0, "ends": "Fundament Teil 2"},
   "Institutionen.md": {"pattern": "Institutionen\\.md", "most": 21, "ends": "nach Fundament Teil 2"},
-  "hints.json": {"pattern": "\\bHINTS_PATH\\b", "most": 5, "ends": "Fundament Teil 2"},
-  "aliases.json": {"pattern": "\\bALIAS_PATH\\b", "most": 3, "ends": "Fundament Teil 2"},
-  "Abgleich Zusatzdaten": {"pattern": "\\bneben_sync\\b", "most": 2, "ends": "Fundament Teil 2"},
-  "Abgleich Aufgabentext": {"pattern": "\\bmerge_task\\b", "most": 3, "ends": "Fundament Teil 2"},
+  "hints.json": {"pattern": "\\bHINTS_PATH\\b", "most": 0, "ends": "Fundament Teil 2"},
+  "aliases.json": {"pattern": "\\bALIAS_PATH\\b", "most": 0, "ends": "Fundament Teil 2"},
+  "Abgleich Zusatzdaten": {"pattern": "\\bneben_sync\\b", "most": 0, "ends": "Fundament Teil 2"},
+  "Abgleich Aufgabentext": {"pattern": "\\bmerge_task\\b", "most": 0, "ends": "Fundament Teil 2"},
   "Betrieb ohne Datenbank": {"pattern": "\\bnot (?:c\\.|cockpit\\.)?WORKPLACE\\b", "most": 9, "ends": "nach Fundament Teil 2"}
  },
  "unused": []

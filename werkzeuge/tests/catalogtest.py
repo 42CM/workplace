@@ -60,6 +60,7 @@ def no_difference(cat, files, schema):
 @case(C.check_meaning, "Felder ohne „since“")
 def as_if_old(cat, files, schema):
     "Ein neues Feld gibt sich als altes aus"
+    cat["baseline"]["fields"] = sum("since" not in x for t in cat["tables"].values() for x in t["fields"].values())
     entry(cat, "aufgabe", "deadline", meaning="spätester Tag")
 
 
