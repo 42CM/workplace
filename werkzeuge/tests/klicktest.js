@@ -1,18 +1,21 @@
 /* Klicktest: geht mit echter Mausbewegung durch alle Seiten, Reiter und Knöpfe von work/place.
 
-   node werkzeuge/tests/klicktest.js <adresse> <ergebnisordner> [--teil wege,knoepfe,zufall] [--seite wp,kontakte|o] [--laeufe 3] [--schritte 250] [--start 1]
+   node werkzeuge/tests/klicktest.js <adresse> <ergebnisordner> [--teil wege,knoepfe,zufall] [--seite wp,kontakte|o] [--ohne handbuch] [--laeufe 3] [--schritte 250] [--start 1] [--limit 0]
 
    Nur gegen einen Teststand (teststand.py) laufen lassen, die Klicks ändern und löschen Daten.
    wege:    jeder Wechsel von jeder Seite zu jeder anderen (Seitenleiste, dann Reiter)
    knoepfe: jeder sichtbare Knopf jeder Seite, jeweils von einem frischen Stand aus; Knöpfe in geöffneten Dialogen ebenso
    zufall:  lange Klickfolgen quer durch die App, mit Zurück/Vor, Esc, Suche; der Startwert macht einen Lauf wiederholbar
+   --ohne:  diese Seiten auslassen, für den letzten von mehreren Teilen: so bleibt keine Seite übrig
+   --limit: wie oft derselbe Knopf je Seite geklickt wird. Ohne Angabe 3 (Seitenwechsel und Reiter 30) und höchstens 30 Knöpfe je Dialog,
+            0 hebt alle Grenzen auf (Volltest). Dann mit --seite aufteilen, das Projektmanagement prüfen die Feldtests in fields/
    Befunde: JavaScript-Fehler, Serverfehler, Fehlermeldungen, verdeckte Knöpfe, Klicks ohne jede Wirkung, Seiten, die nicht fertig laden.
 */
-const {chromium} = require("playwright"), fs = require("fs"), path = require("path");
+const {chromium} = require("playwright"), fs = require("fs"), path = require("path"), status = require("./status.js");
 const [URL_, OUT, ...R] = process.argv.slice(2);
 if(!URL_ || !OUT){ console.error("Aufruf: node klicktest.js <adresse> <ergebnisordner> [Optionen]"); process.exit(2) }
 const opt = (n, d) => { const i = R.indexOf("--" + n); return i < 0 ? d : R[i + 1] };
-const TEILE = opt("teil", "wege,knoepfe,zufall").split(","), NUR = (opt("seite", "") || "").split(",").filter(Boolean), LAEUFE = +opt("laeufe", 3), SCHRITTE = +opt("schritte", 250), START = +opt("start", 1);
+const TEILE = opt("teil", "wege,knoepfe,zufall").split(","), NUR = (opt("seite", "") || "").split(",").filter(Boolean), OHNE = opt("ohne", "").split(",").filter(Boolean), LAEUFE = +opt("laeufe", 3), SCHRITTE = +opt("schritte", 250), START = +opt("start", 1), LIMIT = +opt("limit", 3) || Infinity, LIMIT_TAB = LIMIT === Infinity ? Infinity : Math.max(30, LIMIT), LIMIT_DLG = LIMIT === Infinity ? Infinity : 30;
 fs.mkdirSync(OUT, {recursive: true});
 const funde = [], zahl = {wege: 0, knoepfe: 0, dialogknoepfe: 0, zufall: 0};
 const gesehen = new Set();
@@ -60,7 +63,7 @@ const stand = () => page.evaluate(() => { const o = (document.querySelector("#ov
  const f = [...document.querySelectorAll("input,textarea,select")].map(e => e.type === "checkbox" ? e.checked : e.value).join("|");
  return {page: PAGE, ovl: o, html: (v ? v.innerHTML : "") + "§" + document.querySelector("#head").innerHTML + "§" + (o ? document.querySelector("#dlg").innerHTML : "") + "§" + f + "§" + document.body.children.length + document.body.className + "§" + (document.querySelector("#aktp") || {}).className + "§" + document.querySelector("#sres").className,
   sc: v ? v.scrollTop : 0, txt: v ? v.innerText.slice(0, 4000) : "", err: [...document.querySelectorAll("#toast .err")].map(e => e.textContent), toast: document.querySelector("#toast").children.length, leer: !v || v.innerText.trim().length < 3, errbox: v ? [...v.querySelectorAll(".err")].filter(e => e.offsetParent).map(e => e.innerText.slice(0, 200)) : [], akt: document.activeElement && document.activeElement.id } });
-async function pruefen(knopf){
+async function pruefen(knopf){ status.tick();
  for(const e of js.splice(0)) await fund("JavaScript", e, {knopf});
  const pflicht = await page.evaluate(() => [...document.querySelectorAll("#toast .err")].map(e => e.textContent)).then(L => L.some(x => PFLICHT.test(x)));
  for(const e of http.splice(0)) if(!(pflicht && /^4/.test(e))) await fund(/^5/.test(e) ? "Serverfehler" : "Abgelehnt", e, {knopf});
@@ -94,7 +97,7 @@ async function zustaende(){
  const st = await page.evaluate(() => ({set: ST_GROUPS.flatMap(g => g[1]), hb: HB.map(x => x.id), proj: (S.pipeline || []).map(p => p.name || p.project).filter(Boolean).slice(0, 3), pages: PAGES.filter(p => !p.wp || S.app.workplace).map(p => p.id), rad: typeof RADV !== "undefined" ? RADV.map(v => v[0]) : []}));
  const Z = []; for(const p of st.pages){ if(p === "kontakte") Z.push(["kontakte", "p"], ["kontakte", "o"], ["kontakte", "l"]); else if(p === "radar") st.rad.forEach(r => Z.push(["radar", "radView:" + r])); else if(p === "bilanz") ["kern", "zeit", "bilanz"].forEach(r => Z.push(["bilanz", "bilV:" + r])); else if(p === "board") Z.push(["board", "bView:kanban"], ["board", "bView:datum"]); else if(p === "themen") Z.push(["themen", "thV:karte"], ["themen", "thV:trend"]); else Z.push([p, ""]) }
  st.proj.forEach(p => Z.push(["wp", p])); st.set.forEach(s => Z.push(["einstellungen", s])); st.hb.forEach(s => Z.push(["handbuch", s])); Z.push(["papierkorb", ""]);
- return Z.filter(z => !NUR.length || NUR.some(n => n === z[0] || n === z[0] + "|" + z[1])) }
+ return Z.filter(z => !OHNE.includes(z[0])).filter(z => !NUR.length || NUR.some(n => n === z[0] || n === z[0] + "|" + z[1])) }
 
 /* ---------- Teil 1: alle Wege zwischen den Seiten ---------- */
 async function wege(){
@@ -118,19 +121,19 @@ async function einKnopf(z, wo, d, vor){
  await fertig(kn); return s }
 async function knoepfe(){
  await laden("heute"); const Z = await zustaende(); console.log(Z.length + " Ansichten");
- for(const z of Z){ seite = z.filter(Boolean).join(" › "); schritt = "öffnen"; await laden(z[0], z[1]); await fertig("öffnen"); await pruefen("öffnen");
-  const L = await liste("#views .view.on"), je = {}; const W = L.filter(d => { if(LASSEN.test(d.act) || d.tag === "SELECT") return false; je[d.act] = (je[d.act] || 0) + 1; return je[d.act] <= (/^(page|subTab|radView|stTab|setTab|hbSel)$/.test(d.act) ? 30 : 3) });
+ for(const z of Z){ seite = z.filter(Boolean).join(" › "); if(status.skip(seite)){ console.log("übersprungen: " + seite); continue } status.beat(seite); schritt = "öffnen"; await laden(z[0], z[1]); await fertig("öffnen"); await pruefen("öffnen");
+  const L = await liste("#views .view.on"), je = {}; const W = L.filter(d => { if(LASSEN.test(d.act) || d.tag === "SELECT") return false; je[d.act] = (je[d.act] || 0) + 1; return je[d.act] <= (/^(page|subTab|radView|stTab|setTab|hbSel)$/.test(d.act) ? LIMIT_TAB : LIMIT) });
   for(const d of W){ await hin(z[0], z[1]); if((await stand()).ovl) await page.evaluate(() => dlgClose()); zahl.knoepfe++;
    const s = await einKnopf(z, "#views .view.on", d); if(!s) { if(js.length || (await stand()).page !== z[0]) await laden(z[0], z[1]); continue }
    /* ⋯-Menüs: jeden Eintrag wählen, und in dem Dialog, der sich dann öffnet, jeden Knopf */
    if(!s.ovl && await page.$(".wppm")){ for(const m of (await liste(".wppm")).filter(x => !LASSEN.test(x.act))){
      const auf = async tief => { await laden(z[0], z[1]); const h = await griff("#views .view.on", d); if(!h || await klick(h, name(d))) return false; await schlaf(350); if(!tief) return !!(await page.$(".wppm")); const g = await griff(".wppm", m); if(!g || await klick(g, name(m))) return false; await schlaf(600); return (await stand()).ovl };
      if(!(await auf(0))) break; zahl.dialogknoepfe++; const r = await einKnopf(z, ".wppm", m, name(d)); if(!r || !r.ovl) continue;
-     for(const x of (await liste("#dlg")).filter(x => !LASSEN.test(x.act) && x.tag !== "SELECT").slice(0, 30)){ if(!(await stand()).ovl && !(await auf(1))) break; zahl.dialogknoepfe++; await einKnopf(z, "#dlg", x, name(d) + " › " + name(m)) } } await laden(z[0], z[1]); continue }
-   if(s.ovl){ const D = (await liste("#dlg")).filter(x => !LASSEN.test(x.act) && x.tag !== "SELECT").slice(0, 30);
+     for(const x of (await liste("#dlg")).filter(x => !LASSEN.test(x.act) && x.tag !== "SELECT").slice(0, LIMIT_DLG)){ if(!(await stand()).ovl && !(await auf(1))) break; zahl.dialogknoepfe++; await einKnopf(z, "#dlg", x, name(d) + " › " + name(m)) } } await laden(z[0], z[1]); continue }
+   if(s.ovl){ const D = (await liste("#dlg")).filter(x => !LASSEN.test(x.act) && x.tag !== "SELECT").slice(0, LIMIT_DLG);
     for(const x of D){ if(!(await stand()).ovl){ await laden(z[0], z[1]); const h = await griff("#views .view.on", d); if(!h || await klick(h, name(d))) break; await schlaf(500) } zahl.dialogknoepfe++; await einKnopf(z, "#dlg", x, name(d)) } }
    if(zahl.knoepfe % 12 === 0 || (await stand()).page !== z[0]) await laden(z[0], z[1]) }
-  console.log(`${seite}: ${W.length} Knöpfe, Funde gesamt ${funde.length}`) } }
+  console.log(`${seite}: ${W.length} Knöpfe, Funde gesamt ${funde.length}`); status.done(seite) } }
 
 /* ---------- Teil 3: lange Zufallswege ---------- */
 async function zufall(){

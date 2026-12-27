@@ -33,10 +33,9 @@ def cases():
     return names + [n for n in SEEDS if n.startswith("contacts-4")] + ["documents-phone-1", "documents-phone-2"]
 
 
-def run(name, port, out):
-    work, env, stand = out / ("w-" + name), dict(os.environ, **({"TZ": ZONE} if name.startswith("today") else {})), []
-    shutil.rmtree(work, ignore_errors=True)
-    script = name
+def prepare(name, out):
+    """(script, arguments of the stand, environment) of a test, or a reason why it cannot run here. watch.py uses this, too."""
+    env, stand, script = dict(os.environ, **({"TZ": ZONE} if name.startswith("today") else {})), [], name
     if name in SEEDS:
         maker, folder = SEEDS[name]
         seeds = out / ("seeds-" + name)
@@ -47,9 +46,19 @@ def run(name, port, out):
     if name.startswith("documents-phone"):
         script, env["HALF"] = "documents-phone", name[-1]
         if not shutil.which("php") or not all(importlib.util.find_spec(m) for m in ("cryptography", "segno", "av")):
-            return name, None, "übersprungen, php oder ein Python-Paket fehlt"
+            return "übersprungen, php oder ein Python-Paket fehlt"
     if name == "settings-6":
         stand = ["--neu"]
+    return script, stand, env
+
+
+def run(name, port, out):
+    work = out / ("w-" + name)
+    shutil.rmtree(work, ignore_errors=True)
+    ready = prepare(name, out)
+    if isinstance(ready, str):
+        return name, None, ready
+    script, stand, env = ready
     with open(out / (name + ".stand.log"), "w") as slog, open(out / (name + ".log"), "w", encoding="utf-8") as log:
         s = subprocess.Popen([sys.executable, str(HERE.parent / "teststand.py"), str(work), "--port", str(port), *stand], stdout=slog, stderr=slog, env=env)
         (out / ("w-" + name + ".pid")).write_text(str(s.pid))
@@ -76,6 +85,19 @@ def run(name, port, out):
     return name, code, "%s (%d s)" % (last[:160], time.time() - t)
 
 
+def cover(out):
+    """(report of the check list, is something open)"""
+    folder = out / "cover"
+    shutil.rmtree(folder, ignore_errors=True)
+    folder.mkdir()
+    for f in out.glob("*.json"):
+        if not f.name.endswith(".log.json"):
+            shutil.copy(f, folder)
+    shutil.copy(HERE / "exempt.json", folder)
+    r = subprocess.run(["node", str(HERE.parent / "coverage.js"), str(folder)], capture_output=True, text=True, encoding="utf-8")
+    return (r.stdout.strip() or r.stderr.strip()), r.returncode != 0 or "\noffen " in r.stdout
+
+
 def main():
     a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     a.add_argument("out")
@@ -92,16 +114,9 @@ def main():
             bad += code not in (0, None)
             print("%-9s %-20s %s" % ("ok" if code == 0 else "offen" if code is None else "FEHLER", name, text), flush=True)
     if not o.tests:
-        cover = out / "cover"
-        shutil.rmtree(cover, ignore_errors=True)
-        cover.mkdir()
-        for f in out.glob("*.json"):
-            if not f.name.endswith(".log.json"):
-                shutil.copy(f, cover)
-        shutil.copy(HERE / "exempt.json", cover)
-        r = subprocess.run(["node", str(HERE.parent / "coverage.js"), str(cover)], capture_output=True, text=True, encoding="utf-8").stdout
-        print(r.strip()[:6000])
-        bad += "\noffen " in r
+        text, is_open = cover(out)
+        print(text[:6000])
+        bad += is_open
     sys.exit(1 if bad else 0)
 
 
