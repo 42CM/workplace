@@ -46,10 +46,10 @@ import uuid
 from pathlib import Path
 
 import project_basics
-import project_log
 import project_plan
 import project_status
 import schema
+import events_posts
 import tasks
 import upgrade
 import upgrade_tasks
@@ -1048,6 +1048,8 @@ class Kern:
                 return project_plan.undo(self, r)
             if r["typ"] == "aufgabe":
                 return tasks.undo(self, r)
+            if r["typ"] in ("event", "post"):
+                return events_posts.undo(self, r)
             if r["typ"] not in TYPES or not r["ref_id"] or r["aktion"] in project_plan.FINAL:
                 raise KernFehler("Dieser Eintrag lässt sich hier nicht zurücknehmen")
             cur = self._snapshot(r["typ"], r["ref_id"])

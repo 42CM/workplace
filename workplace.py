@@ -641,14 +641,6 @@ def pin_of(vault, name, text):
 MARKS = re.compile(r"\s*(⏳|📅|✅|🛫)\s*\d{4}-\d{2}-\d{2}|\s+#archiv\b|\s*🆔\s*[A-Za-z0-9_-]+")
 
 
-def tasks_add(vault, cfg, rel, rows):
-    """Mehrere Aufgaben in einem Schritt anlegen, rows: [(Text, Frist)]. Gibt ihre Nummern in derselben Reihenfolge."""
-    out = []
-    for text, due in rows:
-        out.append(task_add(vault, cfg, rel, text, due)["tid"])
-    return out
-
-
 def task_add(vault, cfg, rel, text, due="", geplant=""):
     text = re.sub(r"\s+", " ", str(text or "")).strip()
     text = re.sub(r"\s*🆔\s*[\w-]*", "", re.sub(r"^[-*+]\s+(\[.\]\s*)?", "", text)).strip()      # aus einer Notiz kopierte Zeile: Kästchen und fremde Nummer weglassen
@@ -656,34 +648,15 @@ def task_add(vault, cfg, rel, text, due="", geplant=""):
         raise c.Conflict("Bitte eine Aufgabe eintragen")
     if due and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", due):
         raise c.Conflict("Datum ungültig")
-    tid = task_ids(vault, [(rel, text)])[0]
+    if kern_on(vault):
+        import tasks_note
+        return {"changed": True, "tid": kern_read(vault, lambda k: tasks_note.add_line(vault, cfg, k, rel, text, frist=due, geplant=geplant))}
+    tid = c.new_tid()
     line = "- [ ] " + text + (" ⏳ " + geplant if geplant else "") + (" 📅 " + due if due else "") + " 🆔 " + tid
-
-    def fn(lines):
-        r = section_range(lines, "Aufgaben") or section_range(lines, "Nächste Schritte") or section_range(lines, "Offene Punkte")
-        if r:
-            last = r[0]
-            for i in range(r[0] + 1, r[1]):
-                if c.TASK_RE.match(lines[i]):
-                    last = i
-            if last == r[0]:
-                return lines[:r[0] + 1] + ["", line] + lines[r[0] + 1:]
-            return lines[:last + 1] + [line] + lines[last + 1:]
-        while lines and not lines[-1].strip():
-            lines.pop()
-        return lines + ["", "## Aufgaben", "", line, ""]
-    r = quellen._edit(vault, cfg, rel, "Aufgabe hinzugefügt", fn)
+    r = quellen._edit(vault, cfg, rel, "Aufgabe hinzugefügt", lambda lines: put_task(lines, [line]))
     if isinstance(r, dict):
         r["tid"] = tid
     return r
-
-
-def task_ids(vault, rows):
-    """Neue Aufgaben-IDs: aus der Datenbank (A-123, nie doppelt), ohne Datenbank zufällig (t7k2m)."""
-    if kern_on(vault):
-        with K.Kern(vault) as k:
-            return k.task_ids(rows)
-    return [c.new_tid() for _ in rows]
 
 
 def with_links(body, text):
@@ -779,83 +752,6 @@ def put_task(lines, block):
     while last + 1 < r[1] and lines[last + 1].strip() and len(re.match(r"\s*", lines[last + 1].expandtabs(4)).group(0)) > tief:
         last += 1
     return lines[:last + 1] + block + lines[last + 1:]
-
-
-def task_save(vault, cfg, t, text=None, due=None, plan=None, person=None, status=None, ziel=None):
-    """Eine Aufgabe über ihre ID ändern (Einstellungen › Datenbank). t: Zeile aus aufgaben.finde(). None = unverändert.
-    person: (bisheriger Name, neuer Name); ziel: Pfad der Projektnotiz, in die die Aufgabe umzieht. Alles in einem Schritt,
-    mit Kopie aller berührten Notizen im Papierkorb."""
-    import aufgaben
-    for d in (due, plan):
-        if d and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", str(d)):
-            raise c.Conflict("Datum bitte als JJJJ-MM-TT")
-    if text is not None:
-        text = re.sub(r"\s+", " ", str(text)).strip()
-        if len(text) < 2:
-            raise c.Conflict("Bitte einen Text eintragen")
-
-    def zeile(l):
-        m = c.TASK_RE.match(l)
-        box, body = m.group(2), m.group(4)
-        marks = "".join(x.group(0) for x in MARKS.finditer(body))
-        keep = MARKS.sub("", body).rstrip() if text is None else with_links(body, text)
-        if person is not None:
-            alt, neu_p = person
-            if alt and not neu_p:       # am Ende hat work/place den Verweis angehängt: ganz weg, außer der Satz braucht ihn („Rückruf bei …“)
-                keep = re.sub(r"(?i)(?<!\ban)(?<!\bbei)(?<!\bmit)(?<!\bvon)(?<!\bfür)(?<!\bzu)(?<!\bdurch)(?<!\bund)(?<!\boder)(?<!\büber)(?<![,:])\s+\[\[(?:[^\]|]*/)?%s(?:\|[^\]]*)?\]\]$" % re.escape(alt), "", keep)
-            if alt:
-                # ohne neuen Namen bleibt der alte als Text stehen, sonst fehlte mitten im Satz ein Wort
-                keep = re.sub(r"\[\[(?:[^\]|]*/)?%s(?:\|([^\]]*))?\]\]" % re.escape(alt), lambda m: ("[[%s]]" % neu_p) if neu_p else (m.group(1) or alt), keep, count=1)
-            if neu_p and "[[%s" % neu_p not in keep:
-                keep = keep.rstrip() + " [[%s]]" % neu_p
-        for zeichen, wert in (("📅", due), ("⏳", plan)):
-            if wert is not None:
-                marks = re.sub(r"\s*%s\s*\d{4}-\d{2}-\d{2}" % zeichen, "", marks) + (" %s %s" % (zeichen, wert) if wert else "")
-        if status == "offen" and box != " ":
-            box, marks = " ", re.sub(r"\s*[✅❌]\s*\d{4}-\d{2}-\d{2}", "", marks)
-            keep = re.sub(r"\s*❌\s*\d{4}-\d{2}-\d{2}", "", keep)
-        elif status == "erledigt" and box == " ":
-            box = "x"
-            marks = re.sub(r"\s*⏳\s*\d{4}-\d{2}-\d{2}", "", marks) + " ✅ " + dt.date.today().isoformat()
-        tid = re.search(r"\s*🆔\s*[A-Za-z0-9_-]+", marks)
-        if tid:
-            marks = marks.replace(tid.group(0), "") + tid.group(0)
-        return m.group(1) + box + m.group(3) + keep + marks
-
-    def wo(lines):
-        i = neu._find(lines, t["line"], t["raw"])
-        if i is None or not c.TASK_RE.match(lines[i]):
-            raise c.Conflict("Die Aufgabe wurde inzwischen geändert. Bitte neu laden.")
-        return i
-    label = "Aufgabe %s geändert" % t["tid"]
-    if not ziel or ziel == t["path"]:
-        def fn(lines):
-            i = wo(lines)
-            lines[i] = zeile(lines[i])
-            return lines
-        return dict(quellen._edit(vault, cfg, t["path"], label, fn), path=t["path"])
-    ein = lambda l: len(re.match(r"\s*", l.expandtabs(4)).group(0))
-    with c._write_lock:
-        p1, L1, bom1, crlf1 = quellen._load(vault, t["path"])
-        p2, L2, bom2, crlf2 = quellen._load(vault, ziel)
-        i = wo(L1)
-        tief, n = ein(L1[i]), i + 1
-        while n < len(L1) and L1[n].strip() and ein(L1[n]) > tief:
-            n += 1
-        neu_z = zeile(L1[i])
-        block = [neu_z.strip()] + [" " * (ein(l) - tief) + l.strip() for l in L1[i + 1:n]]
-        # Aus der Daily Note bleibt ein Verweis zurück, damit der Tag nachvollziehbar bleibt
-        rest = [aufgaben._ref_line(neu_z, {"path": ziel}, t["tid"], False, False)] if t["kind"] == "daily" else []
-        N1, N2 = L1[:i] + rest + L1[n:], put_task(L2, block)
-        folder = neu._trash_dir(vault, cfg, label)
-        f1, f2 = neu._keep_copy(vault, folder, t["path"]), neu._keep_copy(vault, folder, ziel)
-        c.write_text(p2, ("\r\n" if crlf2 else "\n").join(N2), bom2)      # erst einsetzen, dann entfernen: bei einem Abbruch doppelt statt weg
-        c.write_text(p1, ("\r\n" if crlf1 else "\n").join(N1), bom1)
-        rest_ = [{"file": f, "path": r, "after": neu.file_hash(p), "block": neu.block_von(a, b)}
-                 for f, r, p, a, b in ((f1, t["path"], p1, L1, N1), (f2, ziel, p2, L2, N2))]
-    neu._write_record(folder, {"action": "quellen", "label": label, "when": dt.datetime.now().isoformat(timespec="seconds"), "changes": [],
-                               "skipped": [], "copies": [{"file": r["file"], "path": r["path"]} for r in rest_], "restore": rest_, "undone": None, "error": None})
-    return {"changed": True, "trash": folder.name, "path": ziel}
 
 
 # ======================================================================= Anlegen: Kunde, Projekt, Notiz
@@ -2069,7 +1965,7 @@ def view(vault: Path, cfg, name, ui, last_visit, me=()):
             seen.add(e["key"])
             events.append({k: e.get(k) for k in ("key", "title", "start", "end", "loc", "persons", "kunde", "note")} | {"prep": bool(e.get("prep")), "prep_path": (e.get("prep") or {}).get("path") if isinstance(e.get("prep"), dict) else None})
     kd = next((k for k in ui.get("kunden") or [] if k["name"] == p.get("kunde")), {}) if p.get("kunde") else {}
-    zus = [z for z in kd.get("zus") or []]
+    zus = []
     verein = [v for v in kd.get("vereinbart") or []][:8]
     ix = c.LAST.get("ix") if c.WORKPLACE else None
     pi = ix.find(name, "projekt") if ix else None
@@ -2077,17 +1973,14 @@ def view(vault: Path, cfg, name, ui, last_visit, me=()):
         # Workplace ab 2.0: Zusagen und Entscheidungen genau dieses Projekts
         pv_ = ix.project_view(pi["rel"])
         zus = [{"mine": t["mine"], "person": ix.items[t["person"]]["name"] if t["person"] else "", "text": t["text"], "due": t["due"],
-                "since": None, "src": t["path"], "path": t["path"], "line": t["line"], "raw": t["raw"]} for t in pv_["zusagen"]]
+                "since": t.get("since"), "src": t["path"], "path": t["path"], "line": t["line"], "raw": t["raw"]} for t in pv_["zusagen"]]
         verein = [{"t": d_["text"], "d": neu._de_iso(d_["datum"]), "kind": "entscheidung"} for d_ in pv_["entscheidungen"]][:8]
     ppl = wp_people(p) if c.WORKPLACE and c.LAST.get("ix") else kunde_people(vault, p["kunde"], me) if p.get("kunde") else {"people": [{"name": n, "funktion": "", "inst": "", "src": "projekt", "project": name, "known": False, "roles": []} for n in p.get("kontakte") or []], "codes": []}
-    todos = [{"id": t.get("id"), "text": t["text"], "path": t["path"], "line": t["line"], "raw": t["raw"], "due": t.get("due"), "sched": t.get("sched"),
-              "source": t.get("source"), "col": t.get("col"), "tid": t.get("tid")} for t in ui.get("boardT") or [] if t.get("project") == name and not (c.WORKPLACE and "#zusage" in (t.get("raw") or ""))]
-    if p.get("group") not in (None, "active", "occasional"):    # pausiert oder abgeschlossen: steht nicht im Board, im Schreibtisch aber schon
-        todos = [t for t in todos if t["source"] == "Daily Note"]
-        for rel, src in [(main_rel, "Hauptnotiz")] + [(n["rel"], n["title"]) for n in notes if n.get("kind") == "gespraech"]:
-            L, _ = c.parse_todos(c.read(vault / rel) or "", rel, name, src, today)
-            todos += [{"id": t.get("id"), "text": t["text"], "path": t["path"], "line": t["line"], "raw": t["raw"], "due": t.get("due"), "sched": t.get("sched"),
-                       "source": t.get("source"), "col": t.get("col"), "tid": t.get("tid")} for t in L if "#zusage" not in t["raw"]]
+    row = lambda t: {f: t.get(f) for f in ("id", "text", "path", "line", "raw", "due", "sched", "source", "col", "tid")}
+    if ix and ix.cards is not None:         # was andere machen und was zugesagt ist, steht unter Zusagen
+        todos = [row(t) for t in ix.cards if pi and t["project_id"] == pi["fm"].get("id") and not t["promise"]]
+    else:
+        todos = [row(t) for t in ui.get("boardT") or [] if t.get("project") == name]
     plan, plan_file = project_plan_of(vault, name)
     pv = pulse(vault, p, secs, notes, files, today)
     lv = last_visit or ""

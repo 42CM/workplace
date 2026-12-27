@@ -6,23 +6,23 @@ RULE goes to the AI with every job that writes tasks, also when a job has its ow
 import re
 
 import cockpit as c
-import neu
-import quellen
-import workplace
+import tasks
+import tasks_note
 
 RULE = """
 
 ## Eine Aufgabe je Zeile (gilt immer, auch wenn oben etwas anderes steht)
 - Jede Zeile mit Kästchen `- [ ]` enthält genau eine Aufgabe, die sich für sich allein abhaken lässt. Nennt die Quelle mehrere Dinge, etwa ein Papier, eine Strategie und eine E-Mail, schreib je Sache eine eigene Zeile, jede mit derselben Frist, Person und Quelle.
 - Der Text der Aufgabe ist kurz: Gegenstand und Tätigkeit, höchstens zwölf Wörter. Herkunft, Begründung und Anmerkungen gehören nicht hinein."""
-RULE_COMMITMENTS = """
-- In `Zusagen.md` steht eine nötige Anmerkung in einem eigenen Feld direkt nach dem Text: `… · Hinweis: <Anmerkung> · bis TT.MM. · seit TT.MM. · [[Quelle]]`.
-- Diese Regel gilt nur für neue Einträge. Teile vorhandene Einträge nicht auf, das macht der Nutzer mit einem Klick in work/place."""
+RULE_PROMISES = """
+
+## Zusagen (gilt immer, auch wenn oben oder in CLAUDE.md etwas anderes steht)
+- Zusagen sind Aufgaben in der Datenbank von work/place. `%(dir)s/Zusagen.md` ist nur eine Ausgabe davon: lies sie, ändere sie aber nie.
+- Zusagen, die dort und in den Projektnotizen noch fehlen, schreibst du in das Tagesbriefing von heute unter `## Neue Zusagen`, je Zusage eine Zeile: `- [ ] #zusage an [[Vorname Nachname]] Was zugesagt wurde 📅 JJJJ-MM-TT`, wenn der Nutzer etwas zugesagt hat, und `- [ ] #zusage von [[Vorname Nachname]] …`, wenn er auf etwas wartet. Das Datum nur, wenn eine Frist bekannt ist. Ohne neue Zusagen entfällt der Abschnitt.
+- Betrifft die Zusage ein Projekt, steht dessen Name als `[[Projekt]]` am Ende des Textes. work/place übernimmt jede Zeile einmal und gibt ihr eine Nummer. Ob etwas erledigt ist, entscheidet der Nutzer in work/place, du änderst keine Haken."""
 JOBS = {"morgenbriefing", "diktat", "sprachnotizen", "eingang"}
 
 HINT = re.compile(r"\s*·\s*Hinweis:\s*(.+?)(?=\s+·\s|\s*$)")
-FIELDS = re.compile(r"\s*·\s*(?:Hinweis:|(?:bis|fällig|seit)\s+\d|\[\[)")
-MARK = re.compile(r"\s*(?:(?:⏳|📅|✅|🛫|➕)\s*\d{4}-\d{2}-\d{2}|🆔\s*[A-Za-z0-9_-]+|🔁\s*[^⏳📅🛫➕🆔#⏫🔼🔽🔺⏬]+|[⏫🔼🔽🔺⏬]|(?<!\S)#zusage\s+(?:an|von)\s+\[\[[^\]]+\]\]|(?<!\S)#[^\s#]+)")
 TAIL = re.compile(r"\s*\(([^()]{40,})\)\s*$")
 VERB = re.compile(r"[a-zäöüß]+(?:en|ern|eln)$")
 LINK_WORD = re.compile(r"^(?:und\s+)?(?:danach|dazu|außerdem|anschließend|ebenso|sowie|dann)\s+", re.I)
@@ -107,86 +107,32 @@ def view(text):
     return {"title": title, "note": note, "tasks": n if n > 1 else 0}
 
 
-def _read(raw):
-    """Line → (head, text with links, everything that belongs to each part, kind)"""
-    m = c.ZUSAGE_RE.match(raw)
-    if m:
-        at = m.start(4)
-        f = FIELDS.search(raw, at)
-        end = f.start() if f else len(raw)
-        text, tail = raw[at:end], raw[end:]
-        h = HINT.search(tail)
-        if h:
-            text, tail = text + h.group(0), tail[:h.start()] + tail[h.end():]
-        return raw[:at], text.strip(), tail, "commitment"
-    m = c.TASK_RE.match(raw)
-    if not m:
-        raise c.Conflict("Diese Zeile ist keine Aufgabe.")
-    body = m.group(4)
-    marks = "".join(" " + x.group(0).strip() for x in MARK.finditer(body))
-    return m.group(1) + m.group(2) + m.group(3), re.sub(r"\s{2,}", " ", MARK.sub(" ", body)).strip(), marks, "task"
-
-
 def parts(raw):
-    text = c.clean_md(_read(str(raw or ""))[1])
-    p, note = suggest(text)
+    p, note = suggest(tasks_note.words_of(str(raw or "")))
     return {"parts": p, "note": note}
 
 
-def split(vault, cfg, rel, line, raw, texts, note=""):
-    """Replaces one line by one line per task. Person, dates, tags and source stay in each of them; the number stays with the first."""
+def split(vault, cfg, k, tid, texts, note=""):
+    """One task becomes several. The first keeps number and remark, the others get the same people, dates, project and place."""
     clean = lambda s: re.sub(r"\s+", " ", str(s or "")).strip()
     texts, note = [clean(x) for x in texts if clean(x)], clean(note)
     if len(texts) < 2:
         raise c.Conflict("Bitte mindestens zwei Aufgaben eintragen.")
-    if len(texts) > MAX or any(len(x) > 600 for x in texts + [note]):
-        raise c.Conflict("Höchstens %d Aufgaben mit je 600 Zeichen." % MAX)
-    raw = str(raw or "").rstrip("\r")
-    head, body, tail, kind = _read(raw)
-    if not re.match(r"^\s*[-*]\s+\[ \]", head):
+    if len(texts) > MAX or any(len(x) > 400 for x in texts + [note]):
+        raise c.Conflict("Höchstens %d Aufgaben mit je 400 Zeichen." % MAX)
+    t = tasks.get(k, tid)
+    if not t or t["geloescht"]:
+        raise c.Conflict("Die Aufgabe wurde inzwischen geändert. Bitte neu laden.")
+    if t["status"] not in tasks.OPEN:
         raise c.Conflict("Die Aufgabe ist schon erledigt.")
-    tid = c.TID_RE.search(tail)
-    rest = re.sub(r"\s*🆔\s*[A-Za-z0-9_-]+", "", tail)
-    ids = ([tid.group(1)] if tid else []) + (workplace.task_ids(vault, [(rel, x) for x in texts[1:]]) if tid else [])
-    rows = []
-    for i, x in enumerate(texts):
-        x = workplace.with_links(body, x)
-        if note and not i:
-            n = workplace.with_links(body, note)
-            x += " · Hinweis: " + n.replace(" · ", ", ") if kind == "commitment" else " (" + n + ")"
-        rows.append(head + x + rest + (" 🆔 " + ids[i] if ids else ""))
+    new = []
 
-    def fn(lines):
-        i = neu._find(lines, int(line or 0), raw)
-        if i is None:
-            raise c.Conflict("Die Aufgabe wurde inzwischen geändert. Bitte neu laden.")
-        depth = lambda l: len(re.match(r"\s*", l.expandtabs(4)).group(0))
-        end = i + 1
-        while end < len(lines) and lines[end].strip() and depth(lines[end]) > depth(lines[i]):      # sub-tasks and remarks stay with the first task
-            end += 1
-        return lines[:i] + rows[:1] + lines[i + 1:end] + rows[1:] + lines[end:]
-    return dict(quellen._edit(vault, cfg, rel, "Aufgabe aufgeteilt", fn), rows=rows)
-
-
-def edit_commitment(vault, cfg, rel, line, raw, text=None, due=None):
-    """Changes wording or date of a line in Zusagen.md. Person, remark, „seit“ and source stay as they are."""
-    head, body, tail, _ = _read(raw)
-    if text is not None:
-        text = re.sub(r"\s+", " ", str(text)).strip()
-        if len(text) < 2:
-            raise c.Conflict("Bitte einen Text eintragen")
-        h = HINT.search(body)
-        body = workplace.with_links(body, text) + (h.group(0) if h and "Hinweis:" not in text else "")
-    if due is not None:
-        if due and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", due):
-            raise c.Conflict("Datum bitte als JJJJ-MM-TT")
-        tail = re.sub(r"\s*·\s*(?:bis|fällig)\s+\d{1,2}\.\d{1,2}\.(?:\d{2,4})?", "", tail)
-        tail = (" · bis %s.%s.%s" % (due[8:], due[5:7], due[:4]) if due else "") + tail
-
-    def fn(lines):
-        i = neu._find(lines, int(line or 0), raw)
-        if i is None:
-            raise c.Conflict("Die Zusage wurde inzwischen geändert. Bitte neu laden.")
-        lines[i] = head + body + tail
-        return lines
-    return quellen._edit(vault, cfg, rel, "Zusage geändert", fn)
+    def run():
+        folk = {r: [p["person_id"] for p in t["people"] if p["role"] == r] for r in tasks.ROLES}
+        same = {f: t[f] for f in ("status", "projekt_id", "package_id", "strand_id", "parent_nr", "log_id", "frist", "geplant", "spalte", "priority", "pfad")}
+        for x in texts[1:]:
+            new.append(tasks.save(k, dict(same, text=x, people=folk)))
+        tasks.save(k, {"text": texts[0] + (" (%s)" % note if note else "")}, tid)
+    undo = tasks_note.recorded(vault, cfg, k, run)
+    tasks_note.add_after(vault, cfg, k, tid, new)
+    return {"tids": [tid] + new, "undo": undo}

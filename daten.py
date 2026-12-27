@@ -197,7 +197,8 @@ class Index:
         self.today = today or dt.date.today().isoformat()
         self.items = {}       # rel → Eintrag
         self.names = {}       # key(Name/Alias) → [rel]
-        self.tasks = []
+        self.tasks = []       # mit Datenbank aus ihr (_tasks_from_db), ohne sie aus den Notizen
+        self.cards = None     # Aufgaben der Datenbank in der Form der Seiten (tasks_note.card), None ohne Datenbank
         self.decisions = []
         self.sections = []    # Abschnitte aus Daily Notes
         self.issues = []
@@ -206,6 +207,7 @@ class Index:
         self._load()
         self._resolve()
         self.kal_laden()
+        self._tasks_from_db()
         self._derive()
         self._check()
 
@@ -428,7 +430,7 @@ class Index:
                                    "text": _clean(MARK_RE.sub("", raw)), "done": tm.group(2).lower() == "x",
                                    "due": _m(DUE_RE, raw), "sched": _m(SCHED_RE, raw), "projekt": proj, "org": org,
                                    "zusage": z, "mine": bool(who and who.group(1) == "an"),
-                                   "person": person["rel"] if person else None})
+                                   "person": person["rel"] if person else None, "people": [person["rel"]] if person else []})
                 continue
             dm = DECIDE_RE.match(line) if in_log else None
             if dm:
@@ -452,14 +454,45 @@ class Index:
                 for t, p in db.execute("SELECT termin_id, person_id FROM teilnahme"):
                     if p in ids:
                         tn.setdefault(t, []).append(ids[p])
-                for i, nr, titel, beginn, pid in db.execute("SELECT id, nr, titel, beginn, projekt_id FROM termin WHERE quelle IN ('kalender', 'block') "
-                                                            "AND geloescht IS NULL AND entfallen IS NULL ORDER BY beginn"):
+                for i, nr, titel, beginn, pid in db.execute("SELECT t.id, t.nr, t.titel, t.beginn, m.projekt_id FROM termin t LEFT JOIN meeting_project m ON m.termin_id = t.id AND m.main = 1 "
+                                                            "WHERE t.quelle IN ('kalender', 'block') AND t.geloescht IS NULL AND t.entfallen IS NULL ORDER BY t.beginn"):
                     if pid in ids or i in tn:
                         self.kal.append({"rel": "", "nr": "T-%s" % nr, "name": titel, "datum": beginn, "projekt": ids.get(pid), "personen": tn.get(i, [])})
             finally:
                 db.close()
         except (sqlite3.Error, ValueError):       # alte oder beschädigte Datenbank: Kontakte und Projekte gehen auch ohne Kalendertermine
             self.kal = []
+
+    def _tasks_from_db(self):
+        """With a database the tasks come from there. The notes only add where a line stands, under which organisation, and lines ticked without a number."""
+        import kern as K
+        if vault_layout() or not K.exists(self.root):
+            return
+        import tasks_note
+        sign, at, old = re.compile(r"🆔\s*A-(\d+)(?!\w)"), {}, []
+        for t in self.tasks:
+            m = sign.search(t["raw"])
+            if m:
+                at.setdefault("A-" + m.group(1), t)
+            elif t["done"]:
+                old.append(t)
+        with K.Kern(self.root) as k:
+            cards = tasks_note.cards(k, dt.date.fromisoformat(self.today), True)
+        rel = {str(it["fm"].get("id")): it["rel"] for it in self.items.values() if it["typ"] in ("person", "projekt") and it["fm"].get("id")}
+        self.cards, self.tasks = [], old
+        for x in cards:
+            t = at.pop(x["tid"], None)
+            if t:
+                x["line"] = t["line"]
+            if x["status"] == "entfallen":
+                continue
+            who, pr = [rel[i] for i in x.pop("person_ids") if i in rel], rel.get(x["project_id"])
+            first = next((n for n in x["gets"] + x["does"]), "")
+            self.tasks.append(dict(x, projekt=pr, org=self.items[pr].get("kunde") if pr else t["org"] if t else None, zusage=x["promise"], people=who,
+                                   person=next((r for r in who if self.items[r]["name"] == first), None)))
+            if not x["done"]:
+                self.cards.append(x)
+        self.tasks += [t for t in at.values() if t["done"]]          # a number this database does not know: finished long ago
 
     def _derive(self):
         for it in self.items.values():
@@ -619,7 +652,7 @@ class Index:
         row = self.person_row(rel)
         names = {key(n) for n in [p["name"]] + p["alias"]}
         linked = lambda raw: any(self.find(m.group(1), "person") is p for m in LINK_RE.finditer(raw))
-        tasks = [t for t in self.tasks if not t["done"] and (t["person"] == rel or linked(t["raw"]))]
+        tasks = [t for t in self.tasks if not t["done"] and (rel in t["people"] or linked(t["raw"]))]
         pn = lambda r: self.items[r]["name"] if r and r in self.items else ""
         body = re.sub(r"^#\s+.*$", "", p["body"], count=1, flags=re.M)
         body = re.sub(r"^> Diese Datei erzeugt Workplace.*$", "", body, flags=re.M).strip()   # Hinweis der Spiegel-Datei

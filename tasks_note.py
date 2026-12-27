@@ -67,8 +67,8 @@ def find_line(lines, nr):
     return next((i for i, l in enumerate(lines) if sign.search(l) and c.TASK_RE.match(l.rstrip("\r"))), None)
 
 
-def write(vault, cfg, k, tids, add=False):
-    """Bring the lines of these tasks up to date, note by note. add=True puts a missing line back (below „Aufgaben“).
+def write(vault, cfg, k, tids, add=False, wording=""):
+    """Bring the lines of these tasks up to date, note by note. add=True puts a missing line back (below „Aufgaben“), wording: how it was said, with links.
     A note that cannot be written leaves the task as it is: the database counts, and differences() shows the line."""
     import workplace
     by_note, left = {}, []
@@ -89,7 +89,7 @@ def write(vault, cfg, k, tids, add=False):
                     if i is not None:
                         new[i] = line_of(t, new[i])
                     elif add:
-                        new = workplace.put_task(new, [line_of(t)])
+                        new = workplace.put_task(new, [line_of(t, "- [ ] " + wording if wording else "")])
                 if new != old:
                     c.backup(p, vault)
                     c.write_text(p, ("\r\n" if crlf else "\n").join(new), bom)
@@ -130,8 +130,12 @@ class Places:
                 self.person.setdefault(same(n), p["id"])
 
     def project(self, t):
-        """By the folder of the note. In a daily note by the heading the line stands under."""
-        return self.folder.get(t["pdir"] or "") or (None if t["pdir"] else next((self.name[same(b)] for b in t.get("bezug") or [] if same(b) in self.name), None))
+        """By the folder of the note. In a daily note by the heading the line stands under, or by the one project it links to."""
+        if t["pdir"]:
+            return self.folder.get(t["pdir"])
+        over = next((self.name[same(b)] for b in t.get("bezug") or [] if same(b) in self.name), None)
+        linked = {self.name[same(n)] for z, _ in LINK.findall(t["raw"]) for n in [re.sub(r"^!\s*", "", z.split("#")[0].rsplit("/", 1)[-1])] if same(n) in self.name}
+        return over or (linked.pop() if len(linked) == 1 else None)
 
     def people(self, raw):
         """{role: [ids]} out of the links of a line."""
@@ -272,9 +276,9 @@ def card(t, today):
     day = "Daily %s.%s." % (m.group(3), m.group(2)) if m else ""
     kind = aufgaben._kind(t["pfad"])[0] if t["pfad"] else "sonst"
     return {"id": "A-%d" % t["nr"], "tid": "A-%d" % t["nr"], "text": t["text"], "raw": line_of(t), "path": t["pfad"], "line": 0, "project": t["projekt"] or day, "project_id": t["projekt_id"], "day": m.group(0)[:-3] if m else "",
-            "source": "Hauptnotiz" if kind == "haupt" else "Gespräch " + t["pfad"].rsplit("/", 1)[-1][:10] if kind == "gespraech" else "Daily Note" if m else "", "sched": sched, "due": due,
-            "hint": hint.isoformat() if hint else None, "hold": t["status"] == "wartet", "stale": stale, "col": col, "status": t["status"], "done": t["status"] in tasks.CLOSED, "erledigt": t["erledigt"], "since": (t["erstellt"] or "")[:10],
-            "mine": tasks.is_mine(t), "promise": tasks.is_promise(t), "gets": tasks.names(t, "gets"), "does": tasks.names(t, "does"), "about": tasks.names(t, "about"), "log_id": t["log_id"]}
+            "source": "Hauptnotiz" if kind == "haupt" else "Gespräch " + t["pfad"].rsplit("/", 1)[-1][:10] if kind == "gespraech" else "Daily Note" if m else "Logbuch" if t["log_id"] else "", "sched": sched, "due": due,
+            "hint": hint.isoformat() if hint else None, "hold": t["status"] == "wartet", "stale": stale, "col": col, "status": t["status"], "column": t["spalte"], "done": t["status"] in tasks.CLOSED, "erledigt": t["erledigt"], "since": (t["erstellt"] or "")[:10],
+            "mine": tasks.is_mine(t), "person_ids": [p["person_id"] for p in t["people"]], "promise": tasks.is_promise(t), "gets": tasks.names(t, "gets"), "does": tasks.names(t, "does"), "about": tasks.names(t, "about"), "log_id": t["log_id"]}
 
 
 def cards(k, today, closed=False):
@@ -282,7 +286,7 @@ def cards(k, today, closed=False):
 
 
 # ------------------------------------------------------------------ actions
-def target(task, to, today):
+def target(task, to, today, due=False):
     """What a button does to a task (done, today, week …), as data for tasks.save()."""
     if to == "done":
         return {"status": "erledigt"}
@@ -291,6 +295,10 @@ def target(task, to, today):
     if to == "hold":
         return {"status": "wartet", "geplant": "", "spalte": ""}
     end = c.plan_week_end(today)
+    if due and to in ("tomorrow", "week", "plus7"):
+        friday = today + dt.timedelta(days=(4 - today.weekday()) % 7 or 7)
+        day = c.next_workday(today) if to == "tomorrow" else friday if to == "week" else today + dt.timedelta(days=7)
+        return {"frist": day.isoformat(), "geplant": ""}
     days = {"today": today, "tomorrow": today + dt.timedelta(days={4: 3, 5: 2}.get(today.weekday(), 1)), "week": max(end - dt.timedelta(days=2), today), "next": end + dt.timedelta(days=5), "later": end + dt.timedelta(days=12), "inbox": None}
     if to not in days:
         raise c.Conflict("Unbekanntes Ziel")
@@ -298,48 +306,151 @@ def target(task, to, today):
     return dict(out, status="offen", spalte="") if task["status"] == "wartet" and not tasks.names(task, "does") else out
 
 
-def change(vault, cfg, k, items):
-    """items: [(number, data for tasks.save())]. Changes the tasks in one step, then their notes. Returns the entries of the change log, for undo()."""
-    first = k.db.execute("SELECT coalesce(max(nr), 0) FROM protokoll").fetchone()[0]
+def look(k):
+    """Everything about the tasks that shows in a line of a note, for catch_up()."""
+    who = {}
+    for r in k.db.execute("SELECT aufgabe_nr, person_id, role FROM task_person WHERE role <> 'about' ORDER BY person_id, role"):
+        who.setdefault(r[0], []).append((r[1], r[2]))
+    return {r["nr"]: (r["geloescht"], r["projekt_id"], (r["text"], r["status"], r["frist"], r["geplant"], r["erledigt"], who.get(r["nr"]))) for r in k.db.execute("SELECT nr, text, status, frist, geplant, erledigt, projekt_id, geloescht FROM aufgabe")}
+
+
+def catch_up(vault, cfg, k, before):
+    """Brings the notes up to date after any change in the database. before: look() ahead of it."""
+    now = look(k)
+    home(vault, cfg, k, [n for n, x in now.items() if n not in before and not x[0]])
+    for n, x in now.items():
+        old = before.get(n)
+        if old and x[0] and not old[0]:
+            remove(vault, cfg, k, n)
+        elif old and not x[0] and x[1] != old[1]:
+            move(vault, cfg, k, n)
+    write(vault, cfg, k, [n for n, x in now.items() if n in before and before[n][0] and not x[0]], add=True)
+    write(vault, cfg, k, [n for n, x in now.items() if n in before and not before[n][0] and not x[0] and x[2] != before[n][2]])
+
+
+def recorded(vault, cfg, k, run):
+    """run() changes tasks in one step, then the notes follow. Returns the entries of the change log, for undo()."""
+    first, before = k.db.execute("SELECT coalesce(max(nr), 0) FROM protokoll").fetchone()[0], look(k)
     with k.lock, k._tx():
-        for tid, data in items:
-            tasks.save(k, data, tid)
+        run()
         nrs = [r[0] for r in k.db.execute("SELECT nr FROM protokoll WHERE nr > ? AND typ = 'aufgabe' ORDER BY nr", (first,))]
-    write(vault, cfg, k, [x for x, _ in items])
+    catch_up(vault, cfg, k, before)
     return nrs
 
 
+def change(vault, cfg, k, items):
+    """items: [(number, data for tasks.save())]"""
+    return recorded(vault, cfg, k, lambda: [tasks.save(k, data, tid) for tid, data in items])
+
+
+def delete(vault, cfg, k, tids):
+    return recorded(vault, cfg, k, lambda: [tasks.delete(k, x) for x in tids])
+
+
 def undo(vault, cfg, k, nrs):
-    """Take back what change() did, newest first."""
-    done = []
-    with k.lock, k._tx():
+    """Take back what one of these did, newest first."""
+    def back():
         for nr in sorted({int(n) for n in nrs}, reverse=True):
-            e = k.db.execute("SELECT ref_id FROM protokoll WHERE nr = ? AND typ = 'aufgabe'", (nr,)).fetchone()
-            if not e:
+            if not k.db.execute("SELECT 1 FROM protokoll WHERE nr = ? AND typ = 'aufgabe'", (nr,)).fetchone():
                 raise k.Error("Eintrag nicht gefunden")
             k.undo(nr)
-            done.append(e["ref_id"])
-    after_undo(vault, cfg, k, done)
+    recorded(vault, cfg, k, back)
 
 
-def after_undo(vault, cfg, k, tids):
-    for x in dict.fromkeys(tids):
-        t = tasks.get(k, x)
-        if t and t["geloescht"]:
-            remove(vault, cfg, k, x)
-        elif t:
-            write(vault, cfg, k, [x], add=True)
-
-
-def delete(vault, cfg, k, tid):
-    first = k.db.execute("SELECT coalesce(max(nr), 0) FROM protokoll").fetchone()[0]
-    tasks.delete(k, tid)
-    remove(vault, cfg, k, tid)
-    return [r[0] for r in k.db.execute("SELECT nr FROM protokoll WHERE nr > ? AND typ = 'aufgabe' AND ref_id = ?", (first, tid))]
-
-
-def add(vault, cfg, k, data, rel=""):
+def add(vault, cfg, k, data, rel="", wording=""):
     """A new task. With rel its line is written into this note."""
     tid = tasks.save(k, dict(data, pfad=rel))
-    write(vault, cfg, k, [tid], add=True)
+    write(vault, cfg, k, [tid], True, wording)
     return tid
+
+
+def add_line(vault, cfg, k, rel, wording, **more):
+    """A new task out of words that may hold links and signs, as somebody would type them into the note rel."""
+    raw, places, (_, pdir) = "- [ ] " + wording, Places(k), aufgaben._kind(rel)
+    data = dict(said(raw), people=places.people(raw), projekt_id=places.folder.get(pdir or ""))
+    data.update({f: v for f, v in more.items() if v})
+    if data["people"]["does"] and data["status"] == "offen":
+        data["status"] = "wartet"
+    return add(vault, cfg, k, data, rel, wording)
+
+
+def add_after(vault, cfg, k, tid, tids):
+    """New tasks get their lines right below the one of tid. Remarks and sub-tasks below it stay with it."""
+    import workplace
+    t = tasks.get(k, tid)
+    if not t or not t["pfad"]:
+        return
+    lines, bom = neu._read_lines(c.safe_path(vault, t["pfad"]))
+    i = find_line(lines, t["nr"])
+    if i is None:
+        return write(vault, cfg, k, tids, add=True)
+    new = [l.rstrip("\r") for l in lines]
+    depth = lambda l: len(re.match(r"\s*", l.expandtabs(4)).group(0))
+    end, first = i + 1, c.TASK_RE.match(new[i])
+    while end < len(new) and new[end].strip() and depth(new[end]) > depth(new[i]):
+        end += 1
+    body = PROMISE.sub(" ", SIGNS.sub("", first.group(4)))
+    rows = [line_of(x, "%s %s%s" % (first.group(1), first.group(3), workplace.with_links(body, x["text"]))) for x in (tasks.get(k, n) for n in tids)]
+    with c._write_lock:
+        p = c.safe_path(vault, t["pfad"])
+        c.backup(p, vault)
+        c.write_text(p, ("\r\n" if any(l.endswith("\r") for l in lines) else "\n").join(new[:end] + rows + new[end:]), bom)
+
+
+def home(vault, cfg, k, tids):
+    """New tasks of a project get their line in its note. What the log wants done stays there."""
+    L = [t for t in (tasks.get(k, x) for x in tids) if t and not t["pfad"] and not t["log_id"] and t["projekt_id"]]
+    for t in L:
+        rel = k.path_of(k.get("projekt", t["projekt_id"])["document_id"])
+        if rel:
+            tasks.save(k, {"pfad": rel}, t["nr"])
+    write(vault, cfg, k, [t["nr"] for t in L], add=True)
+
+
+def move(vault, cfg, k, tid):
+    """The task belongs to another project now: a line in the folder of the project before moves to the note of the new one. In a daily note it stays."""
+    t, places = tasks.get(k, tid), Places(k)
+    here = places.folder.get(aufgaben._kind(t["pfad"])[1] or "")
+    rel = k.path_of(k.get("projekt", t["projekt_id"])["document_id"]) if t["projekt_id"] else ""
+    if not rel or here == t["projekt_id"] or t["pfad"] and not here:
+        return
+    try:
+        lines, _ = neu._read_lines(c.safe_path(vault, t["pfad"])) if t["pfad"] else ([], None)
+    except (OSError, UnicodeDecodeError, c.Conflict):
+        lines = []
+    i = find_line(lines, t["nr"])
+    wording = c.TASK_RE.match(lines[i].rstrip("\r")).group(4) if i is not None else ""
+    remove(vault, cfg, k, tid)
+    tasks.save(k, {"pfad": rel}, tid)
+    write(vault, cfg, k, [tid], True, wording)
+
+
+def tid_of(x):
+    """Number of the task a page means: x is a card or its line."""
+    m = re.search(r"🆔\s*(A-\d+)(?!\w)", str((x.get("raw") if isinstance(x, dict) else x) or ""))
+    tid = m.group(1) if m else str(x.get("tid") or "") if isinstance(x, dict) else ""
+    if not tasks.number(tid):
+        raise c.Conflict("Diese Aufgabe hat noch keine Nummer. Bitte neu laden.")
+    return tid
+
+
+def act(vault, cfg, k, items, to, today, due=False):
+    """A button for one or more tasks. due=True moves the day it was promised for, not the day it is planned."""
+    L = []
+    for tid in dict.fromkeys(tid_of(x) for x in items):
+        t = tasks.get(k, tid)
+        if not t or t["geloescht"]:
+            raise c.Conflict("Die Aufgabe %s gibt es nicht mehr. Bitte neu laden." % tid)
+        if to == "done" and t["status"] in tasks.CLOSED:
+            continue
+        L.append((tid, target(t, to, today, due)))
+    return change(vault, cfg, k, L)
+
+
+def table(k, deleted=False):
+    """Rows for „Einstellungen › Datenbank“ and the CSV file."""
+    out = []
+    for t in tasks.rows(k, deleted, bin=deleted):
+        out.append({"nr": "A-%d" % t["nr"], "text": t["text"], "projekt": t["projekt"], "macht": tasks.names(t, "does"), "bekommt": tasks.names(t, "gets"), "betrifft": tasks.names(t, "about"), "frist": t["frist"], "geplant": t["geplant"],
+                    "spalte": t["spalte"], "status": "gelöscht" if t["geloescht"] else t["status"], "erledigt": (t["erledigt"] or "")[:10], "pfad": t["pfad"]})
+    return out

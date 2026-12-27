@@ -51,10 +51,11 @@ def people(k, nr=None):
     return out.get(nr, []) if nr else out
 
 
-def rows(k, closed=False, where="", args=()):
-    """Tasks that are not deleted, by due date. closed=True brings the finished ones as well. Tasks of a deleted project are left out until it comes back."""
+def rows(k, closed=False, where="", args=(), bin=False):
+    """Tasks by due date. bin=True brings the deleted ones as well. closed=True brings the finished ones as well. Tasks of a deleted project are left out until it comes back."""
     P = people(k)
-    sql = SELECT + " WHERE a.geloescht IS NULL AND (a.projekt_id IS NULL OR p.id IS NOT NULL)%s%s ORDER BY a.status IN ('erledigt','freigegeben','entfallen'), a.frist = '', a.frist, a.nr DESC" % (
+    sql = SELECT + " WHERE %s(a.projekt_id IS NULL OR p.id IS NOT NULL)%s%s ORDER BY a.status IN ('erledigt','freigegeben','entfallen'), a.frist = '', a.frist, a.nr DESC" % (
+        "" if bin else "a.geloescht IS NULL AND ",
         "" if closed else " AND a.status IN ('offen','in Arbeit','wartet')", " AND " + where if where else "")
     return [full(r, P.get(r["nr"], [])) for r in k.db.execute(sql, args)]
 
@@ -259,6 +260,19 @@ def finished(k, days=14, n=15):
     since = (dt.date.today() - dt.timedelta(days=days)).isoformat()
     L = rows(k, True, "a.status IN ('erledigt','freigegeben') AND a.erledigt >= ?", (since,))
     return [{"nr": "A-%d" % r["nr"], "text": r["text"], "erledigt": r["erledigt"], "projekt": r["projekt"]} for r in sorted(L, key=lambda r: (r["erledigt"], r["nr"]), reverse=True)[:n]]
+
+
+def board_numbers(k, today):
+    """Finished this week and the week before, and the days from „in Arbeit“ to finished of the last 90 days. Computed from the tasks and the change log."""
+    monday = today - dt.timedelta(days=today.weekday())
+    count = lambda a, b: k.db.execute("SELECT count(*) FROM aufgabe WHERE geloescht IS NULL AND status IN ('erledigt','freigegeben') AND erledigt >= ? AND erledigt < ?", (a.isoformat(), b.isoformat())).fetchone()[0]
+    began, days = {}, []
+    for r in k.db.execute("SELECT ref_id, min(zeit) FROM protokoll WHERE typ = 'aufgabe' AND zurueck IS NULL AND nachher LIKE '%\"in Arbeit\"%' GROUP BY ref_id"):
+        began[number(r[0])] = r[1]
+    for r in k.db.execute("SELECT nr, erledigt FROM aufgabe WHERE geloescht IS NULL AND status IN ('erledigt','freigegeben') AND erledigt >= ?", ((today - dt.timedelta(days=90)).isoformat(),)):
+        if began.get(r["nr"]) and began[r["nr"]] <= r["erledigt"]:
+            days.append((dt.datetime.fromisoformat(r["erledigt"][:19]) - dt.datetime.fromisoformat(began[r["nr"]][:19])).total_seconds() / 86400)
+    return {"week": count(monday, monday + dt.timedelta(days=7)), "before": count(monday - dt.timedelta(days=7), monday), "days": round(sum(days) / len(days), 1) if days else None}
 
 
 # ------------------------------------------------------------------ people: merge

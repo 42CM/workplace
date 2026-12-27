@@ -108,6 +108,9 @@ def zeilen(text, rel, kind=None, pdir=None):
     return out
 
 
+PROMISES = "neue zusagen"           # heading in the note „… Tagesbriefing.md“
+
+
 def scan(vault: Path, cfg):
     """Alle Aufgabenzeilen, die work/place als Aufgaben zeigt: Projekt-Hauptnotizen, Gesprächsnotizen, Daily Notes.
     Checklisten in Vorlagen und anderen Projektnotizen bleiben unberührt."""
@@ -136,6 +139,9 @@ def scan(vault: Path, cfg):
                 if kind == "haupt" and project_status.group((records.get(str(fm.get("id"))) or {}).get("status") or fm.get("phase") or fm.get("status")) in ("done", "paused"):
                     ruht.add(pdir)
                 out += zeilen(text, rel, kind, pdir)
+    briefs = vault / (c.PATHS.get("cockpit") or "System") / "Briefings"         # promises the morning briefing has found
+    for f in sorted(briefs.rglob("*Tagesbriefing.md")) if briefs.is_dir() else []:
+        out += [t for t in zeilen(c.read(f), f.relative_to(vault).as_posix(), "daily", None) if PROMISES in t["abschnitt"].split(" › ")]
     for t in out:
         t["ruht"] = t["pdir"] in ruht
     return out
