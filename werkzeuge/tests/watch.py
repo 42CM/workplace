@@ -34,7 +34,7 @@ sys.path.insert(0, str(HERE / "fields"))
 import run as fields  # noqa: E402
 
 IDLE, STAND_SILENT, START_LIMIT, MAX_RESTARTS = 600, 120, 90, 8          # seconds, seconds, seconds, times
-PLAIN = ("regeltest", "modeltest", "billingtest", "flowtest", "storagetest")
+PLAIN = ("regeltest", "modeltest", "billingtest", "flowtest", "storagetest", "catalogtest")
 WITH_STAND = ("rueckfalltest", "aufgabentest", "seitentest", "zahlentest", "quellentest", "zeitreisetest", "journeytest", "praesentationstest", "projecttest", "projectdesktest", "projectboardtest",
               "projectoffertest", "projectbillingtest", "controllingtest", "projectpicturetest", "focustest", "selecttest", "inboxtest")
 CLICK = {"settings": ["--seite", "einstellungen"], "manual": ["--seite", "handbuch"], "projects": ["--seite", "wp,board"], "today": ["--seite", "heute,eingang,woche,tage"],

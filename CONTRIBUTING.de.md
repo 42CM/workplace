@@ -42,7 +42,7 @@ Gute Einstiegsstellen sind `find_claude`, `claude_env` und `start_claude_job` in
    python werkzeuge/datenschutz_pruefung.py
    ```
 
-5. Führe die Regeltests aus, sie brauchen keine Oberfläche: `python werkzeuge/tests/regeltest.py` und `python werkzeuge/tests/storagetest.py`. Der zweite prüft, dass jede Angabe nur an einer Stelle steht, siehe [`docs/storage.md`](docs/storage.md). Die übrigen Tests beschreibt [`werkzeuge/tests/README.md`](werkzeuge/tests/README.md).
+5. Führe die Regeltests aus, sie brauchen keine Oberfläche: `python werkzeuge/tests/regeltest.py`, `python werkzeuge/catalog_check.py` und `python werkzeuge/tests/storagetest.py`. Der letzte prüft, dass jede Angabe nur an einer Stelle steht, siehe [`docs/storage.md`](docs/storage.md). Die übrigen Tests beschreibt [`werkzeuge/tests/README.md`](werkzeuge/tests/README.md).
 6. Windows und macOS müssen beide weiter funktionieren, sie nutzen denselben Code. Schreib dazu, auf welchem System du getestet hast.
 7. Texte der Oberfläche brauchen eine deutsche und eine englische Version. Wenn du nur eine der beiden Sprachen kannst, schreib das in den Vorschlag.
 8. Gib neuen Dateien, Funktionen, Variablen und Einstellungen englische Namen. Bestehende deutsche Namen, der Datenordner und die Dateinamen darin bleiben, benenne sie also bitte nicht um. Die Wörterliste [`docs/glossary.md`](docs/glossary.md) übersetzt die wichtigsten deutschen Begriffe.
