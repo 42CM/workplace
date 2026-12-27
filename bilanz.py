@@ -107,11 +107,11 @@ def _short_goal(text):
     return short if len(short) <= 48 else short[:48].rsplit(" ", 1)[0].rstrip(" ,;:–-") + " …"
 
 
-def goals_of(body):
+def goals_of(body, objective=None):
     """Goal of a project out of its note, for the islands behind the summit: {"text", "goals": [{"t", "s", "done"}]} or None.
-    Read are „Ziel“ on the pin board and a section „Ziel“ or „Ziele“. Nothing is guessed."""
+    objective: the goal out of the database, None without one. Otherwise read are „Ziel“ on the pin board and a section „Ziel“ or „Ziele“. Nothing is guessed."""
     import workplace       # imports this module's neighbours, so only when needed
-    pin, text, points, inside = workplace.read_pin(body)["ziel"], "", [], False
+    pin, text, points, inside = workplace.read_pin(body)["ziel"] if objective is None else objective, "", [], False
     for line in body.split("\n"):
         s = line.strip()
         if s.startswith("#"):
@@ -238,7 +238,8 @@ def build(vault, notes, cfg, today=None):
 
     # Daily Notes: im Workplace-Ordner je Abschnitt, sonst über die erkannten Projekte der Notiz
     sources = []            # Textstücke für die Momente (landmarks.py)
-    goals = {}              # Projektnummer → Ziel aus der Projektnotiz
+    goals = {}              # Projektnummer → Ziel aus der Datenbank, ohne sie aus der Projektnotiz
+    records = daten.project_records(vault) if c.WORKPLACE else {}
     if ix:
         tag, secs = {}, {}
         for s in ix.sections:
@@ -263,10 +264,10 @@ def build(vault, notes, cfg, today=None):
                 dazu(m.group(1), by_rel.get(t["projekt"], -1), "e", c.clean_md(t["text"]), t["path"])
     for n in notes:
         if n["k"] == "projekt" and not n["id"].startswith(c.PATHS["daily"] + "/"):      # Logbuch: nur Zeilen mit eigenem Datum
-            text = c.frontmatter(c.read(Path(vault) / n["id"]))[1]
+            fm, text = c.frontmatter(c.read(Path(vault) / n["id"]))
             sources.append(landmarks.Source(n["id"], 0, text, "", [projekt(n["id"])], ()))
             if n["id"] in by_rel:
-                goal = goals_of(text)
+                goal = goals_of(text, (records.get(str(fm.get("id") or "")) or {}).get("goal"))
                 if goal:
                     goals[by_rel[n["id"]]] = goal
         if n.get("db") or n["k"] in ("projekt", "cockpit"):

@@ -10,7 +10,7 @@ import re
 
 import contracts
 import offer
-import project_schema as schema
+import project_basics as basics
 
 DAY_MINUTES = 1440
 WORDS = {"ein": 1, "eine": 1, "einen": 1, "einem": 1, "einer": 1, "one": 1, "a": 1, "an": 1, "zwei": 2, "two": 2, "drei": 3, "three": 3, "vier": 4, "four": 4, "fünf": 5, "five": 5,
@@ -33,7 +33,7 @@ def _number(s):
 
 
 # ------------------------------------------------------------------ reading what people enter
-def minutes_in(text, per_day=schema.MINUTES_PER_DAY):
+def minutes_in(text, per_day=basics.MINUTES_PER_DAY):
     """„1:30“, „1,5 h“, „90 min“, „1 Std 20 min“, „halber Tag“, „1,5“ (hours) → minutes. None when it is no duration."""
     s = re.sub(r"\s+", " ", str(text or "")).strip().casefold()
     m = re.fullmatch(r"(\d{1,2}):(\d{2})(?: ?(?:h|std\.?|stunden?|hours?))?", s)
@@ -68,7 +68,7 @@ def _find_duration(s, per_day):
     return int(offer.whole(total)) or None, cut
 
 
-def understand(text, places, people=(), today=None, per_day=schema.MINUTES_PER_DAY):
+def understand(text, places, people=(), today=None, per_day=basics.MINUTES_PER_DAY):
     """One spoken or typed sentence → the fields of a booking, without the AI. Only fills the form, a person books.
     places: [(id, name, name of the parent)] of everything that can be booked on. Returns what was understood; missing parts stay out."""
     today = today or dt.date.today()
@@ -164,7 +164,7 @@ def _clock(k, s):
 def values(k, package, d, today=None):
     """The entered fields of a booking, checked and turned into the columns of time_entry. Returns (values, note for people)."""
     c, note, out = (contracts.of_package(k, package) if package else None) or {}, "", {f: d[f] for f in ("person_id", "activity", "billable", "rate_id", "termin_id") if f in d}
-    today, step, per_day = today or dt.date.today().isoformat(), c.get("rounding_minutes") or 15, c.get("minutes_per_day") or schema.MINUTES_PER_DAY
+    today, step, per_day = today or dt.date.today().isoformat(), c.get("rounding_minutes") or 15, c.get("minutes_per_day") or basics.MINUTES_PER_DAY
     day = str(d.get("worked_on") or today)[:10]
     try:
         day = dt.date.fromisoformat(day).isoformat()
@@ -231,7 +231,7 @@ def enrich(k, v):
         if cid not in rates:
             rates[cid] = contracts.rates_of(k, cid) if cid else []
         r = contracts.pick_rate(rates[cid], t["person_id"], t["worked_on"], t["rate_id"])
-        per_day = day.get(cid) or schema.MINUTES_PER_DAY
+        per_day = day.get(cid) or basics.MINUTES_PER_DAY
         b = bills.get(t["invoice_line_id"]) or {}
         t.update(contract_id=cid, top=p.get("top") or t["package_id"], top_name=p.get("top_name") or t["package"], rate=r and {f: r[f] for f in ("id", "label", "unit", "cents")},
                  cents=offer.whole(offer._dec(quantity(t["minutes"], r["unit"], per_day)) * r["cents"]) if r and t["billable"] else 0,

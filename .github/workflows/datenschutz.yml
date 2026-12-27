@@ -14,10 +14,12 @@ jobs:
           python-version: "3.12"
       - name: Nach persönlichen Daten suchen
         run: python werkzeuge/datenschutz_pruefung.py
-      # Diese drei gehören zur Pflichtprüfung für main: jede Angabe hat genau einen Ort (docs/storage.md)
+      # Diese vier gehören zur Pflichtprüfung für main: jede Angabe hat genau einen Ort (docs/storage.md)
       - name: Datenkatalog prüfen
         run: python werkzeuge/catalog_check.py
       - name: Bemerkt die Prüfung des Datenkatalogs absichtliche Fehler?
         run: python werkzeuge/tests/catalogtest.py
       - name: Speicherregel prüfen
         run: python werkzeuge/tests/storagetest.py
+      - name: Umzug älterer Datenbanken
+        run: python werkzeuge/tests/upgradetest.py

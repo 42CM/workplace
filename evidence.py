@@ -3,7 +3,7 @@ record can serve several contracts, so a renewed certificate is entered once."""
 import datetime as dt
 
 import project_plan as P
-import project_schema as schema
+import project_basics as basics
 
 KINDS = {"evidence": "Nachweis", "declaration": "Erklärung", "guarantee": "Bürgschaft", "insurance": "Versicherung"}
 SOON = 60               # days before the end from which the app gives notice
@@ -53,7 +53,7 @@ def save(k, data, rid=""):
             raise k.Error("Bitte einen Namen eintragen.")
         if new.get("issued_on") and new.get("valid_until") and new["valid_until"] < new["issued_on"]:
             raise k.Error("Das Ende liegt vor dem Beginn.")
-        rid = rid or schema.new_id("evi")
+        rid = rid or basics.new_id("evi")
         e.put("evidence", {"id": rid}, v)
         e.log(rid, "geändert" if old else "angelegt", "Nachweis %s: %s" % ("geändert" if old else "angelegt", new["name"]))
     return rid

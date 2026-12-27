@@ -44,10 +44,12 @@ import unicodedata
 import uuid
 from pathlib import Path
 
+import project_basics
 import project_log
 import project_plan
-import project_schema
 import project_status
+import schema
+import upgrade
 
 DB_REL = "System/kern.db"
 TYPES = ("organisation", "person", "projekt", "termin")
@@ -101,64 +103,17 @@ LABELS = {"id": "ID", "name": "Name", "art": "Beziehung", "kurz": "Kürzel", "al
 MEHRZEILIG = ("notiz", "adresse", "mitbringen", "erwarten", "hinweise")
 ART_LABELS = {"kunde": "Kunde", "interessent": "Interessent", "partner": "Partner", "netzwerk": "Netzwerk", "kontakt": "Kontakt", "intern": "Eigene Organisation"}
 
-# Seit 2.0.91: Aufgaben und Kalendertermine stehen mit allen Angaben in der Datenbank. Die Spalten kommen beim Öffnen dazu.
-SPALTEN_NEU = {
-    "organisation": [("kundenstatus", "TEXT NOT NULL DEFAULT ''"), ("wiedervorlage", "TEXT NOT NULL DEFAULT ''")],
-    "termin": [("quelle", "TEXT NOT NULL DEFAULT ''"), ("entfallen", "TEXT"), ("kal_key", "TEXT NOT NULL DEFAULT ''"), ("frueher", "TEXT NOT NULL DEFAULT ''"),
-               ("mitbringen", "TEXT NOT NULL DEFAULT ''"), ("erwarten", "TEXT NOT NULL DEFAULT ''"), ("hinweise", "TEXT NOT NULL DEFAULT ''"),
-               ("fuer", "TEXT NOT NULL DEFAULT ''")],      # fuer: Schlüssel des Termins, für den diese Zeit eingeplant ist (quelle „block“)
-    "aufgabe": [("frist", "TEXT NOT NULL DEFAULT ''"), ("geplant", "TEXT NOT NULL DEFAULT ''"), ("projekt_id", "TEXT"), ("person_id", "TEXT"),
-                ("spalte", "TEXT NOT NULL DEFAULT ''")],
-    "projekt": [("paused", "INTEGER NOT NULL DEFAULT 0 CHECK (paused IN (0,1))")],      # ab 2.4.0, siehe project_status.py
-    "landmark": [("reason", "TEXT NOT NULL DEFAULT ''")]} | project_plan.NEW_COLUMNS
-for _t, _neu in project_schema.NEW_COLUMNS.items():        # Projekte und Aufträge (ab 2.2.0)
-    SPALTEN_NEU[_t] = SPALTEN_NEU.get(_t, []) + _neu
 # Was bei einem Kalendertermin der Kalender vorgibt. In work/place änderbar sind Projekt, Teilnehmende und Notiz.
 KAL_FELDER = ("titel", "beginn", "ende", "ort", "kalender_id")
 KAL_NEBEN = KAL_FELDER + ("kal_key", "frueher", "entfallen", "quelle")
 
-SCHEMA = """
-PRAGMA foreign_keys = ON;
-CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT);
-CREATE TABLE IF NOT EXISTS organisation (
-  id TEXT PRIMARY KEY, name TEXT NOT NULL CHECK (length(trim(name)) >= 2),
-  art TEXT NOT NULL DEFAULT 'kontakt' CHECK (art IN ('kunde','interessent','partner','netzwerk','kontakt','intern')),
-  kurz TEXT NOT NULL DEFAULT '', region TEXT NOT NULL DEFAULT '', ort TEXT NOT NULL DEFAULT '', adresse TEXT NOT NULL DEFAULT '',
-  website TEXT NOT NULL DEFAULT '', telefon TEXT NOT NULL DEFAULT '', email TEXT NOT NULL DEFAULT '', notiz TEXT NOT NULL DEFAULT '',
-  erstellt TEXT, geaendert TEXT, geloescht TEXT);
-CREATE TABLE IF NOT EXISTS person (
-  id TEXT PRIMARY KEY, name TEXT NOT NULL CHECK (instr(trim(name), ' ') > 0),
-  organisation_id TEXT REFERENCES organisation(id), funktion TEXT NOT NULL DEFAULT '', email TEXT NOT NULL DEFAULT '',
-  telefon TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'aktiv' CHECK (status IN ('aktiv','ehemalig')),
-  notiz TEXT NOT NULL DEFAULT '', erstellt TEXT, geaendert TEXT, geloescht TEXT);
-CREATE TABLE IF NOT EXISTS projekt (
-  id TEXT PRIMARY KEY, name TEXT NOT NULL CHECK (length(trim(name)) >= 2), kunde_id TEXT REFERENCES organisation(id),
-  phase TEXT NOT NULL DEFAULT 'Idee' CHECK (phase IN ('Idee','Gespräch','Angebot','Beauftragt','In Arbeit','Abgenommen','Abgeschlossen','pausiert','abgeschlossen','aktiv')),
-  erkennung TEXT NOT NULL DEFAULT '', notiz_pfad TEXT, erstellt TEXT, geaendert TEXT, geloescht TEXT);
-CREATE TABLE IF NOT EXISTS termin (
-  id TEXT PRIMARY KEY, titel TEXT NOT NULL CHECK (length(trim(titel)) >= 2),
-  beginn TEXT NOT NULL CHECK (beginn GLOB '[0-9][0-9][0-9][0-9]-[0-1][0-9]-[0-3][0-9]*'), ende TEXT NOT NULL DEFAULT '',
-  projekt_id TEXT REFERENCES projekt(id), ort TEXT NOT NULL DEFAULT '', kalender_id TEXT, notiz TEXT NOT NULL DEFAULT '',
-  erstellt TEXT, geaendert TEXT, geloescht TEXT);
-CREATE TABLE IF NOT EXISTS zugehoerig (person_id TEXT NOT NULL REFERENCES person(id), organisation_id TEXT NOT NULL REFERENCES organisation(id),
-  funktion TEXT NOT NULL DEFAULT '', PRIMARY KEY (person_id, organisation_id));
-CREATE TABLE IF NOT EXISTS beteiligt (projekt_id TEXT NOT NULL REFERENCES projekt(id), person_id TEXT NOT NULL REFERENCES person(id),
-  rolle TEXT NOT NULL DEFAULT '', PRIMARY KEY (projekt_id, person_id));
-CREATE TABLE IF NOT EXISTS teilnahme (termin_id TEXT NOT NULL REFERENCES termin(id), person_id TEXT NOT NULL REFERENCES person(id),
-  PRIMARY KEY (termin_id, person_id));
-CREATE TABLE IF NOT EXISTS alias (name TEXT NOT NULL COLLATE NOCASE, typ TEXT NOT NULL, ref_id TEXT NOT NULL, PRIMARY KEY (name, ref_id));
-CREATE TABLE IF NOT EXISTS protokoll (nr INTEGER PRIMARY KEY AUTOINCREMENT, zeit TEXT NOT NULL, quelle TEXT NOT NULL, typ TEXT NOT NULL,
-  ref_id TEXT NOT NULL, aktion TEXT NOT NULL, text TEXT NOT NULL DEFAULT '', vorher TEXT, nachher TEXT, zurueck TEXT);
-CREATE TABLE IF NOT EXISTS spiegel (pfad TEXT PRIMARY KEY, hash TEXT NOT NULL, ref_id TEXT NOT NULL);
-CREATE TABLE IF NOT EXISTS aufgabe (nr INTEGER PRIMARY KEY, pfad TEXT NOT NULL DEFAULT '', text TEXT NOT NULL DEFAULT '',
-  status TEXT NOT NULL DEFAULT 'offen', erstellt TEXT, gesehen TEXT, erledigt TEXT);
-CREATE TABLE IF NOT EXISTS landmark (key TEXT PRIMARY KEY, kind TEXT NOT NULL DEFAULT '', title TEXT NOT NULL DEFAULT '',
-  weight INTEGER NOT NULL DEFAULT 1, checked TEXT, mark TEXT NOT NULL DEFAULT '', other TEXT NOT NULL DEFAULT '');
-CREATE UNIQUE INDEX IF NOT EXISTS u_org_name ON organisation(name COLLATE NOCASE) WHERE geloescht IS NULL;
-CREATE UNIQUE INDEX IF NOT EXISTS u_per_name ON person(name COLLATE NOCASE) WHERE geloescht IS NULL;
-CREATE UNIQUE INDEX IF NOT EXISTS u_prj_name ON projekt(name COLLATE NOCASE) WHERE geloescht IS NULL;
-CREATE UNIQUE INDEX IF NOT EXISTS u_ter_kal ON termin(kalender_id) WHERE geloescht IS NULL AND kalender_id IS NOT NULL AND kalender_id <> '';
-""" + project_plan.SCHEMA + project_schema.SCHEMA      # Projektmanagement (ab 2.1.16), Stränge und Aufträge (ab 2.2.0)
+# How a record is read. The employer of a person stands in zugehoerig, the words that recognize the meetings of a project in alias. Both come
+# along with the record, so that everything else can use them like a field of it. Writing goes through save() only.
+READ = {t: "SELECT x.* FROM %s x" % t for t in ("organisation", "termin")} | {
+    "person": "SELECT x.*, z.organisation_id, coalesce(z.funktion, '') AS funktion FROM person x LEFT JOIN zugehoerig z ON z.person_id = x.id AND z.main = 1",
+    "projekt": "SELECT x.*, (SELECT coalesce(group_concat(name, '; '), '') FROM (SELECT name FROM alias WHERE ref_id = x.id AND kind = 'keyword' ORDER BY rowid)) AS erkennung FROM projekt x"}
+READ_ONLY = {"person": ("organisation_id", "funktion"), "projekt": ("erkennung",)}       # these come from the other tables
+MEMBER = "(ends_on IS NULL OR ends_on >= date('now','localtime'))"                       # team_member: belongs to the project today
 
 BAD = re.compile(r'[\\/:*?"<>|#^\[\];\r\n]')
 EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
@@ -205,9 +160,7 @@ def link_name(s):
     return (m.group(1) if m else str(s or "")).strip()
 
 
-def fold(s):
-    """Vergleichsform für Namen: Groß/Klein auch bei Umlauten (SQLite kann NOCASE nur für A–Z)."""
-    return re.sub(r"\s+", " ", unicodedata.normalize("NFC", str(s or ""))).strip().casefold()      # Mac und manche Sync-Dienste: „ü“ als u + Punkte
+fold = project_basics.fold
 
 
 WIN_RESERVED = {"CON", "PRN", "AUX", "NUL"} | {"COM%d" % i for i in range(1, 10)} | {"LPT%d" % i for i in range(1, 10)}
@@ -241,76 +194,26 @@ class Kern:
             Path(p).parent.mkdir(parents=True, exist_ok=True)
         self.db = sqlite3.connect(p, timeout=15, check_same_thread=False, isolation_level=None)   # Transaktionen selbst steuern
         self.db.row_factory = sqlite3.Row
-        self.db.create_function("fold", 1, fold, deterministic=True)
-        self._vor_umstellung(p)
-        self.db.executescript(SCHEMA)
-        self._numbers()
+        self._open(p)
         if p != ":memory:":
             self.db.execute("PRAGMA journal_mode=DELETE")   # eine Datei, gut für Sicherung und Sync
         self._sp = 0
 
-    def _vor_umstellung(self, p):
-        """Vor einer Umstellung einmal eine Kopie der Datenbank ablegen: 2.0.89 (mehrere Organisationen je Person) und
-        2.0.91 (Aufgaben und Kalendertermine) 2.1.16 (Projektmanagement), 2.1.17 (Angebot), 2.2.0 (Stränge und Aufträge) 2.3.0 (Buchen, Änderungen, Rechnungen) und 2.4.0 (ein Status je Projekt, Zwischenrechnungen). Tabellen und Spalten kommen nur dazu, vorhandene Angaben bleiben."""
-        if p == ":memory:":
-            return
+    def _open(self, p):
+        """Neue Datenbank anlegen oder eine ältere einmal auf den heutigen Stand bringen (upgrade.py)."""
+        self.db.create_function("fold", 1, fold, deterministic=True)
+        self.db.execute("PRAGMA foreign_keys = ON")
         with _lock:
-            da = {r[0] for r in self.db.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
-            if "person" not in da:
-                return
-            if "zugehoerig" not in da:
-                ziel = Path(p).with_name("kern vor 2.0.89.db")
-            elif "aufgabe" in da and "frist" not in {x[1] for x in self.db.execute("PRAGMA table_info(aufgabe)")}:
-                ziel = Path(p).with_name("kern vor 2.0.91.db")
-            elif "work_package" not in da:
-                ziel = Path(p).with_name("kern vor 2.1.16.db")
-            elif "offer_number" not in {x[1] for x in self.db.execute("PRAGMA table_info(project_plan)")}:
-                ziel = Path(p).with_name("kern vor 2.1.17.db")
-            elif "contract" not in da:
-                ziel = Path(p).with_name("kern vor 2.2.0.db")
-            elif "snapshot" not in {x[1] for x in self.db.execute("PRAGMA table_info(invoice)")}:
-                ziel = Path(p).with_name("kern vor 2.3.0.db")
-            elif "paused" not in {x[1] for x in self.db.execute("PRAGMA table_info(projekt)")}:
-                ziel = Path(p).with_name("kern vor 2.4.0.db")
-            else:
-                return
-            if ziel.exists():
-                return
-            tmp = ziel.with_name(ziel.name + ".teil")
             try:
-                snapshot(p, tmp)
-                os.replace(str(tmp), str(ziel))
-            except (OSError, sqlite3.Error) as ex:
+                if not self.db.execute("SELECT count(*) FROM sqlite_master").fetchone()[0]:
+                    schema.build(self.db)
+                    return
+                rep = upgrade.run(self.db, "" if p == ":memory:" else p)
+            except upgrade.Failed as ex:
                 self.db.close()
-                raise KernFehler("Die Sicherung der Datenbank vor der Umstellung hat nicht geklappt (%s). Es wurde nichts geändert." % ex)
-
-    def _numbers(self):
-        """Neue Spalten nachrüsten und alten Datensätzen in Anlage-Reihenfolge eine Nummer geben (einmalig)."""
-        if project_status.table_is_old(self.db):
-            project_status.rebuild(self.db)
-        for t, neu in SPALTEN_NEU.items():
-            da = {x[1] for x in self.db.execute("PRAGMA table_info(%s)" % t)}
-            for name, art in neu:
-                if name not in da:
-                    self.db.execute("ALTER TABLE %s ADD COLUMN %s %s" % (t, name, art))
-        self.db.executescript(project_schema.AFTER)
-        project_schema.migrate(self)
-        project_status.migrate(self)
-        for t in TYPES:
-            cols = [r[1] for r in self.db.execute("PRAGMA table_info(%s)" % t)]
-            if "nr" not in cols:
-                self.db.execute("ALTER TABLE %s ADD COLUMN nr INTEGER" % t)
-            self.db.execute("CREATE UNIQUE INDEX IF NOT EXISTS u_%s_nr ON %s(nr) WHERE nr IS NOT NULL" % (t, t))
-            todo = [r[0] for r in self.db.execute("SELECT id FROM %s WHERE nr IS NULL ORDER BY erstellt, rowid" % t)]
-            if todo:
-                self.db.execute("BEGIN IMMEDIATE")
-                try:
-                    for rid in todo:
-                        self.db.execute("UPDATE %s SET nr = ? WHERE id = ?" % t, (self._next_nr(t), rid))
-                    self.db.execute("COMMIT")
-                except Exception:
-                    self.db.execute("ROLLBACK")
-                    raise
+                raise KernFehler(str(ex))
+            if rep and rep["left"]:
+                self.hinweise_add([{"art": "umstellung", "text": "Umstellung auf 2.6.0, %s: %s (%s)" % (x["of"], x["what"], _said(x["value"])), "rel": ""} for x in rep["left"]])
 
     def _next_nr(self, typ):
         m = self.db.execute("SELECT v FROM meta WHERE k = ?", ("nr_" + typ,)).fetchone()
@@ -345,7 +248,7 @@ class Kern:
     def task_sync(self, found, klaeren=None):
         """found: [{tid, path, text, done, frist, geplant, projekt_id, person_id, spalte}] aus allen Notizen. Bringt das
         Verzeichnis auf den Stand der Notizen und meldet Auffälliges. Bei Aufgaben eines Projekts führt die Datenbank: Was sich in
-        der Notiz geändert hat, wird übernommen, was auf beiden Seiten anders ist, meldet „uneins“ (project_schema.merge_task). klaeren(zeile) sagt zu einer offenen Aufgabe, deren
+        der Notiz geändert hat, wird übernommen, was auf beiden Seiten anders ist, meldet „uneins“ (project_basics.merge_task). klaeren(zeile) sagt zu einer offenen Aufgabe, deren
         Zeile fehlt, was mit ihr geschah („archiviert“, „ersetzt“, „gelöscht“) oder None, wenn das unklar ist."""
         t, seen, doppelt, fremd, unvollst = now(), {}, [], [], False
         for f in found:
@@ -366,7 +269,7 @@ class Kern:
                 neu = {"pfad": f["path"], "text": f["text"][:300], "status": st}
                 neu.update({k: f[k] or ("" if k not in ("projekt_id", "person_id") else None) for k in felder[3:] if k in f})
                 spalte_neu = o is not None and "spalte" in neu and neu["spalte"] != o["spalte"]
-                neu.update(project_schema.merge_task(o, {"text": neu["text"], "frist": neu.get("frist", (o or {}).get("frist") or ""), "status": st}, bool(neu.get("projekt_id") or (o or {}).get("projekt_id"))))
+                neu.update(project_basics.merge_task(o, {"text": neu["text"], "frist": neu.get("frist", (o or {}).get("frist") or ""), "status": st}, bool(neu.get("projekt_id") or (o or {}).get("projekt_id"))))
                 if spalte_neu and o["state"] in ("open", "active", "waiting"):
                     neu["state"] = ""       # in der Liste aller Aufgaben verschoben: Diese Spalte zählt dann auch im Projekt
                 if o is None:       # von Hand geschrieben: aufnehmen, Nummer gilt ab jetzt als vergeben
@@ -616,9 +519,7 @@ class Kern:
             src = sqlite3.connect(str(copy_from), timeout=15)
             src.backup(k.db)
             src.close()
-            k.db.executescript(SCHEMA)
-            k._numbers()
-            k.db.create_function("fold", 1, fold, deterministic=True)
+            k._open(":memory:")
         return k
 
     def _tx(self):
@@ -656,13 +557,12 @@ class Kern:
     # ------------------------------------------------------------------ Lesen
     def rows(self, typ, deleted=False):
         self._typ(typ)
-        sql = "SELECT * FROM %s%s ORDER BY %s COLLATE NOCASE" % (typ, "" if deleted else " WHERE geloescht IS NULL",
-                                                                "beginn" if typ == "termin" else "name")
+        sql = "%s%s ORDER BY x.%s COLLATE NOCASE" % (READ[typ], "" if deleted else " WHERE x.geloescht IS NULL", "beginn" if typ == "termin" else "name")
         return [dict(r) for r in self.db.execute(sql)]
 
     def get(self, typ, rid):
         self._typ(typ)
-        r = self.db.execute("SELECT * FROM %s WHERE id = ?" % typ, (rid,)).fetchone()
+        r = self.db.execute(READ[typ] + " WHERE x.id = ?", (rid,)).fetchone()
         return dict(r) if r else None
 
     def find(self, name, typ=None, deleted=False):
@@ -675,7 +575,7 @@ class Kern:
         if mn:
             t = next(k for k, v in NR_PRE.items() if v == mn.group(1).upper())
             if t in types:
-                r = self.db.execute("SELECT * FROM %s WHERE nr = ?" % t, (int(mn.group(2)),)).fetchone()
+                r = self.db.execute(READ[t] + " WHERE x.nr = ?", (int(mn.group(2)),)).fetchone()
                 if r and (deleted or not r["geloescht"]):
                     return t, dict(r)
         for t in types:
@@ -684,12 +584,12 @@ class Kern:
                 return t, r
         for t in types:
             col = "titel" if t == "termin" else "name"
-            r = self.db.execute("SELECT * FROM %s WHERE fold(%s) = ? %s ORDER BY geloescht IS NOT NULL" % (t, col, "" if deleted else "AND geloescht IS NULL"),
+            r = self.db.execute("%s WHERE fold(x.%s) = ? %s ORDER BY x.geloescht IS NOT NULL" % (READ[t], col, "" if deleted else "AND x.geloescht IS NULL"),
                                 (fold(name),)).fetchone()
             if r:
                 return t, dict(r)
         for t in types:
-            a = self.db.execute("SELECT ref_id FROM alias WHERE fold(name) = ? AND typ = ?", (fold(name), t)).fetchone()
+            a = self.db.execute("SELECT ref_id FROM alias WHERE fold(name) = ? AND typ = ? AND kind = 'name'", (fold(name), t)).fetchone()
             if a:
                 r = self.get(t, a["ref_id"])
                 if r and (deleted or not r["geloescht"]):
@@ -697,15 +597,20 @@ class Kern:
         return None, None
 
     def aliases(self, rid):
-        return [r["name"] for r in self.db.execute("SELECT name FROM alias WHERE ref_id = ? ORDER BY name", (rid,))]
+        return [r["name"] for r in self.db.execute("SELECT name FROM alias WHERE ref_id = ? AND kind = 'name' ORDER BY name", (rid,))]
 
     def name_of(self, typ, rid, deleted=False):
         r = self.get(typ, rid) if rid else None
         return (r["titel"] if typ == "termin" else r["name"]) if r and (deleted or not r["geloescht"]) else ""
 
     def beteiligte(self, pid):
+        """Wer heute zum Projekt gehört. Wer ausgeschieden ist, behält seine Zeile mit dem letzten Tag."""
         return [r["person_id"] for r in self.db.execute(
-            "SELECT b.person_id FROM beteiligt b JOIN person p ON p.id = b.person_id WHERE b.projekt_id = ? AND p.geloescht IS NULL ORDER BY p.name", (pid,))]
+            "SELECT b.person_id FROM team_member b JOIN person p ON p.id = b.person_id WHERE b.projekt_id = ? AND p.geloescht IS NULL AND %s ORDER BY p.name" % MEMBER, (pid,))]
+
+    def rollen(self, pid):
+        """{Person: Rolle im Projekt}, nur wo eine eingetragen ist."""
+        return dict(self.db.execute("SELECT person_id, role FROM team_member WHERE projekt_id = ? AND role <> '' AND " + MEMBER, (pid,)).fetchall())
 
     def teilnehmende(self, tid):
         return [r["person_id"] for r in self.db.execute(
@@ -715,7 +620,12 @@ class Kern:
         """Weitere Organisationen einer Person neben der Hauptorganisation: [(organisation_id, name, funktion)]."""
         return [(r["organisation_id"], r["name"], r["funktion"]) for r in self.db.execute(
             "SELECT z.organisation_id, o.name, z.funktion FROM zugehoerig z JOIN organisation o ON o.id = z.organisation_id "
-            "WHERE z.person_id = ? AND o.geloescht IS NULL ORDER BY o.name COLLATE NOCASE", (pid,))]
+            "WHERE z.person_id = ? AND z.main = 0 AND z.ends_on IS NULL AND o.geloescht IS NULL ORDER BY o.name COLLATE NOCASE", (pid,))]
+
+    def frueher_bei(self, pid):
+        """Frühere Arbeitgeber einer Person mit Zeitraum, der jüngste zuerst."""
+        return [dict(r) for r in self.db.execute("SELECT z.id, o.name AS organisation, z.funktion, z.starts_on, z.ends_on FROM zugehoerig z LEFT JOIN organisation o ON o.id = z.organisation_id "
+                                                 "WHERE z.person_id = ? AND z.ends_on IS NOT NULL ORDER BY z.ends_on DESC, z.id", (pid,))]
 
     def _projekt_datei(self, rid, name):
         """Dateiname der Projektnotiz als Linkziel. Nach dem Umbenennen in der Datenbank heißt die Datei noch wie vorher."""
@@ -766,7 +676,7 @@ class Kern:
                                 (fold(name), own_id)).fetchone()
             if r:
                 return t, r
-        for a in self.db.execute("SELECT typ, ref_id FROM alias WHERE fold(name) = ? AND ref_id IS NOT ?", (fold(name), own_id)).fetchall():
+        for a in self.db.execute("SELECT typ, ref_id FROM alias WHERE fold(name) = ? AND kind = 'name' AND ref_id IS NOT ?", (fold(name), own_id)).fetchall():
             r = self.get(a["typ"], a["ref_id"])
             if r and not r["geloescht"]:
                 return a["typ"], r
@@ -893,21 +803,17 @@ class Kern:
         if not r:
             return None
         r["_alias"] = self.aliases(rid)
-        if typ == "person":       # nur wenn vorhanden: ältere Protokolleinträge kennen das Feld nicht und müssen vergleichbar bleiben
-            w = [dict(x) for x in self.db.execute("SELECT organisation_id, funktion FROM zugehoerig WHERE person_id = ? ORDER BY organisation_id", (rid,))]
-            if w:
-                r["_weitere"] = w
+        if typ == "person":
+            r["_orgs"] = [dict(x) for x in self.db.execute("SELECT id, organisation_id, funktion, main, starts_on, ends_on FROM zugehoerig WHERE person_id = ? ORDER BY id", (rid,))]
         if typ == "projekt":
-            r["_links"] = [dict(x) for x in self.db.execute("SELECT person_id, rolle FROM beteiligt WHERE projekt_id = ?", (rid,))]
+            r["_links"] = [dict(x) for x in self.db.execute("SELECT person_id, role, ends_on FROM team_member WHERE projekt_id = ? ORDER BY person_id", (rid,))]
         if typ == "termin":
             r["_links"] = [x["person_id"] for x in self.db.execute("SELECT person_id FROM teilnahme WHERE termin_id = ?", (rid,))]
         return r
 
     def _restore(self, typ, snap):
         rid = snap["id"]
-        if typ == "projekt":
-            snap = project_status.normal(snap, self.get(typ, rid))
-        cols = {k: v for k, v in snap.items() if not k.startswith("_")}
+        cols = {k: v for k, v in snap.items() if not k.startswith("_") and k not in READ_ONLY.get(typ, ())}
         if self.get(typ, rid):
             self.db.execute("UPDATE %s SET %s WHERE id = ?" % (typ, ", ".join("%s = ?" % k for k in cols)), list(cols.values()) + [rid])
         else:
@@ -917,14 +823,18 @@ class Kern:
             self.db.execute("INSERT OR IGNORE INTO alias (name, typ, ref_id) VALUES (?,?,?)", (a, typ, rid))
         if typ == "person":
             self.db.execute("DELETE FROM zugehoerig WHERE person_id = ?", (rid,))
-            for x in snap.get("_weitere") or []:
-                if self.get("organisation", x["organisation_id"]):
-                    self.db.execute("INSERT OR IGNORE INTO zugehoerig VALUES (?,?,?)", (rid, x["organisation_id"], x.get("funktion") or ""))
+            for x in snap.get("_orgs") or []:
+                self.db.execute("INSERT INTO zugehoerig (id, person_id, organisation_id, funktion, main, starts_on, ends_on) VALUES (?,?,?,?,?,?,?)",
+                                (x["id"], rid, x["organisation_id"], x["funktion"], x["main"], x["starts_on"], x["ends_on"]))
         if typ == "projekt":
-            self.db.execute("DELETE FROM beteiligt WHERE projekt_id = ?", (rid,))
-            for x in snap.get("_links") or []:
-                if self.get("person", x["person_id"]):
-                    self.db.execute("INSERT OR IGNORE INTO beteiligt VALUES (?,?,?)", (rid, x["person_id"], x.get("rolle") or ""))
+            self._keywords(rid, as_list(snap.get("erkennung")))
+            then = {x["person_id"]: x for x in snap.get("_links") or [] if self.get("person", x["person_id"])}
+            for x in [x[0] for x in self.db.execute("SELECT person_id FROM team_member WHERE projekt_id = ?", (rid,)).fetchall()]:
+                if x not in then:
+                    self._team_leave(rid, x)
+            for i, x in then.items():
+                self.db.execute("INSERT INTO team_member (projekt_id, person_id, role, ends_on) VALUES (?,?,?,?) ON CONFLICT (projekt_id, person_id) DO UPDATE SET role = excluded.role, ends_on = excluded.ends_on",
+                                (rid, i, x["role"], x["ends_on"]))
             self._bloecke_benennen(typ, rid)
         if typ == "termin":
             self.db.execute("DELETE FROM teilnahme WHERE termin_id = ?", (rid,))
@@ -956,6 +866,7 @@ class Kern:
                             continue
                         raise KernFehler("Bitte „%s“ ausfüllen" % LABELS.get(f, f))
             cols, al, links = self._validate(typ, data, rid)
+            more = {f: cols.pop(f) for f in READ_ONLY.get(typ, ()) if f in cols}      # they belong in other tables
             try:
               with self._tx():
                 if rid:
@@ -968,24 +879,25 @@ class Kern:
                     cols.update(id=rid, erstellt=now(), geaendert=now(), nr=self._next_nr(typ))
                     self.db.execute("INSERT INTO %s (%s) VALUES (%s)" % (typ, ", ".join(cols), ", ".join("?" * len(cols))), list(cols.values()))
                 if al is not None:
-                    self.db.execute("DELETE FROM alias WHERE ref_id = ?", (rid,))
+                    self.db.execute("DELETE FROM alias WHERE ref_id = ? AND kind = 'name'", (rid,))
                     for a in al:
                         self.db.execute("INSERT OR IGNORE INTO alias (name, typ, ref_id) VALUES (?,?,?)", (a, typ, rid))
                 if typ == "person":
+                    self._employ(rid, more, links)
+                elif typ == "projekt":
+                    if "erkennung" in more:
+                        self._keywords(rid, as_list(more["erkennung"]))
                     if links is not None:
-                        self.db.execute("DELETE FROM zugehoerig WHERE person_id = ?", (rid,))
-                        for oid, fu in links.items():
-                            self.db.execute("INSERT INTO zugehoerig VALUES (?,?,?)", (rid, oid, fu))
-                    self._haupt_ordnen(rid)
+                        links = [x for x in dict.fromkeys(links) if x]
+                        for x in self.beteiligte(rid):
+                            if x not in links:
+                                self._team_leave(rid, x)
+                        for x in links:
+                            self._team_join(rid, x)
                 elif links is not None:
-                    tab, col = ("beteiligt", "projekt_id") if typ == "projekt" else ("teilnahme", "termin_id")
-                    rollen = dict(self.db.execute("SELECT person_id, rolle FROM beteiligt WHERE projekt_id = ?", (rid,)).fetchall()) if typ == "projekt" else {}
-                    self.db.execute("DELETE FROM %s WHERE %s = ?" % (tab, col), (rid,))
-                    for pid in dict.fromkeys(x for x in links if x):
-                        self.db.execute("INSERT OR IGNORE INTO %s (%s, person_id) VALUES (?,?)" % (tab, col), (rid, pid))
-                    for pid, ro in rollen.items():      # die Rolle im Projekt gehört zur Person und bleibt, wenn die Liste neu gespeichert wird
-                        if ro:
-                            self.db.execute("UPDATE beteiligt SET rolle = ? WHERE projekt_id = ? AND person_id = ?", (ro, rid, pid))
+                    self.db.execute("DELETE FROM teilnahme WHERE termin_id = ?", (rid,))
+                    for x in dict.fromkeys(x for x in links if x):
+                        self.db.execute("INSERT OR IGNORE INTO teilnahme (termin_id, person_id) VALUES (?,?)", (rid, x))
                 if old and typ != "termin" and fold(old["name"]) != fold(cols.get("name", old["name"])):
                     # Umbenennen: alter Name bleibt als weiterer Name, damit alte [[Verweise]] weiter stimmen
                     self.db.execute("INSERT OR IGNORE INTO alias (name, typ, ref_id) VALUES (?,?,?)", (old["name"], typ, rid))
@@ -1004,17 +916,70 @@ class Kern:
             rest = t.split(" · ", 1)[1] if " · " in t else ""
             self.db.execute("UPDATE termin SET titel = ? WHERE id = ?", ("Arbeitsblock " + name + (" · " + rest if rest else ""), i))
 
-    def _haupt_ordnen(self, rid):
-        """Jede Person hat höchstens eine Hauptorganisation. Sie steht nicht zusätzlich bei den weiteren, und ohne
-        Hauptorganisation rückt die erste weitere nach (mit ihrer Funktion, wenn sie eine hat)."""
-        r = self.get("person", rid)
-        if r["organisation_id"]:
-            self.db.execute("DELETE FROM zugehoerig WHERE person_id = ? AND organisation_id = ?", (rid, r["organisation_id"]))
+    def _keywords(self, rid, words):
+        self.db.execute("DELETE FROM alias WHERE ref_id = ? AND kind = 'keyword'", (rid,))
+        for w in dict.fromkeys(words):
+            self.db.execute("INSERT OR IGNORE INTO alias (name, typ, ref_id, kind) VALUES (?, 'projekt', ?, 'keyword')", (w, rid))
+
+    def _team_join(self, rid, person):
+        """Zum Projekt hinzufügen. Wer schon einmal dabei war, bekommt keine zweite Zeile, das Ende fällt weg."""
+        self.db.execute("INSERT INTO team_member (projekt_id, person_id) VALUES (?,?) ON CONFLICT (projekt_id, person_id) DO UPDATE SET ends_on = CASE WHEN %s THEN ends_on END" % MEMBER, (rid, person))
+
+    def _team_leave(self, rid, person):
+        """Aus dem Projekt nehmen. Stehen in der Zeile weitere Angaben oder hat die Person hier gebucht, bleibt sie mit dem letzten Tag erhalten."""
+        r = self.db.execute("SELECT * FROM team_member WHERE projekt_id = ? AND person_id = ?", (rid, person)).fetchone()
+        if not r:
             return
-        w = self.weitere(rid)
-        if w:
-            self.db.execute("UPDATE person SET organisation_id = ?, funktion = ? WHERE id = ?", (w[0][0], w[0][2] or r["funktion"], rid))
-            self.db.execute("DELETE FROM zugehoerig WHERE person_id = ? AND organisation_id = ?", (rid, w[0][0]))
+        known = any(v not in (None, "") for f, v in dict(r).items() if f not in ("projekt_id", "person_id", "role", "ends_on"))
+        if known or self.db.execute("SELECT 1 FROM time_entry t JOIN work_package a ON a.id = t.package_id WHERE a.projekt_id = ? AND t.person_id = ? AND t.deleted IS NULL LIMIT 1", (rid, person)).fetchone():
+            last = (dt.date.today() - dt.timedelta(days=1)).isoformat()
+            self.db.execute("UPDATE team_member SET ends_on = ? WHERE projekt_id = ? AND person_id = ? AND (ends_on IS NULL OR ends_on > ?)", (last, rid, person, last))
+        else:
+            self.db.execute("DELETE FROM team_member WHERE projekt_id = ? AND person_id = ?", (rid, person))
+
+    def _employ(self, rid, haupt=None, weitere=None):
+        """Organisationen einer Person setzen. haupt: {"organisation_id", "funktion"}, was fehlt, bleibt. weitere: {Organisation: Funktion} oder None.
+        Jede Person hat höchstens eine Hauptorganisation, ohne sie rückt die erste weitere nach. Endet eine Zugehörigkeit, bleibt sie mit
+        ihrem letzten Tag stehen. Nur was heute erst eingetragen wurde, verschwindet ganz: Das war eine Korrektur."""
+        today, haupt = dt.date.today().isoformat(), haupt or {}
+        p = self.get("person", rid)
+        now_ = {r["organisation_id"]: dict(r) for r in self.db.execute("SELECT * FROM zugehoerig WHERE person_id = ? AND ends_on IS NULL", (rid,))}
+        org, fu = haupt.get("organisation_id", p["organisation_id"]), haupt.get("funktion", p["funktion"])
+        rest = dict(weitere) if weitere is not None else {o: r["funktion"] for o, r in now_.items() if not r["main"] and o}
+        rest.pop(org, None)
+        if not org:
+            first = next(iter(sorted((o for o in rest if self.name_of("organisation", o)), key=lambda o: fold(self.name_of("organisation", o)))), None)
+            if first:
+                org, fu = first, rest.pop(first) or fu
+        want = {o: (f, 0) for o, f in rest.items()}
+        if org or fu:
+            want[org] = (fu, 1)
+        fresh = str(p["erstellt"] or "")[:10] == today
+        moved = False
+        self.db.execute("UPDATE zugehoerig SET main = 0 WHERE person_id = ? AND organisation_id IS NOT NULL", (rid,))
+        for o, r in now_.items():
+            if o in want:
+                continue
+            if fresh or r["starts_on"] == today or not o:
+                self.db.execute("DELETE FROM zugehoerig WHERE id = ?", (r["id"],))
+            else:
+                self.db.execute("UPDATE zugehoerig SET ends_on = ? WHERE id = ?", (today, r["id"]))
+                moved = moved or bool(r["main"])
+        for o, (f, main) in want.items():
+            if o in now_:
+                self.db.execute("UPDATE zugehoerig SET funktion = ?, main = ? WHERE id = ?", (f, main, now_[o]["id"]))
+            else:
+                self.db.execute("INSERT INTO zugehoerig (id, person_id, organisation_id, funktion, main, starts_on) VALUES (?,?,?,?,?,?)",
+                                (project_basics.new_id("bel"), rid, o, f, main, today if main and moved else None))
+
+    def frueher_weg(self, rid, zid):
+        """Einen früheren Arbeitgeber aus der Liste nehmen, weil er nie einer war."""
+        with _lock, self._tx():
+            old = self._snapshot("person", rid)
+            if not old or not any(x["id"] == zid and x["ends_on"] for x in old["_orgs"]):
+                raise KernFehler("Eintrag nicht gefunden")
+            self.db.execute("DELETE FROM zugehoerig WHERE id = ?", (zid,))
+            self._log("person", rid, "geändert", "Frühere Organisation von %s entfernt" % old["name"], old, self._snapshot("person", rid))
 
     def zuordnen(self, person, organisation, funktion=None, add=True):
         """Person einer Organisation zuordnen oder von ihr lösen. Gehört sie schon zu einer anderen, kommt die neue dazu.
@@ -1044,7 +1009,7 @@ class Kern:
     def _label(self, typ, rid):
         return "%s %s" % (typ.capitalize(), self.name_of(typ, rid) or rid)
 
-    def link(self, projekt, person, add=True, rolle=""):
+    def link(self, projekt, person, add=True):
         _, p = self.find(projekt, "projekt")
         _, pe = self.find(person, "person")
         if not p or not pe:
@@ -1052,9 +1017,9 @@ class Kern:
         with _lock, self._tx():
             old = self._snapshot("projekt", p["id"])
             if add:
-                self.db.execute("INSERT OR IGNORE INTO beteiligt VALUES (?,?,?)", (p["id"], pe["id"], rolle))
+                self._team_join(p["id"], pe["id"])
             else:
-                self.db.execute("DELETE FROM beteiligt WHERE projekt_id = ? AND person_id = ?", (p["id"], pe["id"]))
+                self._team_leave(p["id"], pe["id"])
             self.db.execute("UPDATE projekt SET geaendert = ? WHERE id = ?", (now(), p["id"]))
             self._log("projekt", p["id"], "geändert", "%s %s %s" % (pe["name"], "beteiligt an" if add else "nicht mehr beteiligt an", p["name"]),
                       old, self._snapshot("projekt", p["id"]))
@@ -1069,8 +1034,8 @@ class Kern:
         rolle = re.sub(r"\s+", " ", str(rolle or "")).strip()[:60]
         with _lock, self._tx():
             old = self._snapshot("projekt", p["id"])
-            self.db.execute("INSERT OR IGNORE INTO beteiligt VALUES (?,?,?)", (p["id"], pe["id"], rolle))
-            self.db.execute("UPDATE beteiligt SET rolle = ? WHERE projekt_id = ? AND person_id = ?", (rolle, p["id"], pe["id"]))
+            self._team_join(p["id"], pe["id"])
+            self.db.execute("UPDATE team_member SET role = ? WHERE projekt_id = ? AND person_id = ?", (rolle, p["id"], pe["id"]))
             self.db.execute("UPDATE projekt SET geaendert = ? WHERE id = ?", (now(), p["id"]))
             self._log("projekt", p["id"], "geändert", "Rolle von %s in %s: %s" % (pe["name"], p["name"], rolle or "aus der Funktion"),
                       old, self._snapshot("projekt", p["id"]))
@@ -1080,8 +1045,8 @@ class Kern:
         """Wer verweist noch auf diesen Datensatz? Für die Warnung vor dem Löschen."""
         if typ == "organisation":
             return ([("Projekt", r["name"]) for r in self.db.execute("SELECT name FROM projekt WHERE kunde_id = ? AND geloescht IS NULL ORDER BY name", (rid,))] +
-                    [("Person", r["name"]) for r in self.db.execute("SELECT name FROM person WHERE geloescht IS NULL AND (organisation_id = ? OR id IN "
-                                                                     "(SELECT person_id FROM zugehoerig WHERE organisation_id = ?)) ORDER BY name", (rid, rid))] +
+                    [("Person", r["name"]) for r in self.db.execute("SELECT name FROM person WHERE geloescht IS NULL AND id IN "
+                                                                     "(SELECT person_id FROM zugehoerig WHERE organisation_id = ? AND ends_on IS NULL) ORDER BY name", (rid,))] +
                     [("Auftrag", r["name"]) for r in self.db.execute("SELECT c.name FROM contract c JOIN projekt p ON p.id = c.projekt_id WHERE c.client_id = ? AND c.deleted IS NULL "
                                                                      "AND p.geloescht IS NULL ORDER BY c.name", (rid,))] +
                     [("Nachweis", r["name"]) for r in self.db.execute("SELECT name FROM evidence WHERE organisation_id = ? AND deleted IS NULL ORDER BY name", (rid,))])
@@ -1139,6 +1104,10 @@ class Kern:
             if self._name_taken(a, rid):
                 raise KernFehler("Der weitere Name „%s“ gehört inzwischen zu einem anderen Datensatz." % a)
 
+    def _before_upgrade(self, r):
+        """Einträge zu Personen und Projekten von vor 2.6.0 beschreiben Felder, die es so nicht mehr gibt."""
+        return r["nr"] <= upgrade.note(self.db).get("last", 0) and r["typ"] in ("person", "projekt", project_plan.LOG_TYPE)
+
     def undo(self, nr):
         with _lock:
             r = self.db.execute("SELECT * FROM protokoll WHERE nr = ?", (int(nr),)).fetchone()
@@ -1146,6 +1115,8 @@ class Kern:
                 raise KernFehler("Eintrag nicht gefunden")
             if r["zurueck"]:
                 raise KernFehler("Schon zurückgenommen")
+            if self._before_upgrade(r):
+                raise KernFehler("Dieser Eintrag stammt aus der Zeit vor der Umstellung auf 2.6.0. Er bleibt lesbar, lässt sich aber nicht mehr zurücknehmen.")
             if r["typ"] == project_plan.LOG_TYPE and r["vorher"]:
                 return project_plan.undo(self, r)
             if r["typ"] not in TYPES or not r["ref_id"]:
@@ -1201,28 +1172,28 @@ class Kern:
             haupt = b["organisation_id"] if self.name_of("organisation", b["organisation_id"]) else None
             haupt_w = w["organisation_id"] if self.name_of("organisation", w["organisation_id"]) else None
             neu = {f: w[f] for f in ("email", "telefon") if not b[f] and w[f]}
-            if not haupt and haupt_w:
-                neu["organisation_id"] = haupt_w
-            if not b["funktion"] and w["funktion"] and haupt in (None, haupt_w):
-                neu["funktion"] = w["funktion"]
+            job = {"organisation_id": haupt or haupt_w, "funktion": b["funktion"] or (w["funktion"] if haupt in (None, haupt_w) else "")}
             notiz = [x.strip() for x in (b["notiz"], w["notiz"]) if x.strip()]
             if len(notiz) == 2 and notiz[1] in notiz[0]:
                 notiz.pop()
             neu["notiz"] = "\n\n".join(notiz)
             neu["geaendert"] = now()
             self.db.execute("UPDATE person SET %s WHERE id = ?" % ", ".join("%s = ?" % f for f in neu), list(neu.values()) + [b["id"]])
-            weitere = [(oid, fu) for oid, _, fu in self.weitere(w["id"])] + ([(haupt_w, w["funktion"])] if haupt and haupt_w and haupt_w != haupt else [])
-            for oid, fu in weitere:
-                self.db.execute("INSERT OR IGNORE INTO zugehoerig VALUES (?,?,?)", (b["id"], oid, fu))
-            self.db.execute("DELETE FROM zugehoerig WHERE person_id = ?", (w["id"],))
-            self._haupt_ordnen(b["id"])
-            zog = {"beteiligt": [], "teilnahme": [], "aufgabe": []}
-            for x in self.db.execute("SELECT projekt_id, rolle FROM beteiligt WHERE person_id = ?", (w["id"],)).fetchall():
-                da = self.db.execute("SELECT rolle FROM beteiligt WHERE projekt_id = ? AND person_id = ?", (x["projekt_id"], b["id"])).fetchone()
-                zog["beteiligt"].append([x["projekt_id"], x["rolle"], da["rolle"] if da else None])
-                if da and not da["rolle"] and x["rolle"]:
-                    self.db.execute("UPDATE beteiligt SET rolle = ? WHERE projekt_id = ? AND person_id = ?", (x["rolle"], x["projekt_id"], b["id"]))
-                self.db.execute("INSERT OR IGNORE INTO beteiligt VALUES (?,?,?)", (x["projekt_id"], b["id"], x["rolle"]))
+            weitere = {oid: fu for oid, _, fu in self.weitere(w["id"])}
+            if haupt and haupt_w and haupt_w != haupt:
+                weitere[haupt_w] = w["funktion"]
+            weitere.update({oid: fu or weitere.get(oid, "") for oid, _, fu in self.weitere(b["id"])})
+            self.db.execute("DELETE FROM zugehoerig WHERE person_id = ? AND ends_on IS NULL", (w["id"],))
+            self.db.execute("UPDATE zugehoerig SET person_id = ? WHERE person_id = ?", (b["id"], w["id"]))
+            self._employ(b["id"], job, weitere)
+            zog = {"team": [], "teilnahme": [], "aufgabe": []}
+            for x in [dict(x) for x in self.db.execute("SELECT * FROM team_member WHERE person_id = ?", (w["id"],))]:
+                da = self.db.execute("SELECT * FROM team_member WHERE projekt_id = ? AND person_id = ?", (x["projekt_id"], b["id"])).fetchone()
+                da = dict(da) if da else None
+                zog["team"].append([x, da])
+                self.db.execute("DELETE FROM team_member WHERE projekt_id = ? AND person_id IN (?, ?)", (x["projekt_id"], w["id"], b["id"]))
+                both = x | {f: v for f, v in (da or {}).items() if v not in (None, "")}
+                self._team_row(both | {"person_id": b["id"], "ends_on": both["ends_on"] if x["ends_on"] and (not da or da["ends_on"]) else None})
             for x in self.db.execute("SELECT termin_id FROM teilnahme WHERE person_id = ?", (w["id"],)).fetchall():
                 da = self.db.execute("SELECT 1 FROM teilnahme WHERE termin_id = ? AND person_id = ?", (x["termin_id"], b["id"])).fetchone()
                 zog["teilnahme"].append([x["termin_id"], bool(da)])
@@ -1230,8 +1201,7 @@ class Kern:
             zog["aufgabe"] = [x["nr"] for x in self.db.execute("SELECT nr FROM aufgabe WHERE person_id = ?", (w["id"],)).fetchall()]
             self.db.execute("UPDATE aufgabe SET person_id = ? WHERE person_id = ?", (b["id"], w["id"]))
             zog["plan"] = project_plan.move_person(self, w["id"], b["id"])
-            for t in ("beteiligt", "teilnahme"):
-                self.db.execute("DELETE FROM %s WHERE person_id = ?" % t, (w["id"],))
+            self.db.execute("DELETE FROM teilnahme WHERE person_id = ?", (w["id"],))
             self.db.execute("DELETE FROM alias WHERE ref_id = ?", (w["id"],))
             self.db.execute("UPDATE person SET geloescht = ?, geaendert = ? WHERE id = ?", (now(), now(), w["id"]))
             for a in [w["name"]] + alt_w["_alias"]:
@@ -1240,6 +1210,9 @@ class Kern:
             self._log("person", b["id"], "zusammengeführt", "%s mit %s zusammengeführt" % (w["name"], b["name"]),
                       dict(alt_b, _merge={"weg": alt_w, "zog": zog}), self._snapshot("person", b["id"]))
         return b["id"]
+
+    def _team_row(self, x):
+        self.db.execute("INSERT OR REPLACE INTO team_member (%s) VALUES (%s)" % (", ".join(x), ", ".join("?" * len(x))), list(x.values()))
 
     def _trennen(self, vorher):
         """Zusammenführen zurücknehmen: beide Personen und ihre Projekte, Termine und Aufgaben wie vorher."""
@@ -1252,14 +1225,13 @@ class Kern:
             if self._name_taken(n, w):
                 raise KernFehler("Der Name „%s“ ist inzwischen anders vergeben." % n)
         self._restore("person", m["weg"])
-        for pid, rolle_w, rolle_b in zog["beteiligt"]:
-            if not self.get("projekt", pid):
+        for mine, his in zog["team"]:
+            if not self.get("projekt", mine["projekt_id"]):
                 continue
-            if rolle_b is None:
-                self.db.execute("DELETE FROM beteiligt WHERE projekt_id = ? AND person_id = ?", (pid, b))
-            else:
-                self.db.execute("UPDATE beteiligt SET rolle = ? WHERE projekt_id = ? AND person_id = ?", (rolle_b, pid, b))
-            self.db.execute("INSERT OR IGNORE INTO beteiligt VALUES (?,?,?)", (pid, w, rolle_w))
+            self.db.execute("DELETE FROM team_member WHERE projekt_id = ? AND person_id = ?", (mine["projekt_id"], b))
+            for x in (mine, his):
+                if x:
+                    self._team_row(x)
         for tid, da in zog["teilnahme"]:
             if not self.get("termin", tid):
                 continue
@@ -1328,7 +1300,7 @@ class Kern:
 
     def protokoll(self, limit=100):
         """Jüngste Einträge zuerst; „geht“ sagt, ob sich der Eintrag hier zurücknehmen lässt."""
-        out = []
+        out, last = [], upgrade.note(self.db).get("last", 0)
         for r in self.db.execute("SELECT nr, zeit, quelle, typ, ref_id, aktion, text, zurueck, vorher FROM protokoll WHERE typ <> 'aufgabe' OR nachher IS NULL ORDER BY nr DESC LIMIT ?", (limit,)):
             r = dict(r)
             v = r.pop("vorher")
@@ -1336,7 +1308,7 @@ class Kern:
                 v = json.loads(v or "{}") or {}
                 r["geht"] = bool(v.get("papierkorb")) or v.get("spalte") is not None
             else:
-                r["geht"] = r["typ"] in TYPES + (project_plan.LOG_TYPE,) and bool(r["ref_id"]) and r["aktion"] not in ("zurückgenommen",) + project_plan.FINAL
+                r["geht"] = r["typ"] in TYPES + (project_plan.LOG_TYPE,) and bool(r["ref_id"]) and not (r["nr"] <= last and r["typ"] not in ("organisation", "termin")) and r["aktion"] not in ("zurückgenommen",) + project_plan.FINAL
             out.append(r)
         return out
 
@@ -1705,7 +1677,7 @@ class Kern:
                 rep["fehler"].append({"datei": rel, "text": "nicht lesbar: %s" % ex})
                 continue
             t = str(fm.get("typ") or "").strip().lower()
-            if t in TYPES and not (t == "projekt" and False):
+            if t in TYPES:
                 files[t].append((rel, p, fm, body))
         old_q = self.quelle
         self.quelle = "übernahme"
@@ -1864,6 +1836,11 @@ def csv_text(cols, rows):
     return "\ufeff" + buf.getvalue()
 
 
+def _said(v):
+    """Ein übrig gebliebener Wert der Umstellung in Worten."""
+    return ", ".join("%s: %s" % (project_plan.FIELD_LABELS.get(f, f), x) for f, x in v.items()) if isinstance(v, dict) else str(v)
+
+
 def aus_kalender(row):
     return row.get("quelle") == "kalender" or str(row.get("kalender_id") or "").startswith(("o:", "i:"))
 
@@ -1961,17 +1938,6 @@ def read_text(p):
     return raw.decode("utf-8", "replace")
 
 
-def _real_name(p):
-    """Tatsächliche Schreibweise des Dateinamens (Windows unterscheidet Groß/Klein nicht)."""
-    try:
-        for x in p.parent.iterdir():
-            if x.name.lower() == p.name.lower():
-                return x.name
-    except OSError:
-        pass
-    return p.name
-
-
 def _norm(t):
     return re.sub(r"\s+", " ", t).strip()
 
@@ -2010,14 +1976,6 @@ def snapshot(src, dst):
 
 
 # ======================================================================= Kommandozeile
-def _fm(text):
-    """Kleiner Frontmatter-Leser für die Kommandozeile (die App benutzt cockpit.frontmatter)."""
-    sys.path.insert(0, str(Path(__file__).parent))
-    import cockpit
-    fm, body = cockpit.frontmatter(text)
-    return fm, body
-
-
 def _arg_json(a):
     """JSON direkt oder aus einer Datei (@datei.json): erspart Ärger mit Anführungszeichen in der Windows-Kommandozeile."""
     if a.startswith("@"):

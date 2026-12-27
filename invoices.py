@@ -1,6 +1,6 @@
 """Invoices of a project (from 2.3.0): from what was agreed and done to an issued invoice, its cancellation and its payment.
 
-Rules, most of them also enforced by triggers in the database (project_schema.py):
+Rules, most of them also enforced by triggers in the database (project_basics.py):
 - A draft can be changed and deleted. It has no number.
 - Issuing gives the next number and freezes the whole content (snapshot) and the electronic invoice (xml). Both stay in the database as they
   were sent, whatever happens to contacts, settings or files later. Nothing deletes an issued invoice.
@@ -19,7 +19,8 @@ import contracts
 import e_invoice
 import offer
 import project_plan as P
-import project_schema as schema
+import project_basics as basics
+import schema
 import time_booking
 
 STATUS = {"draft": "Entwurf", "issued": "Gestellt", "paid": "Bezahlt", "cancelled": "Storniert"}
@@ -381,7 +382,7 @@ def create(k, project, contract, source, first="", last="", keys=None, small=Fal
         L = [_part(k, x, (shares or {}).get(x["key"]) or (x["share_max"] if x["ready"] else 0)) if x["source"] == "package" else x for x in L]
         if not L and not (kind == "final" and interims(k, c["id"])):
             raise k.Error("Es ist keine Position ausgewählt.")
-        rid, over = schema.new_id("inv"), _over(k, v, c)
+        rid, over = basics.new_id("inv"), _over(k, v, c)
         days = [t["worked_on"] for x in L for t in x["entries"]]
         packs = [a for a in v["packages"] if a["id"] in {x["package_id"] for x in L}]
         if packs and source != "time":
@@ -395,7 +396,7 @@ def create(k, project, contract, source, first="", last="", keys=None, small=Fal
             days += [d for r in interims(k, c["id"]) for d in (r["period_from"], r["period_to"]) if d]
         e.put("invoice", {"id": rid}, {"contract_id": c["id"], "kind": kind, "period_from": min(days) if days else None, "period_to": max(days) if days else None})
         for i, x in enumerate(L, 1):
-            lid = schema.new_id("lin")
+            lid = basics.new_id("lin")
             e.put("invoice_line", {"id": lid}, dict({f: x[f] for f in ("source", "package_id", "milestone_id", "rate_id", "text", "quantity", "unit", "price_cents", "vat_percent")}, share_percent=x["share"], invoice_id=rid, position=i))
             for t in x["entries"]:
                 e.put("time_entry", {"id": t["id"]}, {"invoice_line_id": lid, "rate_id": x["rate_id"]})
@@ -457,7 +458,7 @@ def edit_line(k, project, rid, line, data):
         if old:
             e.put("invoice_line", {"id": line}, dict(v, own_text=1) if "text" in v and v["text"] != old["text"] else {f: x for f, x in v.items() if f != "text"})
         else:
-            line = schema.new_id("lin")
+            line = basics.new_id("lin")
             pos = max([x["position"] for x in _lines(k, rid)] or [0]) + 1
             e.put("invoice_line", {"id": line}, dict(v, invoice_id=rid, position=pos, source="manual"))
         e.log(pid, "geändert", "Rechnungsentwurf geändert: " + v.get("text", (old or {}).get("text", "")))
@@ -660,7 +661,7 @@ def cancel(k, project, rid, reason, sender, numbering, today=None):
         end = final_of(k, r["contract_id"], True) if r["kind"] == "interim" else None
         if end:
             raise k.Error("Diese Zwischenrechnung steckt in der Schlussrechnung %s. Storniere zuerst die Schlussrechnung." % end["number"])
-        old, new = json.loads(r["snapshot"]), schema.new_id("inv")
+        old, new = json.loads(r["snapshot"]), basics.new_id("inv")
         o = copy.deepcopy(old)
         o.update(number=next_number(k, numbering, today), issued_on=today.isoformat(), due_on="", terms="", note="", reason=reason, cancels={"number": old["number"], "issued_on": old["issued_on"]})
         for l in o["lines"]:
@@ -672,7 +673,7 @@ def cancel(k, project, rid, reason, sender, numbering, today=None):
             d.update({f: -x for f, x in d.items() if f.endswith("_cents")})
         e.put("invoice", {"id": new}, {"contract_id": r["contract_id"], "period_from": r["period_from"], "period_to": r["period_to"], "cancels_id": rid, "note": reason, "kind": r["kind"]})
         for i, x in enumerate(_lines(k, rid), 1):
-            e.put("invoice_line", {"id": schema.new_id("lin")}, dict({f: x[f] for f in ("source", "package_id", "milestone_id", "rate_id", "text", "unit", "price_cents", "vat_percent")}, quantity=-x["quantity"], invoice_id=new, position=i))
+            e.put("invoice_line", {"id": basics.new_id("lin")}, dict({f: x[f] for f in ("source", "package_id", "milestone_id", "rate_id", "text", "unit", "price_cents", "vat_percent")}, quantity=-x["quantity"], invoice_id=new, position=i))
         e.put("invoice", {"id": new}, {"number": o["number"], "status": "issued", "issued_on": o["issued_on"], "snapshot": json.dumps(o, ensure_ascii=False), "xml": e_invoice.build(o)})
         e.put("invoice", {"id": rid}, {"status": "cancelled"})
         for x in _lines(k, rid):

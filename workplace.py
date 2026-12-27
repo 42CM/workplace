@@ -13,6 +13,7 @@ löschen. Löschen heißt: in den Cockpit-Papierkorb verschieben, mit Protokoll 
 einer bestehenden Datei legt vorher eine Kopie in den Papierkorb (quellen._edit).
 """
 import datetime as dt
+import hashlib
 import json
 import os
 import re
@@ -28,6 +29,7 @@ import neu
 import project_plan
 import project_status as ps
 import quellen
+import upgrade
 
 INST_FILE = lambda: c.PATHS["cockpit"] + "/Institutionen.md"
 BAD = re.compile(r'[\\/:*?"<>|#^\[\]]')
@@ -597,7 +599,8 @@ def read_pin(text):
     return out
 
 
-def pin_save(vault, cfg, rel, ziel, kern, notiz):
+def set_pin(lines, ziel, kern, notiz):
+    """Zeilen einer Projektnotiz mit neuer Pinnwand."""
     block = ["## Pinnwand", ""]
     if ziel.strip():
         block.append("- Ziel: " + ziel.strip().replace("\n", " "))
@@ -606,20 +609,32 @@ def pin_save(vault, cfg, rel, ziel, kern, notiz):
     if notiz.strip():
         block += [""] + notiz.strip().split("\n")
     block.append("")
+    r = section_range(lines, "Pinnwand")
+    if r:
+        # Aufgaben, die (z. B. von Hand) in der Pinnwand stehen, bleiben erhalten
+        keep = [l for l in lines[r[0] + 1:r[1]] if TASK_LINE.match(l)]
+        return lines[:r[0]] + block + (keep + [""] if keep else []) + lines[r[1]:]
+    # Neue Pinnwand vor den ersten Abschnitt (##) setzen, damit sie keinen fremden Text einschließt
+    b0 = _body_start(lines)
+    at = next((i for i in range(b0, len(lines)) if re.match(r"^##\s", lines[i])), None)
+    if at is None:
+        return _nl(lines) + ([""] if lines and lines[-1].strip() else []) + block
+    return lines[:at] + block + lines[at:]
 
-    def fn(lines):
-        r = section_range(lines, "Pinnwand")
-        if r:
-            # Aufgaben, die (z. B. von Hand) in der Pinnwand stehen, bleiben erhalten
-            keep = [l for l in lines[r[0] + 1:r[1]] if TASK_LINE.match(l)]
-            return lines[:r[0]] + block + (keep + [""] if keep else []) + lines[r[1]:]
-        # Neue Pinnwand vor den ersten Abschnitt (##) setzen, damit sie keinen fremden Text einschließt
-        b0 = _body_start(lines)
-        at = next((i for i in range(b0, len(lines)) if re.match(r"^##\s", lines[i])), None)
-        if at is None:
-            return _nl(lines) + ([""] if lines and lines[-1].strip() else []) + block
-        return lines[:at] + block + lines[at:]
-    return quellen._edit(vault, cfg, rel, "Pinnwand geändert", fn)
+
+def pin_save(vault, cfg, rel, ziel, kern, notiz):
+    return quellen._edit(vault, cfg, rel, "Pinnwand geändert", lambda lines: set_pin(lines, ziel, kern, notiz))
+
+
+def pin_of(vault, name, text):
+    """Pinnwand eines Projekts: Ziel und Stand aus der Datenbank, die Kernbotschaft steht nur in der Notiz. Ohne Datenbank alles aus der Notiz."""
+    out = read_pin(text)
+    if kern_on(vault):
+        with kern_of(vault) as k:
+            r = k.find(name, "projekt")[1]
+            if r:
+                out.update(ziel=project_plan.objective(k, r["id"]), notiz=project_plan.state(k, r["id"]))
+    return out
 
 
 # ======================================================================= Aufgaben
@@ -1575,64 +1590,64 @@ def _head_vals(phase, kunde, bet):
     return {"phase": ps.label({"phase": phase}) if ps.read(phase) != (None, None) else str(phase or "").strip(), "kunde": _names(kunde or None), "beteiligte": _names(bet)}
 
 
-def _head_snap(k, pid):
-    """Kopf-Werte, die die App zuletzt in die Projektnotiz geschrieben hat (None = noch keine bekannt)."""
-    try:
-        r = k.db.execute("SELECT v FROM meta WHERE k = ?", ("kopf_" + pid,)).fetchone()
-        return json.loads(r["v"]) if r else None
-    except Exception:
-        return None
+# Projektnotiz und Datenbank: Kopf, Ziel und Stand gelten aus der Datenbank, die Notiz zeigt sie nur. Gelesen werden sie genau
+# einmal, wenn work/place eine Notiz zum ersten Mal sieht oder die Datenbank auf 2.6.0 umgezogen ist.
+NOTE_WORDS = {"phase": "Status", "kunde": "Kunde", "beteiligte": "Beteiligte", "ziel": "Ziel", "stand": "Stand"}
 
 
-def _head_snap_set(k, r):
+def _note_values(fm, text):
+    pin = read_pin(text)
+    return dict(_head_vals(fm.get("phase"), fm.get("kunde"), fm.get("beteiligte")), ziel=project_plan._line(pin["ziel"]), stand=_state_lines(pin["notiz"]))
+
+
+def _state_lines(text):
+    return [l.strip() for l in str(text or "").splitlines() if l.strip()]
+
+
+def _db_values(k, r):
     v = k.view("projekt", r)
-    try:
-        k.db.execute("INSERT OR REPLACE INTO meta (k, v) VALUES (?, ?)",
-                     ("kopf_" + r["id"], json.dumps(_head_vals(v["phase"], v["kunde"], v["beteiligte"]), ensure_ascii=False)))
-    except Exception:
-        pass
+    return dict(_head_vals(v["phase"], v["kunde"], v["beteiligte"]), ziel=project_plan.objective(k, r["id"]), stand=_state_lines(project_plan.state(k, r["id"])))
 
 
-def _head_changed(k, r, fm):
-    """Welche von der App gepflegten Kopf-Felder wurden in der Notiz von Hand geändert?
-    Von Hand heißt: der Kopf weicht von der Datenbank ab UND von dem, was die App zuletzt hineingeschrieben hat.
-    Steht im Kopf noch der zuletzt geschriebene Stand, hat sich nur die Datenbank geändert (Änderung in der App):
-    dann gilt die Datenbank, ohne Hinweis und ohne Papierkorb-Kopie. Ohne bekannten Stand (erster Abgleich) ebenso."""
-    v = k.view("projekt", r)
-    db = _head_vals(v["phase"], v["kunde"], v["beteiligte"])
-    head = _head_vals(fm.get("phase"), fm.get("kunde"), fm.get("beteiligte"))
-    snap = _head_snap(k, r["id"])
-    if snap is None:
-        return []
-    snap = dict(snap, phase=_head_vals(snap.get("phase"), "", [])["phase"])
-    return [f for f in ("phase", "kunde", "beteiligte") if head[f] != db[f] and head[f] != snap.get(f)]
+def _mark(values):
+    """Prüfsumme dessen, was in der Notiz steht. Weicht sie später ab, hat jemand die Notiz von Hand geändert."""
+    return hashlib.sha1(json.dumps(values, ensure_ascii=False, sort_keys=True).encode("utf-8")).hexdigest()
 
 
-def _sync_objectives(vault, cfg, k, notes):
-    """„Ziel“ der Pinnwand und Ziel des Projektplans sind derselbe Satz: Hier werden beide Stellen gleich gehalten."""
-    for r in k.rows("projekt"):
-        rel = r["notiz_pfad"]
-        if not rel or not (vault / rel).is_file():
-            continue
-        try:
-            pin = read_pin(K.read_text(vault / rel) or "")
-            project_plan.state_from_note(k, r["id"], pin["notiz"])      # Stand mit Datum merken, auch ohne Plan (ab 2.2.0)
-            if not project_plan.exists(k, r["id"]):
-                continue
-            goal = project_plan.objective_from_note(k, r["id"], pin["ziel"])
-            if goal is not None:
-                pin_save(vault, cfg, rel, goal, pin["kern"], pin["notiz"])
-        except Exception as ex:
-            notes.append({"art": "kern", "text": "Ziel von %s nicht abgeglichen: %s" % (r["name"], ex), "rel": rel})
+def _meta(k, key):
+    r = k.db.execute("SELECT v FROM meta WHERE k = ?", (key,)).fetchone()
+    return r["v"] if r else None
 
 
-def plans_stale(vault, k):
-    """Muss ein Projektplan neu geschrieben werden, weil sich in einer Notiz etwas geändert hat (Aufgabe abgehakt, Ziel geändert)?"""
-    for r in k.rows("projekt"):
-        p = k.db.execute("SELECT objective, objective_note FROM project_plan WHERE projekt_id = ?", (r["id"],)).fetchone()
-        if p and r["notiz_pfad"] and (vault / r["notiz_pfad"]).is_file() and project_plan._line(read_pin(c.read(vault / r["notiz_pfad"]) or "")["ziel"]) != (p["objective_note"] or ""):
-            return True
-    return k.plans_stale()
+def _first_look(k, r, note, text):
+    """Übernimmt einmal, was nur in der Notiz steht oder dort seit dem letzten Abgleich geändert wurde. Gibt die Felder zurück,
+    bei denen die Datenbank gilt, obwohl die Notiz etwas anderes sagt."""
+    pid = r["id"]
+    look = json.loads(_meta(k, upgrade.LOOK + pid) or "null")
+    old, db, left = look or {}, _db_values(k, r), []
+    head = old.get("head")
+    if head:
+        head = dict(head, phase=_head_vals(head.get("phase"), "", [])["phase"])
+        for f in ("phase", "kunde", "beteiligte"):
+            if note[f] != db[f] and note[f] != head.get(f):
+                if f == "phase" and ps.read(note[f]) != (None, None):
+                    k.save("projekt", {"phase": note[f]}, pid, "Status aus der Projektnotiz übernommen: " + r["name"])
+                    ps.settle(k, pid)
+                else:
+                    left.append(f)
+    goal, seen = note["ziel"], old.get("goal")
+    if goal != db["ziel"]:
+        if (goal and not db["ziel"] and seen is None) or (seen is not None and goal != seen and db["ziel"] == seen):
+            project_plan.take_goal(k, pid, goal)
+        elif goal and goal != seen:
+            left.append("ziel")
+    if note["stand"] != db["stand"]:
+        newer = k.db.execute("SELECT 1 FROM current_state WHERE projekt_id = ? AND created > ?", (pid, old.get("at") or "")).fetchone()
+        if (note["stand"] or look) and not newer:
+            project_plan.set_state(k, pid, read_pin(text)["notiz"], source="note")
+        elif note["stand"]:
+            left.append("stand")
+    return left
 
 
 def kern_sync(vault, cfg, k=None, label="Abgleich mit der Datenbank", persist=True):
@@ -1646,7 +1661,6 @@ def kern_sync(vault, cfg, k=None, label="Abgleich mit der Datenbank", persist=Tr
     _sync_lock.acquire()        # Zwei Abgleiche gleichzeitig: Der langsamere schriebe einen alten Stand in die Notiz, der danach wie von Hand geändert aussieht
     b = _Bin(vault, cfg, label)
     try:
-        _sync_objectives(vault, cfg, k, notes)      # schreibt selbst in Notizen, deshalb vor der Schreibsperre
         with c._write_lock:
             try:
                 _sync_projects(vault, cfg, k, b, notes)
@@ -1663,35 +1677,44 @@ def kern_sync(vault, cfg, k=None, label="Abgleich mit der Datenbank", persist=Tr
             r = k.get("projekt", r["id"])       # Stand von jetzt: Bis hierher kann eine andere Änderung gespeichert sein
             if not r or r["geloescht"]:
                 continue
-            want = k.project_frontmatter(r["id"])
+            try:
+                text = K.read_text(vault / rel) or ""
+                fm, _ = c.frontmatter(text)
+                note = _note_values(fm, text)
+                fresh = time.time() - (vault / rel).stat().st_mtime < 300     # gerade von der App angelegt: keine Kopie nötig
+                bound = str(fm.get("id") or "") == r["id"]
+                seen = _meta(k, "note_" + r["id"])
+                if seen is None:
+                    hand = _first_look(k, r, note, text)
+                    r = k.get("projekt", r["id"])
+                    db = _db_values(k, r)
+                else:
+                    db = _db_values(k, r)
+                    hand = [f for f in NOTE_WORDS if note[f] != db[f]] if seen != _mark(note) else []
+                want, pin = k.project_frontmatter(r["id"]), read_pin(text)
+                new_pin = (project_plan.objective(k, r["id"]), pin["kern"], project_plan.state(k, r["id"])) if (note["ziel"], note["stand"]) != (db["ziel"], db["stand"]) else None
+            except Exception as ex:
+                notes.append({"art": "kern", "text": "Projektnotiz %s nicht gelesen: %s" % (rel, ex), "rel": rel})
+                continue
 
-            def fn(L, want=want):
+            def fn(L, want=want, new_pin=new_pin):
                 L = _drop_fm_key(L, "alias")     # alter Schlüssel → aliases (nur im Kopf, mit mehrzeiliger Liste)
                 if "projektname" not in want:
                     L = _drop_fm_key(L, "projektname")
                 for key_, line in want.items():
                     L = fm_set(L, key_, line)
-                return L
+                return set_pin(L, *new_pin) if new_pin else L
             try:
-                fm, _ = c.frontmatter(K.read_text(vault / rel) or "")
-                fresh = time.time() - (vault / rel).stat().st_mtime < 300     # gerade von der App angelegt: keine Kopie nötig
-                bound = str(fm.get("id") or "") == r["id"]
-                hand = _head_changed(k, r, fm) if bound else []
                 if ps.same(fm.get("phase"), ps.label(r)):
                     want["phase"] = "phase: " + str(fm.get("phase")).strip()        # nur anders geschrieben als heute: die Notiz bleibt, wie sie ist
-                if "phase" in hand and ps.read(fm.get("phase")) != (None, None):
-                    # Status in der Notiz geändert: übernehmen statt zurückschreiben
-                    k.save("projekt", {"phase": str(fm.get("phase")).strip()}, r["id"], "Status aus der Projektnotiz übernommen: " + r["name"])
-                    ps.settle(k, r["id"])
-                    r = k.get("projekt", r["id"])
-                    want.update(k.project_frontmatter(r["id"]))
-                    hand.remove("phase")
                 if hand:
-                    notes.append({"art": "hand", "text": "Projekt %s: %s im Kopf der Notiz von Hand geändert. Die Datenbank gilt, die alte Version liegt im Papierkorb. "
-                                  "Ändern bitte im Schreibtisch oder unter Kontakte." % (r["name"], ", ".join(hand)), "rel": rel})
+                    notes.append({"art": "hand", "text": "Projekt %s: %s in der Notiz von Hand geändert. Es gilt, was in work/place steht, die Version der Notiz liegt im Papierkorb. "
+                                  "Ändern bitte auf der Projektseite." % (r["name"], ", ".join(NOTE_WORDS[f] for f in hand)), "rel": rel})
                 quellen._edit(vault, cfg, rel, "Projektnotiz an die Datenbank angebunden: " + r["name"], fn,
                               trash=bool(hand) or (not bound and not fresh))
-                _head_snap_set(k, r)            # was geschrieben ist, nicht was seitdem gespeichert wurde
+                text = K.read_text(vault / rel) or ""
+                k.db.execute("INSERT OR REPLACE INTO meta (k, v) VALUES (?, ?)", ("note_" + r["id"], _mark(_note_values(c.frontmatter(text)[0], text))))
+                k.db.execute("DELETE FROM meta WHERE k = ?", (upgrade.LOOK + r["id"],))
             except Exception as ex:
                 notes.append({"art": "kern", "text": "Projektkopf %s nicht geschrieben: %s" % (rel, ex), "rel": rel})
         notes = [n for n in notes if n]
@@ -2065,7 +2088,7 @@ def view(vault: Path, cfg, name, ui, last_visit, me=()):
             "label": label_of(vault, p["path"]),
             "rolle": c.projekt_rolle(c.frontmatter(text)[0] or {}),
             "path": main_rel, "dir": p["dir"], "is_dir": p.get("is_dir"), "tags": p.get("tags", [])[:6], "kontakte": p.get("kontakte") or [],
-            "pin": read_pin(text), "files": files, "notes": notes, "secs": secs, "events": events, "todos": todos,
+            "pin": pin_of(vault, name, text), "files": files, "notes": notes, "secs": secs, "events": events, "todos": todos,
             "zus": zus, "vereinbart": verein, "people": ppl["people"], "codes": ppl.get("codes", []), "kunde_art": ppl.get("kunde_art", ""),
             "pulse": pv, "since": since, "timeline": timeline[:120], "recent": recent_docs,
             "signals": signals(p, todos, secs, events, zus, pv, today, plan), "plan": plan, "mtime": p.get("mtime"),

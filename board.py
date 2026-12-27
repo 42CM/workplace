@@ -8,10 +8,6 @@ TASK_FIELDS = ("state", "board_position", "priority")          # what the board 
 RANK = {"high": 0, "medium": 1, "low": 2, "": 3}
 
 
-def package_column(a):
-    return "waiting" if a["waiting"] and a["status"] in ("open", "active") else a["status"]
-
-
 def task_column(status, state, column):
     """status and column come from the note, state from the board. "hold" is the column "Wartet" of the list of all tasks."""
     if status == "erledigt":
@@ -34,7 +30,7 @@ def view(k, v):
         crit.setdefault(r["package_id"], []).append(r["done_on"])
     for a in v["packages"]:
         c = crit.get(a["id"], [])
-        out["packages"][package_column(a)].append({"id": a["id"], "number": a["number"], "text": a["name"], "person": a["responsible"], "due": a["ends_on"] or "", "priority": a["priority"], "strand": names.get(a["strand_id"], ""),
+        out["packages"][a["status"]].append({"id": a["id"], "number": a["number"], "text": a["name"], "person": a["responsible"], "due": a["ends_on"] or "", "priority": a["priority"], "strand": names.get(a["strand_id"], ""),
                                                    "position": a["board_position"], "tasks": [sum(t["done"] for t in a["tasks"]), len(a["tasks"])], "criteria": [sum(1 for x in c if x), len(c)], "waiting_for": a["waiting_for"],
                                                    "blocked": any(b["id"] in a["after"] and b["status"] not in ("done", "approved") for b in v["packages"]) and a["status"] == "open"})
     of = {t["tid"]: a for a in v["packages"] for t in a["tasks"]}
@@ -52,11 +48,6 @@ def view(k, v):
     out["more_done"] = max(0, len(out["tasks"]["done"]) - 30)
     out["tasks"]["done"] = out["tasks"]["done"][:30]
     return out
-
-
-def package_values(column):
-    """What a package gets when its card is dropped in a column. Waiting keeps the state it had."""
-    return {"waiting": 1} if column == "waiting" else {"status": column, "waiting": 0}
 
 
 def markdown(b):

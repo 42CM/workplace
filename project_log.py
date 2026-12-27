@@ -17,7 +17,7 @@ WORDS = {"own": "Eigene", "partner": "Partner", "client": "Kunde", "waiting": "w
          "advise": "Beratung", "observe": "Beobachtung", "draft": "Entwurf", "sent": "verschickt", "accepted": "angenommen", "rejected": "abgelehnt", "issued": "gestellt", "paid": "bezahlt", "cancelled": "storniert",
          "closed": "erledigt", "offen": "offen", "erledigt": "erledigt", "hour": "Stunde", "day": "Tag", **P.CHOICES, **P.STATUS, **P.RATING, **P.LOG_KINDS}
 # Where a word means something else in one field, the pages say this
-VALUES = {("strand", "status"): {"active": "läuft", "waiting": "wartet", "paused": "Pause", "done": "fertig"}, ("valid_fact", "kind"): P.FACT_KINDS,
+VALUES = {("strand", "status"): {"active": "läuft", "waiting": "wartet", "paused": "Pause", "done": "fertig"},
           ("team_member", "level"): {"board": "Gremium", "lead": "Leitung", "team": "Projektteam", "unit": "Fachbereich", "outside": "Außerhalb"},
           ("goal", "level"): {"output": "Ergebnis", "outcome": "Nutzen", "impact": "Langfristiger Nutzen"}, ("evaluation", "kind"): {"interim": "Zwischenbericht", "final": "Abschluss", "follow_up": "Nachbetrachtung"},
           ("work_package", "kind"): {"package": "Arbeitspaket", "category": "Kategorie"}, ("contract", "kind"): {"fixed": "Festpreis", "packages": "Nach Paketen", "time": "Nach Aufwand", "framework": "Rahmenvertrag"},
@@ -32,12 +32,13 @@ FIELDS = {"phase": "Status", "kunde_id": "Kunde", "erkennung": "Termin-Stichwör
           "vat_note": "Grund ohne Umsatzsteuer", "bill_vat_id": "Umsatzsteuer-ID", "bill_unit": "Abteilung oder Amt", "due_time": "Uhrzeit", "period_from": "Zeitraum von", "period_to": "Zeitraum bis",
           "show_lessons": "Erfahrungen aufnehmen", "shown": "In der Präsentation zeigen", "ordered_on": "Beauftragt am", "client_id": "Kunde", "folder": "Ordner", "billable": "Abrechenbar", "signed_on": "Unterschrieben am",
           "accepted_on": "Abgenommen am", "termin_id": "Termin", "recorded_on": "Datum", "organisation_id": "Organisation", "amount_cents": "Betrag", "file_path": "Datei", "planned_is_estimate": "Geschätzt",
-          "hidden": "Ausgeblendet", "minutes_per_day": "Stunden je Tag", "minutes": "Stunden"}
+          "hidden": "Ausgeblendet", "minutes_per_day": "Stunden je Tag", "minutes": "Stunden",
+          "extra_days": "Zusätzliche Tage", "extra_cents": "Zusätzlicher Preis", "confirmed_on": "Bestätigt am"}          # the last three, "waiting" and "rolle": only in lines written before 2.6.0
 OWN = {("contract", "kind"): "Abgerechnet wird", ("rate", "cents"): "Satz", ("termin", "projekt_id"): "Projekt"}       # these need another word than the same field elsewhere
 REFS = {"milestone_id": "milestone", "strand_id": "strand", "package_id": "work_package", "parent_id": "work_package", "contract_id": "contract", "goal_id": "goal", "indicator_id": "indicator", "rate_id": "rate"}
 # Rows that only connect two records: what a new or removed connection is called, and the field with the other end
 LINKS = {"package_dependency": ("Beginnt nach", "predecessor_id"), "package_member": ("Mitarbeit", "person_id"), "goal_package": ("Arbeitspaket", "package_id"), "task_strand": ("Strang", "strand_id"),
-         "beteiligt": ("Am Projekt beteiligt", "person_id")}
+         "beteiligt": ("Am Projekt beteiligt", "person_id")}           # the last one: lines written before 2.6.0
 NAMES = ("name", "text", "titel")
 
 
@@ -124,7 +125,7 @@ def _row_changes(k, text, table, key, old, new):
         base["contract_id"] = new["contract_id"]          # nothing to tell where a project has only its main contract
     first = [[P.LABELS[table], "", name, False]] if name and name not in text and table != "contract" else []
     return first + _changes(k, table, {f: "" for f, x in new.items() if x not in (None, "") and (P._num(x) if isinstance(x, (int, float)) else str(x)) not in (base.get(f), text.split(": ", 1)[-1]) and f not in NAMES and f not in key and not (day and x == day)},
-                            {f: x for f, x in new.items() if f != "strand"})
+                            new)
 
 
 def _words(k, r, old, new):
@@ -167,12 +168,15 @@ def _linked(r, new):
 
 def _states(k, pid):
     """The state people wrote („Wo stehen wir?“) with its day. Every wording is kept in current_state."""
-    out, was = [], ""
-    for x in P._rows(k, "SELECT text, stated_on, created FROM current_state WHERE projekt_id = ? AND deleted IS NULL ORDER BY stated_on, created, rowid", pid):
+    out, was, ends = [], "", []
+    for x in P._rows(k, "SELECT text, stated_on, created, deleted FROM current_state WHERE projekt_id = ? ORDER BY stated_on, created, rowid", pid):
         day, at = x["stated_on"], x["created"] or ""
         out.append({"id": "", "nr": 0, "at": at[:16] if at[:10] == day else day, "kind": "auto", "text": "Stand geändert" if was else "Stand festgehalten",
                     "changes": [["Stand", P._line(was, 160), P._line(x["text"], 160), False, ""]], "undone": False})
-        was = x["text"]
+        was, gone = x["text"], x["deleted"]
+        if gone and gone not in ends:
+            ends.append(gone)
+            out.append({"id": "", "nr": 0, "at": gone[:16], "kind": "auto", "text": "Stand entfernt", "changes": [], "undone": False})
     return out
 
 

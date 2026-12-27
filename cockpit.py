@@ -14,6 +14,7 @@ import json
 import os
 import re
 import shutil
+import subprocess
 import sys
 import threading
 import time
@@ -632,7 +633,6 @@ def load_contacts(vault: Path, days, projects, self_names=(), ix=None):
                 continue
             for pr in d["projects"]:
                 people[k.strip()]["projects"][pr] = people[k.strip()]["projects"].get(pr, 0) + 1
-    root = vault / PATHS["projects"]
     for proj in projects:
         for k in proj["kontakte"]:
             if not k.strip() or k.strip().lower() in me:
@@ -968,7 +968,6 @@ def parse_ics(text, win_start, win_end):
     return events
 
 
-_url_cache = {"t": 0, "text": None, "err": None}
 
 
 # ----------------------------------------------------------------- Outlook auf dem PC: Kategorien (Farben)
@@ -997,7 +996,6 @@ foreach ($a in $it.Restrict("[Start] >= '$s' AND [Start] <= '$e'")) {
 
 
 def _olk_run():
-    import subprocess
     try:
         p = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", OL_PS],
                            capture_output=True, timeout=60, creationflags=0x08000000 if os.name == "nt" else 0)
@@ -3114,7 +3112,6 @@ CLAUDE_ENV = {}        # z. B. CLAUDE_CODE_OAUTH_TOKEN aus der dauerhaften Anmel
 
 def start_claude_job(vault: Path, key: str, label: str, prompt: str, extra_args=()):
     """Startet Claude Code (Sonnet) im Vault, ohne Fenster. Ergebnis landet ueber den Auftrag im Vault."""
-    import subprocess
     with _jobs_lock:
         j = JOBS.get(key)
         if j and j["status"] == "running":
