@@ -30,6 +30,16 @@ Eng begrenzt und mit Sicherungskopie: Aufgaben abhaken, verschieben oder ins Arc
 
 work/place ist kostenlos und wird ohne Gewähr bereitgestellt. Es gibt keinen Support. Die Nutzung geschieht auf eigene Verantwortung. Soweit gesetzlich zulässig, haftet der Herausgeber nicht für Schäden oder Datenverluste. Bitte sichere deine Daten selbst. Mehr unter „Rechtliche Hinweise“. Lizenz: EUPL-1.2 (Datei LICENSE). Die ausführliche Version steht in der README und im Handbuch.
 
+## Neu in 2.5.1
+
+Die KI überträgt, was schon in deinen Notizen und Dokumenten steht, in die Felder der Projekte.
+
+- **Aus Notizen und Dokumenten füllen:** Die KI liest Projektnotiz, Gespräche, Tagesnotizen und Unterlagen eines Projekts und schlägt Vertragsdaten, Stränge, Pakete, Aufgaben, Meilensteine, Beteiligte, Festlegungen und den Stand vor. Übernommen wird nur, was du bestätigst.
+- **Alle laufenden Projekte auf einmal:** „Alle Projekte“ nennt, welche laufenden Projekte noch keinen Plan haben. Ein Klick bereitet sie nacheinander vor, danach stehen dort die Projekte mit wartenden Vorschlägen.
+- **Vorschläge nach Art:** Viele Vorschläge stehen gruppiert und lassen sich je Art übernehmen, mit Quelle. Vorhandene Aufgaben werden zugeordnet und nicht noch einmal angelegt.
+- **Aufgaben ohne Paket:** „Aufgaben aus Notizen holen“ geht jetzt auch, bevor es Arbeitspakete gibt. Das Board zeigt dann gleich die Aufgaben.
+- **Zwei Ebenen im Kopf:** Die Projektwahl mit den Favoriten ist eine eigene Leiste, darunter steht das geöffnete Projekt. Der Satz unter „Stränge“ passt in eine Zeile.
+
 ## Neu in 2.5.0
 
 Die Projektseite ist neu geordnet: Alle Projekte sind sichtbar, jede Seite hat ihre Knöpfe zum Einsprechen und für die KI, und das Logbuch schreibt mit.

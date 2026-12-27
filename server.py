@@ -57,6 +57,7 @@ import aufgaben
 import office
 import offer
 import plan_ai
+import project_fill
 import project_picture
 import release_notes
 import consistency
@@ -1705,7 +1706,9 @@ def _pump():
         elif q["kind"] == "quellen":
             j = c.start_claude_job(vault, "quellen:" + dt.datetime.now().strftime("%H%M%S"), q["payload"]["label"], q["payload"]["prompt"], quellenvorschlag.TOOLS)
         elif q["kind"] == "plan":
-            j = c.start_claude_job(vault, "plan:" + dt.datetime.now().strftime("%H%M%S"), "Projektplan aus der Aufnahme vorbereiten", q["payload"]["prompt"], plan_ai.TOOLS)
+            if q["payload"].get("fill"):            # gelesen wird erst, wenn der Auftrag an der Reihe ist
+                q["payload"].update(fill_order(vault, q["payload"]["fill"]))
+            j = c.start_claude_job(vault, "plan:" + dt.datetime.now().strftime("%H%M%S"), PLAN_LABELS[bool(q["payload"].get("fill"))], q["payload"]["prompt"], plan_ai.TOOLS)
         elif q["kind"] == "otherpath":
             j = c.start_claude_job(vault, "otherpath:" + q["payload"]["key"], "Der andere Weg: Gedankenspiel", landmarks.path_prompt(**q["payload"]["ask"]), landmarks.TOOLS)
         elif q["kind"] == "landmarks":
@@ -1717,7 +1720,8 @@ def _pump():
         if q["kind"] == "quellen":
             quellen_ki_ende(fehler="Die Suche ließ sich nicht starten.")
         if q["kind"] == "plan":
-            _plan_jobs[q["payload"]["project"]] = {"state": "error", "error": "Der Auftrag an die KI ließ sich nicht starten.", "text": q["payload"]["text"]}
+            _plan_jobs[q["payload"]["project"]] = {"state": "error", "error": str(ex) if isinstance(ex, c.Conflict) else "Der Auftrag an die KI ließ sich nicht starten.", "text": q["payload"]["text"]}
+            threading.Thread(target=pump, daemon=True).start()          # das nächste Projekt wartet nicht darauf
         if q["kind"] == "landmarks":
             _lm["running"] = False
         if q["kind"] == "otherpath":
@@ -2046,6 +2050,7 @@ def eingang_zurueck(cfg, req):
 
 
 # ======================================================================= Projektmanagement (ab 2.1.16): Fenster, Vorschläge, Export
+PLAN_LABELS = ("Projektplan aus der Aufnahme vorbereiten", "Projekt aus Notizen und Dokumenten füllen")
 _plan_jobs = {}                     # Projekt-ID → {"state": waiting|error|done, "n", "error", "text"}
 _plan_export = {"timer": None}
 _plan_lock = threading.Lock()
@@ -2081,13 +2086,26 @@ def plan_days(vault):
     return out
 
 
+def plan_suggest(vault, k, name, found, source="", place="", origins=()):
+    """Antwort der KI als Vorschläge ablegen, zusammen mit dem, was nur in den Notizen steht."""
+    pid = project_plan.project_id(k, name)
+    if found.get("state") and pin_of(vault, k, pid)["notiz"]:       # was jemand selbst zum Stand geschrieben hat, bleibt stehen
+        found = dict(found, state="")
+    return project_plan.suggest(k, pid, found, source, place, [t["text"] for t in free_tasks(k, vault, pid)], origins)
+
+
+def pin_of(vault, k, pid):
+    rel = k.get("projekt", pid)["notiz_pfad"]
+    return workplace.read_pin((c.read(c.safe_path(vault, rel)) if rel else "") or "")
+
+
 def plan_from_file(vault, filed, v):
     """Angaben aus einer abgelegten Datei als Vorschläge im Projektplan. Ein Fehler hier hält die Ablage nicht auf."""
     if not v.get("plan") or not filed.get("projekt") or not workplace.kern_on(vault):
         return
     try:
         with workplace.kern_of(vault) as k:
-            filed["plan"] = len(project_plan.suggest(k, filed["projekt"], v["plan"], filed["ziel"], v.get("titel") or ""))
+            filed["plan"] = len(plan_suggest(vault, k, filed["projekt"], v["plan"], filed["ziel"], v.get("titel") or ""))
     except Exception:
         traceback.print_exc()
 
@@ -2532,38 +2550,105 @@ def plan_tasks_create(vault, cfg, name, ids):
         want = project_plan.suggested_tasks(k, name, ids)
         pid = project_plan.project_id(k, name)
         have = {r["text"].casefold(): r["nr"] for r in k.db.execute("SELECT nr, text FROM aufgabe WHERE projekt_id = ? AND status = 'offen' AND nr NOT IN (SELECT aufgabe_nr FROM package_task)", (pid,))}
-        return want, have, k.get("projekt", pid)["notiz_pfad"]
-    want, have, rel = workplace.kern_read(vault, read)
-    rows, out = [], {}
+        return want, have, k.get("projekt", pid)["notiz_pfad"], {t["text"].casefold(): task_key(t) for t in free_tasks(k, vault, pid)}
+    want, have, rel, free = workplace.kern_read(vault, read)
+    rows, out, numbered = [], {}, False
     for x, d in want.items():
         out[x] = []
         for text, due in [(d["text"], d["due"])] + [(t, "") for t in d["subtasks"]]:
             nr = have.pop(text.casefold(), None)
+            if nr is None and text.casefold() in free:          # steht schon in einer Notiz, nur noch ohne Nummer
+                nr, numbered = int(task_numbered(vault, name, free.pop(text.casefold()))[2:]), True
             if nr is None:
                 rows.append((x, len(out[x]), text, due))
             out[x].append(nr)
     if rows:
         for (x, i, _, _), tid in zip(rows, workplace.tasks_add(vault, cfg, rel, [(t, due) for _, _, t, due in rows])):
             out[x][i] = int(tid[2:])
+    if rows or numbered:
         aufr_sync(vault)
     return out
 
 
-def plan_voice(cfg, vault, name, text, place="Aufnahme vom "):
-    """Gesprochene Beschreibung → Auftrag an die KI. Das Ergebnis sind Vorschläge, siehe plan_job_done."""
-    text = str(text or "").strip()
-    if len(text) < 5:
-        raise c.Conflict("In der Aufnahme war kein Text zu verstehen. Bitte noch einmal versuchen.")
+def state_accept(vault, cfg, name, ids):
+    """Übernommener Stand: zuerst in die Projektnotiz, dort steht er. Hat inzwischen jemand selbst etwas geschrieben, bleibt das darunter erhalten."""
+    def read(k):
+        pid = project_plan.project_id(k, name)
+        rows = [project_plan._row(k, "suggestion", {"id": x}) for x in ids]
+        return [json.loads(r["payload"])["text"] for r in rows if r and r["projekt_id"] == pid and r["status"] == "open" and r["target_table"] == "current_state"], pin_of(vault, k, pid), k.get("projekt", pid)["notiz_pfad"]
+    texts, pin, rel = workplace.kern_read(vault, read)
+    if texts:
+        text = "\n".join(texts[-1:] + ([pin["notiz"]] if pin["notiz"] and pin["notiz"] != texts[-1] else []))
+        workplace.pin_save(vault, cfg, rel, pin["ziel"], pin["kern"], text)
+        workplace.kern_read(vault, lambda k: project_plan.state_from_note(k, project_plan.project_id(k, name), text, dt.date.today().isoformat()))
+
+
+def ai_ready():
     if not c.find_claude():
         raise c.Conflict("Das KI-Programm ist nicht installiert. Einrichten unter Einstellungen › KI & Aufnahme.")
     if _claude["status"] in ("abgemeldet", "fehlt"):
         raise c.Conflict("Die KI ist nicht angemeldet. Anmelden unter Einstellungen › KI & Aufnahme.")
+
+
+def plan_voice(cfg, vault, name, text, place="Aufnahme vom ", order=""):
+    """Gesprochene Beschreibung → Auftrag an die KI. Das Ergebnis sind Vorschläge, siehe plan_job_done.
+    order: Auftrag der App, dann ist text das Material dazu."""
+    text = str(text or "").strip()
+    if len(text) < 5:
+        raise c.Conflict("In der Aufnahme war kein Text zu verstehen. Bitte noch einmal versuchen.")
+    ai_ready()
     v = workplace.kern_read(vault, lambda k: project_plan.view(k, name))
     pid = v["project"]["id"]
     if (_plan_jobs.get(pid) or {}).get("state") == "waiting":
         raise c.Conflict("Die KI arbeitet noch an der letzten Aufnahme zu diesem Projekt.")
     _plan_jobs[pid] = {"state": "waiting", "text": text}
-    enqueue("plan", {"project": pid, "text": text, "prompt": plan_ai.prompt(v, text), "place": place}, front=True)
+    enqueue("plan", {"project": pid, "text": text, "prompt": plan_ai.prompt(v, text, order=order, limit=60000 if order else 20000), "place": place}, front=True)
+
+
+def fill_order(vault, name):
+    """Alles, was der Vault über ein Projekt weiß, als Auftrag an die KI (project_fill.py)."""
+    if _aufr["sig"] is None:
+        aufr_summary(vault)
+
+    def read(k):
+        v = project_plan.view(k, name)
+        pid = v["project"]["id"]
+        tasks = [(t["text"], t["due"]) for t in v["open_tasks"]] + [(t["text"], t["due"]) for t in free_tasks(k, vault, pid)]
+        return v, list(dict.fromkeys(tasks)), [r["name"] for r in k.rows("person")]
+    v, tasks, people = workplace.kern_read(vault, read)
+    L = project_fill.sources(vault, v["project"]["name"], tasks)
+    text = project_fill.material(L)
+    if sum(len(t) for _, t in L) < 80:
+        raise c.Conflict("In Notizen und Dokumenten steht noch zu wenig zu diesem Projekt. Sprich es ein oder leg eine Unterlage in die Inbox.")
+    low = text.casefold()
+    return {"prompt": plan_ai.prompt(v, text, order=project_fill.ORDER, limit=len(text), names=[n for n in people if n.casefold() in low][:80]), "origins": [t for t, _ in L]}
+
+
+def plan_fill(vault, names, front=False):
+    """Projekte aus Notizen und Dokumenten füllen lassen, eins nach dem anderen. Gibt zurück, wie viele neu in der Reihe stehen."""
+    ai_ready()
+    ids = workplace.kern_read(vault, lambda k: [(project_plan.project_id(k, n), n) for n in names])
+    n = 0
+    for pid, name in ids:
+        if (_plan_jobs.get(pid) or {}).get("state") == "waiting":
+            if front:
+                raise c.Conflict("Die KI arbeitet noch an diesem Projekt.")
+            continue
+        _plan_jobs[pid] = {"state": "waiting", "text": "", "fill": True}
+        enqueue("plan", {"project": pid, "fill": name, "text": "", "place": "Aus Notizen und Dokumenten vom "}, front=front)
+        n += 1
+    return n
+
+
+def fill_status(vault):
+    """Für die Seite „Alle Projekte“: Welche laufenden Projekte sind noch leer, an wie vielen arbeitet die KI, wo warten Vorschläge?"""
+    if not workplace.kern_on(vault):
+        return None
+    def read(k):
+        L = [x for x in project_fill.waiting(vault, k, project_status) if (_plan_jobs.get(x["id"]) or {}).get("state") not in ("waiting", "error")]
+        rows = k.db.execute("SELECT p.name, count(*) AS n FROM suggestion s JOIN projekt p ON p.id = s.projekt_id WHERE s.status = 'open' AND s.deleted IS NULL AND p.geloescht IS NULL GROUP BY p.id ORDER BY p.name")
+        return {"names": [x["name"] for x in L], "working": sum(1 for j in _plan_jobs.values() if j.get("fill") and j["state"] == "waiting"), "open": [{"name": r["name"], "n": r["n"]} for r in rows]}
+    return workplace.kern_read(vault, read)
 
 
 # What the AI can prepare for a page of a project. Every answer only becomes suggestions: (needs, kind of source, order for the AI)
@@ -2571,7 +2656,7 @@ PLAN_DRAFTS = {
     "review_draft": ("plan", "Entwurf der KI vom ", "Schreib aus den folgenden Angaben Entwürfe für alle Felder von „evaluation“, je Feld zwei bis vier sachliche Sätze. Nur belegen, was hier steht. Was offen ist, als offen benennen. Keine anderen Teile ausfüllen."),
     "gaps_draft": ("plan", "Prüfung der KI vom ", "Suche in den folgenden Angaben höchstens fünf Lücken: betroffene Stellen, die nirgends vorkommen, ungeprüfte Annahmen, offene Folgen, Fragen ohne Antwort. Schreib jede als Eintrag in „log“ mit kind question oder risk, einem Satz und einem Vorschlag in action. Nichts nennen, was im Logbuch schon steht. Keine anderen Teile ausfüllen."),
     "packages_draft": ("concept", "Entwurf der KI vom ", "Schlag für dieses Projekt drei bis sieben Arbeitspakete vor, die noch fehlen, jedes mit name, description, result, done_when und zwei bis fünf Aufgaben in tasks. Abweichend von den Regeln darfst du hier aus Ziel, Ausgangslage und Notizen ableiten, was zu tun ist. Tage, Termine, Preise und Personen lässt du weg. Keine anderen Teile ausfüllen."),
-    "tasks_draft": ("packages", "Aus Notizen vom ", "Such in den folgenden Notizen Aufgaben, die noch offen sind und unter „Bisheriger Plan“ fehlen. Ordne jede dem Arbeitspaket zu, zu dem sie gehört: in „packages“ nur name (genau wie unter „Bisheriger Plan“) und tasks mit text und, wenn genannt, due. Passt eine Aufgabe zu keinem Paket, lass sie weg. Keine anderen Teile ausfüllen."),
+    "tasks_draft": ("notes", "Aus Notizen vom ", "Such in den folgenden Notizen Aufgaben, die noch offen sind und unter „Bisheriger Plan“ fehlen. Ordne jede dem Arbeitspaket zu, zu dem sie gehört: in „packages“ nur name (genau wie unter „Bisheriger Plan“) und tasks mit text und, wenn genannt, due. Passt eine Aufgabe zu keinem Paket, gehört sie in „tasks“ ganz außen. Keine anderen Teile ausfüllen."),
     "bottlenecks_draft": ("packages", "Prüfung der KI vom ", "Prüf den folgenden Zeitplan auf höchstens fünf Engpässe: Pakete, die sich bei derselben Person überschneiden, zu wenig Zeit für die geplanten Tage, Übergänge ohne Puffer, Termine ohne Vorlauf. Schreib jeden als Eintrag in „log“ mit kind risk, einem Satz mit Paket und Datum und einem Vorschlag in action. Nichts nennen, was im Logbuch schon steht. Keine anderen Teile ausfüllen."),
     "hours_draft": ("meetings", "Aus dem Kalender vom ", "Für die folgenden Termine sind noch keine Stunden gebucht. Schreib für jeden einen Eintrag in „time“ mit date, from, to, person, activity (Titel des Termins) und package. Steht kein Paket dabei, nimm das Paket oder die Kategorie, zu der der Titel passt. Passt keins, lass den Termin weg. Keine anderen Teile ausfüllen."),
 }
@@ -2624,7 +2709,7 @@ def plan_draft(cfg, vault, name, op):
         lines = ["- %s, %s bis %s: %s%s%s" % (m["day"], m["start"], m["end"], m["title"], ", Paket „%s“" % names[m["package_id"]] if m["package_id"] in names else "", ", person: " + me if me else "") for m in plan_view(cfg, vault, name)["unbooked"]]
         if not lines:
             raise c.Conflict("In den letzten 14 Tagen gibt es keinen Termin zu diesem Projekt, für den noch Stunden fehlen.")
-    plan_voice(cfg, vault, name, order + "\n\n" + "\n".join(lines), place)
+    plan_voice(cfg, vault, name, "\n".join(lines), place, order)
 
 
 def plan_job_done(j, p):
@@ -2635,8 +2720,11 @@ def plan_job_done(j, p):
         else:
             found = plan_ai.parse(Path(j["log"]).read_text(encoding="utf-8", errors="ignore"))
             if found is not None:
-                with workplace.kern_of(Path(load_cfg()["vault_path"])) as k:
-                    n = len(project_plan.suggest(k, pid, found, "", p.get("place", "Aufnahme vom ") + dt.datetime.now().strftime("%d.%m.%Y, %H:%M Uhr")))
+                if p.get("fill"):
+                    found.update(time=[], values=[], evaluation={})
+                vault = Path(load_cfg()["vault_path"])
+                with workplace.kern_of(vault) as k:
+                    n = len(plan_suggest(vault, k, pid, found, "", p.get("place", "Aufnahme vom ") + dt.datetime.now().strftime("%d.%m.%Y, %H:%M Uhr"), p.get("origins") or ()))
                 res = {"state": "done", "n": n}
                 if not n:
                     res.update(state="error", error="In der Aufnahme stand nichts Neues für den Plan." if p.get("place", "Aufnahme vom ") == "Aufnahme vom " else "Die KI hat nichts Neues gefunden.", text=p["text"])
@@ -2718,6 +2806,9 @@ def plan_act(cfg, req):
     if op == "voice":
         plan_voice(cfg, vault, name, req.get("text"))
         return plan_view(cfg, vault, name)
+    if op == "fill":
+        plan_fill(vault, [name], front=True)
+        return plan_view(cfg, vault, name)
     if op in PLAN_DRAFTS:
         plan_draft(cfg, vault, name, op)
         return plan_view(cfg, vault, name)
@@ -2793,6 +2884,8 @@ def plan_act(cfg, req):
             tid = task_numbered(vault, name, tid)
             notes = tid not in (s("tid"), s("id"))
         tasks = plan_tasks_create(vault, cfg, name, ids) if op == "accept" else {}
+        if op == "accept":
+            state_accept(vault, cfg, name, ids)
         if op == "undo":                        # what changed in the notes meanwhile counts as well
             aufr_summary(vault)
         notes = notes or op in ("accept", "undo")
@@ -6354,7 +6447,7 @@ def wp_list(cfg):
     st = state_get()
     pl = workplace.project_list(data)
     have = {p["name"] for p in pl}   # nach einem Wechsel des Arbeitsbereichs nur Projekte, die es hier gibt
-    return {"projects": pl, "recent": [n for n in st.get("wp_recent", []) if n in have][:8], "pinned": st.get("wp_pinned", []),
+    return {"projects": pl, "recent": [n for n in st.get("wp_recent", []) if n in have][:8], "pinned": st.get("wp_pinned", []), "fill": fill_status(Path(cfg["vault_path"])),
             "kunden": sorted({k["name"] for k in data.get("kunden") or []} | _kern_orgs(cfg), key=str.lower)}
 
 
@@ -6389,6 +6482,8 @@ def wp_act(cfg, req):
     vault = Path(cfg["vault_path"])
     op = req.get("op")
     s = lambda k: str(req.get(k) or "")
+    if op == "fill_all":                    # alle laufenden Projekte, die noch leer sind
+        return {"n": plan_fill(vault, fill_status(vault)["names"])}
     if op == "task_add":
         r = workplace.task_add(vault, cfg, workplace.project(s("project"))["path"], s("text"), s("due"))
     elif op == "task_edit":

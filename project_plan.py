@@ -183,7 +183,7 @@ FIELD_LABELS = {"background": "Ausgangslage", "objective": "Ziel des Projekts", 
                 "name": "Name", "text": "Text", "due_on": "Termin", "starts_on": "Beginn", "ends_on": "Ende", "planned_days": "Personentage", "status": "Status", "measured_on": "Datum",
                 "value": "Wert", "worked_on": "Datum", "days": "Tage", "milestone_id": "Meilenstein", "responsible_id": "Verantwortlich", "goal_id": "Ziel", "contact_id": "Ansprechperson",
                 "day_rate_cents": "Tagessatz", "expenses_cents": "Nebenkosten", "vat_percent": "Umsatzsteuer in %", "cap_cents": "Obergrenze", "billing_type": "Abrechnung", "contract_type": "Vertragsart",
-                "order_number": "Auftragsnummer", "offer_number": "Angebotsnummer", "offer_date": "Angebotsdatum", "offer_valid_until": "Gültig bis", "client_budget_cents": "Projektbudget des Kunden",
+                "order_number": "Auftragsnummer", "ordered_on": "Beauftragt am", "funding_code": "Förderkennzeichen", "offer_number": "Angebotsnummer", "offer_date": "Angebotsdatum", "offer_valid_until": "Gültig bis", "client_budget_cents": "Projektbudget des Kunden",
                 "client_budget_note": "Erläuterung zum Projektbudget", "optional": "Optional", "remaining_days": "Noch nötige Tage", "payment_percent": "Zahlung in %", "package_id": "Arbeitspaket", "activity": "Tätigkeit", "owner_id": "Zuständig", "action": "Maßnahme",
                 "probability": "Wahrscheinlichkeit", "impact": "Auswirkung", "priority": "Priorität", "extra_days": "Zusätzliche Tage", "extra_cents": "Zusätzlicher Preis", "confirmed_on": "Bestätigt am",
                 "kind": "Art", "strand": "Arbeitsstrang", "goal_answer": "Ziele erreicht", "effect_answer": "Veränderung", "economy_answer": "Aufwand und Nutzen", "lasting_answer": "Was bleibt",
@@ -197,6 +197,8 @@ FACT_KINDS = {"decision": "Entscheidung", "frame": "Rahmen", "document": "Dokume
 RATING = {"low": "gering", "medium": "mittel", "high": "hoch"}
 ANSWERS = ("goal_answer", "effect_answer", "economy_answer", "lasting_answer", "lessons_answer")
 DOCUMENTS = {"offer": "Angebot", "timesheet": "Leistungsnachweis", "change": "Änderungsantrag", "final": "Bericht"}
+STRAND_WORDS = {**strands.ROLES, "active": "läuft", "waiting": "wartet", "paused": "Pause", "done": "fertig"}
+SIDES = {"own": "Eigene Leute", "partner": "Partner", "client": "Kunde"}
 LEVELS = {"output": "Leistung", "outcome": "Wirkung", "impact": "Langfristige Wirkung"}
 RUNNING = project_status.RUNNING             # from here on a moved milestone keeps its first date
 AGREED = ("planned_days", "price_cents", "expenses_cents", "optional", "contract_id", "billing")       # what the client agreed to in a package
@@ -1318,7 +1320,7 @@ def _show(f, v):
     """A value the way people read it."""
     if f.endswith("_cents"):
         return offer.money(v)
-    if TABLES["project_plan"].get(f) == "date" and v:
+    if "date" in (TABLES["project_plan"].get(f), TABLES["contract"].get(f)) and v:
         return _day(v)
     return CHOICES.get(v) or (_num(v) if isinstance(v, (int, float)) else str(v))
 
@@ -1335,9 +1337,19 @@ def _suggestion_text(table, d):
         return " · ".join("%s: %s" % (FIELD_LABELS.get(f, f), _show(f, v)) for f, v in d.items())
     if table == "time_entry":
         return " · ".join(x for x in (d["package"], _day(d["worked_on"]), d.get("length") or offer.days(d["days"]), d["activity"], d["person_id"]) if x)
+    if table == "team_member":
+        return " · ".join([d["person_id"]] + ["%s: %s" % (FIELD_LABELS[f], SIDES.get(d[f], d[f])) for f in ("role", "side") if d.get(f)])
+    if table == "current_state":
+        return d["text"]
+    if table == "contract":
+        return " · ".join("%s: %s" % (FIELD_LABELS.get(f, f), _show(f, v)) for f, v in d.items())
+    if table == "valid_fact":
+        return " · ".join([FACT_KINDS[d.get("kind") or "frame"] + ": " + d["text"]])
+    if table == "strand":
+        return " · ".join([d["name"]] + ["%s: %s" % (FIELD_LABELS[f], STRAND_WORDS.get(d[f], d[f])) for f in ("role", "status", "note") if d.get(f)])
     if table == "package_task":
-        return " · ".join([d["text"], "Paket: " + d["package"]] + (["bis " + _day(d["due"])] if d["due"] else []) + (["Unteraufgaben: " + ", ".join(d["subtasks"])] if d["subtasks"] else []))
-    extra = [d.get("result") and "Ergebnis: " + d["result"], d.get("responsible_id") and "verantwortlich " + d["responsible_id"], d.get("planned_days") and "%s Personentage" % _num(d["planned_days"]),
+        return " · ".join([d["text"]] + (["Paket: " + d["package"]] if d["package"] else []) + (["Strang: " + d["strand"]] if d.get("strand") else []) + (["bis " + _day(d["due"])] if d["due"] else []) + (["Unteraufgaben: " + ", ".join(d["subtasks"])] if d["subtasks"] else []))
+    extra = [d.get("result") and "Ergebnis: " + d["result"], d.get("strand") and "Strang: " + d["strand"], d.get("responsible_id") and "verantwortlich " + d["responsible_id"], d.get("planned_days") and "%s Personentage" % _num(d["planned_days"]),
              d.get("expenses_cents") and "Sachkosten " + offer.money(d["expenses_cents"]), d.get("optional") and "optional",
              d.get("starts_on") and d.get("ends_on") and "%s bis %s" % (_day(d["starts_on"]), _day(d["ends_on"])), d.get("due_on") and "bis " + _day(d["due_on"])]
     i = d.get("indicator") or {}
@@ -1355,6 +1367,8 @@ def _differences(k, table, row, d):
             continue
         if kind == "person":
             old = k.name_of("person", row[f])
+        elif table == "work_package" and f == "strand":         # stored by id only
+            old = strands.names(k, row["projekt_id"]).get(row["strand_id"], "")
         elif kind.startswith("ref:"):
             old = (_row(k, kind[4:], {"id": row[f]}) or {}).get("name") or ""
         else:
@@ -1362,13 +1376,14 @@ def _differences(k, table, row, d):
         if (old or "") == (v or "") or str(old or "").casefold() == str(v).casefold():
             continue
         out[f] = v
-        show = lambda x: LOG_KINDS.get(x) or RATING.get(x) or {"closed": "erledigt"}.get(x) or STATUS.get(x) or LEVELS.get(x) or (("nein", "ja")[bool(x)] if kind == "bool" else offer.money(x) if f.endswith("_cents") else "") or (_day(x) if kind == "date" else _num(x) if kind == "num" else str(x))
+        show = lambda x: (STRAND_WORDS.get(x) if table == "strand" else None) or LOG_KINDS.get(x) or RATING.get(x) or {"closed": "erledigt"}.get(x) or STATUS.get(x) or LEVELS.get(x) or (("nein", "ja")[bool(x)] if kind == "bool" else offer.money(x) if f.endswith("_cents") else "") or (_day(x) if kind == "date" else _num(x) if kind == "num" else str(x))
         text.append("%s: %s%s" % (FIELD_LABELS.get(f, LABELS.get(kind[4:], f)), _line(show(v), 200), " (bisher %s)" % _line(show(old), 80) if old not in (None, "") else ""))
     return out, " · ".join(text)
 
 
-def _proposed_tasks(L, have):
-    """Tasks from the answer of the AI: a text or {"text", "due", "subtasks"}. Tasks the project already has fall away."""
+def _proposed_tasks(L, have, loose=()):
+    """Tasks from the answer of the AI: a text or {"text", "due", "subtasks"}. Tasks the project already has fall away.
+    loose: open tasks of the project without a package. They may be named once, to put them into one."""
     out = []
     for x in (L if isinstance(L, list) else [])[:20]:
         x = x if isinstance(x, dict) else {"text": x}
@@ -1379,9 +1394,48 @@ def _proposed_tasks(L, have):
         except ValueError:
             due = ""
         subs = [_line(y.get("text") if isinstance(y, dict) else y, 300) for y in (x.get("subtasks") if isinstance(x.get("subtasks"), list) else [])[:20] if isinstance(y, (str, dict))]
-        if len(text) > 1 and text.casefold() not in have:
-            have.add(text.casefold())
-            out.append({"text": text, "due": due, "subtasks": list(dict.fromkeys(y for y in subs if len(y) > 1 and y.casefold() != text.casefold()))})
+        key = text.casefold()
+        if len(text) > 1 and (key not in have or key in loose):
+            have.add(key)
+            if key in loose:
+                loose.discard(key)
+            d = {"text": text, "due": due, "subtasks": list(dict.fromkeys(y for y in subs if len(y) > 1 and y.casefold() != key and y.casefold() not in have))}
+            out.append(dict(d, **{f: _line(x[f], 200) for f in ("strand", "origin") if isinstance(x.get(f), str) and _line(x[f])}))
+    return out
+
+
+CONTRACT_FIELDS = ("ordered_on", "starts_on", "ends_on", "funding_code", "contact_id", "note")          # what the AI may suggest for the main contract
+
+
+def _proposed_contract(k, pid, given):
+    """Dates, funding code and contact of the main contract, one suggestion per field. What is entered already falls away."""
+    now, out = dict(contracts.main(k, pid) or {}), {}
+    now["contact_id"] = (_row(k, "project_plan", {"projekt_id": pid}) or {}).get("contact_id")
+    for f in CONTRACT_FIELDS if isinstance(given, dict) else ():
+        try:
+            v = _check(k, pid, "contract", {f: given[f]})[f] if given.get(f) else None
+        except k.Error:
+            continue                    # unreadable date, unknown person
+        if v and v != now.get(f):
+            out[f] = k.name_of("person", v) if f == "contact_id" else v
+    start, end = out.get("starts_on") or now.get("starts_on"), out.get("ends_on") or now.get("ends_on")
+    if start and end and end < start:
+        out.pop("starts_on", None), out.pop("ends_on", None)
+    return [{f: v} for f, v in out.items()]
+
+
+def _proposed_people(k, pid, L):
+    """People the AI found in the material. Only contacts that exist and are not in the project yet."""
+    out, have = [], set(k.beteiligte(pid))
+    for x in (L if isinstance(L, list) else [])[:40]:
+        try:
+            person = _check(k, pid, "team_member", {"person_id": x.get("name")})["person_id"] if isinstance(x, dict) and x.get("name") else None
+        except k.Error:
+            continue
+        if person and person not in have:
+            have.add(person)
+            d = {"person_id": k.name_of("person", person), "role": _line(x.get("role"), 120) if isinstance(x.get("role"), str) else "", "side": x["side"] if x.get("side") in SIDES else "", "origin": x.get("origin")}
+            out.append({f: v for f, v in d.items() if v})
     return out
 
 
@@ -1456,30 +1510,41 @@ def _store(k, pid, table, target, payload, text, source, place):
     return rid
 
 
-def suggest(k, project, proposal, source="", place=""):
+def suggest(k, project, proposal, source="", place="", loose=(), origins=()):
     """Store the answer of the AI as suggestions. Nothing changes in the plan until somebody accepts them.
     An entry with the name of an existing one becomes a suggestion to change it, with the old value next to the new one.
-    proposal: {"plan": {…}, "milestones": […], "packages": […], "goals": […]}. Unusable parts are left out."""
+    proposal: {"plan": {…}, "milestones": […], "packages": […], "goals": […]}. Unusable parts are left out.
+    loose: texts of open tasks in the notes that have no number yet. origins: titles of the sources an entry may name."""
     pid = project_id(k, project)
+    titles = {_line(x).casefold(): _line(x) for x in origins}
+    where = lambda x: " · ".join(y for y in (place, titles.get(_line(x.pop("origin", "")).casefold())) if y)
     out = []
-    known = {t: {_title(t, r).casefold(): r for r in _rows(k, "SELECT * FROM %s WHERE projekt_id = ? AND deleted IS NULL" % t, pid)} for t in ("milestone", "work_package", "goal", "log_entry")}
+    known = {t: {_title(t, r).casefold(): r for r in _rows(k, "SELECT * FROM %s WHERE projekt_id = ? AND deleted IS NULL" % t, pid)} for t in ("milestone", "work_package", "goal", "log_entry", "strand", "valid_fact")}
     waiting = {(r["target_table"], r["text"]) for r in _rows(k, "SELECT * FROM suggestion WHERE projekt_id = ? AND status = 'open' AND deleted IS NULL", pid)}
     items = [("project_plan", {f: v}) for f, v in (proposal.get("plan") or {}).items() if f in PROPOSED and _line(v)] \
         if isinstance(proposal.get("plan"), dict) else []
-    for t, name in (("milestone", "milestones"), ("work_package", "packages"), ("goal", "goals"), ("log_entry", "log")):
+    items += [("contract", x) for x in _proposed_contract(k, pid, proposal.get("contract"))] + [("team_member", x) for x in _proposed_people(k, pid, proposal.get("people"))]
+    for t, name in (("strand", "strands"), ("milestone", "milestones"), ("work_package", "packages"), ("goal", "goals"), ("log_entry", "log"), ("valid_fact", "facts")):
         items += [(t, x) for x in (proposal.get(name) if isinstance(proposal.get(name), list) else [])[:40] if isinstance(x, dict)]
-    have = {_line(r["text"]).casefold() for r in _rows(k, "SELECT text FROM aufgabe WHERE projekt_id = ? AND status IN ('offen','erledigt')", pid)}
-    items += [("package_task", dict(x, package=_line(p.get("name"), 200))) for t, p in items if t == "work_package" and _line(p.get("name")) for x in _proposed_tasks(p.get("tasks"), have)]
+    free = {_line(x).casefold() for x in loose}
+    have = free | {_line(r["text"]).casefold() for r in _rows(k, "SELECT text FROM aufgabe WHERE projekt_id = ?", pid)}
+    free |= {_line(r["text"]).casefold() for r in _rows(k, "SELECT text FROM aufgabe WHERE projekt_id = ? AND status = 'offen' AND nr NOT IN (SELECT aufgabe_nr FROM package_task)", pid)}
+    free -= {_line(json.loads(r["payload"])["text"]).casefold() for r in _rows(k, "SELECT payload FROM suggestion WHERE projekt_id = ? AND status = 'open' AND deleted IS NULL AND target_table = 'package_task'", pid)}
+    items += [("package_task", dict(x, package=_line(p.get("name"), 200))) for t, p in items if t == "work_package" and _line(p.get("name")) for x in _proposed_tasks(p.get("tasks"), have, free)]
+    items += [("package_task", dict(x, package="")) for x in _proposed_tasks(proposal.get("tasks"), have)]
     items += [("time_entry", x) for x in _proposed_time(k, pid, proposal.get("time"))] + [("measurement", x) for x in _proposed_values(k, pid, proposal.get("values"))]
     given, last = proposal.get("evaluation"), _latest_evaluation(k, pid) or {}
     items += [("evaluation", {f: str(given[f]).strip()[:5000]}) for f in ANSWERS if isinstance(given.get(f), str) and given[f].strip() and given[f].strip() != last.get(f)] if isinstance(given, dict) else []
+    state = str(proposal.get("state") or "").strip()[:4000]
+    items += [("current_state", {"text": state})] if len(state) > 5 else []
     with k.lock, k._tx():
         now_ = contracts.overlay(k, pid, _row(k, "project_plan", {"projekt_id": pid}))
         for t, x in items:
-            if t in ("package_task", "time_entry", "measurement", "evaluation"):
+            origin = where(x)
+            if t in ("package_task", "time_entry", "measurement", "evaluation", "contract", "team_member", "current_state"):
                 text = _suggestion_text(t, x) + (" (ersetzt die bisherige Antwort)" if t == "evaluation" and last.get(next(iter(x))) else "")
                 if (t, text) not in waiting:
-                    out.append(_store(k, pid, t, None, x, text, source, place))
+                    out.append(_store(k, pid, t, None, x, text, source, origin))
                 continue
             d = {}
             for f in TABLES[t]:
@@ -1488,7 +1553,7 @@ def suggest(k, project, proposal, source="", place=""):
                 if TABLES[t][f].startswith("ref:"):
                     d[f] = _line(x[f], 200)
                     continue
-                if f == "status" and x[f] not in (("open", "active", "closed") if t == "log_entry" else ("open", "active", "done")):
+                if f == "status" and x[f] not in (("open", "active", "closed") if t == "log_entry" else ("active", "waiting", "paused", "done") if t == "strand" else ("open", "active", "done")):
                     continue
                 try:
                     v = _check(k, pid, t, {f: x[f]})[f]
@@ -1527,7 +1592,7 @@ def suggest(k, project, proposal, source="", place=""):
                 continue
             if t in known and not target:
                 known[t][title.casefold()] = None       # named twice in the same answer: once is enough
-            out.append(_store(k, pid, t, target and target["id"], d, text, source, place))
+            out.append(_store(k, pid, t, target and target["id"], d, text, source, origin))
     return out
 
 
@@ -1539,7 +1604,7 @@ def suggested_tasks(k, project, ids):
     names |= {_line(json.loads(r["payload"]).get("name")).casefold() for r in rows if r["target_table"] == "work_package"}
     out = {r["id"]: json.loads(r["payload"]) for r in rows if r["target_table"] == "package_task"}
     for d in out.values():
-        if d["package"].casefold() not in names:
+        if d["package"] and d["package"].casefold() not in names:
             raise k.Error("Zuerst das Arbeitspaket „%s“ übernehmen, dann die Aufgaben dazu." % _line(d["package"], 80))
     return out
 
@@ -1567,12 +1632,26 @@ def accept(k, project, ids, tasks=None):
         raise k.Error("Diese Vorschläge gibt es nicht mehr. Bitte neu laden.")
     if len(rows) > 1:                # what is agreed with the client stays a suggestion and does not hold up the rest
         rows = [r for r in rows if not _touches_agreed(k, pid, r)] or rows[:1]
-    rank = {"project_plan": 0, "milestone": 1, "goal": 2, "work_package": 3, "package_task": 4, "time_entry": 5, "log_entry": 6, "measurement": 7, "evaluation": 8}
+    rank = {t: i for i, t in enumerate(("project_plan", "contract", "team_member", "strand", "milestone", "goal", "work_package", "package_task", "time_entry", "log_entry", "measurement", "evaluation", "valid_fact", "current_state"))}
     created = {}
     with k.lock, k._tx():
         e, after = _Edit(k), []
         for r in sorted(rows, key=lambda r: rank.get(r["target_table"], 9)):
             t, d = r["target_table"], json.loads(r["payload"])
+            if t == "current_state":            # the text stands in the project note already, see state_from_note()
+                e.put("suggestion", {"id": r["id"]}, {"status": "accepted"})
+                continue
+            if t == "team_member":
+                if not k.find(d["person_id"], "person")[1]:
+                    raise k.Error("„%s“: Den Kontakt gibt es nicht mehr. Bitte den Vorschlag verwerfen." % _line(d["person_id"], 80))
+                e.put("suggestion", {"id": r["id"]}, {"status": "accepted", "target_id": _put(k, e, pid, t, d)})
+                continue
+            if t == "contract":
+                if "contact_id" in d and not k.find(d["contact_id"], "person")[1]:
+                    raise k.Error("„%s“: Den Kontakt gibt es nicht mehr. Bitte den Vorschlag verwerfen." % _line(d["contact_id"], 80))
+                _ensure_plan(k, e, pid)
+                e.put("suggestion", {"id": r["id"]}, {"status": "accepted", "target_id": _put(k, e, pid, t, d, contracts.ensure(k, e, pid)["id"])})
+                continue
             if t == "time_entry":
                 home = next((x["id"] for x in _rows(k, "SELECT id, name FROM work_package WHERE projekt_id = ? AND deleted IS NULL", pid) if x["name"].casefold() == d["package"].casefold()), None)
                 if not home:
@@ -1600,6 +1679,12 @@ def accept(k, project, ids, tasks=None):
             if t == "package_task":
                 home = next((x["id"] for x in _rows(k, "SELECT id, name FROM work_package WHERE projekt_id = ? AND deleted IS NULL", pid) if x["name"].casefold() == d["package"].casefold()), None)
                 nrs = (tasks or {}).get(r["id"])
+                if nrs and not d["package"]:        # stands in the project note and on the board, without a package
+                    sid = strands.by_name(k, e, pid, d.get("strand"))
+                    for nr in nrs if sid else ():
+                        e.put("task_strand", {"aufgabe_nr": nr}, {"strand_id": sid})
+                    e.put("suggestion", {"id": r["id"]}, {"status": "accepted", "target_id": "A-%d" % nrs[0]})
+                    continue
                 if not home or not nrs:
                     raise k.Error("Zuerst das Arbeitspaket „%s“ übernehmen, dann die Aufgaben dazu." % _line(d["package"], 80))
                 for i, nr in enumerate(nrs):
@@ -1615,7 +1700,8 @@ def accept(k, project, ids, tasks=None):
             gone = r["target_id"] and (_row(k, t, {"id": r["target_id"]}) or {"deleted": 1}).get("deleted")
             if gone:
                 raise k.Error("„%s“: Den Eintrag gibt es nicht mehr. Bitte den Vorschlag verwerfen." % _line(r["text"], 80))
-            rid = _put(k, e, pid, t, d, r["target_id"] if t != "project_plan" else None)
+            same = next((i for i, n in strands.names(k, pid).items() if project_schema.fold_name(n) == project_schema.fold_name(d.get("name"))), None) if t == "strand" and not r["target_id"] else None
+            rid = _put(k, e, pid, t, d, same or (r["target_id"] if t != "project_plan" else None))      # a package accepted before may have created the strand by its name
             if ind:
                 _put(k, e, pid, "indicator", dict(ind, goal_id=rid))
             created[r["id"]] = rid

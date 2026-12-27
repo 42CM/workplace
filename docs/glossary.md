@@ -75,6 +75,8 @@ The rule covers names only. Interface texts are still needed in German and Engli
 | `web/project-actions.js`, `PAGE_ACTIONS` | action row (UI: „Einsprechen“ and the violet buttons) | dictation, AI tasks and undo for each page of a project |
 | `project_log.py` | project log (UI: „Logbuch“, „Verlauf“) | readable history of a project, computed from the change log and `log_entry` |
 | `PLAN_DRAFTS` | draft (UI: „Pakete vorschlagen“, „Lücken suchen“ …) | what the AI prepares for one page of the project, always as suggestions |
+| `project_fill.py`, `fill` | fill (UI: „Aus Notizen füllen“) | what the vault already says about a project becomes suggestions for its fields |
+| `origin` | source of a suggestion (UI: small line below it) | title of the note or document the AI took an entry from |
 | `goal`, `indicator`, `measurement` | goal (UI: „Ziel“), indicator („Messgröße“), measurement („Messwert“) | what should be achieved, how it is measured, and the measured values |
 | `baseline`, `target`, `planned_days` | baseline (UI: „Ausgangswert“), target („Zielwert“), person-days („Personentage“) | fields of indicator and work package |
 | `objective` | goal of the project (UI: „Ziel des Projekts“) | the one sentence shared by the plan and the pin board |

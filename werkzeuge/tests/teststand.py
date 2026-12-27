@@ -88,10 +88,22 @@ if "ordnest einzelne Zeilen aus Arbeitsnotizen" in auftrag:      # Zeitreise: Nu
     print(json.dumps([{"nr": z["nr"], "muster": "fork", "titel": "Testmoment statt Zufall", "gewicht": 3} for z in Z if "Testmoment" in z["text"]])); sys.exit(0)
 if "Gedankenspiel zu einer früheren Entscheidung" in auftrag:
     print("Du hättest auch den anderen Weg nehmen können. Was davon wäre heute noch nützlich?"); sys.exit(0)
-if "überträgst eine gesprochene Beschreibung in einen Projektplan" in auftrag:      # Projektmanagement: fester Vorschlag, „Fertig: <Paket>“ meldet ein vorhandenes Paket fertig
-    text = auftrag.split("<<<TEXT")[-1].split("TEXT>>>")[0]
+if "in einen Projektplan. Das Projekt heißt" in auftrag:      # Projektmanagement: fester Vorschlag, „Fertig: <Paket>“ meldet ein vorhandenes Paket fertig
+    stoff = auftrag.split("<<<TEXT")[-1].split("TEXT>>>")[0]
+    text = (auftrag.split("## Auftrag")[1].split("## Regeln")[0] if "## Auftrag" in auftrag else "") + stoff
     m = re.search(r"Fertig: (.+)", text)
-    if "Entwürfe für alle Felder von „evaluation“" in text:
+    if "Übertrage den Bestand" in text:         # Bestand aus dem Vault: nur mit dem, was im Material steht
+        offen = re.findall("(?m)^- (.+?)(?: [(]bis [^)]*[)])?$", stoff.split("### Offene Aufgaben")[1].split("### ")[0]) if "### Offene Aufgaben" in stoff else []
+        konzept = next((t for t in re.findall("(?m)^### (.+)$", stoff) if "Konzept" in t), "Projektnotiz")
+        P = {"plan": {"background": "Der Bestand steht in Notizen."}, "contract": {"ordered_on": "2026-11-02", "starts_on": "2026-12-01", "ends_on": "2027-06-30", "contact": "Erika Musterfrau", "funding_code": "BSP-1"},
+             "strands": [{"name": "Technik", "role": "lead", "status": "active", "origin": "Projektnotiz"}, {"name": "Beteiligung", "status": "waiting"}],
+             "people": [{"name": "Erika Musterfrau", "role": "Auftraggeberin", "side": "client"}, {"name": "Niemand Bekannt"}],
+             "milestones": [{"name": "Betrieb beginnt", "due_on": "2027-03-31", "origin": "Projektnotiz"}],
+             "packages": [{"name": "Datenkatalog aufbauen", "strand": "Technik", "result": "Katalog mit allen Quellen", "origin": konzept, "tasks": offen[:2]}, {"name": "Fachbereiche einbinden", "strand": "Beteiligung", "origin": "Erfundene Quelle"}],
+             "tasks": [{"text": "Raum für den Auftakt buchen", "strand": "Beteiligung", "origin": "Projektnotiz"}] + ([{"text": offen[-1]}] if offen else []),
+             "facts": [{"kind": "decision", "text": "Pilot mit drei Fachbereichen", "origin": "Projektnotiz"}], "log": [{"kind": "question", "text": "Wer betreibt die Plattform?"}],
+             "goals": [{"text": "Alle Quellen sind auffindbar"}], "state": "Der Pilot läuft mit drei Fachbereichen.", "time": [{"package": "Datenkatalog aufbauen", "days": 1}]}
+    elif "Entwürfe für alle Felder von „evaluation“" in text:
         P = {"evaluation": {"goal_answer": "Der Leitfaden liegt vor.", "lasting_answer": "Der Leitfaden bleibt in Gebrauch."}}
     elif "höchstens fünf Lücken" in text:
         P = {"log": [{"kind": "question", "text": "Wer pflegt den Leitfaden nach dem Projekt?", "action": "Zuständigkeit klären"}]}
