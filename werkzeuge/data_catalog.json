@@ -1,7 +1,7 @@
 {
  "about": "Datenkatalog von work/place: jede Angabe mit Bedeutung und einzigem Ort. Geprüft von werkzeuge/catalog_check.py. Änderungen nur mit Freigabe des Inhabers.",
  "baseline": {"version": "2.6.0", "fields": 498},
- "approval": {"date": "2026-12-27", "what": "Inhaber am 27.12.2026: Auf die Frage „Darf die neue Seite ‚Heute‘ in main, und der Fokus-Satz aus dem Datenkatalog?“ hat er „Ja, beides“ gewählt. focus und focus_ref entfallen, focus_off heißt „von Hand abgehakte Vorbereitungen“.", "fingerprint": "77bd3252b9e9c979"},
+ "approval": {"date": "2026-12-27", "what": "Datenkatalog für 2.6.0 (Projekte und Kontakte) freigegeben vom Inhaber am 27.12.2026", "fingerprint": "ad40eaf02153caeb"},
  "tables": {
   "absence": {
    "name": "Abwesenheit",
