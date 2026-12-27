@@ -486,6 +486,28 @@ class Kontakte(unittest.TestCase):
         self.assertFalse(k.protokoll(1)[0]["geht"])
         self.assertEqual((k.db.execute("PRAGMA foreign_key_check").fetchall(), k.db.execute("PRAGMA integrity_check").fetchone()[0]), ([], "ok"))
 
+    def test_deleting_a_person_leaves_everybody_else_alone(self):
+        """A surname, a central number or an info@ address belongs to others as well: only what means this person alone is replaced."""
+        k, both = self.k, {"email": "info@example.org", "telefon": "Zentrale 00 11"}
+        k.save("organisation", dict(both, name="Mustermann GmbH", art="kunde"))
+        k.save("person", dict(both, name="Alex Mustermann"))
+        k.save("person", {"name": "Kim Mustermann-Beispiel", "email": "b-kim@example.org"})
+        rid = k.save("person", dict(both, name="Kim Mustermann", alias=["Mustermann", "K. Mustermann"]))
+        pid = k.save("projekt", {"name": "Coaching Kim Mustermann", "kunde": "Mustermann GmbH", "beteiligte": ["Kim Mustermann"]})
+        note = pp.save(k, pid, "log_entry", {"kind": "decision", "text": "Kim Mustermann und K. Mustermann klären es mit Kim Mustermann-Beispiel und Mustermann, Anruf Zentrale 00 11"})
+        got = privacy.forget(k, rid)
+        for typ, name in (("organisation", "Mustermann GmbH"), ("person", "Alex Mustermann")):
+            r = k.find(name, typ)[1]
+            self.assertEqual((r["name"], r["email"], r["telefon"]), (name, both["email"], both["telefon"]))
+        self.assertEqual(k.find("Kim Mustermann-Beispiel", "person")[1]["email"], "b-kim@example.org")
+        self.assertEqual(k.get("projekt", pid)["name"], "Coaching Kim Mustermann")       # the name of a folder
+        text = k.db.execute("SELECT text FROM log_entry WHERE id = ?", (note if isinstance(note, str) else note["id"],)).fetchone()[0]
+        self.assertEqual(text, "{0} und {0} klären es mit Kim Mustermann-Beispiel und Mustermann, Anruf Zentrale 00 11".format(got["new"]))
+        self.assertEqual(got["unsure"], ["Mustermann"])
+        self.assertGreater(got["places"], 0)
+        self.assertEqual(got["kept"], ["Coaching Kim Mustermann"])
+        self.assertEqual(privacy.replace(got["find"], got["new"], {"a": ["Mustermann GmbH", "Frage an Kim Mustermann"]}), {"a": ["Mustermann GmbH", "Frage an " + got["new"]]})
+
     def test_project_with_booked_hours_stays(self):
         pid = self.k.save("projekt", {"name": "Projekt Beispiel", "kunde": "Stadt Musterstadt"})
         pack = pp.save(self.k, pid, "work_package", {"name": "Analyse"})

@@ -15,14 +15,38 @@ OUTSIDE = {"aufgabe": None, "spiegel": None, "termin": ("titel", "ort", "kal_key
 NAME = "Gelöschte Person"
 
 
-def _words(p, aliases):
-    """What identifies the person, the longest first, so that no half of a name stays."""
-    return sorted({x.strip() for x in [p["name"], p["email"], p["telefon"], *aliases] if len((x or "").strip()) >= 5}, key=len, reverse=True)
+class Finder:
+    """Finds words as a whole, but not inside a longer name that belongs to somebody else ("Mustermann" in "Mustermann GmbH")."""
+
+    def __init__(self, words, others=()):
+        words = sorted(words, key=len, reverse=True)
+        low = [w.casefold() for w in words]
+        longer = sorted({o for o in others if any(w in o.casefold() for w in low)}, key=len, reverse=True)
+        one = lambda w: (r"(?<![\w.+@-])%s(?![\w@]|[.-]\w)" if re.search(r"[@\d]", w) else r"(?<!\w)%s(?!\w)") % re.escape(w)      # address and number: no part of a longer one
+        self.words = words
+        self.find = re.compile("(%s)|(?:%s)" % ("|".join(one(o) for o in longer) or "(?!)", "|".join(one(w) for w in words) or "(?!)"), re.I)
+
+    def sub(self, new, x):
+        return self.find.sub(lambda m: m[0] if m[1] is not None else new, x)
+
+    def search(self, x):
+        return any(m[1] is None for m in self.find.finditer(x))
 
 
-def pattern(words):
-    """Finds the words as a whole. In stored JSON letters like ü may be written as \\u00fc, but this app never writes them that way."""
-    return re.compile("|".join(r"(?<!\w)%s(?!\w)" % re.escape(w) for w in words), re.I)
+def _words(k, p, aliases):
+    """(words, unsure, others). words mean only this person: the full name, further names of several parts, address and number, as long as no
+    other contact has the same. unsure may mean somebody else as well and is only counted. others: the names of all other entries."""
+    rid = p["id"]
+    names = {x.strip() for x in [p["name"], *aliases] if len((x or "").strip()) >= 3}
+    known, rest = {x.casefold() for x in names}, []
+    same = [p]                                           # and the entries that were merged into this one
+    for r in k.db.execute("SELECT name, email, telefon, geloescht FROM person WHERE id <> ? UNION ALL SELECT name, email, telefon, NULL FROM organisation", (rid,)):
+        (same if r["geloescht"] and r["name"].casefold() in known else rest).append(r)
+    others = {r["name"] for r in rest} | {r[0] for r in k.db.execute("SELECT name FROM projekt UNION SELECT name FROM alias WHERE ref_id <> ?", (rid,))}
+    taken = {str(x).strip().casefold() for r in rest for x in (r["name"], r["email"], r["telefon"]) if x} | {o.strip().casefold() for o in others}
+    direct = {x.strip() for r in same for x in (r["email"], r["telefon"]) if len((x or "").strip()) >= 5}
+    words = {x for x in names if len(x.split()) > 1 and x.casefold() not in taken} | {x for x in direct if x.casefold() not in taken}
+    return words, names - words, others
 
 
 def replace(find, new, x):
@@ -42,15 +66,18 @@ def _columns(k, table):
 
 
 def forget(k, rid):
-    """Returns {"name", "new", "words", "frozen"}: the replaced name, what stands there now, all replaced words, and how many issued documents keep it, because the database refuses to change them."""
+    """Returns {"name", "new", "find", "frozen", "unsure", "places", "kept"}: the replaced name, what stands there now, the Finder, how many issued documents
+    keep the name, because the database refuses to change them, and the names that stayed, because they may mean somebody else, with their number of places.
+    kept: projects and organisations that carry the full name, because their folders and files are called like that."""
     p = k.get("person", rid)
     if not p:
         raise k.Error("Person nicht gefunden")
     open_work = [n for a, n in k.users("person", rid) if a == "Arbeitspaket"]
     if open_work:
         raise k.Error("„%s“ ist noch für offene Arbeitspakete verantwortlich: %s. Bitte sie zuerst im Fenster „Projektmanagement“ jemand anderem geben." % (p["name"], ", ".join("„%s“" % n for n in open_work[:6])))
-    words, new = _words(p, k.aliases(rid)), "%s %d" % (NAME, p["nr"])
-    find, now = pattern(words), dt.datetime.now().isoformat(timespec="seconds")
+    words, unsure, others = _words(k, p, k.aliases(rid))
+    new, find, maybe, own = "%s %d" % (NAME, p["nr"]), Finder(words, others), Finder(unsure, others), Finder(words | unsure)
+    now = dt.datetime.now().isoformat(timespec="seconds")
     k.db.execute("PRAGMA secure_delete = ON")            # overwrites the old bytes in the file as well
     with k.lock, k._tx():
         for t in ("alias", "zugehoerig", "teilnahme", "absence"):
@@ -59,12 +86,15 @@ def forget(k, rid):
         k.db.execute("UPDATE person SET name = ?, email = '', telefon = '', notiz = '', status = 'ehemalig', geloescht = coalesce(geloescht, ?), geaendert = ? WHERE id = ?", (new, now, now, rid))
         # the log of the person itself, and merging with another entry, hold every field: only the line stays
         k.db.execute("UPDATE protokoll SET vorher = NULL, nachher = NULL, zurueck = coalesce(zurueck, ?) WHERE typ = 'person' AND (ref_id = ? OR (aktion = 'zusammengeführt' AND instr(vorher, ?) > 0))", (now, rid, rid))
-        frozen = 0
+        for r in k.db.execute("SELECT nr, text FROM protokoll WHERE typ = 'person' AND ref_id = ?", (rid,)).fetchall():
+            k.db.execute("UPDATE protokoll SET text = ? WHERE nr = ?", (own.sub(new, r["text"] or ""), r["nr"]))
+        frozen = places = 0
         for t in [r[0] for r in k.db.execute("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'").fetchall()]:
             cols = _columns(k, t)
             if not cols:
                 continue
             for r in k.db.execute("SELECT rowid AS rowid_, %s FROM %s" % (", ".join(cols), t)).fetchall():
+                places += sum(1 for c in cols if r[c] and unsure and maybe.search(r[c]))
                 hit = {c: r[c] for c in cols if r[c] and find.search(r[c])}
                 if not hit:
                     continue
@@ -73,7 +103,8 @@ def forget(k, rid):
                 except sqlite3.IntegrityError:          # issued or agreed
                     frozen += t in ("document_version", "invoice")
         k._log("person", rid, P.FINAL[2], "Daten einer Person endgültig gelöscht", None, None)
-    return {"name": p["name"], "new": new, "words": words, "frozen": frozen}
+    return {"name": p["name"], "new": new, "find": find, "frozen": frozen, "unsure": sorted(unsure), "places": places,
+            "kept": sorted({r[0] for r in k.db.execute("SELECT name FROM projekt WHERE geloescht IS NULL UNION SELECT name FROM organisation WHERE geloescht IS NULL") if Finder(words).search(r[0])})}
 
 
 def _clean(find, new, x):

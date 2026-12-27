@@ -150,6 +150,26 @@ def values():
             pass
 
 
+def two_states():
+    """The same sentence in the log and in the old list "what counts now", with different states: one state is left, and the report names it."""
+    def fill(db):
+        sample(db)
+        log = lambda n, kind, text, status: put(db, "log_entry", id="log-%d" % n, projekt_id="prj-1", number=n, kind=kind, text=text, recorded_on="2026-11-05", status=status, created=NOW)
+        fact = lambda n, kind, text, end=None: put(db, "valid_fact", id="fac-%d" % n, projekt_id="prj-1", kind=kind, text=text, position=n, ended_on=end, created=NOW)
+        log(11, "question", "Wer zahlt den Raum?", "closed"), fact(11, "question", "Wer zahlt den Raum?")
+        log(12, "question", "Wer lädt ein?", "open"), fact(12, "question", "Wer lädt ein?", "2026-11-28")
+        log(13, "decision", "Der Dialog beginnt im Mai", "open"), fact(13, "decision", "Der Dialog beginnt im Mai")
+        log(14, "question", "Wer schreibt mit?", "active"), fact(14, "question", "Wer schreibt mit?")
+        db.execute("UPDATE log_entry SET confirmed_on = '2026-11-20' WHERE id = 'log-11'")
+        put(db, "contract_duty", id="dut-1", contract_id="con-1", text="Protokoll liefern", owner_id="per-1", due_on="2026-12-15", created=NOW)
+    with folder(fill) as d, K.Kern(d) as k:
+        got = [tuple(r) for r in k.db.execute("SELECT id, status, ended_on FROM log_entry WHERE number > 10 AND id LIKE 'log-%' ORDER BY number")]
+        assert got == [("log-11", "open", None), ("log-12", "closed", "2026-11-28"), ("log-13", "closed", None), ("log-14", "active", None)], got
+        left = [str(x["value"]) for x in upgrade.note(k.db)["left"]]
+        assert [x in left for x in ("Wer zahlt den Raum?", "Wer lädt ein?", "Der Dialog beginnt im Mai", "Wer schreibt mit?")] == [True, True, True, False], left
+        assert any(x.startswith("Protokoll liefern, zuständig ") and x.endswith("bis 2026-12-15") for x in left), left
+
+
 def same_shape():
     """A moved database has the same tables, columns and rules as a new one, whichever version it comes from. A second start does nothing."""
     new = sqlite3.connect(":memory:", isolation_level=None)
@@ -255,7 +275,7 @@ def old_words():
         assert len(S.cases(k)) == 1
 
 
-CASES = (values, same_shape, way_back, old_words)
+CASES = (values, two_states, same_shape, way_back, old_words)
 
 
 if __name__ == "__main__":

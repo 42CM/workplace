@@ -6776,7 +6776,7 @@ def person_forget(cfg, vault, rid):
                 f.unlink()
         return {"ok": True}
     workplace.kern_write(vault, cfg, act, "Daten einer Person endgültig gelöscht")
-    find = privacy.pattern(done["words"])
+    find = done["find"]
 
     def forget_in_state(st):
         new = privacy.replace(find, done["new"], dict(st))
@@ -6785,7 +6785,7 @@ def person_forget(cfg, vault, rid):
     state_update(forget_in_state)
     skip = vault / neu.trash_rel(cfg)
     notes = [f for f in vault.rglob("*.md") if not c.inside(skip, f) and find.search(K.read_text(f) or "")]
-    return {"ok": True, "new": done["new"], "documents": done["frozen"], "notes": len(notes), "paths": [f.relative_to(vault).as_posix() for f in notes[:12]]}
+    return {"ok": True, "new": done["new"], "documents": done["frozen"], "unsure": done["unsure"] if done["places"] else [], "places": done["places"], "kept": done["kept"], "notes": len(notes), "paths": [f.relative_to(vault).as_posix() for f in notes[:12]]}
 
 
 def kern_status(cfg):

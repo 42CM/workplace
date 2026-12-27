@@ -561,6 +561,12 @@ def log(db, rep):
         if twin and not f["deleted"]:
             db.execute("UPDATE log_entry SET strand_id = coalesce(strand_id, ?), ended_on = coalesce(ended_on, ?), position = ?, source = CASE WHEN source = '' THEN ? ELSE source END WHERE id = ?",
                        (f["strand_id"], f["ended_on"], f["position"], f["source"], twin["id"]))
+            # the list "what counts now" was the more exact of the two: its state decides, and the report names the difference
+            state = "closed" if f["ended_on"] or kind != "question" else "open"
+            if (twin["status"] == "closed") != (state == "closed"):
+                db.execute("UPDATE log_entry SET status = ?, confirmed_on = CASE WHEN ? = 'open' THEN NULL ELSE confirmed_on END WHERE id = ?", (state, state, twin["id"]))
+                rep["left"].append({"what": "Eintrag im Logbuch war %s, nach „Was jetzt gilt“ %s" % (("erledigt", "ist er offen") if state == "open" else ("offen", "ist er abgeschlossen")),
+                                    "of": one(db, "SELECT name FROM projekt WHERE id = ?", f["projekt_id"]), "value": twin["text"]})
             rep["double"]["decision"] += 1
             continue
         n = (one(db, "SELECT max(number) FROM log_entry WHERE projekt_id = ?", f["projekt_id"]) or 0) + 1
@@ -573,7 +579,7 @@ def log(db, rep):
         if x["kind"] == "decision" and x["confirmed_on"]:
             db.execute("UPDATE log_entry SET recorded_on = ? WHERE id = ?", (x["confirmed_on"], x["id"]))
         elif x["kind"] != "change" and x["confirmed_on"]:
-            db.execute("UPDATE log_entry SET ended_on = coalesce(ended_on, ?) WHERE id = ?", (x["confirmed_on"], x["id"]))
+            db.execute("UPDATE log_entry SET ended_on = coalesce(ended_on, ?), status = 'closed' WHERE id = ?", (x["confirmed_on"], x["id"]))
         if x["kind"] == "change" and x["confirmed_on"]:   # its package is in the plan already: the log says what was agreed
             db.execute("UPDATE log_entry SET text = text || ? WHERE id = ?", (" (%sbestätigt am %s)" % (extra + ", " if extra else "", ".".join(reversed(x["confirmed_on"].split("-")))), x["id"]))
         elif extra and x["kind"] == "change" and not x["deleted"]:
@@ -669,8 +675,8 @@ def foundation(db):
     log(db, rep)
     plan(db, rep)
     packages(db, rep)
-    for r in rows(db, "SELECT d.text, p.name FROM contract_duty d JOIN contract c ON c.id = d.contract_id JOIN projekt p ON p.id = c.projekt_id"):
-        rep["left"].append({"what": "Pflicht aus einem Auftrag", "of": r["name"], "value": r["text"]})
+    for r in rows(db, "SELECT d.text, d.due_on, d.done_on, o.name AS owner, p.name FROM contract_duty d JOIN contract c ON c.id = d.contract_id JOIN projekt p ON p.id = c.projekt_id LEFT JOIN person o ON o.id = d.owner_id"):
+        rep["left"].append({"what": "Pflicht aus einem Auftrag", "of": r["name"], "value": ", ".join([r["text"]] + [w + str(v) for w, v in (("zuständig ", r["owner"]), ("bis ", r["due_on"]), ("erledigt am ", r["done_on"])) if v])})
     db.execute("DROP TABLE contract_duty")
     after = _numbers(db)
     checks = [(t, n, after[t]) for t, n in before.items()] + [

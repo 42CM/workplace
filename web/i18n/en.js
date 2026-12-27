@@ -8593,6 +8593,8 @@ window.I18N.en = {
 },
 "rx": [
 ["Daten von (.+) endgültig löschen\\?", "Delete the data of $1 for good?"],
+["Projekte und Organisationen mit diesem Namen heißen weiter so: (.+)\\. Du kannst sie selbst umbenennen\\.", "Projects and organisations with this name keep it: $1. You can rename them yourself."],
+["Nicht ersetzt wurde „(.+)“, weil auch jemand anderes gemeint sein kann\\. Stellen in der Datenbank: (\\d+)\\.", "“$1” was not replaced because it may mean somebody else. Places in the database: $2."],
 ["In der Datenbank steht jetzt „(.+)“\\.", "The database now shows “$1”."],
 ["gilt seit (.+)", "applies since $1"],
 ["galt bis (.+)", "applied until $1"],
