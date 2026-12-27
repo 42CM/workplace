@@ -5,10 +5,7 @@ typ: veranstaltungen
 
 # Veranstaltungen: Messen, Kongresse, Netzwerktreffen
 
-Deine Merkliste für externe Events. work/place zeigt sie unter **Events**, liest zusätzlich die Feeds unten ein und gleicht alles mit deinem Kalender ab.
-
-- **Von / Bis:** `JJJJ-MM-TT`. Steht der Tag noch nicht fest, reicht `JJJJ-MM`.
-- **Status:** `vortrag` · `dabei` · `geplant` · `interessant` · `nein` (ausblenden) · leer
+Deine Merkliste für externe Events zum Nachlesen. Eintragen und ändern geht in work/place unter **Events**. Zusätzlich liest work/place die Feeds unten ein und gleicht alles mit deinem Kalender ab.
 
 ## Veranstaltungen
 

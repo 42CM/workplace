@@ -73,6 +73,7 @@ import upgrade
 import project_status
 import privacy
 import project_reports
+import task_match
 import task_split
 import secrets
 import social
@@ -637,6 +638,7 @@ def build_ui():
         traceback.print_exc()
     if cfg.get("vault_path") and Path(cfg["vault_path"]).is_dir():
         note_tasks(cfg)
+        _notes["match"] = workplace.kern_read(Path(cfg["vault_path"]), lambda k: task_match.count(k, _notes["rows"])) if workplace.kern_on(Path(cfg["vault_path"])) else 0
         notes_from_db(cfg)
     d = c.build_data(cfg)
     if d.get("error"):
@@ -988,7 +990,7 @@ def vault_sig(vault: Path):
     return (n, tot, mx, namen, kal)
 
 
-_notes = {"sig": None, "again": 0.0, "diff": []}       # diff: Zeilen, die etwas anderes sagen als ihre Aufgabe
+_notes = {"sig": None, "again": 0.0, "diff": [], "rows": [], "match": 0}       # diff: Zeilen, die etwas anderes sagen als ihre Aufgabe, rows: Zeilen mit Nummer, match: Zahl der Vorschläge aus task_match
 _notes_lock = threading.Lock()
 
 
@@ -1012,6 +1014,7 @@ def note_tasks(cfg, force=False):
                 _notes["diff"] = tasks_note.differences(k, rows)
             if old is not None:
                 state_update(lambda st: st.__setitem__("kanban", {"cols": (st.get("kanban") or {}).get("cols") or []}))
+            _notes["rows"] = [t for t in rows if t["tid"]]
             waiting = any(t["open"] and not t["tid"] for t in rows)
             _notes.update(sig=(str(vault), vault_sig(vault)), again=time.time() + tasks_note.QUIET + 2 if waiting else 0.0)
             if r["new"]:
@@ -1019,6 +1022,27 @@ def note_tasks(cfg, force=False):
         except Exception as ex:
             traceback.print_exc()
             akt_log("Aufgaben aus den Notizen: %s" % str(ex)[:120], "fehler")
+
+
+def task_match_act(cfg, req):
+    """Aufgaben ohne Projekt und doppelte Aufgaben: ansehen, bestätigen oder ablehnen."""
+    vault, op = Path(cfg["vault_path"]), str(req.get("op") or "")
+    out = {}
+    if op == "assign":
+        items = [(str(x.get("tid")), str(x.get("project") or "")) for x in req.get("items") or [] if isinstance(x, dict)][:1000]
+
+        def run(k):
+            for tid, pid in items:
+                if not pid:
+                    task_match.refuse(k, tid)
+            return task_match.assign(vault, cfg, k, [x for x in items if x[1]])
+        out["undo"] = task_db(cfg, run)
+    elif op == "merge":
+        out["undo"] = task_db(cfg, lambda k: task_match.merge(vault, cfg, k, str(req.get("keep")), str(req.get("drop"))))
+    elif op == "different":
+        task_db(cfg, lambda k: task_match.refuse(k, str(req.get("drop")), same_as=str(req.get("keep"))))
+    note_tasks(cfg)
+    return dict(out, **workplace.kern_read(vault, lambda k: task_match.view(k, _notes["rows"])))
 
 
 def notes_from_db(cfg):
@@ -1513,7 +1537,7 @@ def routine_prompt(name):
     if c.WORKPLACE:                     # own versions in the data folder may still name the old file
         tpl = tpl.replace("`%s`" % workplace.INST_FILE(), vals["KONTAKTE"])
     if name in task_split.JOBS:         # hier und nicht in der Datei, damit es auch für eigene Versionen im Datenordner gilt
-        tpl = tpl.rstrip() + task_split.RULE + (task_split.RULE_PROMISES % {"dir": vals["BRIEFINGS"]} if name == "morgenbriefing" else "")
+        tpl = tpl.rstrip() + task_split.RULE + (task_split.RULE_PROMISES % {"dir": vals["BRIEFINGS"]} if name == "morgenbriefing" else task_split.RULE_STATE)
     if name == "beitraege":
         tpl = tpl.rstrip() + BT_RULE % {"new": bt_new_rel(), "list": bt_rel()}
     if name in workplace.HEAD_JOBS and c.WORKPLACE:
@@ -6620,23 +6644,7 @@ def task_form(cfg, tid, data):
         old = tasks.get(k, tid) if tid else None
         if tid and not old:
             raise c.Conflict("Aufgabe nicht gefunden: %s" % tid)
-        out = {f: s(f) for f in ("text", "frist", "geplant", "status") if f in data}
-        if "projekt" in data:
-            p = k.find(s("projekt"), "projekt")[1] if s("projekt") else None
-            if s("projekt") and not p:
-                raise c.Conflict("Projekt nicht gefunden: " + s("projekt"))
-            out["projekt_id"] = p and p["id"]
-        folk = {}
-        for f, role in (("macht", "does"), ("bekommt", "gets"), ("betrifft", "about")):
-            if f in data:
-                folk[role] = []
-                for n in K.as_list(data[f]):
-                    p = k.find(str(n), "person")[1]
-                    if not p:
-                        raise c.Conflict("Person nicht gefunden: %s. Lege sie zuerst an." % n)
-                    folk[role].append(p["id"])
-        if folk:
-            out["people"] = folk
+        out = tasks.from_names(k, data)
         col = s("spalte")
         if col and (not old or col != tasks.column(old, cols, today)):
             out.update(tasks.to_column(dict(old or {"geplant": "", "frist": ""}, **{f: v for f, v in out.items() if f in ("geplant", "frist")}), col, cols, today))
@@ -8581,7 +8589,7 @@ class Handler(c.Handler):
                 if data is None:
                     return self.send(500, json.dumps({"error": _ui["error"] or "Daten nicht verfügbar"}, ensure_ascii=False))
                 CFG = load_cfg(); A = CFG["app"]; ST = named_state(Path(CFG.get("vault_path") or ""))
-                return self.send(200, json.dumps(dict(data, eingang=inbox_jetzt(data), aufr={"diff": len(_notes["diff"])}, ver=_ui.get("have", 0), built_at=int(_ui.get("built", 0) * 1000), ampel=ampel(), workday=[CFG.get("workday_start", 8), CFG.get("workday_end", 18)], app=dict({k: A[k] for k in ("prep_evening", "prep_auto", "claude_target", "user_name", "user_role", "doc_hint_pptx", "doc_hint_docx", "avatar", "avatar_anim", "avatar_every", "avatar_eyes", "avatar_icon", "avatar_me", "photo_anim", "photo_ring", "setup_done", "energy", "theme", "theme_dark", "theme_farben", "lang", "stamm_web", "logo_anim")}, web_filled=ST.get("web_filled", {}), lang_eff=ui_lang(A), photo=(DATA_DIR / "profilbild.jpg").exists(), photo_rand=(DATA_DIR / "profilbild-rand.jpg").exists(), face=(DATA_DIR / "gesicht.png").exists(), logo=firmenlogo_stand(), setup_needed=setup_needed(), release_notes=release_notes_pending(), ws=ws_badge(CFG), beispiel=beispiel_info(CFG), open_with=open_with(CFG), obsidian=obsidian_installed(), lunch=A.get("lunch", ""), kunde_status=ST.get("kunde_status", {}), kunde_wv={k: v for k, v in ST.get("kunde_wv", {}).items() if v > dt.date.today().isoformat()}, workplace=c.WORKPLACE, company=A.get("company", ""), kanban=kanban_get(), wp_recent=[n for n in ST.get("wp_recent", []) if n in {p["name"] for p in workplace.project_list(data)}][:5], ft=FILE_TOKEN)), ensure_ascii=False))
+                return self.send(200, json.dumps(dict(data, eingang=inbox_jetzt(data), aufr={"diff": len(_notes["diff"]), "match": _notes["match"]}, ver=_ui.get("have", 0), built_at=int(_ui.get("built", 0) * 1000), ampel=ampel(), workday=[CFG.get("workday_start", 8), CFG.get("workday_end", 18)], app=dict({k: A[k] for k in ("prep_evening", "prep_auto", "claude_target", "user_name", "user_role", "doc_hint_pptx", "doc_hint_docx", "avatar", "avatar_anim", "avatar_every", "avatar_eyes", "avatar_icon", "avatar_me", "photo_anim", "photo_ring", "setup_done", "energy", "theme", "theme_dark", "theme_farben", "lang", "stamm_web", "logo_anim")}, web_filled=ST.get("web_filled", {}), lang_eff=ui_lang(A), photo=(DATA_DIR / "profilbild.jpg").exists(), photo_rand=(DATA_DIR / "profilbild-rand.jpg").exists(), face=(DATA_DIR / "gesicht.png").exists(), logo=firmenlogo_stand(), setup_needed=setup_needed(), release_notes=release_notes_pending(), ws=ws_badge(CFG), beispiel=beispiel_info(CFG), open_with=open_with(CFG), obsidian=obsidian_installed(), lunch=A.get("lunch", ""), kunde_status=ST.get("kunde_status", {}), kunde_wv={k: v for k, v in ST.get("kunde_wv", {}).items() if v > dt.date.today().isoformat()}, workplace=c.WORKPLACE, company=A.get("company", ""), kanban=kanban_get(), wp_recent=[n for n in ST.get("wp_recent", []) if n in {p["name"] for p in workplace.project_list(data)}][:5], ft=FILE_TOKEN)), ensure_ascii=False))
             if path == "/api/float":
                 return self.send(200, json.dumps(float_data(), ensure_ascii=False))
             if path == "/api/status":
@@ -9111,6 +9119,8 @@ class Handler(c.Handler):
                         raise c.Conflict("Unbekannte Aktion")
                     evidence_act(vault, req["op"], lambda x: str(req.get(x) or ""), req, req.get("data") if isinstance(req.get("data"), dict) else {})
                 return ok(contracts_overview(load_cfg(), req))
+            if path == "/api/v3/tasks/match":    # Aufgaben ohne Projekt, vielleicht doppelte Aufgaben
+                return ok(task_match_act(load_cfg(), req))
             if path == "/api/v3/check/fix":  # Einstellungen › Datenbank › Prüfung: einen Fund beheben
                 return ok(check_fix(load_cfg(), req))
             if path == "/api/v3/picture":    # Fenster „Projektbild“

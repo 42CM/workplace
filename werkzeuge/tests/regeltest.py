@@ -48,7 +48,10 @@ import topics  # noqa: E402
 import unterwegs  # noqa: E402
 import vorlagen  # noqa: E402
 import vorschlag  # noqa: E402
+import task_match  # noqa: E402
 import workplace  # noqa: E402
+
+server.ui_refresh_soon = lambda: None          # no page is built in the background, it would load a configuration in the middle of a test
 
 A, B, T = "Projekte/Stadt Musterstadt/Strategie", "Projekte/Landkreis Beispiel/Leitbild", "Tage/2026/2026-12"
 CFG = {"app": {}}
@@ -2782,6 +2785,77 @@ class ReleaseNotes(unittest.TestCase):
         en = (root / "web" / "i18n" / "en.js").read_text(encoding="utf-8")
         self.assertEqual([x for x in L[0]["intro"] + L[0]["items"] if json.dumps(x, ensure_ascii=False) + ":" not in en], [], "Neuerung ohne Übersetzung in en.js")
 
+
+
+class TaskMatch(Basis):
+    """2.7.0: Projekt für Aufgaben ohne Projekt vorschlagen, doppelte Aufgaben finden."""
+    def setUp(self):
+        super().setUp()
+        self.k = K.Kern(self.v, create=True)
+        self.addCleanup(self.k.close)
+        for n in ("Stadt Musterstadt", "Landkreis Beispiel"):
+            self.k.save("organisation", {"name": n, "art": "kunde"})
+        self.p = {n: self.k.save("projekt", {"name": n, "kunde": o}) for n, o in (("Datenplattform", "Stadt Musterstadt"), ("Leitbild", "Landkreis Beispiel"))}
+        self.k.save("person", {"name": "Erika Musterfrau"})
+
+    def task(self, text, **more):
+        return server.tasks.save(self.k, dict({"text": text}, **more))
+
+    def view(self):
+        return task_match.view(self.k, [])
+
+    def test_project_out_of_name_client_and_person(self):
+        self.k.link("Leitbild", "Erika Musterfrau")
+        erika = self.k.find("Erika Musterfrau", "person")[1]["id"]
+        a, b, x, n = self.task("Datenplattform: Liste abstimmen"), self.task("Rückruf bei der Musterstadt"), self.task("Protokoll schicken", people={"gets": [erika]}), self.task("Zahnarzt anrufen")
+        self.task("Mit Projekt", projekt_id=self.p["Leitbild"])
+        self.assertEqual({r["tid"]: (r["projekt"], r["sure"]) for r in self.view()["projects"]}, {a: ("Datenplattform", True), b: ("Datenplattform", False), x: ("Leitbild", False), n: ("", False)})
+        self.assertEqual(task_match.count(self.k, []), 3)
+
+    def test_two_projects_are_no_suggestion(self):
+        self.k.save("projekt", {"name": "Bürgerportal", "kunde": "Landkreis Beispiel"})
+        self.task("Datenplattform mit dem Bürgerportal abgleichen")
+        r = self.view()["projects"][0]
+        self.assertEqual((r["projekt"], r["sure"]), ("", False))
+        self.assertIn("Mehrere Projekte", r["why"])
+
+    def test_a_no_is_remembered(self):
+        a = self.task("Datenplattform: Liste abstimmen")
+        task_match.refuse(self.k, a, self.p["Datenplattform"])
+        self.assertEqual([r["projekt"] for r in self.view()["projects"]], [""])
+        task_match.refuse(self.k, a)
+        self.assertEqual(self.view()["projects"], [])
+
+    def test_assign_and_take_back(self):
+        a = self.task("Datenplattform: Liste abstimmen")
+        nrs = task_match.assign(self.v, CFG, self.k, [(a, self.p["Datenplattform"])])
+        self.assertEqual(server.tasks.get(self.k, a)["projekt"], "Datenplattform")
+        server.tasks_note.undo(self.v, CFG, self.k, nrs)
+        self.assertEqual(server.tasks.get(self.k, a)["projekt"], "")
+
+    def test_same_task_twice(self):
+        a = self.task("Bericht zur Bürgerbeteiligung an den Haushaltsausschuss senden")
+        b = self.task("Bericht Bürgerbeteiligung Haushaltsausschuss", frist="2027-01-09", projekt_id=self.p["Leitbild"])
+        self.task("Raum für den Haushaltsausschuss buchen")
+        self.assertEqual([(x["keep"]["tid"], x["drop"]["tid"]) for x in self.view()["same"]], [(b, a)])
+        nrs = task_match.merge(self.v, CFG, self.k, b, a)
+        self.assertEqual((self.view()["same"], bool(server.tasks.get(self.k, a)["geloescht"])), ([], True))
+        server.tasks_note.undo(self.v, CFG, self.k, nrs)
+        task_match.refuse(self.k, a, same_as=b)
+        self.assertEqual(self.view()["same"], [])
+
+    def test_merge_fills_gaps_only(self):
+        erika = self.k.find("Erika Musterfrau", "person")[1]["id"]
+        a, b = self.task("Bericht senden", frist="2027-01-05"), self.task("Bericht senden", frist="2027-01-09", geplant="2027-01-04", people={"gets": [erika]})
+        task_match.merge(self.v, CFG, self.k, a, b)
+        x = server.tasks.get(self.k, a)
+        self.assertEqual((x["frist"], x["geplant"], server.tasks.names(x, "gets")), ("2027-01-05", "2027-01-04", ["Erika Musterfrau"]))
+        self.assertRaises(K.KernFehler, task_match.merge, self.v, CFG, self.k, a, b)
+
+    def test_two_projects_or_two_people_are_two_tasks(self):
+        self.task("Bericht senden", projekt_id=self.p["Leitbild"])
+        self.task("Bericht senden", projekt_id=self.p["Datenplattform"])
+        self.assertEqual(self.view()["same"], [])
 
 
 class TaskSplit(unittest.TestCase):

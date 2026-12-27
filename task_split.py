@@ -14,6 +14,11 @@ RULE = """
 ## Eine Aufgabe je Zeile (gilt immer, auch wenn oben etwas anderes steht)
 - Jede Zeile mit Kästchen `- [ ]` enthält genau eine Aufgabe, die sich für sich allein abhaken lässt. Nennt die Quelle mehrere Dinge, etwa ein Papier, eine Strategie und eine E-Mail, schreib je Sache eine eigene Zeile, jede mit derselben Frist, Person und Quelle.
 - Der Text der Aufgabe ist kurz: Gegenstand und Tätigkeit, höchstens zwölf Wörter. Herkunft, Begründung und Anmerkungen gehören nicht hinein."""
+RULE_STATE = """
+
+## Vorhandene Aufgaben (gilt immer, auch wenn oben etwas anderes steht)
+- Aufgaben mit einer Kennung wie `🆔 A-12` stehen in der Datenbank von work/place. Text, Kennung und Ort der Zeile änderst du nicht.
+- Sagt die Quelle ausdrücklich, dass eine solche Aufgabe erledigt oder verschoben ist, ändere in ihrer Zeile nur den Haken oder das Datum. work/place zeigt dem Nutzer die Abweichung, und er bestätigt sie mit einem Klick."""
 RULE_PROMISES = """
 
 ## Zusagen (gilt immer, auch wenn oben oder in CLAUDE.md etwas anderes steht)

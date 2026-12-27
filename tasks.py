@@ -174,6 +174,29 @@ def _write(k, nr, cols, folk=None):
                 k.db.execute("INSERT OR IGNORE INTO task_person VALUES (?, ?, ?)", (nr, person, role))
 
 
+def from_names(k, data):
+    """What people type, with names for the project and the people, as save() needs it. Used by the form and the command line."""
+    s = lambda f: re.sub(r"\s+", " ", str(data.get(f) or "")).strip()
+    out = {f: s(f) for f in ("text", "frist", "geplant", "status") if f in data}
+    if "projekt" in data:
+        p = k.find(s("projekt"), "projekt")[1] if s("projekt") else None
+        if s("projekt") and not p:
+            raise k.Error("Projekt nicht gefunden: " + s("projekt"))
+        out["projekt_id"] = p and p["id"]
+    folk = {}
+    for f, role in (("macht", "does"), ("bekommt", "gets"), ("betrifft", "about")):
+        if f in data:
+            folk[role] = []
+            for n in data[f] if isinstance(data[f], list) else re.split(r"\s*;\s*", s(f)):
+                p = k.find(str(n), "person")[1] if str(n).strip() else None
+                if str(n).strip() and not p:
+                    raise k.Error("Person nicht gefunden: %s. Lege sie zuerst an." % n)
+                folk[role] += [p["id"]] if p else []
+    if folk:
+        out["people"] = folk
+    return out
+
+
 def save(k, data, tid=None, say=""):
     """Create (tid=None) or change a task, in one transaction with its entry in the change log. data: FIELDS, "pfad" (path of the note) and
     "people" {role: [ids]}, where a role that is missing stays. Returns „A-12“."""

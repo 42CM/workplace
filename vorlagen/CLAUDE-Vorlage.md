@@ -25,5 +25,7 @@ Diese Datei legt work/place an, wenn es noch keine CLAUDE.md gibt. Passe sie an 
 
 ## Aufgaben
 
-- Erledigt: `- [x] … ✅ JJJJ-MM-TT`.
+- work/place übernimmt jede neue Zeile `- [ ]` einmal in seine Datenbank und schreibt eine Nummer dahinter (`🆔 A-12`). Die Nummer nie ändern, kopieren oder selbst erfinden.
+- Danach gilt die Datenbank. Erledigt, verschoben oder umformuliert wird in work/place, die Zeile zieht nach. Steht in der Notiz etwas anderes, zeigt work/place das als Hinweis.
+- Zusagen beginnen mit `#zusage an [[Name]]` (selbst zugesagt) oder `#zusage von [[Name]]` (jemand anderes hat zugesagt).
 - „Ins Archiv“ heißt: Tag `#archiv` an die Zeile, nicht löschen.

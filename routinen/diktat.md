@@ -12,7 +12,7 @@
 
 ## Schritte
 1. Lies die Daily Note `{{PFAD}}` und darin den Abschnitt `## Diktat {{ZEIT}}`.
-2. Ersetze nur diesen Abschnitt durch eine geordnete Version im Stil der übrigen Daily Notes: passende Zwischenüberschriften (`##`) je Gespräch oder Thema, Ergebnisse als Liste, Aufgaben als `- [ ] …`, Zusagen von {{VORNAME}} deutlich als Zusage, Dinge, die {{VORNAME}} von anderen erwartet, als „Ich warte auf: …“. Den Rohtext hängst du darunter als eingeklappten Block an:
+2. Ersetze nur diesen Abschnitt durch eine geordnete Version im Stil der übrigen Daily Notes: passende Zwischenüberschriften (`##`) je Gespräch oder Thema, Ergebnisse als Liste, Aufgaben als `- [ ] …`, Eine Zusage beginnt mit dem Tag: `- [ ] #zusage an [[Vorname Nachname]] …`, wenn {{VORNAME}} etwas zugesagt hat, `- [ ] #zusage von [[Vorname Nachname]] …`, wenn {{VORNAME}} auf etwas wartet. Den Rohtext hängst du darunter als eingeklappten Block an:
 **Jede Aufgabe nur an einer Stelle:** Steht dieselbe Aufgabe schon offen in einer Projekt- oder Gesprächsnotiz (auch mit 🆔), schreib hier kein zweites `- [ ]`, sondern nur einen Verweis ohne Kästchen: `- ↪ <Aufgabe> → [[<Notiz>]]`. Eine vorhandene `🆔`-Kennung nie ändern, kopieren oder selbst erfinden; neue IDs vergibt work/place.
    ```
    > [!quote]- Rohtext des Diktats {{ZEIT}}

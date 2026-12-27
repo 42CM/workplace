@@ -24,6 +24,13 @@ Kommandozeile (für Claude und zum Prüfen):
   python kern.py <Workplace-Ordner> plan aendern <Projekt> <Bereich> <ID> '<JSON>'
   python kern.py <Workplace-Ordner> plan loeschen <Projekt> <Bereich> <ID>
   python kern.py <Workplace-Ordner> stand <Projekt> '<Text>'         neuer Stand, der bisherige bleibt mit seinem Datum erhalten
+  python kern.py <Workplace-Ordner> aufgabe zeigen [A-12|Projekt]
+  python kern.py <Workplace-Ordner> aufgabe neu '<JSON>'
+  python kern.py <Workplace-Ordner> aufgabe aendern A-12 '<JSON>'
+  python kern.py <Workplace-Ordner> aufgabe loeschen A-12
+  python kern.py <Workplace-Ordner> veranstaltung|beitrag zeigen
+  python kern.py <Workplace-Ordner> veranstaltung|beitrag neu '<JSON>'
+  python kern.py <Workplace-Ordner> veranstaltung|beitrag aendern <ID> '<JSON>'
   python kern.py <Workplace-Ordner> protokoll
   python kern.py <Workplace-Ordner> spiegeln
   python kern.py <Workplace-Ordner> pruefen
@@ -1950,9 +1957,27 @@ Namen ab, die einer vorhandenen Person ähneln oder in der App gelöscht wurden.
 Namen schreiben. Nur auf ausdrücklichen Wunsch der Nutzerin oder des Nutzers mit `"trotzdem": true` anlegen.
 Felder: {felder}
 Termine aus dem Kalender behalten ihre Nummer auch nach dem Verschieben. Änderbar sind dort `projekt`, `teilnehmende` und `notiz`;
-Titel, Zeit und Ort gibt der Kalender vor. Aufgaben (A-123) führt die Datenbank mit, geändert werden sie in ihrer Notizzeile; die
-Kennung am Zeilenende (`🆔 A-123`) dabei nie ändern, kopieren oder löschen.
+Titel, Zeit und Ort gibt der Kalender vor.
 Arten einer Organisation: {arten}. Phasen eines Projekts: {phasen}.
+
+## Aufgaben und Zusagen
+
+Aufgaben (A-123) stehen in der Datenbank. Die Zeile in der Notiz ist eine Ausgabe davon: Eine neue Zeile `- [ ] …` übernimmt die App
+einmal und schreibt die Kennung `🆔 A-123` dahinter. Danach zieht die Zeile bei jeder Änderung nach. Kennungen nie ändern, kopieren
+oder löschen. Ändern geht so:
+
+```
+{py} "{kern}" "{root}" aufgabe zeigen "Projekt"
+{py} "{kern}" "{root}" aufgabe aendern A-123 '{{"frist": "2027-01-29", "projekt": "Projekt"}}'
+{py} "{kern}" "{root}" aufgabe neu '{{"text": "Bericht senden", "projekt": "Projekt", "bekommt": "Vorname Nachname", "frist": "2027-01-29"}}'
+```
+
+Felder: text, status ({states}), frist, geplant, projekt, macht, bekommt, betrifft (Personen, mehrere mit Semikolon). Eine Zusage ist eine
+Aufgabe mit einer Person unter „bekommt“ (selbst zugesagt) oder „macht“ (jemand anderes hat zugesagt). Neue Aufgaben, Haken und Löschungen
+nur auf ausdrücklichen Wunsch, sonst als Vorschlag wie unten.
+
+Veranstaltungen und Beiträge für Social Media: `veranstaltung` und `beitrag`, jeweils `zeigen`, `neu '{{…}}'` und `aendern <ID> '{{…}}'`.
+Felder einer Veranstaltung: {events}. Felder eines Beitrags: {posts}.
 
 ## Vorschläge für das Aufgaben-Board
 
@@ -1972,7 +1997,34 @@ Nutzer „Annehmen“ klickt, wird daraus eine Aufgabe in der Projektnotiz (ohne
 
 def zugang_text(root, py, kern_file):
     felder = "; ".join("%s: %s" % (t, ", ".join(f for f, _, _, _ in FIELDS[t] if f not in ("id", "notiz_pfad"))) for t in TYPES)
-    return ZUGANG.format(py=py, kern=kern_file, root=root, felder=felder, plan="; ".join("%s: %s" % (t, ", ".join(f)) for t, f in project_plan.TABLES.items()), arten=", ".join(ARTEN), phasen=", ".join(PHASES))
+    return ZUGANG.format(states=", ".join(tasks.STATES), events=", ".join(events_posts.EVENT_FIELDS), posts=", ".join(events_posts.POST_FIELDS), py=py, kern=kern_file, root=root, felder=felder, plan="; ".join("%s: %s" % (t, ", ".join(f)) for t, f in project_plan.TABLES.items()), arten=", ".join(ARTEN), phasen=", ".join(PHASES))
+
+
+def _task_command(k, root, rest):
+    """aufgabe zeigen|neu|aendern|loeschen: the database first, then the line in the note follows."""
+    import cockpit
+    import tasks_note
+    show = lambda t: {"id": "A-%d" % t["nr"], "text": t["text"], "status": t["status"], "frist": t["frist"], "geplant": t["geplant"], "projekt": t["projekt"], "notiz": t["pfad"],
+                      **{word: tasks.names(t, role) for word, role in (("macht", "does"), ("bekommt", "gets"), ("betrifft", "about"))}}
+    if rest[0] == "zeigen":
+        one = tasks.get(k, rest[1]) if len(rest) > 1 and tasks.number(rest[1]) else None
+        L = [one] if one else [t for t in tasks.rows(k) if len(rest) < 2 or t["projekt"].casefold() == rest[1].casefold()]
+        return print(json.dumps([show(t) for t in L], ensure_ascii=False, indent=1))
+    cockpit.PATHS.update(cockpit.wp_paths(root))
+    cockpit.WORKPLACE = True
+    cfg = {"app": {}, "vault_path": str(root)}
+    if rest[0] == "neu":
+        new = []
+        tasks_note.recorded(root, cfg, k, lambda: new.append(tasks.save(k, tasks.from_names(k, _arg_json(rest[1])))))
+        print("angelegt", new[0])
+    elif rest[0] == "aendern":
+        tasks_note.change(root, cfg, k, [(rest[1], tasks.from_names(k, _arg_json(rest[2])))])
+        print("geändert", rest[1])
+    elif rest[0] == "loeschen":
+        tasks_note.delete(root, cfg, k, [rest[1]])
+        print("gelöscht (Rückgängig in der App unter Einstellungen › Datenbank)", rest[1])
+    else:
+        raise KernFehler("Unbekannter Befehl: aufgabe " + rest[0])
 
 
 def main(argv):
@@ -2039,6 +2091,14 @@ def main(argv):
                 print("angelegt" if neu_ else "geändert", rid)
         elif cmd == "stand" and len(rest) == 2 and rest[1].strip():
             print("ok" if project_plan.set_state(k, project_plan.project_id(k, rest[0]), rest[1], source="claude") else "unverändert")
+        elif cmd == "aufgabe" and rest:
+            _task_command(k, root, rest)
+        elif cmd in ("veranstaltung", "beitrag") and rest:
+            table = {"veranstaltung": "event", "beitrag": "post"}[cmd]
+            if rest[0] == "zeigen":
+                print(json.dumps(events_posts.rows(k, table), ensure_ascii=False, indent=1))
+            else:
+                print("geändert" if rest[0] == "aendern" else "angelegt", events_posts.save(k, table, _arg_json(rest[-1]), rest[1] if rest[0] == "aendern" else None))
         elif cmd == "protokoll":
             for r in k.protokoll(50):
                 print("%(nr)s\t%(zeit)s\t%(quelle)s\t%(aktion)s\t%(text)s" % r)

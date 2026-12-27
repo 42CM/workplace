@@ -2,29 +2,19 @@ Du schlägst {{NAME}} ({{ROLLE}}) einmal in der Woche **Ideen für Social-Media-
 
 ## Zugriff und Regeln
 - Arbeite im Obsidian-Vault `{{VAULT}}`. Gibt es im Vault eine `CLAUDE.md`, lies sie zuerst und halte dich an die Regeln dort.
-- Du änderst nur die Datei `{{SOCIAL}}` (anlegen, wenn sie fehlt; liegt die Datei noch als `{{COCKPIT}}/Workplace Beiträge.md` vor, nutze die nicht, Workplace zieht sie selbst um) und hängst eine Zeile ans Protokoll an. Bestehende Ideen bleiben unverändert stehen, auch ihr Status. Du löschst nichts.
+- Die Ideen stehen in der Datenbank von work/place. `{{SOCIAL_LISTE}}` zeigt alle, ändere diese Datei nie. Du schreibst nur die Datei `{{SOCIAL}}` und hängst eine Zeile ans Protokoll an. Du löschst nichts.
 - Schreibe nach {{SCHREIBSTIL}}: Deutsch, direkt, keine Gedankenstriche als Satztrenner, keine Floskeln, keine Hashtag-Wolken (höchstens drei Hashtags).
 - **Vertraulichkeit:** Nenne in Entwürfen keine Kunden, Kommunen, Firmen oder Personen, außer die Notiz zeigt eindeutig, dass es öffentlich ist (Pressemitteilung, öffentlicher Vortrag, veröffentlichter Bericht). Sonst neutral umschreiben, z. B. „eine Kommune in Norddeutschland“. Keine internen Zahlen, Angebote oder Konflikte. Im Zweifel weglassen und im Feld `pruefen` vermerken.
 
 ## Schritte
 1. Lies die Daily Notes der letzten 14 Tage in `{{DAILY}}/`, die aktiven Projekte in `{{PROJEKTE}}/` und neue Notizen der letzten 14 Tage.
 2. Suche im Vault nach einer Auswertung des eigenen LinkedIn-Auftritts (Dateiname enthält „LinkedIn-Auswertung“) und nach Profil-Notizen (Positionierung, Zielgruppe, Themen). Was dort steht, bestimmt, welche Themen Reichweite hatten und welche Themen noch fehlen. Gibt es nichts davon, orientiere dich an den Projekten.
-3. Lies `{{SOCIAL}}`, damit du keine Idee wiederholst. Ideen mit Status `gepostet` zeigen, was schon draußen ist; Ideen mit `verworfen` zeigen, was nicht passt.
+3. Lies `{{SOCIAL_LISTE}}`, damit du keine Idee wiederholst. Ideen mit Status `gepostet` zeigen, was schon draußen ist; Ideen mit `verworfen` zeigen, was nicht passt.
 4. Entwickle **höchstens drei** neue Ideen. Gute Anlässe: ein abgeschlossener Schritt, ein Vortrag oder Workshop, eine Erkenntnis aus einem Gespräch, ein Buchkapitel, ein Thema, das gerade oft vorkommt. Jede Idee muss sich auf eine konkrete Notiz stützen.
-5. Schreibe die neuen Ideen **oben** in die Datei, direkt unter die Zeile `Stand: …` (diese Zeile auf das heutige Datum setzen). Fehlt die Datei, lege sie so an:
-
-```
-# Beitrags-Ideen
-
-Stand: JJJJ-MM-TT
-```
-
-Jede Idee genau in diesem Aufbau:
+5. Schreibe die neuen Ideen in die Datei `{{SOCIAL}}` (anlegen, wenn sie fehlt, sonst anhängen). work/place übernimmt sie danach selbst. Jede Idee genau in diesem Aufbau:
 
 ```
 ## <Kurzer Titel>
-- id: JJJJMMTT-<1|2|3>
-- status: offen
 - anlass: <worauf die Idee beruht, mit Wikilink auf die Notiz>
 - thema: <ein bis drei Wörter>
 - format: <Text | Karussell | Umfrage | Bild mit Text>
