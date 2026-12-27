@@ -335,8 +335,11 @@ def _put(k, e, pid, table, data, rid=None):
     """One record with everything that follows from it. Returns the id."""
     data = dict(data)
     links = {n: data.pop(n) for n in ("after", "members", "packages") if n in data}
+    typed = data.pop("strand", None) if table == "work_package" else None
     v = _check(k, pid, table, data)
     _ensure_plan(k, e, pid)
+    if typed is not None:           # a package can name its strand as text, a new name makes a new strand
+        v["strand_id"] = strands.by_name(k, e, pid, typed)
     if table == "project_plan":
         e.put(table, {"projekt_id": pid}, contracts.put_plan_fields(k, e, pid, v))
         return pid

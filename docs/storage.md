@@ -112,7 +112,7 @@ Wechselt eine Person den Arbeitgeber, bekommt der bisherige Eintrag ein Ende und
 
 ## Notizen: was Ausgabe ist und was gelesen wird
 
-Der Kopf einer Projektnotiz, die Abschnitte „Ziel“ und „Stand“ sowie die Dateien unter `Personen/` und `Organisationen/` entstehen aus der Datenbank. work/place liest sie nicht zurück. Geändert werden diese Angaben in work/place. `Institutionen.md` liest nur noch ein Ordner ohne Datenbank.
+Der Kopf einer Projektnotiz, die Abschnitte „Ziel“ und „Stand“ sowie die Dateien unter `Personen/` und `Organisationen/` entstehen aus der Datenbank. work/place liest sie nicht zurück. Geändert werden diese Angaben in work/place. Einzige Ausnahme: Text, den jemand in der Datei einer Person oder Organisation unter dem Hinweis ergänzt, übernimmt work/place in das Feld „Notiz“ (`person.notiz`, `organisation.notiz`). `Institutionen.md` liest nur noch ein Ordner ohne Datenbank.
 
 | Angabe | Quelle | Zweite Stelle |
 |---|---|---|
