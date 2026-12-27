@@ -1,4 +1,4 @@
-"""Moving older databases to 2.6.0 (upgrade.py) without a user interface: is everything still there, and does a failed move change nothing?
+"""Moving older databases to 2.7.0 (upgrade.py, upgrade_tasks.py, take_over.py) without a user interface: is everything still there, and does a failed move change nothing?
 
     python werkzeuge/tests/upgradetest.py            all cases
     python werkzeuge/tests/upgradetest.py values     one case
@@ -7,6 +7,7 @@ The older databases are built here from the frozen tables of upgrade.py and fill
 fare, filled by their own click tests, is shown by updatetest.py.
 """
 import contextlib
+import datetime as dt
 import json
 import re
 import sqlite3
@@ -19,7 +20,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 import kern as K  # noqa: E402
 import project_status as S  # noqa: E402
 import schema  # noqa: E402
+import take_over  # noqa: E402
 import upgrade  # noqa: E402
+import upgrade_tasks  # noqa: E402
 
 NOW = "2026-12-01T10:00:00"
 WORDS_23 = "'Idee','Gespräch','Angebot','Beauftragt','pausiert','abgeschlossen','aktiv'"
@@ -138,7 +141,7 @@ def values():
         assert set(q("SELECT field, new_value FROM change_item")) == {("name", '"Zusätzlicher Termin"'), ("planned_days", "2.0"), ("price_cents", "180000")}
         assert q("SELECT objective FROM project_plan") == [("Ein Ziel",)]
         rep = upgrade.note(k.db)
-        assert rep["double"] == {"employer": 1, "decision": 1, "change": 0} and rep["new"]["change_request"] == 1 and rep["copy"] == "kern vor 2.6.0.db", rep
+        assert rep["double"] == {"employer": 1, "decision": 1, "change": 0} and rep["new"]["change_request"] == 1 and rep["copy"] == "kern vor 2.7.0.db", rep
         assert {(x["of"], json.dumps(x["value"])) for x in rep["left"]} == {("Kim Beispiel", '{"level": "Senior"}'), ("Projekt Beispiel", '{"order_number": "A-17"}')}, rep["left"]
         assert len([h for h in k.hinweise() if h["art"] == "umstellung"]) == 2
         look = json.loads(q("SELECT v FROM meta WHERE k = 'look_prj-1'")[0][0])
@@ -167,7 +170,8 @@ def two_states():
         assert got == [("log-11", "open", None), ("log-12", "closed", "2026-11-28"), ("log-13", "closed", None), ("log-14", "active", None)], got
         left = [str(x["value"]) for x in upgrade.note(k.db)["left"]]
         assert [x in left for x in ("Wer zahlt den Raum?", "Wer lädt ein?", "Der Dialog beginnt im Mai", "Wer schreibt mit?")] == [True, True, True, False], left
-        assert any(x.startswith("Protokoll liefern, zuständig ") and x.endswith("bis 2026-12-15") for x in left), left
+        duty = k.db.execute("SELECT a.text, a.frist, a.projekt_id, t.person_id, t.role FROM aufgabe a JOIN task_person t ON t.aufgabe_nr = a.nr").fetchall()
+        assert [tuple(r) for r in duty] == [("Protokoll liefern", "2026-12-15", "prj-1", "per-1", "does")], [tuple(r) for r in duty]
 
 
 def same_shape():
@@ -179,7 +183,7 @@ def same_shape():
     def first(db):
         tables(db, FIRST, {"projekt": ("paused", "nr"), "person": ("nr",), "organisation": ("nr", "kundenstatus", "wiedervorlage"), "termin": ("nr", "hinweise", "fuer")})
         contacts(db)
-    for name, fill in (("2.5", sample), ("2.0", first), ("leer", tables)):
+    for name, fill in (("2.6", as_260), ("2.5", sample), ("2.0", first), ("leer", tables)):
         with folder(fill) as d:
             K.Kern(d).close()
             p = d / "System" / "kern.db"
@@ -201,7 +205,7 @@ def way_back():
         p = d / "System" / "kern.db"
         before = content(p)
         K.Kern(d).close()
-        assert content(d / "System" / "kern vor 2.6.0.db") == before
+        assert content(d / "System" / "kern vor 2.7.0.db") == before
         db = sqlite3.connect(str(p), isolation_level=None)
         for sql in ("CREATE TABLE IF NOT EXISTS beteiligt (projekt_id TEXT)", "CREATE INDEX IF NOT EXISTS i_beteiligt ON beteiligt(person_id)", "INSERT INTO valid_fact (id) VALUES ('x')"):
             try:
@@ -232,22 +236,22 @@ def way_back():
         except K.KernFehler as ex:
             assert "per-404" in str(ex) or "nichts geändert" in str(ex) or "Leere" in str(ex), ex
         assert content(p) == before
-    for step in ("employers", "team", "log", "packages"):               # an error at any step
-        with folder(sample) as d:
-            p, kept = d / "System" / "kern.db", getattr(upgrade, step)
+    for mod, step in [(upgrade, x) for x in ("employers", "team", "log", "packages")] + [(upgrade_tasks, x) for x in ("documents", "meetings", "tasks", "measures")]:      # an error at any step
+        with folder(sample if mod is upgrade else as_260) as d:
+            p, kept = d / "System" / "kern.db", getattr(mod, step)
             before = content(p)
 
             def fail(*a):
                 kept(*a)
                 raise ValueError("Probe")
-            setattr(upgrade, step, fail)
+            setattr(mod, step, fail)
             try:
                 K.Kern(d)
                 raise AssertionError("der Fehler bleibt unbemerkt")
             except K.KernFehler as ex:
                 assert "nichts geändert" in str(ex), ex
             finally:
-                setattr(upgrade, step, kept)
+                setattr(mod, step, kept)
             assert content(p) == before, step
             K.Kern(d).close()                                           # and afterwards it works
 
@@ -275,7 +279,138 @@ def old_words():
         assert len(S.cases(k)) == 1
 
 
-CASES = (values, two_states, same_shape, way_back, old_words)
+def with_tasks(db):
+    """Tasks in every state 2.5 and 2.6 knew, in packages, strands and columns, a measure in the log, a meeting and a file."""
+    sample(db)
+    task = lambda nr, text, **v: put(db, "aufgabe", nr=nr, text=text, **{"erstellt": NOW, "gesehen": NOW, **v})
+    log = lambda n, **v: put(db, "log_entry", id="log-%d" % n, projekt_id="prj-1", number=n, recorded_on="2026-11-01", created=NOW, **v)
+    log(20, kind="risk", text="Personal fehlt", action="Vertretung klären", owner_id="per-1", due_on="2026-12-20", status="active")
+    log(21, kind="question", text="Wer prüft den Bericht?", due_on="2026-12-22")
+    db.execute("UPDATE projekt SET notiz_pfad = 'Projekte/A.md' WHERE id = 'prj-1'")
+    task(1, "Offen", pfad="Daily/a.md")
+    task(2, "In Arbeit", pfad="Projekte/A.md", projekt_id="prj-1", state="active", person_id="per-1")
+    task(3, "Wartet", spalte="wartet")
+    task(4, "Freigegeben", status="erledigt", erledigt=NOW, projekt_id="prj-1", state="approved")
+    task(5, "Fertig ohne Tag", status="erledigt")
+    task(6, "Verschwunden", status="fehlt")
+    task(7, "Ersetzt", status="ersetzt")
+    task(8, "Archiv", status="archiviert")
+    task(9, "Im Paket eines anderen Projekts", projekt_id="prj-2")
+    task(10, "Unteraufgabe", projekt_id="prj-1")
+    task(11, "Am Strang", projekt_id="prj-1", frist="2026-12-30", geplant="2026-12-28")
+    task(12, "Diese Woche", spalte="woche")
+    task(13, "Angebot liefern")
+    task(14, "Steckbriefe zur Verstetigung an die Stadt liefern", projekt_id="prj-1")
+    put(db, "package_task", aufgabe_nr=9, package_id="pkg-1", position=1)
+    put(db, "package_task", aufgabe_nr=10, package_id="pkg-1", position=2, parent_nr=9)
+    put(db, "task_strand", aufgabe_nr=11, strand_id="str-1")
+    put(db, "meta", k="nr_aufgabe", v="30")
+    put(db, "termin", id="ter-1", titel="Jour fixe", beginn="2026-12-28T10:00", projekt_id="prj-1", erstellt=NOW)
+    put(db, "evidence", id="evi-1", name="Haftpflicht", file_path="Nachweise/Haftpflicht.pdf")
+
+
+def as_260(db):
+    """The same database as 2.6.0 left it."""
+    db.row_factory = sqlite3.Row
+    with_tasks(db)
+    db.execute("PRAGMA legacy_alter_table = ON")
+    upgrade.older(db)
+    upgrade.foundation(db)
+    db.execute("PRAGMA legacy_alter_table = OFF")
+    db.execute("PRAGMA user_version = 260")
+
+
+def tasks():
+    """One state for each task, package and strand at the task, measures of the log as tasks, every path once."""
+    for fill in (with_tasks, as_260):
+        with folder(fill) as d, K.Kern(d) as k:
+            q = lambda sql: [tuple(r) for r in k.db.execute(sql)]
+            got = {r[0]: r[1:] for r in q("SELECT nr, status, projekt_id, package_id, strand_id, parent_nr, geloescht IS NOT NULL FROM aufgabe")}
+            none = (None, None, None, None)
+            assert got == {1: ("offen", *none, 0), 2: ("in Arbeit", "prj-1", None, None, None, 0), 3: ("wartet", *none, 0), 4: ("freigegeben", "prj-1", None, None, None, 0), 5: ("erledigt", *none, 0),
+                           6: ("offen", *none, 0), 7: ("offen", *none, 1), 8: ("entfallen", *none, 0), 9: ("offen", "prj-1", "pkg-1", None, None, 0), 10: ("offen", "prj-1", "pkg-1", None, 9, 0),
+                           11: ("offen", "prj-1", None, "str-1", None, 0), 12: ("offen", *none, 0), 13: ("offen", *none, 0), 14: ("offen", "prj-1", None, None, None, 0),
+                           31: ("in Arbeit", "prj-1", None, None, None, 0), 32: ("offen", "prj-1", None, None, None, 0)}, got
+            assert q("SELECT text, frist, log_id FROM aufgabe WHERE log_id IS NOT NULL ORDER BY nr") == [("Vertretung klären", "2026-12-20", "log-20"), ("Wer prüft den Bericht?", "2026-12-22", "log-21")]
+            assert q("SELECT * FROM task_person ORDER BY aufgabe_nr") == [(2, "per-1", "about"), (31, "per-1", "does")]
+            assert q("SELECT * FROM meeting_project") == [("ter-1", "prj-1", 1)]
+            assert q("SELECT path FROM document ORDER BY path") == [("Daily/a.md",), ("Nachweise/Haftpflicht.pdf",), ("Projekte/A.md",)]
+            assert q("SELECT d.path FROM projekt p JOIN document d ON d.id = p.document_id") == q("SELECT d.path FROM aufgabe a JOIN document d ON d.id = a.document_id WHERE a.nr = 2") == [("Projekte/A.md",)]
+            left = {x["of"].split()[0] for x in upgrade.note(k.db)["left"]}
+            assert {"A-6", "A-9"} <= left, left
+            try:
+                k.db.execute("UPDATE aufgabe SET projekt_id = 'prj-2' WHERE nr = 9")
+                raise AssertionError("eine Aufgabe verlässt das Projekt ihres Pakets")
+            except sqlite3.IntegrityError:
+                pass
+
+
+PROMISES = """## Du hast zugesagt
+- [ ] **Ich → Erika Musterfrau:** Steckbriefe der Verstetigung für die Stadt liefern · bis 30.12. · seit 01.12. · [[Daily/2026-12-01]]
+- [ ] **Ich → Firma Unbekannt:** Termin nennen
+- [ ] **Ich → Alex Beispiel und Kim Beispiel:** Angebot liefern · bis 05.01.
+- [x] **Ich → Alex Beispiel:** Altes erledigen
+## Du wartest auf
+- [ ] **Kim Beispiel → ich:** Zahlen schicken · seit 03.12. · Hinweis: Haushalt
+## Zurückgestellt
+- **Alex Beispiel → ich:** Idee ausarbeiten
+"""
+EVENTS = """## Veranstaltungen
+
+| Von | Bis | Veranstaltung | Ort | Veranstalter | Bezug | Status | Link | Notiz |
+|---|---|---|---|---|---|---|---|---|
+| 2027-03-02 | 2027-03-04 | Beispielmesse | Musterstadt | Verein | | geplant | https://example.org/a\\|b | |
+| 2027-05 | | Kongress | | | | | | |
+
+## Feeds
+- https://example.org/x.ics
+"""
+TALKS = """## Geplant
+| Datum | Titel | Ort |
+|---|---|---|
+| 02.03.2027 | Beispielmesse | Musterstadt |
+| Herbst 2027 | Vortrag Daten | |
+"""
+POSTS = """Stand: 2026-12-20
+
+## Erste Idee
+- id: 20261220-1
+- status: gemerkt
+- bild: System/b.png | Ein Bild | ki
+
+Text eins
+
+- Punkt
+"""
+
+
+def files():
+    """What stood in files is read once: same wording joins, similar wording asks, nothing disappears without a word."""
+    with folder(with_tasks) as d, K.Kern(d) as k:
+        key = "2026-12-28T10:00|Jour fixe"
+        src = {"promises": PROMISES, "events": EVENTS, "talks": TALKS, "posts": POSTS, "lines": [{"tid": "A-1", "open": False}], "columns": [], "keys": {key: "ter-1"},
+               "hints": {key: [{"text": "Laptop", "kind": "bring"}, {"text": "Eins"}, {"text": "Zwei"}], "2025-01-01T10:00|Alt": [{"text": "weg"}]}, "words": [["Musterdialog", "Projekt Beispiel"], ["x", "Fehlt"]]}
+        find = lambda name, typ: k.find(name, typ)[1]
+        rep = take_over.run(k.db, find, src, dt.date(2026, 12, 27))
+        q = lambda sql: [tuple(r) for r in k.db.execute(sql)]
+        assert q("SELECT status FROM aufgabe WHERE nr = 1") == [("erledigt",)] and q("SELECT geplant, spalte FROM aufgabe WHERE nr = 12") == [("2027-01-01", "")]
+        assert q("SELECT text, status, frist FROM aufgabe WHERE nr > 32 ORDER BY nr") == [
+            ("Steckbriefe der Verstetigung für die Stadt liefern", "offen", "2026-12-30"), ("Für Firma Unbekannt: Termin nennen", "offen", ""), ("Altes erledigen", "erledigt", ""),
+            ("Zahlen schicken (Haushalt)", "wartet", ""), ("Idee ausarbeiten", "wartet", "")]
+        assert q("SELECT aufgabe_nr, person_id, role FROM task_person WHERE aufgabe_nr = 13 OR aufgabe_nr > 32 ORDER BY 1, 2") == [
+            (13, "per-2", "gets"), (13, "per-3", "gets"), (33, "per-1", "gets"), (35, "per-2", "gets"), (36, "per-3", "does"), (37, "per-2", "does")]
+        assert q("SELECT frist FROM aufgabe WHERE nr = 13") == [("2027-01-05",)]
+        assert [json.loads(x[0]) for x in q("SELECT payload FROM suggestion")] == [{"same_as": 14}]
+        assert q("SELECT title, starts_on, ends_on, status, link FROM event ORDER BY title") == [
+            ("Beispielmesse", "2027-03-02", "2027-03-04", "vortrag", "https://example.org/a|b"), ("Kongress", "2027-05", None, "", ""), ("Vortrag Daten", None, None, "vortrag", "")]
+        assert q("SELECT id, status, text FROM post") == [("20261220-1", "gemerkt", "Text eins\n\n- Punkt")] and q("SELECT alt, by_ai FROM post_image") == [("Ein Bild", 1)]
+        assert q("SELECT mitbringen, hinweise FROM termin") == [("Laptop", "Eins\nZwei")] and q("SELECT ref_id FROM alias WHERE name = 'Musterdialog'") == [("prj-1",)]
+        assert len(rep["left"]) == 5, rep["left"]
+        before = q("SELECT count(*) FROM aufgabe")
+        assert take_over.run(k.db, find, src) is None and q("SELECT count(*) FROM aufgabe") == before
+
+
+CASES = (values, two_states, same_shape, way_back, old_words, tasks, files)
 
 
 if __name__ == "__main__":

@@ -214,7 +214,7 @@ class Kern:
                 self.db.close()
                 raise KernFehler(str(ex))
             if rep and rep["left"]:
-                self.hinweise_add([{"art": "umstellung", "text": "Umstellung auf 2.6.0, %s: %s (%s)" % (x["of"], x["what"], _said(x["value"])), "rel": ""} for x in rep["left"]])
+                self.hinweise_add([{"art": "umstellung", "text": "Umstellung auf 2.7.0, %s: %s (%s)" % (x["of"], x["what"], _said(x["value"])), "rel": ""} for x in rep["left"]])
 
     def _next_nr(self, typ):
         m = self.db.execute("SELECT v FROM meta WHERE k = ?", ("nr_" + typ,)).fetchone()
