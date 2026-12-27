@@ -41,6 +41,13 @@ work/place ist kostenlos und wird ohne Gewähr bereitgestellt. Es gibt keinen Su
 - **Eine Aufgabe je Zeile:** Die KI schreibt aus Diktaten, Sprachnotizen, dem Brain Dump und für die Liste der Zusagen nur noch eine Aufgabe je Zeile. Beim nächsten Morgenbriefing teilt sie zusammengepackte Zusagen auf. Das gilt auch für eigene Aufträge im Datenordner.
 - **Zusage ändern:** Wer den Text einer Zusage ändert, behält Person, „seit“ und Quelle in der Zeile. Vorher gingen sie dabei verloren.
 
+## Neu in 2.5.1
+
+Zwei kleine Verbesserungen an der Projektseite.
+
+- **Favoriten und Projekt getrennt:** Die Projektwahl mit den Favoriten steht in einer eigenen Leiste, darunter folgt das geöffnete Projekt.
+- **Hinweistexte in einer Zeile:** Kurze Erklärungen über den Seiten, zum Beispiel bei „Stränge“, nutzen die ganze Breite und brechen seltener um.
+
 ## Neu in 2.5.0
 
 Die Projektseite ist neu geordnet: Alle Projekte sind sichtbar, jede Seite hat ihre Knöpfe zum Einsprechen und für die KI, und das Logbuch schreibt mit.
