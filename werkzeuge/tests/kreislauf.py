@@ -1023,6 +1023,19 @@ def _():
     ist("Zusage wieder offen", zeile("aufgabe", re.search(r"A-\d+", z["raw"]).group(0))["status"], "offen")
 
 
+@fall("Aufgaben: eine Zeile mit mehreren Aufgaben aufteilen, Rückgängig")
+def _():
+    z = next(x for x in ui()["zusall"] if "Unterlagen schicken" in x["raw"]); nr, wer = re.search(r"A-\d+", z["raw"]).group(0), re.search(r"#zusage an \[\[[^\]]+\]\]", z["raw"]).group(0)
+    ist("Eine Aufgabe, nichts zu teilen", (post("/api/v2/task/parts", raw=z["raw"])["parts"], z["tasks"]), ([z["title"]], 0))
+    r = post("/api/v2/task/split", path=z["path"], line=z["line"], raw=z["raw"], parts=["Unterlagen schicken", "Raum für Mira buchen"]); ui()
+    neue = next((r for r in rows("aufgabe", True) if r["text"].startswith("Raum für Mira buchen")), {})
+    ist("Zweite Aufgabe in der Datenbank", (neue.get("nr") not in (None, "", nr), neue.get("status"), neue.get("projekt"), neue.get("frist")), (True, "offen", zeile("aufgabe", nr)["projekt"], zeile("aufgabe", nr)["frist"]))
+    ist("Person steht in beiden Zeilen", [wer in x for x in r["rows"]], [True, True])
+    post("/api/v2/undo", id=r["trash"]); ui()
+    ist("Rückgängig: wieder eine Zeile", (len(aufgabe_in_notiz(nr)), z["raw"] in lies(z["path"]), aufgabe_in_notiz(neue.get("nr", "A-0"))), (1, True, []))
+    ist("Rückgängig: zweite Aufgabe gilt als gelöscht", (zeile("aufgabe", neue["nr"]) or {}).get("status"), "gelöscht")
+
+
 @fall("Radar und Themen: Aufgabe aus einem Fund, Region")
 def _():
     post("/api/v2/radar/task", text="Aufgabe aus dem Radar", project="Förderantrag"); post("/api/v2/radar/task", text="Radar ohne Projekt", project="")
@@ -1172,7 +1185,7 @@ OHNE_EINTRAG = {
     "Zeigt nur an oder sucht": "/api/v3/daily/suche /api/v3/daily/today /api/v2/trash /api/v2/aufgaben/plan /api/v2/hinweis /api/v3/ids",
     "Dateien und Dokumente, keine Einträge": "/api/v2/office/* /api/v2/file /api/v2/export /api/v2/pdf /api/v2/werk/* /api/v2/inbox/upload /api/v2/eingang/* /api/v2/trash/archive",
     "Handy: Kopplung und Übertragung (Inhalt oben im Fall „Handy“ geprüft)": "/api/v2/mobil/* /api/v2/unterwegs/*",
-    "Texte ohne eigenen Eintrag: Tagesfokus, Beiträge, News, Veranstaltungen, Tageshinweis": """/api/v2/focus /api/v2/beitraege* /api/v2/social/* /api/news/refresh
+    "Texte ohne eigenen Eintrag: abgehakte Vorbereitung, Beiträge, News, Veranstaltungen, Tageshinweis": """/api/v2/focus /api/v2/beitraege* /api/v2/social/* /api/news/refresh
         /api/event /api/v2/hinweis/set""",
     "Braucht die echte KI, Ergebnis wird erst mit einem oben geprüften Klick übernommen": "/api/prep/now /api/v2/radar/frage* /api/v2/radar/linkedin /api/v2/vorschlag/regionen",
 }

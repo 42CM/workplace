@@ -30,6 +30,17 @@ Eng begrenzt und mit Sicherungskopie: Aufgaben abhaken, verschieben oder ins Arc
 
 work/place ist kostenlos und wird ohne Gewähr bereitgestellt. Es gibt keinen Support. Die Nutzung geschieht auf eigene Verantwortung. Soweit gesetzlich zulässig, haftet der Herausgeber nicht für Schäden oder Datenverluste. Bitte sichere deine Daten selbst. Mehr unter „Rechtliche Hinweise“. Lizenz: EUPL-1.2 (Datei LICENSE). Die ausführliche Version steht in der README und im Handbuch.
 
+## Neu in 2.5.2
+
+„Heute“ zeigt deine Aufgaben nur noch einmal, und das kleine Menü zeigt denselben Bestand als Board, nach Datum, nach Kunden und nach Projekten.
+
+- **Eine Aufgabenliste:** Der Fokus-Satz oben und die Liste „Zu tun heute“ sind zu einer Liste zusammengefasst: Heute, Diese Woche und „Du wartest auf“. Ein Klick auf eine Aufgabe zeigt sie unter „Ausgewählt“ mit allen Aktionen. Ein eigener Fokus-Satz und die Filter „Mit Frist“ und „Kurz“ entfallen.
+- **Ansichten im kleinen Menü:** Heute, Board, Nach Datum, Nach Kunden, Nach Projekten. Alle Ansichten lesen dieselben Aufgaben. Was du in einer abhakst, ist in allen erledigt.
+- **Pipeline bei den Projekten:** Ideen, Gespräche und Angebote stehen jetzt unter Projekte › Pipeline. „Beauftragt“ fragt dort vor dem Umwandeln nach.
+- **Zusammengepackte Aufgaben aufteilen:** Stehen mehrere Aufgaben in einer Zeile, erscheint „Aufteilen“. work/place schlägt die Teile vor, du änderst sie bei Bedarf, auch per Sprache. Person, Frist und Quelle bleiben bei jeder Aufgabe. „Rückgängig“ stellt die Zeile wieder her.
+- **Eine Aufgabe je Zeile:** Die KI schreibt aus Diktaten, Sprachnotizen, dem Brain Dump und für die Liste der Zusagen nur noch eine Aufgabe je Zeile. Vorhandene Einträge bleiben, wie sie sind, bis du sie selbst aufteilst. Das gilt auch für eigene Aufträge im Datenordner.
+- **Zusage ändern:** Wer den Text einer Zusage ändert, behält Person, „seit“ und Quelle in der Zeile. Vorher gingen sie dabei verloren.
+
 ## Neu in 2.5.1
 
 Zwei kleine Verbesserungen an der Projektseite.

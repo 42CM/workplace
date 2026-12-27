@@ -68,6 +68,7 @@ import project_plan
 import project_schema
 import project_status
 import project_reports
+import task_split
 import secrets
 import social
 import mimetypes
@@ -634,6 +635,16 @@ def _zusage_name(t):
     return t["text"].replace("%s %s" % (m.group(1), m.group(3) or m.group(2)), "%s %s" % (m.group(1), neu_), 1)
 
 
+def _zusage_title(t):
+    """Text ohne „#zusage an Name“: Person und Richtung zeigen die Ansichten in einem eigenen Feld."""
+    text = _zusage_name(t) or ""
+    m = re.search(r"#zusage\s+(an|von)\s+\[\[([^\]|]+)(?:\|([^\]]*))?\]\]", t.get("raw") or "")
+    names = {m.group(3) or "", m.group(2), c.aktueller_name(m.group(2), "person")} - {""} if m else ()
+    for n in sorted(names, key=len, reverse=True):
+        text = re.sub(r"#zusage\s+%s\s+%s(?!\w)" % (m.group(1), re.escape(n)), " ", text, count=1)
+    return re.sub(r"\s{2,}", " ", re.sub(r"#zusage\b", "", text)).strip()
+
+
 def build_ui():
     cfg = load_cfg()
     set_internal(cfg["app"]["internal_series"])
@@ -791,7 +802,7 @@ def build_ui():
         if z["done"]:
             continue
         sp = pnames.get(Path(str(z.get("src") or "")).name.lower().lstrip("! ")) if z.get("src") else None
-        zus.append({k: z.get(k) for k in ("id", "person", "text", "since", "mine", "src", "path", "line", "raw")} |
+        zus.append({k: z.get(k) for k in ("id", "person", "text", "since", "mine", "src", "path", "line", "raw", "note")} |
                    {"due": due_iso(z.get("due"), today), "due_raw": z.get("due"),
                     "project": sp["name"] if sp else None,
                     "kunde": (sp.get("kunde") if sp else None) or cinst.get(str(z.get("person") or "").lower())})
@@ -805,6 +816,8 @@ def build_ui():
                             "project": name(t["projekt"]), "kunde": name(t["org"])})
     tf = lambda t: {k: t.get(k) for k in ("id", "text", "path", "line", "raw", "project", "col", "sched", "due", "source")} | \
         {"kunde": neu.kunde_of(t, projects) or ("Daily Notes" if t["project"].startswith("Daily") else "Sonstige"), "text": _zusage_name(t)}
+    for z in zus:
+        z.update(task_split.view(_zusage_title(z) + (" · Hinweis: " + z["note"] if z.get("note") else "")))
     todos = d["todos"]
     follow = []
     for f in d["followups_missing"]:
@@ -871,6 +884,8 @@ def build_ui():
     }
     try:   # Zusatzdaten für das große Cockpit (Board, Vorbereitungsblöcke, Eingang, Papierkorb)
         data.update(neu.extra(d, data, cfg, today, dict(state_get(), slots=slots_lesen(Path(cfg["vault_path"]))), Path(cfg["vault_path"])))
+        for t in data["boardT"]:
+            t.update(task_split.view(_zusage_title(t)))
     except Exception:
         traceback.print_exc()
     return data
@@ -1550,6 +1565,8 @@ def routine_prompt(name):
             "SCHREIBSTIL": ("die Schreibregeln in `%s`" % A["style_file"]) if A.get("style_file") else "einen klaren, direkten Stil"}
     for k, v in vals.items():
         tpl = tpl.replace("{{" + k + "}}", v)
+    if name in task_split.JOBS:         # hier und nicht in der Datei, damit es auch für eigene Versionen im Datenordner gilt
+        tpl = tpl.rstrip() + task_split.RULE + (task_split.RULE_COMMITMENTS if name == "morgenbriefing" else "")
     return tpl
 
 
@@ -6391,6 +6408,8 @@ def wp_act(cfg, req):
     s = lambda k: str(req.get(k) or "")
     if op == "task_add":
         r = workplace.task_add(vault, cfg, workplace.project(s("project"))["path"], s("text"), s("due"))
+    elif op == "task_edit" and c.ZUSAGE_RE.match(s("raw")):      # Zusagen.md: Person, „seit“ und Quelle stehen in derselben Zeile und bleiben
+        r = task_split.edit_commitment(vault, cfg, s("path"), req.get("line"), s("raw"), None if req.get("text") is None else s("text"), s("due") if "due" in req else None)
     elif op == "task_edit":
         r = workplace.task_edit(vault, cfg, s("path"), req.get("line"), s("raw"), None if req.get("text") is None else s("text"), req.get("due") if "due" in req else None)
     elif op == "task_delete":
@@ -6775,6 +6794,28 @@ def kern_rows(cfg, typ, deleted=False):
             v = ver.get(r["id"]) or {}
             r["vermutet"] = {"projekt": v.get("projekt", "") if not r.get("projekt") else "", "teilnehmende": v.get("personen", []) if not r.get("teilnehmende") else []}
     return out
+
+
+def undo_task_ids(vault, cfg, rid):
+    """IDs of all tasks in the notes that an undo puts back."""
+    try:
+        if not rid.strip(". ") or "/" in rid or "\\" in rid:
+            return set()
+        rec = json.loads((vault / neu.trash_rel(cfg) / rid / "undo.json").read_text(encoding="utf-8"))
+        return {t["tid"] for r in rec.get("restore") or [] if r["path"].endswith(".md") and c.safe_path(vault, r["path"]).is_file()
+                for t in aufgaben.zeilen(c.read(c.safe_path(vault, r["path"])), r["path"]) if t["tid"]}
+    except (OSError, ValueError, KeyError, c.Conflict):
+        return set()
+
+
+def undo_tasks_gone(cfg, vault, gone):
+    """Zurückgenommen heißt gewollt: Eine Aufgabe, die es nur durch die zurückgenommene Änderung gab, ist gelöscht und wird nicht als verschwunden gemeldet."""
+    if not gone or not aufr_sync(vault):
+        return
+    for tid in sorted(gone):
+        row = workplace.kern_read(vault, lambda k: k.aufgabe(tid))
+        if row and row["status"] == "fehlt":
+            aufgabe_do(cfg, vault, "weg", tid, {})
 
 
 def aufgabe_do(cfg, vault, op, tid, data):
@@ -9030,6 +9071,13 @@ class Handler(c.Handler):
                     ui_task_gone([(req.get("path"), req.get("raw"))])
                 ui_refresh_soon()
                 return ok({"raw": new})
+            if path == "/api/v2/task/parts":        # Vorschlag, wie sich eine Zeile mit mehreren Aufgaben teilen lässt; schreibt nichts
+                return ok(task_split.parts(req.get("raw")))
+            if path == "/api/v2/task/split":
+                r = task_split.split(vault, cfg, str(req.get("path") or ""), req.get("line"), req.get("raw"), req.get("parts") or [], req.get("note"))
+                log_protocol("Aufgabe aufgeteilt in %d: %s" % (len(r["rows"]), req.get("path")))
+                ui_refresh_soon()
+                return ok({"trash": r.get("trash"), "rows": r["rows"]})
             if path == "/api/capture":
                 if lern_merk(req.get("text", ""), "festgehalten"):
                     return ok({"lernen": True})
@@ -9315,8 +9363,10 @@ class Handler(c.Handler):
             if path == "/api/v2/undo":
                 if any(o.get("trash") and o.get("trash") == str(req.get("id", "")) and o.get("status") in ("wartet", "läuft") for o in list(_oki.values())):
                     raise c.Conflict("Die KI arbeitet noch an dieser Datei. Bitte warten, bis der Auftrag fertig ist, und dann zurücknehmen.")
+                before = undo_task_ids(Path(vault), cfg, str(req.get("id", "")))
                 res = neu.trash_undo(vault, cfg, str(req.get("id", "")))
                 ablage_zurueck(Path(vault), res)
+                undo_tasks_gone(cfg, Path(vault), before - undo_task_ids(Path(vault), cfg, str(req.get("id", ""))))
                 log_protocol("Cockpit: zurückgenommen %s, %d Zeilen" % (req.get("id"), res["restored"]))
                 ui_refresh_soon()
                 return ok(res)
@@ -9638,18 +9688,12 @@ class Handler(c.Handler):
                 HOOKS["icon_changed"]()
                 return ok({"face": f.exists()})
             if path == "/api/v2/focus":
-                if "mark" in req:       # Eintrag abhaken (done), heute auslassen (skip) oder beides zurücknehmen (leer)
-                    key, mark = str(req.get("key") or "")[:400], str(req.get("mark") or "")
-                    if not key or mark not in ("", "done", "skip"):
-                        raise c.Conflict("Ungültige Angabe")
-                    state_update(lambda st: neu.focus_mark(st, key, mark, today))
-                    ui_refresh_soon()
-                    return ok()
-                d_ = str(req.get("date") or today.isoformat())[:10]
-                txt, ref = str(req.get("text") or "").strip()[:200], str(req.get("ref") or "")[:400]
-                state_update(lambda st: neu.focus_set(st, d_, txt, ref))
+                key, mark = str(req.get("key") or "")[:400], str(req.get("mark") or "")      # Vorbereitung abhaken (done) oder zurücknehmen (leer)
+                if not key or mark not in ("", "done"):
+                    raise c.Conflict("Ungültige Angabe")
+                state_update(lambda st: neu.focus_mark(st, key, mark, today))
                 ui_refresh_soon()
-                return ok({"focus": txt})
+                return ok()
             if path == "/api/v2/slot":
                 act = req.get("action")
                 s_ = {k: str(req.get(k) or "") for k in ("date", "start", "end", "title", "for_key")}

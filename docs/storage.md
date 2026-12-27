@@ -110,6 +110,8 @@ Diese Angaben lassen sich auch in der Notiz ändern, weil der Vault mit anderen 
 
 Der Vermerk „intern“ oder „privat“ steht nur im Kopf der Projektnotiz.
 
+„Heute“, Board, „Nach Datum“, „Nach Kunden“ und „Nach Projekten“ lesen alle aus derselben Funktion `allTasks()` in `web/cockpit.html`. Eine Ansicht ordnet nur und speichert keine eigene Liste.
+
 ## Spalten älterer Versionen
 
 Diese Spalten bleiben, damit eine ältere Version die Datenbank noch öffnen kann. work/place schreibt dort nichts Neues hinein und liest sie nicht: `work_package.strand`, `picture_entry.strand`, `team_member.role`, `project_plan.contract_type`, `project_plan.expenses_cents`, `project_plan.cap_cents`, `project_plan.vat_percent`, `project_plan.order_number`, `project_plan.funding_code`, `project_plan.offer_number`, `project_plan.offer_date`, `project_plan.offer_valid_until`, `project_plan.offer_hide`, `project_plan.offer_template`, `project_plan.billing_type`, `project_plan.day_rate_cents`. `time_entry.days` wird für 2.3.0 mitgeschrieben und nicht gelesen.
