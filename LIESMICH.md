@@ -30,6 +30,14 @@ Eng begrenzt und mit Sicherungskopie: Aufgaben abhaken, verschieben oder ins Arc
 
 work/place ist kostenlos und wird ohne Gewähr bereitgestellt. Es gibt keinen Support. Die Nutzung geschieht auf eigene Verantwortung. Soweit gesetzlich zulässig, haftet der Herausgeber nicht für Schäden oder Datenverluste. Bitte sichere deine Daten selbst. Mehr unter „Rechtliche Hinweise“. Lizenz: EUPL-1.2 (Datei LICENSE). Die ausführliche Version steht in der README und im Handbuch.
 
+## Neu in 2.4.1
+
+Nach einem Update siehst du beim nächsten Start auf einen Blick, was sich geändert hat.
+
+- **Fenster mit den Neuerungen:** Es öffnet sich einmal, wenn eine neue Version zum ersten Mal startet, auch beim Start mit Windows oder macOS. Bis du es schließt, erscheint es bei jedem Start.
+- **Übersprungene Versionen:** Hast du mehrere Versionen auf einmal eingespielt, stehen die früheren darunter zum Aufklappen.
+- **Später nachlesen:** Einstellungen › Über & Update › „Neuerungen ansehen“ zeigt die letzten zehn Versionen.
+
 ## Neu in 2.4.0
 
 Ein Projekt läuft jetzt in einer Reihenfolge von der ersten Idee bis zum Abschluss. Angebote, Umsatz und Rechnungen aller Projekte stehen an einem Ort, dem Controlling.
