@@ -9,6 +9,7 @@ Programm: ~/Applications/Workplace.app (legt install.sh an), Daten: ~/Library/Ap
 Start ohne Fenster (Autostart):  python app_mac.py --hidden
 """
 import ctypes
+import faulthandler
 import json
 import os
 import shutil
@@ -35,6 +36,7 @@ if "--konsole" not in sys.argv:
     sys.stdout = sys.stderr = _log
 print("\n==== Start (macOS) %s, Version %s ====" % (time.strftime("%Y-%m-%d %H:%M:%S"),
       (APP_DIR / "version.txt").read_text(encoding="utf-8").strip() if (APP_DIR / "version.txt").exists() else "dev"))
+faulthandler.dump_traceback_later(90, file=_log)      # bleibt der Start stehen, steht im Protokoll, an welcher Stelle; after_start hebt es auf
 sys.path.insert(0, str(APP_DIR))
 
 FLOAT_TITLE = "work/place · Spickzettel"
@@ -633,6 +635,7 @@ def after_start():
     hotkeys(A.get("hotkeys_on", True))
     threading.Thread(target=meeting_watch, daemon=True).start()
     threading.Thread(target=hover_watch, daemon=True).start()
+    faulthandler.cancel_dump_traceback_later()
 
 
 # ---------------------------------------------------------------- Editor in eigenem Fenster (ab 2.0.87: ein Fenster für alle Dokumente)
