@@ -7,6 +7,7 @@ die Tastenkürzel und zeigt Erinnerungen als Windows-Meldungen.
 
 Start ohne Fenster (Autostart):  pythonw app.py --hidden
 """
+import faulthandler
 import json
 import os
 import shutil
@@ -44,6 +45,7 @@ _log = open(DATA_DIR / "logs" / "app.log", "a", encoding="utf-8", buffering=1)
 sys.stdout = sys.stderr = _log
 print("\n==== Start %s, Version %s ====" % (time.strftime("%Y-%m-%d %H:%M:%S"),
       (APP_DIR / "version.txt").read_text(encoding="utf-8").strip() if (APP_DIR / "version.txt").exists() else "dev"))
+faulthandler.dump_traceback_later(90, file=_log)      # bleibt der Start stehen, steht im Protokoll, an welcher Stelle; after_start hebt es auf
 sys.path.insert(0, str(APP_DIR))
 
 import ctypes                     # noqa: E402
@@ -862,6 +864,7 @@ def after_start():
     threading.Thread(target=hover_watch, daemon=True).start()
     threading.Thread(target=promote_tray_icon, daemon=True).start()
     status_changed()
+    faulthandler.cancel_dump_traceback_later()
 
 
 def pick_folder(start=""):
