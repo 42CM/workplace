@@ -85,11 +85,12 @@ Der Entwurf einer Rechnung ist kein festgehaltener Stand. Bezeichnung und Umsatz
 |---|---|---|
 | Angebot, Bericht, Leistungsnachweis | Ordner des Auftrags oder „Dokumente“ im Projekt | `document_version.file_path` |
 | Rechnung, E-Rechnung, PDF | Ordner des Auftrags oder „Dokumente“ im Projekt | `invoice.file_path`, `xml_path`, `pdf_path`, `sheet_path` |
-| Nachweis | dort, wo die Datei abgelegt wurde | `evidence.file_path` |
+| Nachweis | dort, wo die Datei abgelegt wurde | `evidence.document_id` › `document.path` |
 | AGB, Vorlagen und Nachweise für alle Projekte | eigener Ordner „Controlling“ im Vault mit Unterordnern | keine Angabe in der Datenbank, der Ordner ist die Quelle |
 | Vorlagen einer Organisation | `Projekte/<Organisation>/Vorlagen`, genau ein Ordner je Organisation | keine Angabe in der Datenbank, der Ordner ist die Quelle. Kunde, Organisation, Projekt › Dokumente und „Termin vorbereiten“ zeigen und füllen denselben Ordner (`vorlagen.kunde_dir`, `web/templates.js`). Bei der eigenen Organisation gilt der eigene Vorlagenordner. In einem vorhandenen Ordner einer Organisation legt work/place den leeren Ordner selbst an |
 | Transkript, Zusammenfassung und Notizen eines Gesprächs | Gesprächsnotiz im Ordner „Gespräche“ des Projekts, ohne Projekt im Ordner „Gespräche“ des Vaults, oder im Ordner, den der Nutzer wählt | keine Angabe in der Datenbank, die Notiz ist die Quelle. Die Daily Note verweist nur darauf |
 | Dokumente aus Aufträgen an die KI, Übersetzungen | der Ordner unter „Speichern in“, ein Ort je Datei | keine Angabe in der Datenbank. Die Daily Note verweist darauf, beim Verschieben zieht der Verweis mit (`filing.relink`) |
+| Seite „Dateien“, Verlauf und „neu“-Zahlen, „Letzte Transkripte“ in der Inbox | werden bei jedem Aufruf gelesen und nirgends gespeichert | Ordner und Zeiten aus dem Vault, was geschah aus Protokoll und Aufträgen an die KI (`file_history.py`). Verschoben wird nur über `filing.move` mit `file_moved`, der Fall `one_way_out` in `storagetest.py` lehnt neue Stellen ab, die Dateien daran vorbei verschieben |
 | Ton eines Gesprächs | Datenordner, `aufnahmen/<Kennung>`, bis die eingestellte Frist endet | Kopf der Gesprächsnotiz, `aufnahme:` |
 
 ## Einstellungen
