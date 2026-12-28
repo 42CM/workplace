@@ -1677,6 +1677,76 @@ def prep_prompt_for(e, renew=False):
     return tpl
 
 
+def meeting_by_key(key):
+    """A meeting from the calendar data of the pages, also weeks ahead (calev)."""
+    ui = ui_get()
+    lists = [ui.get("todays") or []] + list((ui.get("weekev") or {}).values()) + [ui.get("upcoming_p") or []] + list((ui.get("calev") or {}).values())
+    e = next((x for L in lists for x in L if x.get("key") == key), None)
+    if not e:
+        raise c.Conflict("Dieser Termin steht nicht mehr im Kalender. Bitte die Seite neu laden.")
+    return e
+
+
+def prep_place(req):
+    """Project and client of a preparation: what the person chose, else what the meeting has."""
+    p = None
+    if req.get("project"):
+        p = workplace.project(str(req["project"]))
+    return p, (p.get("kunde") or "") if p else str(req.get("kunde") or "").strip()
+
+
+def prep_info(cfg, req):
+    """Everything the window „Vorbereitung erstellen“ shows. Project and client come from the meeting."""
+    e, known = meeting_by_key(str(req.get("key") or "")), {p["name"] for p in workplace.projects()}
+    p, client = prep_place({"project": e["project"] if e.get("project") in known else "", "kunde": e.get("kunde") or ""})
+    return {"event": {k: e.get(k) for k in ("key", "start", "end", "title", "loc", "persons", "project")}, "hints": [hint_line(h) for h in hints_all().get(e["key"], [])],
+            "prep": (e.get("prep") or {}).get("path") or "", "project": p["name"] if p else "", "kunde": client, "claude": bool(c.find_claude()),
+            "projects": [{"name": x["name"], "kunde": x.get("kunde") or "", "dir": x.get("dir") or ""} for x in workplace.projects() if x.get("group") != "done" or (p and x["name"] == p["name"])],
+            "clients": [k["name"] for k in ui_get().get("kunden") or []]}
+
+
+def prep_start(cfg, req):
+    """Prepares a meeting on the basis of what the person said: a briefing, a document from a template, or both.
+    The spoken text is kept once, as a hint of the meeting. Briefing and document read it from there."""
+    vault, e = Path(cfg["vault_path"]), meeting_by_key(str(req.get("key") or ""))
+    text, doc = re.sub(r"\s*\n\s*", " · ", str(req.get("text") or "").strip()), req.get("doc") if isinstance(req.get("doc"), dict) else None
+    if not req.get("briefing") and not doc:
+        raise c.Conflict("Bitte wählen, was entstehen soll.")
+    if doc and doc.get("kind") not in vorlagen.KINDS:
+        raise c.Conflict("Unbekannte Dokumentart")
+    if not c.find_claude():
+        raise c.Conflict("Das KI-Programm ist nicht installiert. Einrichten unter Einstellungen › KI & Aufnahme.")
+    if len(text) > 4000:
+        raise c.Conflict("Der Text ist zu lang (höchstens 4000 Zeichen).")
+    hints = [hint_line(h) for h in hints_all().get(e["key"], [])]
+    if doc and not text and not hints:
+        raise c.Conflict("Bitte kurz einsprechen oder schreiben, worum es in dem Dokument geht.")
+    p, client = prep_place(req)
+    if text and text not in hints:      # a second try after an error does not write it twice
+        hint_add(e["key"], text)
+        hints.append(text)
+    if p and p["name"] != (e.get("project") or "") and e.get("tnr") and workplace.kern_on(vault):      # chosen here, kept at the meeting like under „Zuordnen“
+        row = workplace.kern_read(vault, lambda k: k.find(e["tnr"], "termin")[1])
+        if row:
+            kern_do(cfg, {"op": "save", "typ": "termin", "id": row["id"], "data": {"projekt": p["name"]}})
+    res = {"hints": len(hints)}
+    if doc:
+        d, folder = dt.datetime.fromisoformat(e["start"][:16]), (p.get("dir") or "") if p else ""
+        about = "%s am %s um %s Uhr" % (e["title"], d.strftime("%d.%m.%Y"), d.strftime("%H:%M")) + (", Ort: " + e["loc"] if e.get("loc") else "") + (", mit " + ", ".join(e["persons"]) if e.get("persons") else "")
+        briefing = (e.get("prep") or {}).get("path")
+        read = [x for x in doc["sources"] if isinstance(x, str)] if isinstance(doc.get("sources"), list) else [x["rel"] for x in werk_sources(cfg, client, folder) if x.get("on")]
+        if "project_dir" in doc and not doc["project_dir"]:      # project folder switched off in the window
+            folder = ""
+        res["out"] = werk_start(cfg, {"kind": doc["kind"], "kunde": client, "project": p["name"] if p else "", "project_dir": folder, "title": "%s %s" % (vorlagen.KINDS[doc["kind"]][0].split(" /")[0], e["title"][:60]),
+                                      "brief": "\n".join(hints), "event": about, "scope": str(doc.get("scope") or ""), "template": str(doc.get("template") or ""), "tpl_source": str(doc.get("tpl_source") or "ohne"),
+                                      "sources": read + ([briefing] if briefing and briefing not in read else []), "vault_wide": bool(doc.get("vault_wide")), "place": str(doc.get("place") or ""), "mode": "bg", "pdf": True})["out"]
+    if req.get("briefing"):
+        state_update(lambda st: st.get("prep_fail", {}).pop(e["key"], None))
+        enqueue("prep", {"event": dict({k: e.get(k) for k in ("start", "end", "title", "loc", "persons")}, project=p["name"] if p else "", kunde=client), "renew": bool(e.get("prep"))}, front=True)
+    ui_refresh_soon()
+    return dict(res, queue=len(_queue))
+
+
 def routine_leer(vault, name):
     """Vorprüfung ohne KI: Gibt es für Sprachnotizen oder Eingang gar nichts Neues, startet kein KI-Lauf."""
     if name not in ("sprachnotizen", "eingang"):
@@ -3502,7 +3572,7 @@ def tick_preps(cfg, data, now):
                 st["prep_fail"] = pf
             state_update(count)
             fails[e["key"]] = fails.get(e["key"], 0) + 1
-            enqueue("prep", {"event": {k: e[k] for k in ("start", "end", "title", "loc", "project", "persons")}})
+            enqueue("prep", {"event": {k: e[k] for k in ("start", "end", "title", "loc", "project", "persons", "kunde")}})
 
 
 # ---------------------------------------------------------------- Sicherung des ganzen Vaults (Zip in einen Ordner)
@@ -5319,7 +5389,7 @@ def werk_sources(cfg, kunde="", project_dir=""):
             for f in sorted(a.glob("*.md"), key=lambda x: x.stat().st_mtime, reverse=True)[:3]:
                 add(f.relative_to(vault).as_posix(), f.stem, "Artefakt", False)
     if kunde:
-        kd = vault / c.PATHS["projects"] / kunde
+        kd = vault / vorlagen.client_folder(vault, kunde)
         for h in sorted(kd.glob("!*.md")) if kd.is_dir() else []:
             add(h.relative_to(vault).as_posix(), h.stem.lstrip("! "), "Kunde")
         data = _ui.get("data") or {}
@@ -6183,7 +6253,7 @@ def uw_verarbeiten(cfg, gid, pid, d):
         if not re.fullmatch(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}", str(e.get("start") or "")[:16]):
             raise c.Conflict("Termin ungültig")
         state_update(lambda st: st.get("prep_fail", {}).pop(ev_key(e), None))
-        enqueue("prep", {"event": {k: e.get(k) for k in ("start", "end", "title", "loc", "project", "persons")}, "renew": False}, front=True)
+        enqueue("prep", {"event": {k: e.get(k) for k in ("start", "end", "title", "loc", "project", "persons", "kunde")}, "renew": False}, front=True)
         mobil_log("Vorbereitung beauftragt: %s" % mobil._clean(e.get("title"), 60))
 
 
@@ -6562,8 +6632,8 @@ def wp_act(cfg, req):
             raise c.Conflict("Programme und Skripte öffnet work/place nicht: " + d.name)
         opened = os_open(d)
         return {"ok": True, "abs": str(d), "opened": opened}
-    elif op == "open_tpl":        # Einstellungen › Vorlagen: Vorlagenordner im Explorer bzw. Finder zeigen, beim ersten Mal anlegen
-        d = vault / vorlagen.own_dir(vault, cfg)
+    elif op == "open_tpl":        # Vorlagenordner (eigener oder der einer Organisation) im Explorer bzw. Finder zeigen, beim ersten Mal anlegen
+        d = vault / (client_templates(cfg, s("org")) if s("org") else vorlagen.own_dir(vault, cfg))
         if not c.inside(vault, d):
             raise c.Conflict("Ablage nur innerhalb des Vaults möglich.")
         d.mkdir(parents=True, exist_ok=True)
@@ -7301,6 +7371,15 @@ def project_docs_dir(cfg, d):
     return f / "Dokumente"
 
 
+def client_templates(cfg, org):
+    """Template folder of an organisation, for uploads and „Ordner öffnen“ from any page. Refuses names that are no organisation, so that no stray folder appears."""
+    vault, org = Path(cfg["vault_path"]), str(org or "").strip()
+    known = workplace._org_row(vault, org) if workplace.kern_on(vault) else (vault / vorlagen.client_folder(vault, org)).is_dir()
+    if not org or not known:
+        raise c.Conflict("Organisation nicht gefunden: " + (org or "ohne Namen"))
+    return vorlagen.kunde_dir(vault, cfg, org)
+
+
 def inbox_save(cfg, rel, data, base=None):
     """Legt eine hineingezogene Datei in Inbox Upload (oder base) ab. Überschreibt nie, sondern hängt (2), (3) … an."""
     parts = [p for p in re.split(r"[\\/]+", rel or "") if p not in ("", ".", "..")]
@@ -7800,6 +7879,7 @@ def scheduler():
                          lambda: tick_contacts(cfg),
                          lambda: tick_vorschlaege(cfg, now),
                          lambda: tick_update(cfg, data, now),
+                         lambda: tick_client_templates(cfg, now),
                          lambda: tick_talk(cfg),
                          lambda: HOOKS["status_changed"](ampel())):
                 try:
@@ -8487,6 +8567,28 @@ def talk_ics(vault, tid, sid):
     f.write_text(conversation.ics(t["id"], t["titel"], t["beginn"], t["ende"] or "", t["ort"] or ""), encoding="utf-8", newline="")
     os_open(f)
     return {}
+
+
+def tick_client_templates(cfg, now, _seen={"day": "", "names": set()}):
+    """Every client folder has the fixed folder „Vorlagen“. Only the missing empty folder is created, next to an existing client folder.
+    A folder that belongs to no organisation (a project without client) is left alone and looked at again the next day."""
+    vault = Path(cfg["vault_path"])
+    base = vault / c.PATHS["projects"]
+    if _seen["day"] != str((vault, now.date())):
+        _seen.update(day=str((vault, now.date())), names=set())
+    if not base.is_dir() or not workplace.kern_on(vault):
+        return
+    new = {d.name for d in base.iterdir() if d.is_dir() and not d.name.startswith((".", "_"))} - _seen["names"]
+    new = {n for n in new if not (base / n / "Vorlagen").is_dir()}
+    if not new:
+        return
+    _seen["names"] |= new
+    with workplace.K.Kern(vault) as k:
+        names = [o["name"] for o in k.rows("organisation")]
+    for org in names:
+        d = vault / vorlagen.kunde_dir(vault, cfg, org)
+        if d.name == "Vorlagen" and d.parent.parent == base and d.parent.name in new and d.parent.is_dir():
+            d.mkdir(exist_ok=True)
 
 
 def tick_talk(cfg, _day=[""]):
@@ -9646,7 +9748,7 @@ class Handler(c.Handler):
                 page = lang_page("project-window.html" if path == "/project" else "project-picture.html").decode("utf-8").replace("<html ", '<html data-theme="%s"%s ' % (
                     re.sub(r"[^a-z]", "", str(A_.get("theme") or "klassisch")), " data-dark" if A_.get("theme_dark") else ""), 1)
                 return self.send(200, page.encode("utf-8"), "text/html; charset=utf-8")
-            if path in ("/project-window.js", "/project-window.css", "/project-board.js", "/project-desk.js", "/project-actions.js", "/templates.js", "/folders.js", "/document-order.js", "/project-desk.css", "/contracts.js", "/reporting.js", "/billing.js", "/project-picture.js", "/project-picture.css"):
+            if path in ("/project-window.js", "/project-window.css", "/project-board.js", "/project-desk.js", "/project-actions.js", "/templates.js", "/folders.js", "/document-order.js", "/meeting-prep.js", "/project-desk.css", "/contracts.js", "/reporting.js", "/billing.js", "/project-picture.js", "/project-picture.css"):
                 return self.send(200, (c.WEB_DIR / path[1:]).read_bytes(), ("text/css" if path.endswith("css") else "application/javascript") + "; charset=utf-8")
             if path == "/contract-name.js":
                 return self.send(200, ("window.CONTRACT_NAME = %s; window.STATES = %s; window.PAUSED = %s;" % tuple(json.dumps(x, ensure_ascii=False) for x in (contracts.PAGE_NAMES_EN if ui_lang() == "en" else contracts.PAGE_NAMES, project_status.STATES, project_status.PAUSED))).encode("utf-8"), "application/javascript; charset=utf-8")
@@ -9774,7 +9876,7 @@ class Handler(c.Handler):
                 if kind == "owntpl":
                     base = Path(cfg0["vault_path"]) / vorlagen.own_dir(Path(cfg0["vault_path"]), cfg0)
                 elif kind == "tpl":
-                    base = project_docs_dir(cfg0, d).parent / "Vorlagen"
+                    base = Path(cfg0["vault_path"]) / client_templates(cfg0, unquote(self.headers.get("X-Org", "")))
                 elif kind == "contract":        # nur in einen Ordner, der bei einem Auftrag festgelegt ist
                     if not d or not workplace.kern_read(Path(cfg0["vault_path"]), lambda k: k.db.execute("SELECT 1 FROM contract WHERE folder = ? AND deleted IS NULL", (d,)).fetchone()):
                         raise c.Conflict("Dieser Ordner gehört zu keinem Auftrag.")
@@ -9871,14 +9973,10 @@ class Handler(c.Handler):
                 return ok(claude_install())
             if path == "/api/claude/token_remove":
                 return ok(ki_token_remove())
-            if path == "/api/prep/now":
-                e = req.get("event") or {}
-                if not re.fullmatch(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}", (e.get("start") or "")[:16]):
-                    raise c.Conflict("Termin ungültig")
-                state_update(lambda st: st.get("prep_fail", {}).pop(ev_key(e), None))
-                enqueue("prep", {"event": {k: e.get(k) for k in ("start", "end", "title", "loc", "project", "persons")},
-                                 "renew": bool(req.get("renew"))}, front=True)
-                return ok({"queue": len(_queue)})
+            if path == "/api/prep/info":
+                return ok(prep_info(cfg, req))
+            if path == "/api/prep/start":
+                return ok(prep_start(cfg, req))
             if path == "/api/routine/run":
                 nm = req.get("name")
                 if not isinstance(nm, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,60}", nm) \

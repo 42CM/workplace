@@ -30,6 +30,17 @@ Eng begrenzt und mit Sicherungskopie: Aufgaben abhaken, verschieben oder ins Arc
 
 work/place ist kostenlos und wird ohne Gewähr bereitgestellt. Es gibt keinen Support. Die Nutzung geschieht auf eigene Verantwortung. Soweit gesetzlich zulässig, haftet der Herausgeber nicht für Schäden oder Datenverluste. Bitte sichere deine Daten selbst. Mehr unter „Rechtliche Hinweise“. Lizenz: EUPL-1.2 (Datei LICENSE). Die ausführliche Version steht in der README und im Handbuch.
 
+## Neu in 2.18.0
+
+Erklär der KI mit ein paar Sätzen, worum es in einem Termin geht. Danach entstehen Briefing, Präsentation oder Textdokument in der passenden Vorlage.
+
+- **Termin vorbereiten:** „Vorbereitung erstellen“ öffnet das Fenster „Dokument erstellen“, ergänzt um Termin, Projekt und Briefing. Du sprichst ein, worum es geht. work/place erkennt Format, Projekt, Vorlage, Umfang und Speicherort, du kannst alles ändern.
+- **Dein Text bleibt am Termin:** Er steht dort als Hinweis und fließt auch in spätere Fassungen ein.
+- **Vorlagen hochladen:** Den Knopf „+ Vorlage“ gibt es jetzt beim Kunden, bei der Organisation, im Projekt unter Dokumente und beim Erstellen eines Dokuments. Alle Knöpfe legen in denselben Ordner der Organisation.
+- **Ordner „Vorlagen“ im Projekt:** Unter Dokumente siehst du die Vorlagen des Kunden. Es sind dieselben Dateien wie beim Kunden, keine Kopien.
+- **Dokument erstellen:** Wählst du einen Kunden, zeigt die Seite seine Vorlagen und den Ordner dazu. Fehlt eine, lädst du sie dort hoch. Jeder Kundenordner bekommt dafür einen festen Ordner „Vorlagen“.
+- **Behoben:** Vorlagen eines Kunden wurden nicht gefunden, wenn sein Ordner anders hieß als die Organisation. „Vorbereitung erstellen“ tat bei Terminen, die mehr als zwei Wochen entfernt sind, nichts.
+
 ## Neu in 2.17.0
 
 work/place gleicht dein Adressbuch in der Nextcloud ab und schlägt neue und geänderte Kontakte vor.
