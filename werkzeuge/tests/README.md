@@ -49,6 +49,7 @@ node werkzeuge/tests/projecttest.js http://127.0.0.1:8801 <arbeitsordner> <ergeb
 node werkzeuge/tests/projectfilltest.js http://127.0.0.1:8801 <arbeitsordner> <ergebnisordner>
 node werkzeuge/tests/projectdesktest.js http://127.0.0.1:8801 <arbeitsordner> <ergebnisordner>
 node werkzeuge/tests/projectboardtest.js http://127.0.0.1:8801 <arbeitsordner> <ergebnisordner>
+node werkzeuge/tests/projectlinktest.js http://127.0.0.1:8801 <arbeitsordner> <ergebnisordner>
 node werkzeuge/tests/projectoffertest.js http://127.0.0.1:8801 <arbeitsordner> <ergebnisordner>
 node werkzeuge/tests/projectbillingtest.js http://127.0.0.1:8801 <arbeitsordner> <ergebnisordner>
 node werkzeuge/tests/controllingtest.js http://127.0.0.1:8801 <arbeitsordner> <ergebnisordner>
@@ -89,6 +90,7 @@ node werkzeuge/tests/inboxtest.js http://127.0.0.1:8801 <arbeitsordner> <ergebni
 | `controllingtest.js` | Der ganze Weg über die Oberfläche: Einstellungen, Angebot, Zusage, drei Zwischenrechnungen, Schlussrechnung, Controlling mit Dokumenten und Ordnern, Zwischenbericht, internes Projekt. Dazu die Suche nach doppelten Dateien (unter zwei Minuten) |
 | `projectbillingtest.js` | Dasselbe über die Oberfläche: Angaben für Rechnungen, Stunden einsprechen und buchen, Änderung mit Zustimmung, Rechnung mit Dateien, Zahlung, Storno, Nachweis, verglichen mit Datenbank und Dateien (unter zwei Minuten) |
 | `projectboardtest.js` | Board mit Maus und Tastatur, Karte mit Kriterien, Stränge, Team mit Nachfrage bei ähnlichen Namen, Auftrag mit Ordner, Dateien und Fristen (unter einer Minute) |
+| `projectlinktest.js` | Projekt und Board unter „Tag“ in beide Richtungen: anlegen, umbenennen, Stand, Frist, erledigen, löschen, zurücknehmen, pausieren, bei Aufgaben und Arbeitspaketen. Dazu Löschen unter „Ausgewählt“, Eintippen auf jeder Seite des Projekts und Vorschläge für Messwerte (rund zwei Minuten) |
 | `importtest.py` | Vorhandene Notizen übernehmen, ohne Oberfläche: fremder Notizordner, Quellen, Rückfragen, zweiter Lauf ohne Doppelte, Abgelehntes, gelöschte Einträge, abgebrochene Übernahme (wenige Sekunden) |
 | `calendartest.py` | Kalender lesen, ohne Oberfläche: Serientermine, verlegte und abgesagte Einzeltermine, Zeitzonen, beschädigte Dateien, Veranstaltungs-Feeds, fehlender Baustein (unter einer Sekunde) |
 | `mailtest.py` | Mails aus der Inbox lesen, ohne Oberfläche: Kodierungen, HTML, Anhänge, Outlook-Dateien, Beschädigtes, fehlender Baustein (unter einer Sekunde) |

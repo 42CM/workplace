@@ -41,6 +41,20 @@ Kalender rechnen Serientermine und fremde Zeitzonen jetzt richtig, und die Inbox
 - **Mails in der Inbox:** work/place liest gespeicherte Mails mit den Endungen .eml und .msg: Betreff, Absender, Empfänger, Datum und Text. Von Anhängen kennt die KI nur die Namen.
 - **Einmal mit Internet aktualisieren:** Diese Version lädt drei kleine Bausteine nach. Fehlt danach einer, sagt work/place es im Kalender oder an der Datei.
 
+## Neu in 2.13.0
+
+Projekte und Board zeigen jetzt immer denselben Bestand, und alles, was du einsprechen kannst, lässt sich auch eintippen.
+
+- **Arbeitspakete im Board:** Ein Arbeitspaket ohne offene Aufgabe steht jetzt auch im Board unter „Tag“ und bei Fälligkeit auf „Heute“. Änderungen im Projekt sind dort sofort zu sehen und umgekehrt.
+- **Aufgabe oder Arbeitspaket:** In der Spalte „Offen“ wählst du beim Anlegen, was es werden soll.
+- **Eintippen:** Neben „Einsprechen“ steht im Projekt jetzt „Eintippen“, mit passenden Feldern für jede Seite.
+- **Löschen:** Unter „Ausgewählt“ löscht der Papierkorb eine Aufgabe, eine Zusage oder ein Arbeitspaket. „Rückgängig“ holt sie zurück.
+- **Messwerte vorschlagen:** In der Evaluation leitet die KI aus Auftrag, Zielsetzung und Arbeitspaketen Ziele, Messgrößen und genannte Werte ab. Du übernimmst, änderst oder verwirfst jeden Vorschlag.
+- **Logbuch:** Der Reiter steht jetzt ganz rechts, hinter „Dokumente“.
+- **Fokus auf „Heute“:** Unter dem Datum steht in einer Zeile, worauf es heute ankommt.
+- **Weiterarbeiten:** Die Einträge im Fenster über der Verlaufsleiste lassen sich jetzt direkt anklicken und öffnen.
+- **Aufstieg:** In der Zeitreise läuft der Aufstieg gleichmäßig, und das Tempo lässt sich einstellen.
+
 ## Neu in 2.12.0
 
 Notizen ändern keine Daten mehr. Was in work/place steht, änderst nur du in work/place.
