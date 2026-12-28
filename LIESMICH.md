@@ -30,6 +30,18 @@ Eng begrenzt und mit Sicherungskopie: Aufgaben abhaken, verschieben oder ins Arc
 
 work/place ist kostenlos und wird ohne Gewähr bereitgestellt. Es gibt keinen Support. Die Nutzung geschieht auf eigene Verantwortung. Soweit gesetzlich zulässig, haftet der Herausgeber nicht für Schäden oder Datenverluste. Bitte sichere deine Daten selbst. Mehr unter „Rechtliche Hinweise“. Lizenz: EUPL-1.2 (Datei LICENSE). Die ausführliche Version steht in der README und im Handbuch.
 
+## Neu in 2.19.0
+
+Die Handy-App sagt bei jedem Vorschlag, worum es geht, und zeigt News und Events aus dem Horizont.
+
+- **Vorschläge am Handy:** Statt „Ja“ und „Nein“ steht dort die Art des Vorschlags und was ein Tipp auslöst, zum Beispiel „Als Quelle aufnehmen“. Ein Tipp auf die Karte öffnet die Einzelheiten.
+- **Kleines Menü:** Hinter den drei Punkten speicherst du einen Vorschlag als Aufgabe oder verwirfst ihn.
+- **Horizont am Handy:** Der neue Bereich zeigt die News der letzten 14 Tage und die Events der nächsten zwei Monate. Jede Meldung lässt sich lesen, als Aufgabe speichern oder in der Inbox merken.
+- **Einmal nötig:** Erstelle nach dem Update unter Einstellungen › Handy das Webspace-Paket neu und lade es hoch. Dein Handy bleibt gekoppelt.
+- **Kein Code mehr nach kurzer Pause:** Konnte das iPhone seinen Speicher beim Öffnen kurz nicht lesen, verlangte die Handy-App einen neuen Code vom PC, obwohl die Kopplung noch da war. Jetzt sieht sie beim Entsperren noch einmal nach.
+- **Ältere Kopplungen sichern sich selbst:** Kopplungen ohne Tresor bekommen ihn beim Entsperren, ohne neu zu koppeln. Einstellungen › Handy zeigt, ob das noch aussteht.
+- **QR-Code bei gekoppeltem Handy:** Die Handy-App bietet jetzt an, die Kopplung zu erneuern. Vorher überging sie den Code.
+
 ## Neu in 2.18.0
 
 Erklär der KI mit ein paar Sätzen, worum es in einem Termin geht. Danach entstehen Briefing, Präsentation oder Textdokument in der passenden Vorlage.
