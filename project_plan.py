@@ -550,6 +550,13 @@ def _same_day_length(k, pid, before):
         raise k.Error("In diesem Projekt ist schon Aufwand gebucht, deshalb bleibt die Zahl der Stunden je Tag, wie sie ist.")
 
 
+def _lowest_level(k, packages):
+    """What undo brings back must keep the rule of saving: time is booked on the lowest level. Otherwise it would count twice."""
+    for x in filter(None, packages):
+        if _booked(k, x) and _children(k, x):
+            raise k.Error("„%s“ hätte sonst Unterpakete und gebuchten Aufwand zugleich. Gebucht wird auf die unterste Ebene. Ändere zuerst das eine oder das andere." % _row(k, "work_package", {"id": x})["name"])
+
+
 def _days(k, entry):
     return project_basics.days_of(entry["minutes"], contracts.minutes_per_day(k, entry["package_id"]))
 
@@ -1215,6 +1222,7 @@ def undo(k, entry):
                 e.put(t, key, {c: v for c, v in b.items() if c not in key and c not in QUIET})
                 if b.get("deleted") and cur and not cur["deleted"]:
                     _release(k, e, t, key["id"])
+        _lowest_level(k, [b.get("package_id" if t == "time_entry" else "parent_id") for t, _, b in now_.values() if b and not b.get("deleted") and t in ("time_entry", "work_package")])
         if any(x[0] in ("contract", "time_entry", "work_package") for x in now_.values()):
             _same_day_length(k, entry["ref_id"], long)
         if any(x[0] in ("invoice", "invoice_line", "time_entry") for x in now_.values()):
@@ -1281,6 +1289,23 @@ def _show(f, v):
     return CHOICES.get(v) or (_num(v) if isinstance(v, (int, float)) else str(v))
 
 
+def _measure_text(i):
+    """An indicator for people. Only what is known: a missing number stays missing."""
+    L = ["Messgröße: " + i["name"]] if i.get("name") else []
+    L += ["%s %s" % (t, " ".join(x for x in (_num(i[f]), i.get("unit")) if x)) for f, t in (("baseline", "Ausgangswert"), ("target", "Zielwert")) if i.get(f) is not None]
+    return " · ".join(L + ["%s: %s" % (t, i[f]) for f, t in (("source", "Quelle"), ("rhythm", "Rhythmus")) if i.get(f)])
+
+
+def _new_measure(k, goal, given):
+    """What the AI found for the indicator of a goal that exists. Values somebody entered stay, only empty fields are filled."""
+    now = next(iter(_rows(k, "SELECT * FROM indicator WHERE goal_id = ? AND deleted IS NULL ORDER BY created, rowid LIMIT 1", goal["id"])), None) or {}
+    given = given or {}
+    if now.get("name") and given.get("name") and _line(given["name"]).casefold() != now["name"].casefold():
+        return {}               # another indicator than the one that is agreed
+    out = {f: v for f, v in given.items() if v not in (None, "") and now.get(f) in (None, "")}
+    return dict(out, name=out.get("name") or now.get("name") or "") if out else {}
+
+
 def _suggestion_text(table, d):
     if table == "log_entry":
         extra = [d.get("recorded_on") and "vom " + _day(d["recorded_on"]), d.get("owner_id") and "zuständig " + d["owner_id"], d.get("due_on") and "bis " + _day(d["due_on"]), d.get("action")]
@@ -1308,7 +1333,7 @@ def _suggestion_text(table, d):
              d.get("starts_on") and d.get("ends_on") and "%s bis %s" % (_day(d["starts_on"]), _day(d["ends_on"])), d.get("due_on") and "bis " + _day(d["due_on"])]
     i = d.get("indicator") or {}
     if i.get("name"):
-        extra.append("Messgröße: " + i["name"] + (" (Zielwert %s)" % " ".join(x for x in (_num(i["target"]), i.get("unit")) if x) if i.get("target") is not None else ""))
+        extra.append(_measure_text(i))
     return " · ".join([_title(table, d)] + [x for x in extra if x])
 
 
@@ -1609,7 +1634,10 @@ def suggest(k, project, proposal, source="", place="", origins=(), me=(), fill=F
             title, target = "" if t == "project_plan" else _title(t, d), None
             if t != "project_plan" and title.casefold() in known[t]:
                 target = known[t][title.casefold()]
+                ind = _new_measure(k, target, d.get("indicator")) if target and t == "goal" else {}
                 d, text = _differences(k, t, target, d) if target else ({}, "")
+                if ind:
+                    d, text = dict(d, indicator=ind), " · ".join(x for x in (text, _measure_text(ind)) if x)
                 if not d:
                     continue
             elif t == "project_plan":
@@ -1618,7 +1646,7 @@ def suggest(k, project, proposal, source="", place="", origins=(), me=(), fill=F
                     continue
             elif len(title) < 2 or title == LABELS[t]:
                 continue
-            text = "%s ändern · %s" % (title, text) if target else _suggestion_text(t, d)
+            text = ("%s · %s" if t == "goal" else "%s ändern · %s") % (title, text) if target else _suggestion_text(t, d)
             if fill and t == "log_entry" and not target and not d.get("recorded_on") and d["kind"] in ("decision", "frame") and d.get("status") != "open":
                 text += " · ohne Datum in der Quelle, eingetragen wird der Tag der Übernahme"
             if (t, text) in waiting:
@@ -1674,12 +1702,41 @@ def _accept_task(k, e, pid, d):
     return nrs[0]
 
 
-def accept(k, project, ids):
-    """Take over suggestions in one step (one entry in the log, one undo): milestones first, so that packages find them."""
+EDITABLE = {"goal": ("text", "level", "target_group", "due_on"), "measurement": ("value", "measured_on", "note")}         # what can be changed in a suggestion before it is accepted
+MEASURED = ("name", "unit", "baseline", "target", "source", "rhythm")
+
+
+def _changed(k, pid, r, data):
+    """A suggestion with what the person changed in it first. Values are checked like any other input."""
+    t, d = r["target_table"], json.loads(r["payload"])
+    if t not in EDITABLE:
+        raise k.Error("Dieser Vorschlag lässt sich nach dem Übernehmen ändern.")
+    new = {f: data[f] for f in EDITABLE[t] if f in data}
+    if t == "measurement" and str(new.get("value", "0")).strip() == "":
+        raise k.Error("Bitte einen Messwert eintragen.")
+    if t == "goal" and "text" in new and not _line(new["text"]):
+        raise k.Error("Bitte ein Ziel eintragen.")
+    d.update(_check(k, pid, t, new))
+    if t == "measurement" and (d["measured_on"] or "") > _today():
+        raise k.Error("Ein Messwert kann nicht in der Zukunft liegen.")
+    given = data.get("indicator")
+    if t == "goal" and isinstance(given, dict):
+        i = {f: v for f, v in _check(k, pid, "indicator", {f: given[f] for f in MEASURED if f in given}).items() if v not in (None, "")}
+        d.pop("indicator", None)
+        if i:
+            d["indicator"] = i
+    return dict(r, payload=json.dumps(d, ensure_ascii=False))
+
+
+def accept(k, project, ids, data=None):
+    """Take over suggestions in one step (one entry in the log, one undo): milestones first, so that packages find them.
+    data: what the person changed in a single suggestion before."""
     pid = project_id(k, project)
     rows = [r for r in (_row(k, "suggestion", {"id": x}) for x in ids) if r and r["projekt_id"] == pid and r["status"] == "open" and not r["deleted"]]
     if not rows:
         raise k.Error("Diese Vorschläge gibt es nicht mehr. Bitte neu laden.")
+    if data and len(rows) == 1:
+        rows = [_changed(k, pid, rows[0], data)]
     if len(rows) > 1:                # what is agreed with the client stays a suggestion and does not hold up the rest
         rows = [r for r in rows if not _touches_agreed(k, pid, r)] or rows[:1]
     rank = {t: i for i, t in enumerate(("project_plan", "contract", "team_member", "strand", "milestone", "goal", "work_package", "aufgabe", "time_entry", "log_entry", "measurement", "evaluation", "current_state"))}
@@ -1748,7 +1805,8 @@ def accept(k, project, ids):
             same = next((i for i, n in strands.names(k, pid).items() if project_basics.fold_name(n) == project_basics.fold_name(d.get("name"))), None) if t == "strand" and not r["target_id"] else None
             rid = _put(k, e, pid, t, d, same or (r["target_id"] if t != "project_plan" else None))      # a package accepted before may have created the strand by its name
             if ind:
-                _put(k, e, pid, "indicator", dict(ind, goal_id=rid))
+                old = next(iter(_rows(k, "SELECT id FROM indicator WHERE goal_id = ? AND deleted IS NULL ORDER BY created, rowid LIMIT 1", rid)), None)
+                _put(k, e, pid, "indicator", dict(ind, goal_id=rid), old and old["id"])
             created[r["id"]] = rid
             after += [(rid, n) for n in prev]
             e.put("suggestion", {"id": r["id"]}, {"status": "accepted", "target_id": rid})
