@@ -30,6 +30,16 @@ Eng begrenzt und mit Sicherungskopie: Aufgaben abhaken, verschieben oder ins Arc
 
 work/place ist kostenlos und wird ohne Gewähr bereitgestellt. Es gibt keinen Support. Die Nutzung geschieht auf eigene Verantwortung. Soweit gesetzlich zulässig, haftet der Herausgeber nicht für Schäden oder Datenverluste. Bitte sichere deine Daten selbst. Mehr unter „Rechtliche Hinweise“. Lizenz: EUPL-1.2 (Datei LICENSE). Die ausführliche Version steht in der README und im Handbuch.
 
+## Neu in 2.22.0
+
+Fenster, Knöpfe und Meldungen sehen jetzt in der ganzen App gleich aus und verhalten sich gleich, auch in den Reitern eines Projekts.
+
+- **Ein Einsprechen:** Wo du sprechen kannst, steht ein roter Knopf mit Mikrofon. Während der Aufnahme heißt er „Fertig“ und zeigt die Zeit.
+- **Nichts geht mit Esc verloren:** In den Reitern eines Projekts verwarf Esc bisher getippten Text und laufende Aufnahmen. Jetzt fragt work/place überall nach.
+- **Löschen mit einem Klick:** „In den Papierkorb“ fragt nicht mehr nach. Dafür steht in der Meldung danach immer „Rückgängig“, jetzt auch bei Aufgaben im Projekt, Dokumenten, Personen, Organisationen, Nachweisen und Quellen.
+- **Rückfragen nur, wo es zählt:** Beim ganzen Projekt, bei Rechnungen und beim endgültigen Löschen fragt work/place weiterhin.
+- **Daten einer Person endgültig löschen:** Der Weg steht jetzt unter „Bearbeiten“ beim Kontakt.
+
 ## Neu in 2.21.0
 
 Der Knopf „Einsprechen“ oben rechts nimmt jetzt alles auf, was ansteht. Die KI sortiert, du bestätigst.
