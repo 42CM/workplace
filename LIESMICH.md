@@ -30,6 +30,17 @@ Eng begrenzt und mit Sicherungskopie: Aufgaben abhaken, verschieben oder ins Arc
 
 work/place ist kostenlos und wird ohne Gewähr bereitgestellt. Es gibt keinen Support. Die Nutzung geschieht auf eigene Verantwortung. Soweit gesetzlich zulässig, haftet der Herausgeber nicht für Schäden oder Datenverluste. Bitte sichere deine Daten selbst. Mehr unter „Rechtliche Hinweise“. Lizenz: EUPL-1.2 (Datei LICENSE). Die ausführliche Version steht in der README und im Handbuch.
 
+## Neu in 2.9.0
+
+„Heute“ zeigt jetzt Ausschnitte aus allen Seiten und erledigt Kleines sofort. Alle Aufgaben haben mit „Board“ eine eigene Seite.
+
+- **Heute neu aufgeteilt:** Links der Kalender mit der Uhrzeit, in der Mitte „Ausgewählt“, rechts die Aufgaben für heute. Darunter stehen die letzten Daily Notes sowie die neuesten News und nächsten Events.
+- **Ausgewählt für alles:** Ein Klick auf einen Termin, eine Aufgabe, eine Daily Note, eine Meldung, eine Veranstaltung oder den Hinweis zeigt Einzelheiten und passende Knöpfe. Einsprechen steht immer vorn.
+- **Nachtrag einsprechen:** Wähle einen vergangenen Tag und sprich nach, was gefehlt hat. Der Text kommt in die Daily Note dieses Tages.
+- **Board als eigene Seite:** „Board“ steht im Menü unter „Kalender“, mit den Ansichten Kanban, Nach Datum, Nach Kunden und Nach Projekten. Rechts steht die ausgewählte Aufgabe mit allen Schritten.
+- **Listen zum Aufklappen:** Die Ansichten nach Datum, Kunden und Projekten sind Listen mit Abschnitten. Du sortierst über die Spaltenköpfe, filterst mit einem Klick und siehst je Abschnitt, was überfällig ist.
+- **Menü:** „Kalender“ steht jetzt unter „Tag“. Dadurch verschieben sich die Kürzel: Alt+2 öffnet den Kalender, Alt+3 das Board, Alt+4 die Inbox.
+
 ## Neu in 2.8.0
 
 Die KI überträgt, was schon in deinen Notizen und Dokumenten steht, in die Felder der Projekte.

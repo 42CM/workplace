@@ -7553,10 +7553,19 @@ def daily_today():
     return {"path": p.relative_to(vault).as_posix()}
 
 
-def append_daily(text, heading):
+def past_day(value):
+    """Tag für einen Nachtrag. Leer, ungültig, heute oder in der Zukunft: None, dann gilt die Daily Note von heute."""
+    try:
+        day = dt.date.fromisoformat(str(value or "")[:10])
+    except ValueError:
+        return None
+    return day if day < dt.date.today() else None
+
+
+def append_daily(text, heading, day=None):
     cfg = load_cfg()
     vault = Path(cfg["vault_path"])
-    today = dt.date.today()
+    today = day or dt.date.today()
     p = daily_path(vault, today)
     rel = p.relative_to(vault).as_posix()
     with c._write_lock:
@@ -7947,8 +7956,15 @@ def assign(target, text, meta=None):
             return {"target": "lernen", "rule": r, "path": lernen.rel(), "claude": False}
     if target in ("daily", "nach"):
         head = "## Diktat %s" % zeit + (" · Nachbereitung %s" % meta.get("title", "")[:80] if target == "nach" else "")
-        rel = append_daily(text, head)
+        day = past_day(meta.get("day")) if target == "daily" else None
+        if day:                             # Nachtrag: in die Daily Note des gewählten Tages, der Tag des Sprechens steht dabei
+            head += " · Nachtrag vom %s" % dt.date.today().strftime("%d.%m.%Y")
+        elif target == "daily" and meta.get("about"):
+            head += " · " + " ".join(str(meta["about"]).split())[:80]
+        rel = append_daily(text, head, day)
         res = {"target": target, "path": rel, "claude": False}
+        if day:
+            res["day"] = day.isoformat()
         if _claude["status"] in ("ok", "unbekannt"):
             enqueue("diktat", {"pfad": rel, "zeit": zeit, "datum": dt.date.today().strftime("%d.%m.%Y")}, front=True)
             res["claude"] = True

@@ -62,7 +62,10 @@ The rule covers names only. Interface texts are still needed in German and Engli
 | `take_over.py`, `upgrade_tasks.py` | take over, upgrade | one-time move of tasks, promises, events and posts to 2.7.0 |
 | `meeting_project`, `document` | projects of a meeting, path of a file | one main project and further ones; one row per file or folder others point to |
 | `task_split.py` | split tasks (UI: „Aufteilen“) | turns one line with several tasks into one line each, keeps person, due date and source |
-| `allTasks`, `bView` | all tasks, view (UI: „Board“, „Nach Datum“, „Nach Kunden“, „Nach Projekten“) | the one list all task views read; `wait` marks what others owe the user (UI: „Du wartest auf“) |
+| `picked`, `heroBox`, `HERO` | picked item, detail panel (UI: „Ausgewählt“) | the item chosen on „Heute“ (`task`, `news`, `event`, `day`, `hint`, otherwise a calendar entry), its details and buttons |
+| `bPick`, `boardHero`, `bList`, `BL` | picked task, detail panel and lists on the board (UI: „Board“) | sections (`bFold`), filter (`bFilter`) and sorting (`bSort`) live only in the open window |
+| `past_day`, `dayRec` | past day (UI: „Nachtrag einsprechen“) | a dictation for an earlier day goes into the daily note of that day |
+| `allTasks`, `bView` | all tasks, view (UI: „Kanban“, „Nach Datum“, „Nach Kunden“, „Nach Projekten“) | the one list all task views read; `wait` marks what others owe the user (UI: „Du wartest auf“) |
 | `package_task.parent_nr`, `package_meeting` | subtask (UI: „Unteraufgabe“), meeting („Termin“) | a task below another task of the same package; an appointment that belongs to a package |
 | `overview`, `report` in `project_plan.py` | overview, report | progress of all projects for status page and calendar; facts of one plan for documents |
 | `schema.py` | tables of the database | the one place where all tables, triggers and the version number of the database stand |
