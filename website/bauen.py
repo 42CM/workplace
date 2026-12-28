@@ -192,7 +192,7 @@ EXTRA = [  # Handbuch-Kapitel, die es in der App (noch) nicht als eigene Seite g
                   "Clients and people only appear in ideas if the information is public."],
             "v": "Access data stays in your data folder only. Every published post is logged."}},
 ]
-HB_IMG = {"unterwegs": "handy", "dokfenster": "dokfenster", "praesentation": "praesentation", "aufm": "aufm", "pstat": "pstat", "kunden": "kontakte", "spick": "spick", "papierkorb": "papierkorb", "wp": "wp", "werk": "werk",
+HB_IMG = {"unterwegs": "handy", "dokfenster": "dokfenster", "praesentation": "praesentation", "aufm": "aufm", "pstat": "pstat", "kunden": "kontakte", "kimport": "kimport", "spick": "spick", "papierkorb": "papierkorb", "wp": "wp", "werk": "werk",
           "woche": "woche", "eingang": "eingang"}
 
 
@@ -237,7 +237,7 @@ ICON_ID = {"start": "entscheidung", "arbeitsweise": "schloss", "updates": "updat
            "st-allg": "einstellungen", "st-profil": "personen", "st-look": "look", "st-energie": "frist", "st-ordner": "projekte", "st-vorl": "dokumente", "st-sicher": "schloss",
            "st-handy": "unterwegs", "st-quellen": "news", "st-kanaele": "stift", "st-kal": "woche", "st-vorb": "briefing", "st-erin": "warnung", "st-spick": "spick",
            "st-claude": "claude", "st-leser": "personen", "st-ueber": "update", "st-dev": "tasten",
-           "playful": "idee", "zeitreise": "frist", "spiel": "idee", "projektweg": "termin", "projektplan": "board", "projektangebot": "dokumente", "projektbild": "wissensnetz", "contracts": "dokumente", "reporting": "frist", "billing": "dokumente", "st-controlling": "dokumente", "bilanz": "geschafft", "unterwegs": "unterwegs", "datenbank": "haken", "dokfenster": "dokumente", "praesentation": "praesentation", "mac": "einstellungen", "lernen": "idee", "aufm": "frist", "pstat": "projekte", "kmap": "personen", "tasten": "tasten", "themen": "themen", "tage": "tage", "spick": "spick"}  # Website-Piktogramm je Handbuch-Kapitel
+           "kimport": "personen", "playful": "idee", "zeitreise": "frist", "spiel": "idee", "projektweg": "termin", "projektplan": "board", "projektangebot": "dokumente", "projektbild": "wissensnetz", "contracts": "dokumente", "reporting": "frist", "billing": "dokumente", "st-controlling": "dokumente", "bilanz": "geschafft", "unterwegs": "unterwegs", "datenbank": "haken", "dokfenster": "dokumente", "praesentation": "praesentation", "mac": "einstellungen", "lernen": "idee", "aufm": "frist", "pstat": "projekte", "kmap": "personen", "tasten": "tasten", "themen": "themen", "tage": "tage", "spick": "spick"}  # Website-Piktogramm je Handbuch-Kapitel
 ICON_FOR = {"spark": "claude", "sun": "heute", "inbox": "inbox", "pres": "projekte", "cal": "woche", "board": "board", "funnel": "entscheidung",
             "people": "personen", "book": "notizen", "heat": "radar", "ticket": "events", "news": "news", "note": "spick",
             "trash": "papierkorb", "gear": "einstellungen"}
@@ -309,7 +309,7 @@ TXT = {
             ("woche", "Kalender mit Plan", "Eine oder vier Wochen als Zeitraster. Große Termine bekommen eingeplante Vorbereitungszeit, Lücken werden zu Vorschlägen.",
              ["Outlook- oder ICS-Kalender", "Vorbereitung großer Termine im Blick", "Energiekurve des Tages"]),
             ("kontakte", "Kontakte mit Gedächtnis", "Jede Person steht einmal in der Datenbank und gehört zu so vielen Kunden und Organisationen, wie es passt. Frühere Arbeitgeber bleiben mit Zeitraum sichtbar. Dazu Projekte, Zusagen, Gespräche und Daily Notes. Die KI sucht fehlende Angaben auf öffentlichen Internetseiten und schlägt sie mit Quelle vor. Du übernimmst, änderst oder verwirfst.",
-             ["Listen von A bis Z, mit Filter, Gruppen und Sortierung", "Vorschläge ab dem ersten Buchstaben", "Beliebig viele Personen einem Projekt zuordnen, auch per Sprache", "Doppelte Personen zusammenführen, mit Rückgängig", "Landkarte: ein Klick auf ein Bundesland zeigt deine Organisationen dort"]),
+             ["Adressbuch aus Smartphone oder Mailprogramm per Datei übernehmen, ohne Doppelte", "Listen von A bis Z, mit Filter, Gruppen und Sortierung", "Vorschläge ab dem ersten Buchstaben", "Beliebig viele Personen einem Projekt zuordnen, auch per Sprache", "Doppelte Personen zusammenführen, mit Rückgängig", "Landkarte: ein Klick auf ein Bundesland zeigt deine Organisationen dort"]),
             ("radar", "Radar mit fünf Blickwinkeln", "Beziehungen, Kunden, Markt und Themen, Umfeld und Social Media. Jede Übersicht zeigt ein Bild und darunter Hinweise in Ampelfarben: Rot handeln, Gelb im Blick behalten, Grün läuft gut.",
              ["„Frag das Radar“: jede Frage per Sprache, die KI wählt das passende Bild", "Kunden als Matrix aus Gewicht und Wärme", "Auswertungen merken und mit neuen Zahlen wiederholen"]),
             ("werk", "Dokumente mit Claude", "Präsentationen, Konzepte, Angebote und Protokolle. Du sagst, was entstehen soll, work/place sammelt die passenden Notizen und Vorlagen.",
@@ -456,7 +456,7 @@ TXT = {
             ("woche", "Calendar with a plan", "One or four weeks as a time grid. Big meetings get planned preparation time, gaps turn into suggestions.",
              ["Outlook or ICS calendar", "Preparation for big meetings in view", "Energy curve of the day"]),
             ("kontakte", "Contacts with memory", "Each person is in the database once and belongs to as many clients and organisations as needed. Previous employers stay visible with their period. Plus projects, commitments, conversations and daily notes. The AI looks for missing details on public web pages and suggests them with their source. You accept, edit or reject.",
-             ["Lists from A to Z, with filters, groups and sorting", "Suggestions from the first letter", "Assign any number of people to a project, also by voice", "Merge duplicate people, with undo", "Map: click a state to see your organisations there"]),
+             ["Take over your address book from smartphone or mail program as a file, without duplicates", "Lists from A to Z, with filters, groups and sorting", "Suggestions from the first letter", "Assign any number of people to a project, also by voice", "Merge duplicate people, with undo", "Map: click a state to see your organisations there"]),
             ("radar", "Radar with five perspectives", "Relationships, clients, market and topics, surroundings and social media. Each view shows a picture with hints in traffic-light colours below: red means act, yellow keep an eye on it, green is going well.",
              ["“Ask the radar”: any question by voice, the AI picks the right chart", "Clients as a matrix of weight and warmth", "Save analyses and rerun them with fresh numbers"]),
             ("werk", "Documents with Claude", "Presentations, concepts, offers and minutes. You say what you need, work/place gathers the right notes and templates.",
@@ -1320,6 +1320,7 @@ def page_legal(lang, key):
 # Ältere Einträge stehen vollständig in LIESMICH.md auf GitHub.
 CHG_FROM = (2, 0, 52)
 CHG_NEUTRAL = [
+    ("aus dem Adressbuch von iPhone oder Outlook", "aus dem Adressbuch von Smartphone oder Mailprogramm"), ("vCard-Dateien (.vcf) vom iPhone und CSV-Dateien aus Outlook", "vCard-Dateien (.vcf) vom Smartphone und CSV-Dateien aus dem Mailprogramm"),
     ("mit Schritten für Outlook, Google, Apple und Nextcloud, im", "mit Schritten für die verbreiteten Kalenderprogramme, im"),
     ("Wer in Outlook den HTML-Link statt des ICS-Links kopiert oder in Nextcloud den Link zur Ansicht, bekommt ihn", "Wer den Link zur Ansicht statt des Kalender-Links kopiert, bekommt ihn bei einigen Anbietern"),
     ("Word, Excel, PowerPoint, PDF, Markdown und Text", "Dokumente, Tabellen, Präsentationen, PDF und Text"),
@@ -1336,7 +1337,8 @@ CHG_NEUTRAL = [
 CHG_WARN = re.compile(r"\b(Obsidian|Anthropic|LinkedIn|Nextcloud|Outlook|PowerPoint|Word|Excel|Google|Teams|OneDrive|Dropbox|Whisper|OpenStreetMap)\b")
 
 
-CHG_EN = [("as a Word file", "as a text document"), ("as Word", "as a text document"), ("in Obsidian", "in the vault")]
+CHG_EN = [("address book of your iPhone or Outlook", "address book of your smartphone or mail program"), ("(.vcf) from the iPhone and CSV files from Outlook", "(.vcf) from the smartphone and CSV files from the mail program"),
+          ("as a Word file", "as a text document"), ("as Word", "as a text document"), ("in Obsidian", "in the vault")]
 
 
 def changelog(lang="de"):

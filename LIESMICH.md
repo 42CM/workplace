@@ -41,6 +41,16 @@ Besprechungen aufnehmen, mitschreiben lassen und gemeinsam mit der KI auswerten,
 - **Ton und Datenschutz:** Der Ton bleibt auf deinem Rechner und wird nach einer Woche gelöscht. Die Frist stellst du unter Einstellungen › KI & Aufnahme ein. Auf Wunsch bleibt ein Gespräch ganz ohne KI.
 - **Einmal mit Internet:** Beim ersten Gespräch lädt work/place rund 60 MB für die Trennung der Stimmen.
 
+## Neu in 2.15.0
+
+Kontakte aus dem Adressbuch von iPhone oder Outlook kommen jetzt über eine Datei in work/place.
+
+- **Importieren:** Der neue Knopf steht unter Kontakte bei „Personen“ und „Organisationen“. Er liest vCard-Dateien (.vcf) vom iPhone und CSV-Dateien aus Outlook. Wie du die Datei bekommst, steht auf der Seite.
+- **Keine Doppelten:** work/place erkennt vorhandene Kontakte und zeigt nur, was neu ist oder abweicht. Bei ähnlichen Namen fragt es nach.
+- **Du entscheidest:** Gespeichert wird nur, was ausgewählt ist. Personen ohne Organisation sind nie vorausgewählt, weil dort oft private Kontakte stehen.
+- **Mit einem Klick zurück:** „Import zurücknehmen“ macht die ganze Übernahme rückgängig.
+- **Behoben:** „Rückgängig“ konnte in seltenen Fällen Aufwand doppelt zählen, wenn ein Arbeitspaket danach Unterpakete bekommen hatte.
+
 ## Neu in 2.14.0
 
 Kalender rechnen Serientermine und fremde Zeitzonen jetzt richtig, und die Inbox liest gespeicherte Mails.

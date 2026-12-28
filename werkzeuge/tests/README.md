@@ -30,6 +30,7 @@ python werkzeuge/tests/upgradetest.py
 python werkzeuge/tests/importtest.py
 python werkzeuge/tests/calendartest.py
 python werkzeuge/tests/mailtest.py
+python werkzeuge/tests/contactstest.py
 python werkzeuge/catalog_check.py
 python werkzeuge/tests/catalogtest.py
 python werkzeuge/tests/teststand.py <arbeitsordner> --port 8801
@@ -97,6 +98,8 @@ node werkzeuge/tests/inboxtest.js http://127.0.0.1:8801 <arbeitsordner> <ergebni
 | `conversationtest.py`, `conversationtest.js` | Gespräche aufnehmen und auswerten. Ohne Oberfläche: Zustimmung, Abbruch mitten in der Aufnahme, Fristen, Beiträge, Vorschläge, Gespräche ohne KI, dazu der ganze Weg durch die laufende App. Mit Oberfläche: Startfenster, Editor, Namen, Vorschläge per Klick und Sprache, Einstellungen. Stimmen, Spracherkennung und KI sind Attrappen (je unter einer Minute) |
 | `speakertest.py` | Sprechertrennung mit den echten Modellen: lädt den Baustein und die Modelle wie beim ersten Gespräch und zählt die Stimmen in einem öffentlichen Beispiel. Braucht Internet, läuft auf GitHub unter Windows und macOS (rund eine Minute) |
 | `vaultimporttest.js` | Dasselbe über die Oberfläche: neuer Rechner mit fremdem Notizordner, Schritt im Einrichtungsassistenten, Sicherung, Bericht und Wiederholung unter Einstellungen › Datenbank. Der Teststand startet mit `--neu` (unter einer Minute) |
+| `contactstest.py` | Kontakte aus dem Adressbuch, ohne Oberfläche: vCard 2.1 bis 4.0, CSV aus Outlook und Google, Doppelte, ähnliche und gleiche Namen, Arbeitgeberwechsel, Abgelehntes, Zurücknehmen, 3.000 Kontakte (unter 20 Sekunden) |
+| `contactsimporttest.js` | Dasselbe über die Oberfläche: Datei auswählen und hineinziehen, Gruppen, Suche, Auswahl, zweiter Import, Zurücknehmen, Englisch (unter einer Minute) |
 | `projectfilltest.js` | Bestand aus dem Vault: Projekt aus Notizen und Dokumenten füllen, Vorschläge nach Art mit Quelle, keine doppelten Aufgaben, alle laufenden Projekte auf einmal, zwei Ebenen im Kopf (unter einer Minute) |
 | `projectdesktest.js` | Projektseite: Lage, Stränge und offene Punkte, Auftrag, Ordneransicht, Reiter mit dem Projektmanagement, Projektwahl, Menüpunkt mit allen Aufträgen, Prüfseite mit gestörten Verweisen (unter zwei Minuten) |
 | `selecttest.js` | Auswahlfelder der ganzen App: wählt in jedem Feld jede Möglichkeit, zeichnet die Seite neu und prüft, ob die Wahl stehen bleibt. Einstellungen und Status werden zusätzlich nach dem Neuladen geprüft (unter acht Minuten) |
