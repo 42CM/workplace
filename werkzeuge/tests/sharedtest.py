@@ -64,6 +64,11 @@ class Shared(unittest.TestCase):
         for name, text in self.pages().items():
             self.assertNotRegex(text, r"(?m)^\s*(?:#toast|#dlg|\.ovl|\.hbtn|\.bigbtn)\s*\{(?!(?:bottom|top):[^;}]*\})", name + ": Das Aussehen steht in web/shared.css, eine Seite ändert höchstens den Ort der Meldungen")
 
+    def test_old_button_names_are_gone(self):
+        """Auch zusammengesetzt nicht: ${x ? "pri" : "bt"} ergäbe einen Knopf ohne Aussehen."""
+        for name, text in self.pages().items():
+            self.assertNotRegex(text, r"""<button[^>]*class=\"(?:\$\{[^}"]*)?(?:[\w-]+ )*(?:pri|bt)[ \"]|\? \"(?:pri|bt)\"|: \"(?:pri|bt)\"\}""", name + ": Knöpfe heißen .bigbtn und .hbtn (web/shared.css)")
+
     def test_delete_offers_undo(self):
         """Was in den Papierkorb geht oder gelöscht wird, meldet sich mit „Rückgängig“."""
         for name, text in self.pages().items():
