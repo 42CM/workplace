@@ -9,12 +9,11 @@ import datetime as dt
 import hashlib
 import json
 import re
-import uuid
 
 import cockpit as c
 import project_plan
 import project_status as ps
-import tasks
+import task_match
 import tasks_note
 
 DAYS = 60               # daily notes older than this are not asked again
@@ -24,17 +23,6 @@ FIELDS = {"status": "phase", "phase": "phase", "ziel": "objective", "stand": "st
 
 def key(kind, rel, words):
     return hashlib.sha1(json.dumps([kind, rel, tasks_note.same(words)], ensure_ascii=False).encode("utf-8")).hexdigest()[:20]
-
-
-def answered(k):
-    """Keys of the lines the user has decided about."""
-    return {json.loads(r[0]).get("line") for r in k.db.execute("SELECT payload FROM suggestion WHERE projekt_id IS NULL AND target_id IS NULL AND status <> 'open' AND deleted IS NULL")} - {None}
-
-
-def answer(k, item, status):
-    now = tasks.now()
-    k.db.execute("INSERT INTO suggestion (id, projekt_id, target_table, target_id, payload, text, source_path, status, created, changed) VALUES (?,NULL,?,NULL,?,?,?,?,?,?)",
-                 ("sug-" + uuid.uuid4().hex[:8], "aufgabe" if item["kind"] == "task" else "projekt", json.dumps({"line": item["key"]}), item["text"], item["path"], status, now, now))
 
 
 def task_items(k, asks):
@@ -78,7 +66,7 @@ def now_is(k, pid, field):
 
 
 def open_items(vault, k, asks):
-    done, out = answered(k), {}
+    done, out = task_match.answered_lines(k), {}
     for x in task_items(k, asks) + value_items(vault, k):
         if x["key"] not in done:
             out.setdefault(x["key"], x)
