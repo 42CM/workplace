@@ -1,7 +1,7 @@
 """Inbox Upload einsortieren (ab 2.0.98).
 
 Arbeitsteilung, damit nichts mehr liegen bleibt, ohne dass die Seite es sagt:
-- work/place liest jede Datei selbst (Word, Excel, PowerPoint, PDF, Markdown, Text) und gibt der KI den Text.
+- work/place liest jede Datei selbst (Word, Excel, PowerPoint, PDF, Mails, Markdown, Text) und gibt der KI den Text.
 - Die KI entscheidet nur: Notizen, Projekt oder Ordner, sicher oder unsicher. Sie hat in diesem Auftrag keine Schreibrechte.
 - work/place verschiebt, prüft danach im Dateisystem nach und trägt die Notizen in Projektnotiz und Daily Note ein.
 Was unsicher ist, wird ein Vorschlag, den die Inbox-Seite zeigt und der sich dort ändern lässt.
@@ -17,13 +17,14 @@ import zipfile
 from pathlib import Path
 
 import cockpit as c
+import mail_file
 import neu
 import office
 import plan_ai
 import workplace
 
 JUNK = set(c.SYSTEMDATEIEN)
-TEXT = {".md", ".txt", ".csv", ".tsv", ".json", ".xml", ".eml", ".vtt", ".srt", ".ics", ".vcf", ".html", ".htm", ".rtf"}
+TEXT = {".md", ".txt", ".csv", ".tsv", ".json", ".xml", ".vtt", ".srt", ".ics", ".vcf", ".html", ".htm", ".rtf"}
 BILD = {".png", ".jpg", ".jpeg", ".gif", ".webp"}
 JE_LAUF = 30            # Einträge je KI-Auftrag; der Rest folgt gleich danach in einem weiteren
 UEBERSCHRIFT = "## Aus der Inbox"
@@ -142,6 +143,9 @@ def lesen(p: Path, limit=9000, bilder: Path = None, nr=1):
         elif ext in (".odt", ".odp", ".ods"):
             with zipfile.ZipFile(p) as z:
                 res["text"] = _kuerzen(html.unescape(re.sub(r"<[^>]+>", " ", re.sub(r"</text:(?:p|h)>", "\n", z.read("content.xml").decode("utf-8", "ignore")))), limit)
+        elif ext in mail_file.ENDINGS:
+            m = mail_file.read(p)
+            res["text"], res["hinweis"] = _kuerzen(m["text"], limit), m["hint"]
         elif ext in TEXT:
             res["text"] = _kuerzen(_text(p), limit)
         elif ext in BILD:

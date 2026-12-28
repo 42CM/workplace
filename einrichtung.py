@@ -16,6 +16,7 @@ import urllib.request
 import zipfile
 from pathlib import Path
 
+import calendar_feed
 import cockpit as c
 
 DAILY_RE = re.compile(r"^\d{4}-\d{2}-\d{2}.*\.md$")
@@ -185,7 +186,10 @@ def caltest(url: str):
     if "BEGIN:VCALENDAR" not in text:
         raise c.Conflict("Unter dem Link liegt kein Kalender.")
     now = dt.datetime.now()
-    evs = c.parse_ics(text, now - dt.timedelta(hours=1), now + dt.timedelta(days=30))
+    try:
+        evs = calendar_feed.events(text, now - dt.timedelta(hours=1), now + dt.timedelta(days=30))
+    except calendar_feed.Missing as ex:
+        raise c.Conflict("%s." % ex)
     evs = [e for e in evs if e["start"] >= now.isoformat(timespec="minutes")]
     evs.sort(key=lambda e: e["start"])
     return {"url": url, "count": len(evs), "next": [{"start": e["start"], "title": e["title"]} for e in evs[:3]]}
