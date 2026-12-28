@@ -26,7 +26,7 @@ jobs:
         run: python werkzeuge/tests/modeltest.py
       - name: Ablauf, Abrechnung, Speicherregel und Umzug
         shell: bash
-        run: python werkzeuge/tests/flowtest.py && python werkzeuge/tests/billingtest.py && python werkzeuge/tests/storagetest.py && python werkzeuge/tests/filestest.py && python werkzeuge/tests/upgradetest.py && python werkzeuge/tests/importtest.py && python werkzeuge/tests/calendartest.py && python werkzeuge/tests/mailtest.py && python werkzeuge/tests/contactstest.py && python werkzeuge/tests/conversationtest.py && python werkzeuge/tests/contactssynctest.py
+        run: python werkzeuge/tests/flowtest.py && python werkzeuge/tests/billingtest.py && python werkzeuge/tests/storagetest.py && python werkzeuge/tests/filestest.py && python werkzeuge/tests/sharedtest.py && python werkzeuge/tests/upgradetest.py && python werkzeuge/tests/importtest.py && python werkzeuge/tests/calendartest.py && python werkzeuge/tests/mailtest.py && python werkzeuge/tests/contactstest.py && python werkzeuge/tests/conversationtest.py && python werkzeuge/tests/contactssynctest.py
       - name: Kreislauf Datenbank und Notizen
         shell: pwsh
         run: |
