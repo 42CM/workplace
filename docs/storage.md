@@ -198,7 +198,7 @@ Titel, Zeit und Ort eines Termins aus dem Kalender gibt der Kalender vor. work/p
 
 Der Vermerk „intern“ oder „privat“ steht nur im Kopf der Projektnotiz. Freier Text steht nur in der Notiz.
 
-„Heute“, Board, „Nach Datum“, „Nach Kunden“ und „Nach Projekten“ lesen alle aus derselben Funktion `allTasks()` in `web/cockpit.html`. Eine Ansicht ordnet nur und speichert keine eigene Liste.
+„Heute“, Board, „Nach Datum“, „Nach Kunden“ und „Nach Projekten“ lesen alle aus derselben Funktion `allTasks()` in `web/cockpit.html`. Eine Ansicht ordnet nur und speichert keine eigene Liste. Arbeitspakete ohne offene Aufgabe kommen aus `work_package` dazu (`board.cards`), solange ihr Projekt läuft. Die Zeile „Fokus“ auf „Heute“ rechnet `dayFocus()` aus denselben Listen, sie wird nicht gespeichert.
 
 ## Umzug älterer Datenbanken
 
