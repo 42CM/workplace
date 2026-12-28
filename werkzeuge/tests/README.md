@@ -31,6 +31,7 @@ python werkzeuge/tests/importtest.py
 python werkzeuge/tests/calendartest.py
 python werkzeuge/tests/mailtest.py
 python werkzeuge/tests/contactstest.py
+python werkzeuge/tests/contactssynctest.py
 python werkzeuge/catalog_check.py
 python werkzeuge/tests/catalogtest.py
 python werkzeuge/tests/teststand.py <arbeitsordner> --port 8801
@@ -88,6 +89,7 @@ node werkzeuge/tests/inboxtest.js http://127.0.0.1:8801 <arbeitsordner> <ergebni
 | `trialrun.py` | Probe einer neuen Version mit einer Kopie echter Daten, vor der Auslieferung auf dem eigenen Rechner: liest nur, stellt die Kopie um und vergleicht jede Tabelle. Der Bericht enthält nur Zahlen |
 | `catalogtest.py` | baut 16 Fehler ein, etwa ein Feld ohne Eintrag oder eine zweite Datenbank, und erwartet, dass `werkzeuge/catalog_check.py` jeden bemerkt |
 | `storagetest.py` | Speicherregel für Projekte, Kontakte, Termine, Aufgaben, Veranstaltungen und Beiträge: ändert jede Quelle einmal und vergleicht alle Ausgaben, ändert die geschriebenen Notizen und Dateien von Hand und erwartet, dass die Datenbank gleich bleibt, sucht doppelte Angaben in der ganzen Datenbank, prüft festgehaltene Stände und Spalten älterer Versionen, vergleicht mit `docs/storage.md` (unter einer Minute) |
+| `filestest.py` | Seite „Dateien“ ohne Oberfläche: was als neu zählt, was mit einer Datei geschah, viele Dateien auf einmal, Fragen in eigenen Worten, 13.250 Dateien auf 17 Ebenen, Ansehen ändert nichts (unter einer Minute). Die Bedienung prüft `fields/files.js` |
 | `controllingtest.js` | Der ganze Weg über die Oberfläche: Einstellungen, Angebot, Zusage, drei Zwischenrechnungen, Schlussrechnung, Controlling mit Dokumenten und Ordnern, Zwischenbericht, internes Projekt. Dazu die Suche nach doppelten Dateien (unter zwei Minuten) |
 | `projectbillingtest.js` | Dasselbe über die Oberfläche: Angaben für Rechnungen, Stunden einsprechen und buchen, Änderung mit Zustimmung, Rechnung mit Dateien, Zahlung, Storno, Nachweis, verglichen mit Datenbank und Dateien (unter zwei Minuten) |
 | `projectboardtest.js` | Board mit Maus und Tastatur, Karte mit Kriterien, Stränge, Team mit Nachfrage bei ähnlichen Namen, Auftrag mit Ordner, Dateien und Fristen (unter einer Minute) |
@@ -102,6 +104,8 @@ node werkzeuge/tests/inboxtest.js http://127.0.0.1:8801 <arbeitsordner> <ergebni
 | `vaultimporttest.js` | Dasselbe über die Oberfläche: neuer Rechner mit fremdem Notizordner, Schritt im Einrichtungsassistenten, Sicherung, Bericht und Wiederholung unter Einstellungen › Datenbank. Der Teststand startet mit `--neu` (unter einer Minute) |
 | `contactstest.py` | Kontakte aus dem Adressbuch, ohne Oberfläche: vCard 2.1 bis 4.0, CSV aus Outlook und Google, Doppelte, ähnliche und gleiche Namen, Arbeitgeberwechsel, Abgelehntes, Zurücknehmen, 3.000 Kontakte (unter 20 Sekunden) |
 | `contactsimporttest.js` | Dasselbe über die Oberfläche: Datei auswählen und hineinziehen, Gruppen, Suche, Auswahl, zweiter Import, Zurücknehmen, Englisch (unter einer Minute) |
+| `contactssynctest.py` | Adressbuch einer Nextcloud gegen einen Stellvertreter (`cloud_stand_in.py`): Anmeldung, nur lesende Anfragen, Fehler, Nein bleibt Nein, Passwort in keiner Datei. Unter Windows und macOS mit dem echten Schlüsselspeicher (unter 20 Sekunden) |
+| `contactscloudtest.js` | Dasselbe über die Oberfläche: verbinden, Vorschläge, „Braucht dich“, neu verbinden, trennen, Englisch (unter einer Minute) |
 | `projectfilltest.js` | Bestand aus dem Vault: Projekt aus Notizen und Dokumenten füllen, Vorschläge nach Art mit Quelle, keine doppelten Aufgaben, alle laufenden Projekte auf einmal, zwei Ebenen im Kopf (unter einer Minute) |
 | `projectdesktest.js` | Projektseite: Lage, Stränge und offene Punkte, Auftrag, Ordneransicht, Reiter mit dem Projektmanagement, Projektwahl, Menüpunkt mit allen Aufträgen, Prüfseite mit gestörten Verweisen (unter zwei Minuten) |
 | `selecttest.js` | Auswahlfelder der ganzen App: wählt in jedem Feld jede Möglichkeit, zeichnet die Seite neu und prüft, ob die Wahl stehen bleibt. Einstellungen und Status werden zusätzlich nach dem Neuladen geprüft (unter acht Minuten) |

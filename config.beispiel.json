@@ -38,6 +38,7 @@
     "unterwegs_on": false,
     "unterwegs_url": "https://unterwegs.example.org",
     "unterwegs_kontakte": true,
+    "contacts_sync": {},
     "linkedin_dir": "C:\\Users\\<Name>\\LinkedIn-Export",
     "update_source": "",
     "update_every": "daily",

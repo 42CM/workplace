@@ -41,6 +41,30 @@ Der Knopf „Einsprechen“ oben rechts nimmt jetzt alles auf, was ansteht. Die 
 - **Nur eine Notiz:** Gibt es nichts zu entscheiden, bleibt alles in der Daily Note wie bisher. „Heute einsprechen“ schreibt weiter direkt dorthin.
 - **Kanban auf dem Board:** Die Titel der Karten sind so groß wie die Überschriften der Spalten und bleiben fett.
 
+## Neu in 2.20.0
+
+Eine Seite für alle Dateien: Du siehst, was sich zuletzt geändert hat, wo es liegt und wie es aussieht.
+
+- **Dateien:** Der neue Menüpunkt unter „Nachschlagen“ zeigt links die Ordner, in der Mitte den Verlauf und rechts die gewählte Datei mit Vorschau. An jedem Ordner steht, wie viel darin neu ist.
+- **Finden per Sprache:** „die Präsentation von gestern zur Datenplattform“ genügt. work/place zeigt, was es verstanden hat.
+- **Direkt ändern:** „Mit KI ändern“ öffnet das bekannte Fenster. Du änderst die Datei oder machst eine neue daraus. Die Meldung am Ende nennt den Ordner und führt mit einem Klick dorthin.
+- **Verschieben mit Rückweg:** „An anderen Ort legen“ oder ziehen. Verweise in Notizen und Datenbank ziehen mit, „Rückgängig“ legt die Datei zurück. Gestellte Rechnungen und verschickte Angebote bleiben, wo sie sind.
+- **Projekte › Dokumente:** Dort steht jetzt dieselbe Ansicht, sie beginnt beim Ordner des Projekts. Der Umschalter „Übersicht“ und „Ordner“ entfällt. Ein Klick zeigt die Vorschau, ein Doppelklick öffnet den Editor.
+- **Inbox:** „Sprachnotizen und Transkripte“ zeigt die letzten Transkripte als Verweis auf ihren Ort.
+- **Behoben:** Projektplan und Kontaktnotizen, die work/place aus der Datenbank schreibt, lassen sich nicht mehr verschieben oder durch die KI ändern. Vorher konnte so eine zweite Fassung entstehen.
+
+## Neu in 2.19.0
+
+Die Handy-App sagt bei jedem Vorschlag, worum es geht, und zeigt News und Events aus dem Horizont.
+
+- **Vorschläge am Handy:** Statt „Ja“ und „Nein“ steht dort die Art des Vorschlags und was ein Tipp auslöst, zum Beispiel „Als Quelle aufnehmen“. Ein Tipp auf die Karte öffnet die Einzelheiten.
+- **Kleines Menü:** Hinter den drei Punkten speicherst du einen Vorschlag als Aufgabe oder verwirfst ihn.
+- **Horizont am Handy:** Der neue Bereich zeigt die News der letzten 14 Tage und die Events der nächsten zwei Monate. Jede Meldung lässt sich lesen, als Aufgabe speichern oder in der Inbox merken.
+- **Einmal nötig:** Erstelle nach dem Update unter Einstellungen › Handy das Webspace-Paket neu und lade es hoch. Dein Handy bleibt gekoppelt.
+- **Kein Code mehr nach kurzer Pause:** Konnte das iPhone seinen Speicher beim Öffnen kurz nicht lesen, verlangte die Handy-App einen neuen Code vom PC, obwohl die Kopplung noch da war. Jetzt sieht sie beim Entsperren noch einmal nach.
+- **Ältere Kopplungen sichern sich selbst:** Kopplungen ohne Tresor bekommen ihn beim Entsperren, ohne neu zu koppeln. Einstellungen › Handy zeigt, ob das noch aussteht.
+- **QR-Code bei gekoppeltem Handy:** Die Handy-App bietet jetzt an, die Kopplung zu erneuern. Vorher überging sie den Code.
+
 ## Neu in 2.18.0
 
 Erklär der KI mit ein paar Sätzen, worum es in einem Termin geht. Danach entstehen Briefing, Präsentation oder Textdokument in der passenden Vorlage.
@@ -51,6 +75,16 @@ Erklär der KI mit ein paar Sätzen, worum es in einem Termin geht. Danach entst
 - **Ordner „Vorlagen“ im Projekt:** Unter Dokumente siehst du die Vorlagen des Kunden. Es sind dieselben Dateien wie beim Kunden, keine Kopien.
 - **Dokument erstellen:** Wählst du einen Kunden, zeigt die Seite seine Vorlagen und den Ordner dazu. Fehlt eine, lädst du sie dort hoch. Jeder Kundenordner bekommt dafür einen festen Ordner „Vorlagen“.
 - **Behoben:** Vorlagen eines Kunden wurden nicht gefunden, wenn sein Ordner anders hieß als die Organisation. „Vorbereitung erstellen“ tat bei Terminen, die mehr als zwei Wochen entfernt sind, nichts.
+
+## Neu in 2.17.0
+
+work/place gleicht dein Adressbuch in der Nextcloud ab und schlägt neue und geänderte Kontakte vor.
+
+- **Einmal verbinden:** Unter Kontakte › Importieren trägst du die Adresse deiner Nextcloud ein und bestätigst den Zugriff im Browser. Danach liest work/place stündlich nach.
+- **Du entscheidest:** Neues und Geändertes erscheint als Vorschlag, auch oben rechts unter „Braucht dich“. Gespeichert wird nur, was du auswählst.
+- **Nur lesen:** In deinem Adressbuch ändert work/place nichts. Privatanschrift, Geburtstag, Notizen und Fotos übernimmt es nicht.
+- **Sicher abgelegt:** Das App-Passwort liegt im Schlüsselspeicher von Windows oder macOS. „Trennen“ löscht es dort und in der Nextcloud.
+- **iPhone:** Trägst du die Nextcloud auf dem iPhone als Account für Kontakte ein, kommen neue Kontakte von dort dazu. Die Schritte stehen auf der Seite.
 
 ## Neu in 2.16.3
 

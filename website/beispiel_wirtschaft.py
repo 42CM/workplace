@@ -9,6 +9,7 @@ Aufruf: python website/beispiel_wirtschaft.py <zielordner> [--daten <datenordner
    Terminvorbereitung für heute an,
 5. mit --daten: schreibt config.json (falls sie fehlt). Der Tageshinweis („Birken Bau KG ist still geworden“)
    ergibt sich aus den Notizen.
+6. Aufruf mit --zeiten, sobald der Server läuft: setzt die Zeiten der Dateien für das Bild der Seite „Dateien“.
 
 Alle Namen sind erfunden. Der Zielordner muss leer sein oder fehlen.
 """
@@ -368,6 +369,30 @@ def talk(root, lang):
         % (day, day, day.replace("-", ""), day, title, summary, own, text), encoding="utf-8")
 
 
+def history(root):
+    """Zeiten der Dateien und Zeilen im Protokoll für die Seite „Dateien“: Das meiste liegt Wochen zurück, wenige Dateien sind von heute und gestern."""
+    for i, f in enumerate(sorted(f for f in root.rglob("*") if f.is_file() and f.suffix not in (".db", ".ics") and not f.name.startswith("kern.db"))):
+        t = time.time() - (4 + i * 7 % 60) * 86400 - i * 977 % 30000
+        os.utime(f, (t, t))
+    at = lambda days, clock: dt.datetime.combine(dt.date.today() - dt.timedelta(days=days), dt.time(*clock))
+    data, shop = "Projekte/Muster Logistik GmbH/Datenplattform/", "Projekte/Probe Handel KG/Onlineshop-Relaunch/Dokumente/"
+    deck, offer = data + "Dokumente/Projektstand Datenplattform November.pptx", shop + "Angebot Onlineshop-Relaunch.docx"
+    talks = sorted((root / data / "Gespräche").glob(dt.date.today().isoformat() + " – *.md"))
+    lines = [(at(9, (14, 10)), "Dokument fertig: " + deck), (at(0, (10, 5)), "KI-Änderung fertig: %s (Folie 3 gekürzt)" % deck), (at(1, (16, 40)), "Dokument fertig: " + offer)]
+    for rel, when in ((deck, lines[1][0]), (offer, lines[2][0]), *((f.relative_to(root).as_posix(), at(0, (9, 40))) for f in talks),
+                      (data + "Dokumente/Datenkatalog.xlsx", at(0, (9, 25))), (data + "Dokumente/Protokoll Workshop Datenquellen.docx", at(1, (17, 30))),
+                      ("Projekte/Beispiel Maschinenbau AG/Rahmenvertrag/Dokumente/Konzept Rahmenvertrag.docx", at(1, (11, 15))),
+                      ("Projekte/Beratungshaus Muster/Vortrag Datenkultur/Dokumente/Vortrag Datenkultur.pptx", at(1, (9, 5)))):
+        if (root / rel).is_file():
+            os.utime(root / rel, (when.timestamp(),) * 2)
+    log = root / "System" / "Briefings" / "Protokoll Routinen.md"
+    log.parent.mkdir(parents=True, exist_ok=True)
+    if log.is_file() and "Dokument fertig: " + deck in log.read_text(encoding="utf-8"):
+        return
+    with log.open("a", encoding="utf-8") as out:
+        out.write("".join("- %s · %s\n" % (when.strftime("%Y-%m-%d %H:%M"), text) for when, text in sorted(lines)))
+
+
 def swap(s):
     for a, b in SWAP:
         s = s.replace(a, b)
@@ -381,6 +406,8 @@ def main():
     if len(pos) != 1:
         sys.exit(__doc__)
     root, lang, data = Path(pos[0]), opt("--lang", "de"), opt("--daten")
+    if "--zeiten" in args:       # nach dem Start des Servers: Er schreibt die Notizen einmal, danach gelten wieder die Zeiten des Beispiels
+        return history(root)
     if not (root / "System" / "kern.db").exists():
         subprocess.run([sys.executable, str(REPO / "werkzeuge" / "workplace_demo.py"), str(root), "--ohne-datenbank"], check=True)
         for p in sorted(root.rglob("*"), key=lambda p: -len(p.parts)):   # tiefste zuerst, damit Umbenennen klappt
@@ -427,6 +454,7 @@ kontakte: [Anna Weber, Jan Hofmann]
 # Vorbereitung Abstimmung Datenplattform
 
 {body}""", encoding="utf-8")
+    history(root)
     if data:
         dd = Path(data)
         dd.mkdir(parents=True, exist_ok=True)
