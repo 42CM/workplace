@@ -44,6 +44,7 @@ import bilanz
 import github_update
 import landmarks
 import word_file
+import vault_import
 import workplace
 import change_requests
 import evidence
@@ -629,8 +630,9 @@ def build_ui():
         v_ = Path(cfg.get("vault_path") or "")
         if daten.is_workplace(v_) and c.WORKPLACE and not K.exists(v_) and str(v_) not in _kern_auto:
             _kern_auto.add(str(v_))           # einmal je Ordner und Sitzung versuchen
-            probe = workplace.kern_build(v_, cfg)
-            if not probe.get("fehler"):       # ohne Fehler gleich aufbauen; sonst zeigt Einstellungen › Datenbank die Funde
+            if not vault_import.own_format(v_) or workplace.kern_build(v_, cfg).get("fehler"):      # fremde oder unvollständige Notizen: erst fragen, siehe import_look
+                push_msg("Vorhandene Notizen übernehmen", "In diesem Ordner liegen Notizen, die work/place noch nicht kennt. Unter Einstellungen › Datenbank siehst du Vorschläge und entscheidest selbst.", "einstellungen")
+            else:
                 rep = workplace.kern_build(v_, cfg, apply=True)
                 log_protocol("Datenbank automatisch aufgebaut: " + ", ".join("%d %s" % (n, t) for t, n in rep["angelegt"].items()))
                 push_msg("Datenbank angelegt", "Organisationen, Personen, Projekte und Termine stehen jetzt in der Datenbank.", "einstellungen")
@@ -6665,6 +6667,63 @@ def person_forget(cfg, vault, rid):
     return {"ok": True, "new": done["new"], "documents": done["frozen"], "unsure": done["unsure"] if done["places"] else [], "places": done["places"], "kept": done["kept"], "notes": len(notes), "paths": [f.relative_to(vault).as_posix() for f in notes[:12]]}
 
 
+# ---------------------------------------------------------------- Import-Assistent: vorhandene Notizen in die Datenbank übernehmen (vault_import.py)
+_import_lock = threading.Lock()
+
+
+def import_folder(cfg):
+    """Wohin die Sicherung vor der Übernahme kommt: in den eingerichteten Sicherungsordner, sonst in den Datenordner der App."""
+    d = Path(cfg["app"].get("backup_dir") or "")
+    return d if cfg["app"].get("backup_dir") and d.is_dir() else c.BACKUP_DIR
+
+
+def import_look(cfg):
+    """Liest nur. Vorschläge mit Quelle, Offenes als Rückfrage."""
+    vault = Path(cfg.get("vault_path") or "")
+    if not cfg.get("vault_path") or not vault.is_dir():
+        raise c.Conflict("Noch kein Notizordner gewählt.")
+    return dict(vault_import.look(vault, cfg), backup=str(import_folder(cfg)))
+
+
+def import_apply(cfg, req):
+    """Erst die Sicherung, dann die bestätigten Vorschläge. Ohne Sicherung passiert nichts."""
+    vault, keys = Path(cfg.get("vault_path") or ""), lambda f: [str(x) for x in req.get(f) or []][:20000]
+    take, no, answers = keys("take"), keys("no"), req.get("answers") if isinstance(req.get("answers"), dict) else {}
+    if not cfg.get("vault_path") or not vault.is_dir():
+        raise c.Conflict("Noch kein Notizordner gewählt.")
+    if not _import_lock.acquire(blocking=False):
+        raise c.Conflict("Eine Übernahme läuft schon.")
+    try:
+        if _bk["running"]:
+            raise c.Conflict("Gerade läuft eine Sicherung. Bitte gleich noch einmal versuchen.")
+        _bk.update(running=True, error="")
+        try:
+            dest = import_folder(cfg)
+            dest.mkdir(parents=True, exist_ok=True)
+            _backup_run(vault, dest, "notizen", False)
+        finally:
+            _bk["running"] = False
+        if _bk["error"]:
+            raise c.Conflict("Die Sicherung ist fehlgeschlagen, deshalb wurde nichts übernommen: %s" % _bk["error"])
+        copy = _bk["file"]
+        _kern_auto.add(str(vault))
+        res = vault_import.apply(vault, cfg, take, {x for x in no if x not in take}, answers)
+        cfg = load_cfg()                        # der Ordner hat jetzt eine Datenbank
+        notes = workplace.kern_sync(vault, cfg, None, "Übernahme in die Datenbank", persist=not res["built"])
+        rel = "System/Notizen übernommen %s.md" % dt.datetime.now().strftime("%Y-%m-%d %H-%M-%S")
+        c.write_text(vault / rel, vault_import.report(res, copy, [{"path": x.get("rel") or "", "text": x["text"]} for x in notes if x]), False)
+        n = {t: len(L) for t, L in res["new"].items()}
+        log_protocol("Cockpit: Notizen in die Datenbank übernommen (%s, %d ergänzt, %d offen)" % (", ".join("%d %s" % (x, t) for t, x in n.items()), len(res["more"]), len(res["left"])))
+        _an.update(data=None, at=0)
+        ui_get(force=True)                      # liest dabei auch die Aufgaben aus den Notizen
+        fill = fill_status(vault) or {"names": []}
+        return dict(res, n=n, backup=copy, report=rel, tasks=workplace.kern_read(vault, lambda k: len(tasks.rows(k))), fill=len(fill["names"]))
+    except K.KernFehler as ex:
+        raise c.Conflict(str(ex))
+    finally:
+        _import_lock.release()
+
+
 def kern_status(cfg):
     vault = Path(cfg["vault_path"])
     st = {"workplace": c.WORKPLACE, "exists": workplace.kern_on(vault), "fields": K.FIELDS, "arten": K.ARTEN, "phasen": K.PHASES, "labels": K.LABELS, "art_labels": K.ART_LABELS, "typ_labels": K.TYPE_LABELS,
@@ -8640,7 +8699,7 @@ class Handler(c.Handler):
                 if re.fullmatch(r"[a-z0-9_-]+\.js", name) and f.exists():
                     return self.send(200, f.read_bytes(), "application/javascript; charset=utf-8")
                 return self.send(404, json.dumps({"error": "nicht gefunden"}))
-            if path in ("/topics.js", "/zeitreise.js", "/spiel.js", "/landmarks.js", "/game-objects.js", "/goal-view.js"):   # Zeitreise mit Projektweg und das Spiel darin, erst beim ersten Öffnen geladen
+            if path in ("/topics.js", "/vault-import.js", "/zeitreise.js", "/spiel.js", "/landmarks.js", "/game-objects.js", "/goal-view.js"):   # Zeitreise mit Projektweg und das Spiel darin, erst beim ersten Öffnen geladen
                 return self.send(200, (c.WEB_DIR / path[1:]).read_bytes(), "application/javascript; charset=utf-8")
             if path in ("/fields.json", "/places.json"):   # Themenkatalog und Orte, erst bei Bedarf geladen
                 return self.send(200, (c.WEB_DIR / path[1:]).read_bytes(), "application/json; charset=utf-8")
@@ -8961,12 +9020,10 @@ class Handler(c.Handler):
                 return ok(kern_status(cfg))
             if path == "/api/v3/kern/rows":
                 return ok({"rows": kern_rows(cfg, str(req.get("typ") or ""), bool(req.get("deleted")))})
-            if path == "/api/v3/kern/build":
-                res = workplace.kern_build(vault, cfg, bool(req.get("apply")))
-                if req.get("apply"):
-                    log_protocol("Cockpit: Datenbank aufgebaut (%s)" % ", ".join("%d %s" % (n, t) for t, n in res["angelegt"].items()))
-                    ui_refresh_soon()
-                return ok(res)
+            if path == "/api/v3/import/look":
+                return ok(import_look(load_cfg()))
+            if path == "/api/v3/import/apply":
+                return ok(import_apply(load_cfg(), req))
             if path == "/api/v3/kern/adopt":
                 if not workplace.kern_on(vault):
                     raise c.Conflict("Keine Datenbank in diesem Arbeitsbereich")

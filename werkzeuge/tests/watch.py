@@ -34,7 +34,7 @@ sys.path.insert(0, str(HERE / "fields"))
 import run as fields  # noqa: E402
 
 IDLE, STAND_SILENT, START_LIMIT, MAX_RESTARTS = 600, 120, 90, 8          # seconds, seconds, seconds, times
-PLAIN = ("regeltest", "modeltest", "billingtest", "flowtest", "storagetest", "catalogtest", "upgradetest")
+PLAIN = ("regeltest", "modeltest", "billingtest", "flowtest", "storagetest", "catalogtest", "upgradetest", "importtest")
 WITH_STAND = ("rueckfalltest", "aufgabentest", "seitentest", "zahlentest", "quellentest", "zeitreisetest", "journeytest", "praesentationstest", "projecttest", "projectdesktest", "projectfilltest", "projectboardtest",
               "projectoffertest", "projectbillingtest", "controllingtest", "projectpicturetest", "todaytest", "selecttest", "taskordertest", "inboxtest")
 CLICK = {"settings": ["--seite", "einstellungen"], "manual": ["--seite", "handbuch"], "projects": ["--seite", "wp,board"], "today": ["--seite", "heute,eingang,woche,tage"],
@@ -52,6 +52,7 @@ def jobs():
         J[n] = {"cmd": ["node", str(HERE / (n + ".js")), "{url}", "{work}", "{out}"], "stand": []}
     J["releasetest"] = {"cmd": ["node", str(HERE / "releasetest.js"), "{url}", "{work}", "{out}"], "stand": ["--seen", "2.2.0"]}
     J["ersterstart"] = {"cmd": ["node", str(HERE / "ersterstart.js"), "{url}", "{work}", "{out}"], "stand": ["--neu"]}
+    J["vaultimporttest"] = {"cmd": ["node", str(HERE / "vaultimporttest.js"), "{url}", "{work}", "{out}"], "stand": ["--neu"]}
     J["updatetest"] = {"cmd": [sys.executable, str(HERE / "updatetest.py"), "{out}"], "stand": None}
     click = lambda *a: {"cmd": ["node", str(HERE / "klicktest.js"), "{url}", "{out}", *a], "stand": []}
     J["klick-ways"], J["klick-random"] = click("--teil", "wege"), click("--teil", "zufall")

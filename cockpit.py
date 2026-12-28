@@ -84,11 +84,15 @@ MONTHS = ["januar", "februar", "märz", "april", "mai", "juni", "juli", "august"
           "september", "oktober", "november", "dezember"]
 
 
-def wp_paths(root):
+def wp_paths(root, chosen=None):
     """Ordner im Workplace-Modus: eigener Workplace-Ordner (System, Tage, Inbox, Projekte) oder ein bisheriger Vault
     mit nummerierten Ordnern (00 Cockpit, 01 Daily Notes, 02 Inbox, 03 Projekte), der eine Datenbank bekommen hat.
-    Je Bereich gilt der Ordner, den es gibt; gibt es keinen, der neue Name."""
+    Je Bereich gilt der Ordner, den es gibt; gibt es keinen, der neue Name.
+    chosen: die Zuordnung aus der Einrichtung. Sie gilt, wenn der Ordner eigene Namen hat (z. B. „Projects“) und es alle vier Ordner hier gibt."""
     root = Path(root)
+    own = {k: str((chosen or {}).get(k) or "").strip().strip("/\\").replace("\\", "/") for k in WP_PATHS}
+    if any(v not in (WP_PATHS[k], DEFAULT_PATHS[k]) for k, v in own.items()) and all(v and (root / v).is_dir() for v in own.values()):
+        return own
     out = {}
     # Bisheriger Vault (es gibt „03 Projekte“, aber kein „Projekte“): alle Bereiche behalten ihre alten Namen.
     # Sonst landete „Cockpit“ in System/, nur weil dort die Datenbank liegt, und Kalender, Briefings, Zusagen fehlten.
@@ -100,6 +104,15 @@ def wp_paths(root):
         old = DEFAULT_PATHS[k]
         out[k] = old if not (root / new).is_dir() and (root / old).is_dir() else new
     return out
+
+
+def chosen_paths(root):
+    """Die Zuordnung der Ordner aus der Einrichtung, wenn die Einstellungen zu diesem Notizordner gehören (für die Kommandozeile)."""
+    try:
+        cfg = json.loads(CONFIG_PATH.read_text(encoding="utf-8-sig"))
+        return cfg.get("paths") if Path(cfg.get("vault_path") or "").resolve() == Path(root).resolve() else None
+    except (OSError, ValueError, AttributeError):
+        return None
 
 
 def vault_layout():
@@ -116,7 +129,7 @@ def load_config():
             print("config.json konnte nicht gelesen werden:", e)
     global WORKPLACE
     wp = bool(cfg.get("vault_path")) and daten.is_workplace(cfg["vault_path"])
-    apply_paths({"paths": wp_paths(cfg["vault_path"])} if wp else cfg, base=DEFAULT_PATHS)
+    apply_paths({"paths": wp_paths(cfg["vault_path"], cfg.get("paths"))} if wp else cfg, base=DEFAULT_PATHS)
     daten.PROJ, daten.DAILY = PATHS["projects"], PATHS["daily"]
     WORKPLACE = wp
     SELF_NAMES[:] = [n for n in cfg.get("self_names", []) if str(n).strip()]
@@ -1860,6 +1873,11 @@ def load_institutions(vault: Path):
     """Institutions and people of an older folder without a database. With a database they stand there and nowhere else."""
     if WORKPLACE and (vault / "System" / "kern.db").is_file():
         return {"path": None, "inst": {}, "people": {}}
+    return read_institutions(vault)
+
+
+def read_institutions(vault: Path):
+    """The list itself, whether there is a database or not. Next to a database only the import assistant looks at it."""
     text = read(vault / PATHS["cockpit"] / "Institutionen.md")
     if not text:
         return {"path": None, "inst": {}, "people": {}}

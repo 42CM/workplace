@@ -1142,8 +1142,8 @@ def _():
     r = zeile("person", "Nele Neuland")
     ist("in der Datenbank", (r["organisation"], r["funktion"]), ("Stadt Musterstadt", "Leitung"))
     ist("auf der Kontaktseite", any(p["name"] == "Nele Neuland" for p in post("/api/v3/kontakte")["people"]), True)
-    post("/api/v3/kern/build", apply=False)      # nur Vorschau, ändert nichts
-    ist("Vorschau ändert nichts", len([x for x in rows("person") if x["name"] == "Nele Neuland"]), 1)
+    post("/api/v3/import/look")      # nur lesen, ändert nichts
+    ist("Lesen ändert nichts", len([x for x in rows("person") if x["name"] == "Nele Neuland"]), 1)
 
 
 @fall("Sicherung enthält die Datenbank mit allen Einträgen und die Einstellungen")
