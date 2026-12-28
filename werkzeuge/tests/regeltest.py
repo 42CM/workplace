@@ -1979,7 +1979,7 @@ class NotesChangeNothing(ProjectPlan):
         self.assertEqual((r["new"], [t["text"] for t in r["asks"]], self.facts(), p.read_text("utf-8")), ([], ["Von Hand ergänzt"], old, text))
         x = self.items(r["asks"])[0]
         self.assertEqual((x["text"], x["frist"], x["projekt"]), ("Von Hand ergänzt", "2027-01-29", "Strategie"))
-        workplace.kern_read(self.v, lambda k: server.note_findings.answer(k, x, "rejected"))
+        workplace.kern_read(self.v, lambda k: server.task_match.answer_line(k, x, "rejected"))
         self.assertEqual(self.items(self.read()["asks"]), [])    # ein Nein kommt nicht wieder
         key = server.tasks_note.line_key(self.MAIN, "- [ ] Von Hand ergänzt")
         self.assertEqual(len(self.read(own=lambda t: server.tasks_note.line_key(t["path"], t["raw"]) == key)["new"]), 1)

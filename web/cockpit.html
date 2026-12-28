@@ -7809,7 +7809,7 @@ Object.assign(ACT, {
  tmNote: a => { const x = TM.d.notes[a]; tmDo({op: "take", keys: [x.key]}, "Übernommen.") },
  tmNoteNo: a => { const x = TM.d.notes[a]; tmDo({op: "leave", keys: [x.key]}, "Gemerkt. work/place fragt danach nicht noch einmal.") },
  tmNoteAll: () => { const L = TM.d.notes.filter(x => x.kind === "task"); tmDo({op: "take", keys: L.map(x => x.key)}, `${L.length} Aufgaben übernommen.`) },
- tmNoteGo: a => { const x = TM.d.notes[a]; ACT.dlgClose(); ACT.wpGo(x.projekt) },
+ tmNoteGo: a => { const x = TM.d.notes[a]; dlgCloseNow(); WPACT.wpGo(x.projekt) },
  tmMerge: a => { const x = TM.d.same[a]; tmDo({op: "merge", keep: x.keep.tid, drop: x.drop.tid}, x.keep.done ? "Abgehakt." : "Zusammengelegt.") },
  tmDiff: a => { const x = TM.d.same[a]; tmDo({op: "different", keep: x.keep.tid, drop: x.drop.tid}, "Gemerkt. work/place fragt danach nicht noch einmal.") }
 });

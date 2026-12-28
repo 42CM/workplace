@@ -1089,7 +1089,7 @@ def task_match_act(cfg, req):
                             note_findings.take_value(k, x)
                 for x in items:
                     if op == "leave" or x["kind"] == "value":
-                        note_findings.answer(k, x, "accepted" if op == "take" else "rejected")
+                        task_match.answer_line(k, x, "accepted" if op == "take" else "rejected")
             if op == "take" and any(x["kind"] == "value" for x in items):
                 workplace.kern_write(vault, cfg, run)       # auch Projektnotiz und Seiten nachführen
                 ui_refresh_soon()
