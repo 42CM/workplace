@@ -4,7 +4,8 @@
    node werkzeuge/tests/contactsimporttest.js http://127.0.0.1:8801 <arbeitsordner> <ergebnisordner>
 */
 const {chromium} = require("playwright"), fs = require("fs"), path = require("path");
-const [URL_, DIR, OUT = "."] = process.argv.slice(2);
+const [URL_, DIR, OUT] = process.argv.slice(2);
+if(!URL_ || !DIR || !OUT){ console.log("Aufruf: contactsimporttest.js <adresse> <arbeitsordner> <ergebnisordner>"); process.exit(2) }     // sonst lägen die Beispieldateien im Repository
 let errors = 0; const ok = (n, x, d) => { console.log((x ? "ok     " : "FEHLER ") + n + (x || d == null ? "" : " · " + JSON.stringify(d))); if(!x) errors++ };
 const tel = n => "0511" + " 0000" + n;                 // erfundene Nummern
 const card = (n, l) => `BEGIN:VCARD\r\nVERSION:3.0\r\nN:${n.split(" ").slice(1).join(" ")};${n.split(" ")[0]};;;\r\nFN:${n}\r\n${l.join("\r\n")}\r\nEND:VCARD\r\n`;
