@@ -37,6 +37,7 @@ Die KI hält beim Füllen aus Notizen jetzt auseinander, was fertig ist und was 
 - **Fertige Pakete:** Was laut deinen Notizen schon fertig ist, schlägt die KI als erledigtes Paket vor. Beendete Stränge legt sie nicht mehr neu an.
 - **Offene Fragen nur einmal:** Steht etwas schon als Aufgabe im Projekt, kommt es nicht zusätzlich als offene Frage ins Logbuch.
 - **Ehrenamt:** Auch ohne Auftrag schlägt die KI Pakete vor, wenn deine Rolle in den Notizen beschrieben ist.
+- **Textdateien:** Dateien mit der Endung .txt zeigt work/place an, bietet aber kein Bearbeiten mehr an. Bisher ließ sich der geänderte Text nicht speichern.
 
 ## Neu in 2.10.0
 
