@@ -10,6 +10,7 @@ from pathlib import Path
 
 import cockpit as c
 import neu
+import tasks_note
 
 TERM_GROUPS = ("Kunden", "Themen", "Region", "Politik", "Ausblenden", "Suche")
 OFF = ("aus", "pausiert")
@@ -39,6 +40,7 @@ def _edit(vault: Path, cfg, rel, label, fn, trash=True):
         new = fn(list(lines))
         if new == lines:
             return {"changed": False}
+        tasks_note.entered(rel, "\n".join(lines), "\n".join(new))      # was in work/place geschrieben wird, ist eine Eingabe
         if not trash:
             c.write_text(p, ("\r\n" if crlf else "\n").join(new), bom)
             return {"changed": True}

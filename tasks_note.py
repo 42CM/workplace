@@ -1,6 +1,7 @@
 """Tasks and notes (from 2.7.0). The database holds the task, its line in a note is what work/place writes out of it.
 
-  read()          new lines without a number are taken over once and get one. After that the note is not asked again.
+  read()          new lines without a number are taken over once and get one, if they were entered in work/place (OWN). After that the note is not asked again.
+                  Every other new line changes nothing. It comes back as a question („asks“) and the user decides.
   write()         brings the line of a task up to date: words, dates, tick. Links and formatting in the line stay when the words did not change.
   differences()   lines somebody changed in the note. They change nothing by themselves, a click decides which side counts.
   cards()         the tasks as the pages show them.
@@ -130,6 +131,25 @@ def remove(vault, cfg, k, tid, taken=False):
         workplace.task_delete(vault, cfg, t["pfad"], i + 1, lines[i].rstrip("\r"), {n - i for n in remarks(lines, i)} if taken else ())
 
 
+# ------------------------------------------------------------------ what was entered in work/place
+OWN = set()             # {(note, words)} lines written in the editor of work/place or by a job the user has started there, until they get their number
+
+
+def line_key(rel, raw):
+    return rel, same(words_of(raw))
+
+
+def new_lines(rel, text):
+    """The open task lines of a note that have no number yet."""
+    return {line_key(rel, t["raw"]) for t in aufgaben.zeilen(text, rel) if t["open"] and not t["tid"]}
+
+
+def entered(rel, old, new):
+    """Somebody saved this note in work/place: the lines that were not there before are an input of the user."""
+    if rel.endswith(".md"):
+        OWN.update(new_lines(rel, new) - new_lines(rel, old))
+
+
 # ------------------------------------------------------------------ out of the notes
 class Places:
     """Which project and which people a line in a note belongs to."""
@@ -175,9 +195,9 @@ def said(raw):
     return {"text": words_of(raw)[:500], "frist": _day("📅", raw), "geplant": _day("⏳", raw), "status": "entfallen" if box == "-" or re.search(r"(?<!\S)#archiv\b", raw) else "erledigt" if box != " " else "wartet" if re.search(r"(?<!\S)#hold\b", raw) else "offen"}
 
 
-def read(vault, cfg, k, rows=None, columns=None, quiet=QUIET):
-    """Take over new lines. The same task in several notes becomes one task and references to it (aufgaben.plan). columns: {„path|text“: column} from before 2.7.
-    Returns {"new": numbers, "changed": lines, "files": notes, "trash": folder of the copies}."""
+def read(vault, cfg, k, rows=None, columns=None, quiet=QUIET, own=None):
+    """Take over new lines that were entered in work/place. own(line): was it? Without own nothing new is taken over. The same task in several notes becomes one task and references to it (aufgaben.plan). columns: {„path|text“: column} from before 2.7.
+    Returns {"new": numbers, "changed": lines, "files": notes, "trash": folder of the copies, "asks": lines the user has to decide about}."""
     rows = rows if rows is not None else aufgaben.scan(vault, cfg)
     db = {r["nr"]: dict(r) for r in k.db.execute("SELECT nr, text, status, frist, geplant, geloescht, document_id FROM aufgabe")}
     known = lambda t: tasks.number(t["tid"]) in db if t["tid"] else False
@@ -203,13 +223,16 @@ def read(vault, cfg, k, rows=None, columns=None, quiet=QUIET):
         return hot[t["path"]]
     places, new = None, []
 
+    def lost(t):
+        """Number of the task this line belonged to before somebody took its number away."""
+        doc, text = k.document(t["path"]), same(words_of(t["raw"])[:500])
+        return next((n for n, x in db.items() if x["document_id"] == doc and not x["geloescht"] and x["status"] in tasks.OPEN and n not in at and same(x["text"]) == text), None)
+
     def create(t, raw):
         """Number for a line. A task that lost its number in this note gets it back."""
         nonlocal places
         places = places or Places(k)
-        v = said(raw)
-        doc = k.document(t["path"])
-        nr = next((n for n, x in db.items() if x["document_id"] == doc and not x["geloescht"] and x["status"] in tasks.OPEN and n not in at and same(x["text"]) == same(v["text"])), None)
+        v, nr = said(raw), lost(t)
         if nr:
             at[nr] = [t]
             return "A-%d" % nr
@@ -232,7 +255,7 @@ def read(vault, cfg, k, rows=None, columns=None, quiet=QUIET):
         gain = {f: v[f] for f in ("frist", "geplant") if v[f] and x and not x[f]}
         if gain:
             tasks.save(k, gain, tid)
-    r = aufgaben.apply(vault, cfg, create, fill, rests, rows)
+    r = aufgaben.apply(vault, cfg, create, fill, rests, rows, lambda t: bool(own and own(t)) or bool(lost(t)))
     return dict(r, new=new)
 
 

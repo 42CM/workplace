@@ -1,4 +1,4 @@
-/* Fenster „Aufgaben ordnen“, eigene Veranstaltungen und die Knöpfe der Datenprüfung für Aufgaben, deren Zeile fehlt (ab 2.7.0)
+/* Fenster „Aufgaben ordnen“ mit den Hinweisen aus Notizen, eigene Veranstaltungen und die Knöpfe der Datenprüfung für Aufgaben, deren Zeile fehlt (ab 2.7.0)
 
    node werkzeuge/tests/taskordertest.js <adresse> <arbeitsordner des Teststands> <ergebnisordner>
 
@@ -29,6 +29,22 @@ const wait = ms => new Promise(r => setTimeout(r, ms)), until = async (fn, ms = 
  await p.selectOption(`[data-tmsel="${shelf.nr}"]`, {index: 2}); await p.selectOption(`[data-tmsel="${book.nr}"]`, "-"); ok("Die Wahl setzt den Haken und zählt mit", await p.isChecked(`[data-tm="${shelf.nr}"]`) && /^2 /.test(await p.innerText("#tmgo")), await p.innerText("#tmgo"));
  await p.screenshot({path: path.join(OUT, "aufgaben-ordnen.png")}); await p.click("#tmgo"); ok("Projekt steht an der Aufgabe", await until(async () => !!(await tasks("Blaues Regal"))[0].projekt)); ok("Beide sind aus der Liste", await until(async () => !(await api("/api/v3/tasks/match", {op: "view"})).projects.some(x => [shelf.nr, book.nr].includes(x.tid))));
  await p.evaluate(() => dlgCloseNow());
+
+ /* Aus Notizen: Zeilen von außerhalb sind Vorschläge, der Editor von work/place ist eine Eingabe */
+ { const host = (await all()).find(r => r.status === "offen" && /^Projekte/.test(r.pfad || "")), f = path.join(V, host.pfad), read = () => fs.readFileSync(f, "utf8"), project = f.split(path.sep).pop().replace(/\.md$/, "");
+  const outside = (file, text) => { fs.mkdirSync(path.dirname(file), {recursive: true}); fs.writeFileSync(file, text); const t = Date.now() / 1000 - 90; fs.utimesSync(file, t, t) }, notes = async () => (await api("/api/v3/tasks/match", {op: "view"})).notes, row = w => p.locator(".tms", {hasText: w});
+  outside(f, read() + "\n- [ ] Von außen notiert 📅 2027-04-09\n- [ ] Von außen verworfen\n"); const day = await p.evaluate(() => TODAY);
+  const daily = (await all()).map(r => r.pfad || "").find(x => /\d{4}-\d{2}-\d{2}\.md$/.test(x)), top = daily.split("/")[0]; outside(path.join(V, top, day.slice(0, 4), day.slice(0, 7), day + " Zusatz.md"), `# Zusatz\n\n## Unklar (bitte prüfen)\n\n- In work/place eintragen: [[${project}]], Ziel: Leitfaden bis Juni 2027\n`);
+  ok("Drei Hinweise aus Notizen", await until(async () => (await notes()).filter(x => /Von außen|Leitfaden bis Juni/.test(x.text)).length === 3), (await notes()).map(x => x.text)); ok("Daraus ist noch keine Aufgabe geworden", !(await tasks("Von außen")).length);
+  await p.evaluate(() => ACT.tmOpen()); ok("Der Reiter „Aus Notizen“ steht vorn", await until(async () => await row("Von außen notiert").count() === 1)); await p.screenshot({path: path.join(OUT, "aus-notizen.png")});
+  await row("Von außen notiert").locator('[data-act="tmNote"]').click(); ok("Übernommen mit Frist", await until(async () => { const [t] = await tasks("Von außen notiert"); return t && t.frist === "2027-04-09" && read().includes("🆔 " + t.nr) }));
+  await until(async () => await row("Von außen notiert").count() === 0); await row("Von außen verworfen").locator('[data-act="tmNoteNo"]').click(); ok("Abgelehnt kommt nicht wieder", await until(async () => !(await notes()).some(x => x.text.includes("verworfen"))) && !(await tasks("verworfen")).length);
+  await row("Leitfaden bis Juni").locator('[data-act="tmNote"]').click(); ok("Das Ziel steht in der Projektnotiz", await until(() => read().split("Leitfaden bis Juni 2027").length > 1)); ok("Der Hinweis ist erledigt", await until(async () => !(await notes()).some(x => x.text.includes("Leitfaden bis Juni")))); await p.evaluate(() => dlgCloseNow());
+  outside(f, read() + "\n- [ ] Sammelzeile eins\n- [ ] Sammelzeile zwei\n"); outside(path.join(V, top, day.slice(0, 4), day.slice(0, 7), day + " Zusatz.md"), `# Zusatz\n\n## Unklar (bitte prüfen)\n\n- In work/place eintragen: [[${project}]], Beteiligte: Erika Musterfrau\n`); await until(async () => (await notes()).filter(x => /Sammelzeile|Erika/.test(x.text)).length === 3); await p.evaluate(() => ACT.tmOpen());
+  await p.locator('[data-act="tmNoteAll"]').click(); ok("Alle Aufgaben auf einmal übernommen", await until(async () => (await tasks("Sammelzeile")).length === 2)); await until(async () => await row("Sammelzeile").count() === 0);
+  await row("Erika Musterfrau").locator('[data-act="tmNoteGo"]').click(); ok("„Projekt öffnen“ führt zur Projektseite", await until(async () => await p.evaluate(x => !document.querySelector("#ovl.on") && !!document.querySelector("#v-wp.on") && document.querySelector("#v-wp").innerText.includes(x), project)));
+  const n = await api("/api/v2/note/read", {path: host.pfad}).catch(() => null); if(n && n.text){ await api("/api/v2/note/save", {path: host.pfad, text: n.text + "\n- [ ] Im Editor geschrieben\n", mtime: n.mtime}); ok("Zeile aus dem Editor wird ohne Nachfrage zur Aufgabe", await until(async () => (await tasks("Im Editor geschrieben")).length === 1, 60000)) } else ok("Notiz lesen", false, n);
+ }
 
  /* Eigene Veranstaltung */
  const events = async () => (await p.evaluate(async () => { const U = await (await fetch("/api/ui")).json(); return (U.evAll || []).concat(U.evUndated || []) })).filter(e => JSON.stringify(e).includes("Fachtag Nordlicht")), edit = id => p.evaluate(id => ACT.evEdit(id), id);
