@@ -108,7 +108,39 @@ def undo_of_an_undo():
     assert len(w.view()["contracts"][0]["baselines"]) == 1
 
 
-CASES = (status, call_offs, undo_of_an_undo)
+def undo_keeps_the_lowest_level():
+    """Undo must not bring back what saving refuses: a package with subpackages and booked time of its own."""
+    def fresh():
+        w = Case()
+        return w, w.set("work_package", {"name": "Analyse"}), lambda: w.k.protokoll(1)[0]["nr"]
+
+    def refused(w, nr, a):
+        raises(w.k, "unterste Ebene", w.k.undo, nr)
+        assert not (P._booked(w.k, a) and P._children(w.k, a))
+
+    w, a, last = fresh()                        # booking deleted, then a subpackage
+    P.remove(w.k, w.p, "time_entry", w.book(a, 60))
+    nr = last()
+    b = w.set("work_package", {"name": "Teil", "parent_id": a})
+    refused(w, nr, a)
+    P.remove(w.k, w.p, "work_package", b)       # without the subpackage the booking may come back
+    w.k.undo(nr)
+    assert P._booked(w.k, a)
+    w, a, last = fresh()                        # booking moved, then a subpackage
+    t, other = w.book(a, 60), w.set("work_package", {"name": "Anderes"})
+    w.set("time_entry", {"package_id": other}, t)
+    nr = last()
+    w.set("work_package", {"name": "Teil", "parent_id": a})
+    refused(w, nr, a)
+    for gone in (lambda x: P.remove(w.k, w.p, "work_package", x), lambda x: w.set("work_package", {"parent_id": ""}, x)):
+        w, a, last = fresh()                    # subpackage deleted or moved out, then a booking
+        gone(w.set("work_package", {"name": "Teil", "parent_id": a}))
+        nr = last()
+        w.book(a, 60)
+        refused(w, nr, a)
+
+
+CASES = (status, call_offs, undo_of_an_undo, undo_keeps_the_lowest_level)
 
 
 if __name__ == "__main__":

@@ -257,8 +257,13 @@ class World:
 
     def state(self):
         """Everything visible, without days and marks of the bookkeeping."""
-        skip = ("changed", "created", "id")
-        return {t: sorted(json.dumps({c: v for c, v in r.items() if c not in skip}, sort_keys=True, ensure_ascii=False) for r in rows(self.k, "SELECT * FROM " + t) if not r.get("deleted")) for t in TABLES if t not in ("suggestion", "current_state")}
+        skip, gone = ("changed", "created", "id"), {r["id"] for r in rows(self.k, "SELECT id FROM rate WHERE deleted IS NOT NULL")}
+
+        def seen(t, r):
+            # An open booking may still name a rate that was deleted while it was invoiced. contracts.pick_rate only knows existing rates, so this counts like none, and undo leaves it out.
+            hide = t == "time_entry" and not r["invoice_line_id"] and r["rate_id"] in gone
+            return json.dumps({c: None if hide and c == "rate_id" else v for c, v in r.items() if c not in skip}, sort_keys=True, ensure_ascii=False)
+        return {t: sorted(seen(t, r) for r in rows(self.k, "SELECT * FROM " + t) if not r.get("deleted")) for t in TABLES if t not in ("suggestion", "current_state")}
 
 
 def run(args):

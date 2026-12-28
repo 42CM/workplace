@@ -550,6 +550,13 @@ def _same_day_length(k, pid, before):
         raise k.Error("In diesem Projekt ist schon Aufwand gebucht, deshalb bleibt die Zahl der Stunden je Tag, wie sie ist.")
 
 
+def _lowest_level(k, packages):
+    """What undo brings back must keep the rule of saving: time is booked on the lowest level. Otherwise it would count twice."""
+    for x in filter(None, packages):
+        if _booked(k, x) and _children(k, x):
+            raise k.Error("„%s“ hätte sonst Unterpakete und gebuchten Aufwand zugleich. Gebucht wird auf die unterste Ebene. Ändere zuerst das eine oder das andere." % _row(k, "work_package", {"id": x})["name"])
+
+
 def _days(k, entry):
     return project_basics.days_of(entry["minutes"], contracts.minutes_per_day(k, entry["package_id"]))
 
@@ -1215,6 +1222,7 @@ def undo(k, entry):
                 e.put(t, key, {c: v for c, v in b.items() if c not in key and c not in QUIET})
                 if b.get("deleted") and cur and not cur["deleted"]:
                     _release(k, e, t, key["id"])
+        _lowest_level(k, [b.get("package_id" if t == "time_entry" else "parent_id") for t, _, b in now_.values() if b and not b.get("deleted") and t in ("time_entry", "work_package")])
         if any(x[0] in ("contract", "time_entry", "work_package") for x in now_.values()):
             _same_day_length(k, entry["ref_id"], long)
         if any(x[0] in ("invoice", "invoice_line", "time_entry") for x in now_.values()):
