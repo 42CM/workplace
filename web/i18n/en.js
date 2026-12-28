@@ -112,6 +112,7 @@ window.I18N.en = {
 "**Löschen mit einem Klick:** „In den Papierkorb“ fragt nicht mehr nach. Dafür steht in der Meldung danach immer „Rückgängig“, jetzt auch bei Aufgaben im Projekt, Dokumenten, Personen, Organisationen, Nachweisen und Quellen.": "**Delete with one click:** “To the bin” no longer asks. Instead, the message that follows always offers “Undo”, now also for tasks in a project, documents, people, organisations, evidence and sources.",
 "**Rückfragen nur, wo es zählt:** Beim ganzen Projekt, bei Rechnungen und beim endgültigen Löschen fragt work/place weiterhin.": "**Questions only where they matter:** work/place still asks for a whole project, for invoices and when deleting for good.",
 "**Daten einer Person endgültig löschen:** Der Weg steht jetzt unter „Bearbeiten“ beim Kontakt.": "**Delete a person’s data for good:** You now find this under “Edit” on the contact.",
+"Dein Text liegt in der Inbox.": "Your text is in the inbox.",
 "Es war nichts zu hören. Bitte noch einmal einsprechen.": "Nothing could be heard. Please dictate again.",
 "In diesem Fenster ist kein weiteres Dokument offen.": "No other document is open in this window.",
 "Kontakt in den Papierkorb": "Contact to the bin",
