@@ -24,6 +24,7 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import aufgaben  # noqa: E402
 import board  # noqa: E402
+import contacts_import  # noqa: E402
 import contracts  # noqa: E402
 import controlling  # noqa: E402
 import evidence as N  # noqa: E402
@@ -380,6 +381,12 @@ def one_way():
         k.mirror(lambda rel, label: aside.append(rel))
         r = tasks_note.read(vault, cfg, k, quiet=0)
         assert not r["new"] and any(M % "Neue Zeile" in t["raw"] for t in r["asks"]), "Eine Zeile von außerhalb ist kein Vorschlag: %s" % r
+        # an address book is only compared: a different value for a known person and an unknown person are questions, also when nothing is ticked
+        card = "BEGIN:VCARD\nVERSION:3.0\nFN:%s\nTITLE:%s\nEND:VCARD\n"
+        cards = contacts_import.parse((card % ("Kim Muster", M % "Adressbuch") + card % ("Lea Probe", M % "Adressbuch")).encode("utf-8"))
+        found = contacts_import.look(k, cards)["items"]
+        assert len(found) == 2, "Das Adressbuch wird nicht verglichen: %s" % found
+        contacts_import.apply(k, cards, {})
         for t, L in before.items():
             now = [dict(r) for r in k.db.execute("SELECT * FROM %s ORDER BY 1" % t)]
             assert now == L, "%s wurde aus einer Datei geändert: %s" % (t, [(a, b) for a, b in zip(L, now) if a != b][:2] or (len(L), len(now)))
