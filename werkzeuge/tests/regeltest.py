@@ -1005,7 +1005,7 @@ class Datenbank(Basis):
     def lauf(self):
         """Neue Zeilen übernehmen. Gibt zurück, wo Notiz und Aufgabe auseinandergehen: {Text: Angaben der Notiz}."""
         TN = server.tasks_note
-        TN.read(self.v, CFG, self.k, quiet=0)
+        TN.read(self.v, CFG, self.k, quiet=0, own=lambda t: True)
         return {x["text"]: x["note"] for x in TN.differences(self.k, aufgaben.scan(self.v, CFG), self.v)}
 
     def t(self, text):
@@ -1411,7 +1411,7 @@ class ProjectPlan(Basis):
         return (self.v / self.PLAN).read_text(encoding="utf-8")
 
     def numbers(self):
-        self.do(lambda k: server.tasks_note.read(self.v, CFG, k, quiet=0))
+        self.do(lambda k: server.tasks_note.read(self.v, CFG, k, quiet=0, own=lambda t: True))
 
     def test_no_file_without_a_plan(self):
         self.do(lambda k: None)
@@ -1909,6 +1909,116 @@ class ProjectPlan(Basis):
         run("aendern", "Strategie", "work_package", rid, '{"status": "done"}')
         self.assertEqual(json.loads(run("zeigen", "Strategie"))["summary"]["share"], 100)
         self.assertIn("Interviews", self.text())
+
+
+class NotesChangeNothing(ProjectPlan):
+    """Fixed rule from 2.12.0: a change of a note, a file name or a folder outside work/place never changes the database. It only leads to a suggestion or a notice.
+    These cases must not be weakened."""
+    MAIN = A + "/! Strategie.md"
+    TABLES = ("person", "organisation", "projekt", "termin", "aufgabe", "task_person", "zugehoerig", "team_member", "project_plan", "current_state")
+
+    def setUp(self):
+        super().setUp()
+        self.numbers()
+        self.do(lambda k: None)
+        server.tasks_note.OWN.clear()
+
+    def facts(self):
+        def get(k):
+            out = {t: [{f: v for f, v in dict(r).items() if f not in ("document_id", "geaendert", "changed")} for r in k.db.execute("SELECT * FROM %s ORDER BY 1, 2" % t)] for t in self.TABLES}
+            return out
+        return workplace.kern_read(self.v, get)
+
+    def hints(self):
+        return " ".join(n["text"] for n in workplace.kern_read(self.v, lambda k: k.hinweise()))
+
+    def read(self, **kw):
+        return workplace.kern_read(self.v, lambda k: server.tasks_note.read(self.v, CFG, k, quiet=0, **kw))
+
+    def items(self, asks=()):
+        return workplace.kern_read(self.v, lambda k: server.note_findings.open_items(self.v, k, asks))
+
+    def test_renamed_and_missing_project(self):
+        old = self.facts()
+        p = self.v / self.MAIN
+        q = p.with_name("! Ganz anders.md")
+        p.rename(q)
+        self.do(lambda k: None)
+        self.assertEqual(self.facts(), old)
+        self.assertIn("umbenannt", self.hints())
+        folder = q.parent
+        folder.rename(folder.with_name("Umbenannter Ordner"))
+        self.do(lambda k: None)
+        self.assertEqual(self.facts(), old)
+        import shutil
+        shutil.rmtree(folder.with_name("Umbenannter Ordner"))
+        self.do(lambda k: None)
+        self.assertEqual(self.facts(), old)                      # früher galt das Projekt dann als gelöscht
+        self.assertIn("fehlt", self.hints())
+        self.assertFalse(folder.exists() or folder.with_name("Umbenannter Ordner").exists())
+
+    def test_changed_head_and_file_names(self):
+        old = self.facts()
+        p = self.v / self.MAIN
+        p.write_text(re.sub(r"(?m)^phase:.*$", "phase: Abgeschlossen", p.read_text("utf-8")).replace("Stadt Musterstadt", "Stadt Beispiel"), encoding="utf-8")
+        f = self.v / "Personen" / "Erika Musterfrau.md"
+        f.rename(f.with_name("Erika Beispiel.md"))
+        f = self.v / "Organisationen" / "Stadt Musterstadt.md"
+        f.rename(f.with_name("Stadt Beispiel.md"))
+        self.do(lambda k: None)
+        self.assertEqual(self.facts(), old)
+        self.assertTrue((self.v / "Personen" / "Erika Musterfrau.md").is_file() and not (self.v / "Personen" / "Erika Beispiel.md").exists())
+        self.assertIn("In work/place gilt weiter Erika Musterfrau", self.hints())
+
+    def test_new_line_is_a_question(self):
+        old = self.facts()
+        p = self.v / self.MAIN
+        p.write_text(p.read_text("utf-8") + "\n- [ ] Von Hand ergänzt 📅 2027-01-29\n", encoding="utf-8")
+        text = p.read_text("utf-8")
+        r = self.read()
+        self.assertEqual((r["new"], [t["text"] for t in r["asks"]], self.facts(), p.read_text("utf-8")), ([], ["Von Hand ergänzt"], old, text))
+        x = self.items(r["asks"])[0]
+        self.assertEqual((x["text"], x["frist"], x["projekt"]), ("Von Hand ergänzt", "2027-01-29", "Strategie"))
+        workplace.kern_read(self.v, lambda k: server.note_findings.answer(k, x, "rejected"))
+        self.assertEqual(self.items(self.read()["asks"]), [])    # ein Nein kommt nicht wieder
+        key = server.tasks_note.line_key(self.MAIN, "- [ ] Von Hand ergänzt")
+        self.assertEqual(len(self.read(own=lambda t: server.tasks_note.line_key(t["path"], t["raw"]) == key)["new"]), 1)
+
+    def test_copy_with_a_date_changes_nothing(self):
+        old = self.facts()
+        t = old["aufgabe"][0]
+        self.notiz("Notizen/2026/2026-12/2026-12-22.md", "- [ ] %s 📅 2027-03-01\n" % t["text"])
+        r = self.read()
+        self.assertEqual((r["new"], self.facts()), ([], old))
+        self.assertIn("📅 2027-03-01", (self.v / "Notizen/2026/2026-12/2026-12-22.md").read_text("utf-8"))
+
+    def test_input_in_the_editor_counts(self):
+        p = self.v / self.MAIN
+        server.quellen._edit(self.v, CFG, self.MAIN, "Notiz bearbeitet", lambda L: L + ["- [ ] Im Editor geschrieben"])
+        p.write_text(p.read_text("utf-8") + "\n- [ ] Von Hand ergänzt\n", encoding="utf-8")
+        r = self.read(own=server.entered_here)
+        self.assertEqual((len(r["new"]), [t["text"] for t in r["asks"]]), (1, ["Von Hand ergänzt"]))
+
+    def test_only_jobs_with_input_count(self):
+        J = lambda kind, payload="": server.input_job({"kind": kind, "payload": payload})
+        self.assertEqual((J("diktat"), J("dateien"), J("routine", "sprachnotizen"), J("routine", "eingang")), (True,) * 4)
+        self.assertEqual((J("routine", "morgenbriefing"), J("routine", "lagebriefing"), J("prep"), J("doc")), (False,) * 4)
+
+    def test_what_the_ai_notices_waits_for_a_click(self):
+        day = dt.date.today().isoformat()
+        rel = "%s/%s/%s/%s.md" % (c.PATHS["daily"], day[:4], day[:7], day)
+        self.notiz(rel, "# Tag\n\n## Unklar (bitte prüfen)\n\n- In work/place eintragen: [[! Strategie]], Ziel: Leitfaden bis Juni\n- In work/place eintragen: [[Strategie]], Status: Pausiert\n- In work/place eintragen: [[Strategie]], Beteiligte: Kim Muster\n")
+        old = self.facts()
+        L = {x["label"]: x for x in self.items()}
+        self.assertEqual((sorted(L), self.facts()), (["Beteiligte", "Status", "Ziel"], old))
+        self.assertEqual(L["Beteiligte"]["field"], "")
+        self.do(lambda k: [server.note_findings.take_value(k, L[x]) for x in ("Ziel", "Status")])
+        self.assertEqual([x["label"] for x in self.items()], ["Beteiligte"])
+        self.assertTrue(self.facts()["projekt"][0]["paused"])
+
+
+for _n in [x for x in dir(ProjectPlan) if x.startswith("test")]:          # only the set-up is shared, not the cases
+    setattr(NotesChangeNothing, _n, None)
 
 
 class Doppelte(Basis):
@@ -3038,7 +3148,7 @@ class TaskSplit(unittest.TestCase):
         for n in ("Erika Musterfrau", "Alex Beispiel"):
             k.save("person", {"name": n})
         c.PATHS.update(c.WP_PATHS)
-        server.tasks_note.read(v, CFG, k, quiet=0)
+        server.tasks_note.read(v, CFG, k, quiet=0, own=lambda t: True)
         return v, k, lambda: p.read_text(encoding="utf-8").split("\n")
 
     def test_suggestions(self):

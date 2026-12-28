@@ -1401,8 +1401,9 @@ def _sync_projects(vault, cfg, k, b, notes):
     """Projektordner und Datenbank abgleichen. Regeln:
     - Notiz im Ordner, Datensatz vom Abgleich gelöscht → wieder aktiv. Vom Menschen gelöscht → Ordner in den Papierkorb.
     - Datensatz aktiv, Notiz fehlt: ohne Notizpfad (neu über Datenbank, CSV, Kommandozeile) oder gerade zurückgeholt →
-      Ordner anlegen; sonst als gelöscht markieren (Ordner wurde entfernt).
-    - Ist der Projektordner nicht erreichbar oder würden auf einmal viele Projekte verschwinden, passiert nichts."""
+      Ordner anlegen; sonst bleibt das Projekt und work/place meldet den fehlenden Ordner.
+    - Ordner oder Notiz umbenannt oder verschoben: work/place merkt sich den Ort. Der Name des Projekts ändert sich nicht.
+    - Ist der Projektordner nicht erreichbar oder fehlen auf einmal viele Projekte, kommt dafür ein einziger Hinweis."""
     root = vault / c.PATHS["projects"]
     found = {}
     if root.is_dir():
@@ -1445,10 +1446,9 @@ def _sync_projects(vault, cfg, k, b, notes):
                 here, there = r["notiz_pfad"].rsplit("/", 1)[0], paths[0].rsplit("/", 1)[0]
                 if here != there and here.count("/") and not (vault / here).is_dir():
                     k.moved(here, there)        # auch Aufgaben, Nachweise und Bilder aus diesem Ordner liegen jetzt dort
-                d = {"notiz_pfad": paths[0]}
-                if alt != neu_ and K.safe_file(r["name"]).casefold() == alt.casefold() and not k.find(neu_, "projekt")[1]:
-                    d["name"] = neu_        # Projekt in einem anderen Programm umbenannt: der neue Name gilt
-                k.save("projekt", d, r["id"], ("Projekt umbenannt: %s → %s" % (r["name"], neu_)) if "name" in d else "Projektnotiz verschoben: " + r["name"])
+                k.save("projekt", {"notiz_pfad": paths[0]}, r["id"], "Projektnotiz verschoben: " + r["name"])
+                if alt != neu_ and K.safe_file(r["name"]).casefold() == alt.casefold():
+                    notes.append({"art": "hand", "text": "Die Notiz von Projekt %s wurde in „%s“ umbenannt. In work/place heißt das Projekt weiter %s. Soll der neue Name gelten, ändere ihn auf der Projektseite." % (r["name"], neu_, r["name"]), "rel": paths[0]})
         if not paths and not r["geloescht"]:
             if r["notiz_pfad"] and (vault / r["notiz_pfad"]).is_file():
                 continue        # Notiz ohne ID im Kopf: ID schreibt der Abgleich gleich hinein
@@ -1472,10 +1472,7 @@ def _sync_projects(vault, cfg, k, b, notes):
                     continue
                 k.db.execute("UPDATE projekt SET document_id = ? WHERE id = ?", (k.document(rel), r["id"]))      # gehört zum Anlegen, kein eigener Eintrag
             else:
-                try:
-                    k.delete("projekt", r["id"], SYNC_GONE + r["name"])
-                except K.KernFehler as ex:          # booked hours and invoices keep the project
-                    notes.append({"art": "kern", "text": "Der Ordner von Projekt %s fehlt. %s Bitte den Ordner zurücklegen." % (r["name"], ex), "rel": r["notiz_pfad"]})
+                notes.append({"art": "kern", "text": "Der Ordner von Projekt %s fehlt. Das Projekt bleibt mit allen Angaben in work/place. Leg den Ordner zurück oder lösche das Projekt in work/place." % r["name"], "rel": r["notiz_pfad"]})
     for rid, paths in found.items():
         if rid and len(paths) > 1:
             notes.append({"art": "doppelt", "text": "Mehrere Projektnotizen mit derselben ID: " + ", ".join(paths), "rel": paths[1]})
@@ -1501,7 +1498,7 @@ HEAD_RULE = """
 
 ## Status, Beteiligte, Ziel und Stand eines Projekts (gilt immer, auch wenn oben oder in CLAUDE.md etwas anderes steht)
 - Diese Angaben stehen in der Datenbank von work/place, die Projektnotiz zeigt sie nur an. Ändere in Projektnotizen weder den Kopf noch die Pinnwand (Ziel, Stand) und trage dort keine Kontakte oder Statusänderungen nach.
-- Nennt die Quelle einen neuen Status, ein neues Ziel, einen neuen Stand oder neue Beteiligte, schreib je Angabe eine Zeile ohne Kästchen in die Daily Note unter `## Unklar (bitte prüfen)`: `- In work/place eintragen: [[<Projekt-Hauptnotiz>]], <Angabe>: <neuer Wert>`.
+- Nennt die Quelle einen neuen Status, ein neues Ziel, einen neuen Stand oder neue Beteiligte, schreib je Angabe eine Zeile ohne Kästchen in die Daily Note unter `## Unklar (bitte prüfen)`: `- In work/place eintragen: [[<Projekt-Hauptnotiz>]], <Angabe>: <neuer Wert>`. <Angabe> ist genau Status, Ziel, Stand oder Beteiligte. work/place zeigt die Zeile als Vorschlag, und der Nutzer entscheidet.
 - Aufgaben, Erkenntnisse und Entscheidungen kommen weiter in die Projektnotiz."""
 NOTE_WORDS = {"phase": "Status", "kunde": "Kunde", "beteiligte": "Beteiligte", "ziel": "Ziel", "stand": "Stand"}
 
