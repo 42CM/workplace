@@ -16,6 +16,7 @@ import sqlite3
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import traceback
 import urllib.error
@@ -1187,6 +1188,46 @@ def _():
     ist("auf der Kontaktseite", [p["name"] for p in post("/api/v3/kontakte")["people"] if p["name"] in ("Imke Import", "Paul Privat")], ["Imke Import"])
     ist("zurückgenommen", post("/api/v3/contacts/undo", log=fertig["log"])["left"], 0)
     ist("wieder weg", [x for x in rows("person") if x["name"] == "Imke Import" and not x.get("geloescht")], [])
+
+
+@fall("Kontakte aus der Nextcloud: der Abgleich ändert nichts in der Datenbank, erst das Übernehmen")
+def _():
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import cloud_stand_in
+    karte = lambda funktion: "BEGIN:VCARD\r\nVERSION:3.0\r\nUID:nk1\r\nFN:Nora Netz\r\nN:Netz;Nora;;;\r\nORG:Stadt Musterstadt\r\nTITLE:%s\r\nEND:VCARD\r\n" % funktion
+    sync = lambda op, **d: post("/api/v3/contacts/sync", op=op, **d)
+    alle = lambda: {t: rows(t) for t in ("person", "organisation", "projekt", "termin")}
+    cloud = cloud_stand_in.Cloud()
+    threading.Thread(target=cloud.serve_forever, daemon=True).start()
+    vorher = alle()
+    try:
+        cloud.book([karte("Einkauf")])
+        ist("wartet auf die Anmeldung", bool(sync("connect", address=cloud.url)["login"]), True)
+        ist("Anmeldung abgebrochen", sync("cancel")["login"], "")
+        sync("connect", address=cloud.url)
+        cloud.confirmed = True
+        for _i in range(100):
+            if sync("status")["at"]:
+                break
+            time.sleep(0.2)
+        ist("ein Vorschlag", sync("status")["n"], 1)
+        ist("Abgleich ändert nichts", alle(), vorher)
+        gelesen = sync("open")
+        key = next(i["key"] for i in gelesen["items"] if i["name"] == "Nora Netz")
+        fertig = post("/api/v3/contacts/apply", token=gelesen["token"], take={key: {"organisation": "Stadt Musterstadt", "fields": {"funktion": "Einkauf"}}}, no=[])
+        ist("übernommen", (zeile("person", "Nora Netz")["organisation"], sync("status")["n"]), ("Stadt Musterstadt", 0))
+        danach = alle()
+        cloud.book([karte("Vergabe")])
+        ist("Änderung im Adressbuch ist nur ein Vorschlag", (sync("now")["n"], alle()), (1, danach))
+        cloud.book([])
+        ist("im Adressbuch gelöscht, in der Datenbank unverändert", (sync("now")["n"], alle()), (0, danach))
+        ist("zurückgenommen", post("/api/v3/contacts/undo", log=fertig["log"])["left"], 0)
+        ist("am Server wurde nur gelesen", sorted({x[0] for x in cloud.log if "/dav/" in x[1]}), ["PROPFIND", "REPORT"])
+    finally:
+        ende = sync("disconnect")
+        cloud.shutdown()
+        cloud.server_close()
+    ist("getrennt, Zugang beendet", (ende["revoked"], cloud.password, sync("status")["on"]), (True, "", False))
 
 
 @fall("Sicherung enthält die Datenbank mit allen Einträgen und die Einstellungen")

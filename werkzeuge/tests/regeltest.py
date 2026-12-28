@@ -1504,6 +1504,15 @@ class ProjectPlan(Basis):
         self.assertIn("Interviews führen", self.text())
         self.assertIn("Erika Musterfrau", c.read(self.v / A / "! Strategie.md"))       # joined the project
 
+    def test_measurement_keeps_its_value(self):
+        """An emptied value is turned down by the rule, not by the database."""
+        i = self.save("indicator", {"goal_id": self.save("goal", {"text": "Leitfaden nutzen"}), "name": "Fachbereiche", "target": 8})
+        m = self.save("measurement", {"indicator_id": i, "measured_on": "2027-03-01", "value": 3})
+        with self.assertRaisesRegex(Exception, "Bitte einen Wert eintragen"):
+            self.save("measurement", {"value": ""}, m)
+        self.save("measurement", {"note": "geprüft"}, m)
+        self.save("measurement", {"value": 0}, m)
+
     def test_changed_by_hand_is_kept_in_the_trash(self):
         a = self.save("work_package", {"name": "Interviews"})
         p = self.v / self.PLAN

@@ -41,6 +41,16 @@ Erklär der KI mit ein paar Sätzen, worum es in einem Termin geht. Danach entst
 - **Dokument erstellen:** Wählst du einen Kunden, zeigt die Seite seine Vorlagen und den Ordner dazu. Fehlt eine, lädst du sie dort hoch. Jeder Kundenordner bekommt dafür einen festen Ordner „Vorlagen“.
 - **Behoben:** Vorlagen eines Kunden wurden nicht gefunden, wenn sein Ordner anders hieß als die Organisation. „Vorbereitung erstellen“ tat bei Terminen, die mehr als zwei Wochen entfernt sind, nichts.
 
+## Neu in 2.17.0
+
+work/place gleicht dein Adressbuch in der Nextcloud ab und schlägt neue und geänderte Kontakte vor.
+
+- **Einmal verbinden:** Unter Kontakte › Importieren trägst du die Adresse deiner Nextcloud ein und bestätigst den Zugriff im Browser. Danach liest work/place stündlich nach.
+- **Du entscheidest:** Neues und Geändertes erscheint als Vorschlag, auch oben rechts unter „Braucht dich“. Gespeichert wird nur, was du auswählst.
+- **Nur lesen:** In deinem Adressbuch ändert work/place nichts. Privatanschrift, Geburtstag, Notizen und Fotos übernimmt es nicht.
+- **Sicher abgelegt:** Das App-Passwort liegt im Schlüsselspeicher von Windows oder macOS. „Trennen“ löscht es dort und in der Nextcloud.
+- **iPhone:** Trägst du die Nextcloud auf dem iPhone als Account für Kontakte ein, kommen neue Kontakte von dort dazu. Die Schritte stehen auf der Seite.
+
 ## Neu in 2.16.3
 
 Eine Korrektur für Gespräche ohne KI.
