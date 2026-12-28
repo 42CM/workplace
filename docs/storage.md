@@ -128,7 +128,7 @@ Wechselt eine Person den Arbeitgeber, bekommt der bisherige Eintrag ein Ende und
 
 ## Notizen: was Ausgabe ist und was gelesen wird
 
-Der Kopf einer Projektnotiz, die Abschnitte „Ziel“ und „Stand“ sowie die Dateien unter `Personen/` und `Organisationen/` entstehen aus der Datenbank. work/place liest sie nicht zurück. Geändert werden diese Angaben in work/place. Es gibt zwei Ausnahmen. Text, den jemand in der Datei einer Person, einer Organisation oder eines Termins unter dem Hinweis ergänzt, übernimmt work/place in das Feld „Notiz“ (`person.notiz`, `organisation.notiz`, `termin.notiz`). Wird die Datei einer Person oder Organisation umbenannt, heißt danach auch der Eintrag so. `Institutionen.md` liest nur noch ein Ordner ohne Datenbank.
+Der Kopf einer Projektnotiz, die Abschnitte „Ziel“ und „Stand“ sowie die Dateien unter `Personen/` und `Organisationen/` entstehen aus der Datenbank. work/place liest sie nicht zurück. Geändert werden diese Angaben in work/place. Es gibt eine Ausnahme, und sie betrifft nur freien Text: Was jemand in der Datei einer Person, einer Organisation oder eines Termins unter dem Hinweis ergänzt, übernimmt work/place in das Feld „Notiz“ (`person.notiz`, `organisation.notiz`, `termin.notiz`). Ein umbenannter oder verschobener Ordner ändert nur den gemerkten Ort der Datei (`document.path`), nie einen Namen. Fehlt ein Projektordner, bleibt das Projekt. `Institutionen.md` liest nur noch ein Ordner ohne Datenbank.
 
 | Angabe | Quelle | Zweite Stelle |
 |---|---|---|
@@ -139,7 +139,16 @@ Der Kopf einer Projektnotiz, die Abschnitte „Ziel“ und „Stand“ sowie die
 
 Der Test ändert Namen, Texte, Haken und Fristen in diesen Dateien von Hand und prüft, dass die Datenbank gleich bleibt.
 
-Eine neue Aufgabe in einer Notiz kommt einmal in die Datenbank. Danach gilt die Datenbank. Sagt die Zeile in der Notiz später etwas anderes, zeigt work/place die Abweichung und fragt nach.
+**Feste Regel seit 2.12.0: Eine Änderung an einer Notiz ändert nie eine Angabe in der Datenbank.** Aus Notizen liest work/place nur Texte. Was dabei auffällt, ist ein Vorschlag, und der Nutzer entscheidet:
+
+| In der Notiz | Was work/place tut |
+|---|---|
+| neue Zeile mit Kästchen | Vorschlag unter „Aufgaben ordnen“, Reiter „Aus Notizen“ (`note_findings.py`) |
+| anderer Text, Haken oder anderes Datum in der Zeile einer Aufgabe, Zeile gelöscht | Fund in der Prüfung mit zwei Knöpfen (`tasks_note.differences`) |
+| neuer Status, neues Ziel oder neuer Stand, den die KI in einem Text bemerkt | Vorschlag im selben Fenster |
+| Name, Kunde, Beteiligte, Ziel oder Stand im Kopf einer Datei geändert, Datei umbenannt, Projektordner gelöscht | Hinweis in der Prüfung, die Datei wird neu geschrieben oder bleibt, wo sie liegt |
+
+Eingaben in work/place sind keine Änderung von außen. Schreibt der Nutzer im Editor von work/place eine Zeile mit Kästchen, spricht er etwas ein oder legt er eine Datei in die Inbox, wird daraus ohne Nachfrage eine Aufgabe (`tasks_note.OWN`, `server.input_job`). Beim Einrichten der Datenbank liest work/place vorhandene Notizen einmal ein.
 
 ## Termine
 
@@ -189,7 +198,7 @@ Titel, Zeit und Ort eines Termins aus dem Kalender gibt der Kalender vor. work/p
 
 Der Vermerk „intern“ oder „privat“ steht nur im Kopf der Projektnotiz. Freier Text steht nur in der Notiz.
 
-„Heute“, Board, „Nach Datum“, „Nach Kunden“ und „Nach Projekten“ lesen alle aus derselben Funktion `allTasks()` in `web/cockpit.html`. Eine Ansicht ordnet nur und speichert keine eigene Liste.
+„Heute“, Board, „Nach Datum“, „Nach Kunden“ und „Nach Projekten“ lesen alle aus derselben Funktion `allTasks()` in `web/cockpit.html`. Eine Ansicht ordnet nur und speichert keine eigene Liste. Arbeitspakete ohne offene Aufgabe kommen aus `work_package` dazu (`board.cards`), solange ihr Projekt läuft. Die Zeile „Fokus“ auf „Heute“ rechnet `dayFocus()` aus denselben Listen, sie wird nicht gespeichert.
 
 ## Umzug älterer Datenbanken
 

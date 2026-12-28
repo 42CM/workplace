@@ -30,6 +30,7 @@ small,.s{font-size:13.5px;color:var(--mut);font-weight:400}.mis{color:var(--warn
 .fd{display:grid;gap:3px;align-content:start;margin-bottom:12px}.fd label,.fd>b{font-size:14px;font-weight:600}.fd input,.fd textarea,.fd select,.add input,.add select{width:100%;border:1px solid #a9b7cf;border-radius:9px;padding:7px 11px;min-height:40px;background:#fff}.fd textarea{resize:vertical;min-height:64px;field-sizing:content}
 .g2{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:0 14px}.g3{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:0 18px}.form{max-width:860px}
 .chk{display:flex;gap:9px;align-items:center;min-height:38px;font-size:14.5px}.chk input{width:19px;height:19px;accent-color:var(--ui);margin:0}
+.fd.wide{grid-column:1/-1}.mk{display:flex;gap:6px;flex-wrap:wrap}.mk .bt{padding:6px 10px;font-size:13.5px}
 .add{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0}.add input{flex:1 1 260px;width:auto}.add input[type=date],.add input[type=number]{flex:0 1 160px}.add select{flex:1 1 260px;width:auto}
 /* Pakete */
 .mh{display:flex;gap:4px 12px;align-items:center;flex-wrap:wrap;margin:24px 0 2px;padding-bottom:6px;border-bottom:2px solid var(--ink)}.mh h2{font-size:17px}.mh>i{width:13px;height:13px;border:3px solid var(--ink);transform:rotate(45deg);margin:0 3px;flex:none}.mh>i.f{background:var(--ink)}.mh .r{margin-left:auto}

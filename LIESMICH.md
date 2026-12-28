@@ -30,6 +30,28 @@ Eng begrenzt und mit Sicherungskopie: Aufgaben abhaken, verschieben oder ins Arc
 
 work/place ist kostenlos und wird ohne Gewähr bereitgestellt. Es gibt keinen Support. Die Nutzung geschieht auf eigene Verantwortung. Soweit gesetzlich zulässig, haftet der Herausgeber nicht für Schäden oder Datenverluste. Bitte sichere deine Daten selbst. Mehr unter „Rechtliche Hinweise“. Lizenz: EUPL-1.2 (Datei LICENSE). Die ausführliche Version steht in der README und im Handbuch.
 
+## Neu in 2.13.0
+
+Projekte und Board zeigen jetzt immer denselben Bestand, und alles, was du einsprechen kannst, lässt sich auch eintippen.
+
+- **Arbeitspakete im Board:** Ein Arbeitspaket ohne offene Aufgabe steht jetzt auch im Board unter „Tag“ und bei Fälligkeit auf „Heute“. Änderungen im Projekt sind dort sofort zu sehen und umgekehrt.
+- **Aufgabe oder Arbeitspaket:** In der Spalte „Offen“ wählst du beim Anlegen, was es werden soll.
+- **Eintippen:** Neben „Einsprechen“ steht im Projekt jetzt „Eintippen“, mit passenden Feldern für jede Seite.
+- **Löschen:** Unter „Ausgewählt“ löscht der Papierkorb eine Aufgabe, eine Zusage oder ein Arbeitspaket. „Rückgängig“ holt sie zurück.
+- **Messwerte vorschlagen:** In der Evaluation leitet die KI aus Auftrag, Zielsetzung und Arbeitspaketen Ziele, Messgrößen und genannte Werte ab. Du übernimmst, änderst oder verwirfst jeden Vorschlag.
+- **Logbuch:** Der Reiter steht jetzt ganz rechts, hinter „Dokumente“.
+- **Fokus auf „Heute“:** Unter dem Datum steht in einer Zeile, worauf es heute ankommt.
+- **Weiterarbeiten:** Die Einträge im Fenster über der Verlaufsleiste lassen sich jetzt direkt anklicken und öffnen.
+- **Aufstieg:** In der Zeitreise läuft der Aufstieg gleichmäßig, und das Tempo lässt sich einstellen.
+
+## Neu in 2.12.0
+
+Notizen ändern keine Daten mehr. Was in work/place steht, änderst nur du in work/place.
+
+- **Feste Daten:** Änderst du außerhalb von work/place einen Namen, ein Datum, einen Kunden oder eine Aufgabe, bleibt in work/place alles gleich. Auch ein umbenannter oder gelöschter Ordner ändert kein Projekt mehr.
+- **Vorschläge aus Notizen:** Steht in einer Notiz eine neue Aufgabe oder bemerkt die KI dort einen neuen Stand, siehst du das unter „Braucht dich“. Du übernimmst es oder lehnst es ab.
+- **Eingaben gelten direkt:** Was du einsprichst, in work/place schreibst oder als Datei in die Inbox legst, wird weiter ohne Nachfrage übernommen.
+
 ## Neu in 2.11.0
 
 Die KI hält beim Füllen aus Notizen jetzt auseinander, was fertig ist und was noch offen ist.

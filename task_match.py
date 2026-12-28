@@ -50,6 +50,18 @@ def refuse_imports(k, no, taken=()):
         k.db.execute("UPDATE suggestion SET deleted = ?, changed = ? WHERE projekt_id IS NULL AND target_id IS NULL AND status = 'rejected' AND payload = ?", (now, now, json.dumps({IMPORT: key}, ensure_ascii=False)))
 
 
+def answered_lines(k):
+    """Keys of the lines in notes the user has decided about (note_findings.py)."""
+    return {json.loads(r[0]).get("line") for r in k.db.execute("SELECT payload FROM suggestion WHERE projekt_id IS NULL AND target_id IS NULL AND status <> 'open' AND deleted IS NULL")} - {None}
+
+
+def answer_line(k, item, status):
+    """Keep the answer, so that the same question does not come back."""
+    now = tasks.now()
+    k.db.execute("INSERT INTO suggestion (id, projekt_id, target_table, target_id, payload, text, source_path, status, created, changed) VALUES (?,NULL,?,NULL,?,?,?,?,?,?)",
+                 ("sug-" + uuid.uuid4().hex[:8], "aufgabe" if item["kind"] == "task" else "projekt", json.dumps({"line": item["key"]}), item["text"], item["path"], status, now, now))
+
+
 def _projects(k):
     """Running projects with everything they can be recognised by."""
     out = []

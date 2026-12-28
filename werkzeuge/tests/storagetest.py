@@ -370,7 +370,16 @@ def one_way():
         aside = []
         k.mirror(lambda rel, label: aside.append(rel))          # the edited files go to the trash and are written again
         assert len(aside) == 2, "Geänderte Dateien nicht aufgehoben: %s" % aside
-        tasks_note.read(vault, {"vault_path": folder}, k, quiet=0)
+        # a new line, a copy of the task with another date and renamed files of a person and a client are only questions
+        cfg, task = {"vault_path": folder}, before["aufgabe"][0]
+        more = note.parent / "Von Hand.md"
+        more.write_text("# Von Hand\n\n- [ ] %s 📅 %s\n- [ ] %s\n" % (M % "Neue Zeile", day(9), task["text"]), encoding="utf-8")
+        for d in ("Personen", "Organisationen"):
+            p = next(iter(sorted((vault / d).glob("*.md"))))
+            p.rename(p.with_name(M % "Umbenannt" + ".md"))
+        k.mirror(lambda rel, label: aside.append(rel))
+        r = tasks_note.read(vault, cfg, k, quiet=0)
+        assert not r["new"] and any(M % "Neue Zeile" in t["raw"] for t in r["asks"]), "Eine Zeile von außerhalb ist kein Vorschlag: %s" % r
         for t, L in before.items():
             now = [dict(r) for r in k.db.execute("SELECT * FROM %s ORDER BY 1" % t)]
             assert now == L, "%s wurde aus einer Datei geändert: %s" % (t, [(a, b) for a, b in zip(L, now) if a != b][:2] or (len(L), len(now)))
