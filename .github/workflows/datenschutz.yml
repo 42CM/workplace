@@ -23,3 +23,6 @@ jobs:
         run: python werkzeuge/tests/storagetest.py
       - name: Umzug älterer Datenbanken
         run: python werkzeuge/tests/upgradetest.py
+      # Gleiche Aufgabe, gleiches Bauteil: keine zweite Umsetzung von Fenster, Meldung, Einsprechen und Löschen
+      - name: Gemeinsame Bauteile der Oberfläche
+        run: python werkzeuge/tests/sharedtest.py

@@ -908,6 +908,7 @@ class Kern:
                 raise KernFehler("Eintrag nicht gefunden")
             self.db.execute("DELETE FROM zugehoerig WHERE id = ?", (zid,))
             self._log("person", rid, "geändert", "Frühere Organisation von %s entfernt" % old["name"], old, self._snapshot("person", rid))
+            return self.db.execute("SELECT max(nr) FROM protokoll").fetchone()[0]
 
     def zuordnen(self, person, organisation, funktion=None, add=True):
         """Person einer Organisation zuordnen oder von ihr lösen. Gehört sie schon zu einer anderen, kommt die neue dazu.

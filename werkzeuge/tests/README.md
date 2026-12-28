@@ -26,6 +26,7 @@ python werkzeuge/tests/modeltest.py
 python werkzeuge/tests/billingtest.py
 python werkzeuge/tests/flowtest.py
 python werkzeuge/tests/storagetest.py
+python werkzeuge/tests/sharedtest.py
 python werkzeuge/tests/upgradetest.py
 python werkzeuge/tests/importtest.py
 python werkzeuge/tests/calendartest.py
@@ -89,6 +90,7 @@ node werkzeuge/tests/inboxtest.js http://127.0.0.1:8801 <arbeitsordner> <ergebni
 | `trialrun.py` | Probe einer neuen Version mit einer Kopie echter Daten, vor der Auslieferung auf dem eigenen Rechner: liest nur, stellt die Kopie um und vergleicht jede Tabelle. Der Bericht enthält nur Zahlen |
 | `catalogtest.py` | baut 16 Fehler ein, etwa ein Feld ohne Eintrag oder eine zweite Datenbank, und erwartet, dass `werkzeuge/catalog_check.py` jeden bemerkt |
 | `storagetest.py` | Speicherregel für Projekte, Kontakte, Termine, Aufgaben, Veranstaltungen und Beiträge: ändert jede Quelle einmal und vergleicht alle Ausgaben, ändert die geschriebenen Notizen und Dateien von Hand und erwartet, dass die Datenbank gleich bleibt, sucht doppelte Angaben in der ganzen Datenbank, prüft festgehaltene Stände und Spalten älterer Versionen, vergleicht mit `docs/storage.md` (unter einer Minute) |
+| `sharedtest.py` | Gleiche Aufgabe, gleiches Bauteil: Fenster, Meldungen, Einsprechen und Löschen mit „Rückgängig“ gibt es in der Oberfläche nur einmal (`web/shared.js`, `web/shared.css`). Liest nur den Quelltext (unter einer Sekunde) |
 | `filestest.py` | Seite „Dateien“ ohne Oberfläche: was als neu zählt, was mit einer Datei geschah, viele Dateien auf einmal, Fragen in eigenen Worten, 13.250 Dateien auf 17 Ebenen, Ansehen ändert nichts (unter einer Minute). Die Bedienung prüft `fields/files.js` |
 | `controllingtest.js` | Der ganze Weg über die Oberfläche: Einstellungen, Angebot, Zusage, drei Zwischenrechnungen, Schlussrechnung, Controlling mit Dokumenten und Ordnern, Zwischenbericht, internes Projekt. Dazu die Suche nach doppelten Dateien (unter zwei Minuten) |
 | `projectbillingtest.js` | Dasselbe über die Oberfläche: Angaben für Rechnungen, Stunden einsprechen und buchen, Änderung mit Zustimmung, Rechnung mit Dateien, Zahlung, Storno, Nachweis, verglichen mit Datenbank und Dateien (unter zwei Minuten) |
