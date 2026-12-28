@@ -87,6 +87,9 @@ Der Entwurf einer Rechnung ist kein festgehaltener Stand. Bezeichnung und Umsatz
 | Rechnung, E-Rechnung, PDF | Ordner des Auftrags oder „Dokumente“ im Projekt | `invoice.file_path`, `xml_path`, `pdf_path`, `sheet_path` |
 | Nachweis | dort, wo die Datei abgelegt wurde | `evidence.file_path` |
 | AGB, Vorlagen und Nachweise für alle Projekte | eigener Ordner „Controlling“ im Vault mit Unterordnern | keine Angabe in der Datenbank, der Ordner ist die Quelle |
+| Transkript, Zusammenfassung und Notizen eines Gesprächs | Gesprächsnotiz im Ordner „Gespräche“ des Projekts, ohne Projekt im Ordner „Gespräche“ des Vaults, oder im Ordner, den der Nutzer wählt | keine Angabe in der Datenbank, die Notiz ist die Quelle. Die Daily Note verweist nur darauf |
+| Dokumente aus Aufträgen an die KI, Übersetzungen | der Ordner unter „Speichern in“, ein Ort je Datei | keine Angabe in der Datenbank. Die Daily Note verweist darauf, beim Verschieben zieht der Verweis mit (`filing.relink`) |
+| Ton eines Gesprächs | Datenordner, `aufnahmen/<Kennung>`, bis die eingestellte Frist endet | Kopf der Gesprächsnotiz, `aufnahme:` |
 
 ## Einstellungen
 
@@ -96,6 +99,8 @@ Der Entwurf einer Rechnung ist kein festgehaltener Stand. Bezeichnung und Umsatz
 | Anschrift, Steuernummer, Bankverbindung | `config.json`, Einstellungen › Controlling › Rechnungen | Absender auf der Rechnung |
 | Sätze, Zahlungsziel, Rundung und weitere Startwerte | `config.json`, Einstellungen › Controlling | Startwert beim Anlegen, danach gilt der Wert im Projekt |
 | Gemeinsamer Ordner für AGB, Vorlagen und Nachweise | `config.json`, Einstellungen › Controlling › Ordner | leer heißt: der Ordner „Controlling“ neben den Projekten |
+| Verbundenes Adressbuch: Adresse der Nextcloud und Benutzername | `config.json`, Eintrag `contacts_sync`, Kontakte › Importieren | nur Zugang. Das App-Passwort liegt im Schlüsselspeicher des Betriebssystems, nie in einer Datei. Gelesene Kontakte bleiben bis zum Beenden im Arbeitsspeicher und sind nur Vorschläge |
+| Frist für den Ton, Länge der Zusammenfassung, Spracherkennung und Sprechertrennung bei Gesprächen | `config.json`, Eintrag `talks`, Einstellungen › KI & Aufnahme | Startwert für neue Gespräche, die Frist gilt für alle |
 
 ## Angaben zu Kontakten
 
@@ -194,7 +199,7 @@ Titel, Zeit und Ort eines Termins aus dem Kalender gibt der Kalender vor. work/p
 | Maßnahme aus dem Logbuch | `aufgabe.log_id` | Frist und Text stehen in der Aufgabe, das Logbuch zeigt sie an |
 | Projekte eines Termins | `meeting_project` | eines mit `main`, weitere ohne |
 | Ort einer Datei oder eines Ordners | `document.path` | andere Tabellen verweisen auf `document.id`. Zieht die Datei um, ändert sich nur diese Zeile |
-| Vorschlag und Nein dazu | `suggestion` | Vorschläge der KI für einen Projektplan stehen hier mit Quelle, bis sie übernommen oder verworfen sind. Erst das Übernehmen schreibt in die Felder. Vorschläge für Projekte und doppelte Aufgaben werden gerechnet. Gespeichert wird das Nein, damit dieselbe Frage nicht wiederkommt. Das gilt auch für abgelehnte Einträge aus vorhandenen Notizen (`vault_import.py`) und aus dem Adressbuch (`contacts_import.py`, dort nur als Prüfwert ohne Namen). Alles andere daraus wird bei jedem Lesen neu ermittelt, die Datei aus dem Adressbuch wird nicht aufgehoben |
+| Vorschlag und Nein dazu | `suggestion` | Vorschläge der KI für einen Projektplan stehen hier mit Quelle, bis sie übernommen oder verworfen sind. Erst das Übernehmen schreibt in die Felder. Vorschläge für Projekte und doppelte Aufgaben werden gerechnet. Gespeichert wird das Nein, damit dieselbe Frage nicht wiederkommt. Das gilt auch für abgelehnte Einträge aus vorhandenen Notizen (`vault_import.py`) und aus dem Adressbuch (`contacts_import.py`, dort nur als Prüfwert ohne Namen). Alles andere daraus wird bei jedem Lesen neu ermittelt, die Datei und die Kontakte aus der Nextcloud (`contacts_sync.py`) werden nicht aufgehoben |
 
 Der Vermerk „intern“ oder „privat“ steht nur im Kopf der Projektnotiz. Freier Text steht nur in der Notiz.
 

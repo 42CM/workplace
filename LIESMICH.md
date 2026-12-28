@@ -39,6 +39,60 @@ Die Handy-App sagt bei jedem Vorschlag, worum es geht, und zeigt News und Events
 - **Horizont am Handy:** Der neue Bereich zeigt die News der letzten 14 Tage und die Events der nächsten zwei Monate. Jede Meldung lässt sich lesen, als Aufgabe speichern oder in der Inbox merken.
 - **Einmal nötig:** Erstelle nach dem Update unter Einstellungen › Handy das Webspace-Paket neu und lade es hoch. Dein Handy bleibt gekoppelt.
 
+## Neu in 2.17.0
+
+work/place gleicht dein Adressbuch in der Nextcloud ab und schlägt neue und geänderte Kontakte vor.
+
+- **Einmal verbinden:** Unter Kontakte › Importieren trägst du die Adresse deiner Nextcloud ein und bestätigst den Zugriff im Browser. Danach liest work/place stündlich nach.
+- **Du entscheidest:** Neues und Geändertes erscheint als Vorschlag, auch oben rechts unter „Braucht dich“. Gespeichert wird nur, was du auswählst.
+- **Nur lesen:** In deinem Adressbuch ändert work/place nichts. Privatanschrift, Geburtstag, Notizen und Fotos übernimmt es nicht.
+- **Sicher abgelegt:** Das App-Passwort liegt im Schlüsselspeicher von Windows oder macOS. „Trennen“ löscht es dort und in der Nextcloud.
+- **iPhone:** Trägst du die Nextcloud auf dem iPhone als Account für Kontakte ein, kommen neue Kontakte von dort dazu. Die Schritte stehen auf der Seite.
+
+## Neu in 2.16.3
+
+Eine Korrektur für Gespräche ohne KI.
+
+- **Gespräche ohne KI:** Hält ein anderes Programm eine Notiz gerade fest, bekommt die KI sie nicht. Vorher konnte die Sperre in diesem Moment ausfallen.
+
+## Neu in 2.16.2
+
+Ein Fenster für jedes Dokument, ein klarer Speicherort und alle Ordner im Editor.
+
+- **Dokument erstellen, überall gleich:** Aus Projekt, Aufgabe, Editor und Gespräch öffnet sich dasselbe Fenster, mit Einsprechen, Format, Umfang, Vorlage und Wissen.
+- **Speichern in:** work/place schlägt den Ordner vor und sagt, warum. Mit „Anderer Ort …“ wählst du jeden anderen Ordner im Vault.
+- **Alle Ordner im Editor:** Links wechselst du zwischen dem Projekt und dem ganzen Vault. Dateien verschiebst du mit „Verschieben …“ oder durch Ziehen.
+- **Ort für Gespräche:** Gehört ein Gespräch noch zu keinem Projekt, schlägt die KI nach dem Inhalt einen Ort vor. Verschoben wird erst, wenn du zustimmst.
+- **Eine Datei, ein Ort:** Jede Datei liegt genau einmal. Die Daily Note bekommt einen Verweis auf jedes Gespräch, jede Übersetzung und jedes erstellte Dokument, und der Verweis zieht beim Verschieben mit.
+- **Schutz für Gespräche ohne KI:** Die Sperre gilt jetzt in jedem Ordner, auch nach dem Verschieben.
+- **Papierkorb:** Dateien mit sehr langem Pfad kommen jetzt zuverlässig in den Papierkorb. Vorher konnten dort leere Einträge entstehen.
+
+## Neu in 2.16.1
+
+Gespräche aufnehmen nach der ersten Probe überarbeitet: Die App bleibt bedienbar, Stimmen lassen sich anhören, und du siehst, wo das Gespräch liegt.
+
+- **Kein Stillstand mehr:** Die Sprechertrennung rechnet jetzt neben der App. Vorher ließ sich work/place währenddessen nicht bedienen, bei langen Gesprächen eine Minute oder länger.
+- **Stimmen anhören:** Der Knopf am Sprecher spielt einen Beitrag dieser Stimme und hört danach auf. Für bis zu zwölf Stimmen gibt es eigene Farben.
+- **Gespeichert, und wo:** Oben im Gespräch stehen Ordner und Projekt. Wählst du ein anderes Projekt, zieht die Notiz mit den offenen Vorschlägen dorthin um.
+- **Vorschläge erklärt:** Rechts steht, woher sie kommen und was beim Übernehmen daraus wird. Bekommt ein Sprecher seinen Namen, steht er auch in Zusammenfassung und Vorschlägen.
+- **Oben rechts:** „Einsprechen“ und „Gespräch aufnehmen“ stehen immer dort, auch auf „Heute“. Ein Gespräch mit mehreren zeigt überall dasselbe Zeichen mit mindestens zwei Personen.
+- **Zurück, auch mehrere Schritte:** Im Editor zeigt „Zurück“ alle früheren Stände einer Datei, ob du sie geändert hast oder die KI. Du liest einen Stand und stellst ihn wieder her, der jetzige bleibt erhalten.
+- **Übersetzung daneben:** „Übersetze ins Englische“ legt eine eigene Datei an. Der deutsche Text bleibt, wie er ist.
+- **Ort im Editor:** Links steht, in welchem Ordner die Datei liegt, und darunter alles, was dazugehört, auch ohne Projekt. „Alle Gespräche“ unter „Daily Notes“ listet jedes Gespräch.
+- **Präsentation mit Vorlage:** Vor dem Erstellen wählst du die Vorlage. Solange die Datei entsteht, steht das links im Editor, danach der richtige Ort.
+- **Lücken finden:** Die KI prüft bei Notizen nur noch den Inhalt, keine Eigenschaften, Tags oder Ordner.
+
+## Neu in 2.16.0
+
+Besprechungen aufnehmen, mitschreiben lassen und gemeinsam mit der KI auswerten, in der Daily Note, am Termin und im Projekt.
+
+- **Gespräch aufnehmen:** Der Knopf steht bei den Daily Notes, am Termin auf „Heute“, im Projekt und im Editor. Vor jeder Aufnahme bestätigst du, dass alle Beteiligten einverstanden sind.
+- **Wer hat was gesagt:** Das Transkript entsteht auf deinem Rechner und trennt die Stimmen, auch bei mehr als zwei Personen. Namen trägst du ein oder sprichst sie ein.
+- **Zusammenfassung:** kurz, mittel oder ausführlich, bei jedem Gespräch umschaltbar.
+- **Vorschläge:** Die KI schlägt Aufgaben, Termine und Notizen vor. Du änderst, übernimmst oder lehnst ab, vorher wird nichts davon gespeichert.
+- **Ton und Datenschutz:** Der Ton bleibt auf deinem Rechner und wird nach einer Woche gelöscht. Die Frist stellst du unter Einstellungen › KI & Aufnahme ein. Auf Wunsch bleibt ein Gespräch ganz ohne KI.
+- **Einmal mit Internet:** Beim ersten Gespräch lädt work/place rund 60 MB für die Trennung der Stimmen.
+
 ## Neu in 2.15.0
 
 Kontakte aus dem Adressbuch von iPhone oder Outlook kommen jetzt über eine Datei in work/place.

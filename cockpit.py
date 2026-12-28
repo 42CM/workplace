@@ -2546,6 +2546,14 @@ def safe_path(vault: Path, rel: str) -> Path:
 _BACKUP_NAME = re.compile(r"^(\d{8})-\d{6}(?:-\d+)?_.+")
 
 
+def backup_name(rel):
+    """Name einer Einzelkopie ohne Zeitstempel."""
+    rel = rel.replace("/", "__")
+    if len(rel) > 120:   # Windows-Pfadlänge: lange Namen kürzen, Endung behalten
+        rel = rel[:80] + "~" + hashlib.sha1(rel.encode("utf-8")).hexdigest()[:8] + "~" + rel[-30:]
+    return rel
+
+
 def backup(p: Path, vault: Path):
     """Legt vor einer Einzeländerung eine Kopie in DATA_DIR/backup an.
     Aufgeräumt werden nur eigene Einzelkopien (Name beginnt mit Zeitstempel), und zwar
@@ -2553,9 +2561,7 @@ def backup(p: Path, vault: Path):
     alte Änderungsdatum der Notiz, sonst würde die frische Kopie sofort wieder gelöscht.
     Ordner (Programmsicherungen), Profilbilder und alles andere bleiben unangetastet."""
     BACKUP_DIR.mkdir(exist_ok=True)
-    rel = p.relative_to(vault.resolve()).as_posix().replace("/", "__")
-    if len(rel) > 120:   # Windows-Pfadlänge: lange Namen kürzen, Endung behalten
-        rel = rel[:80] + "~" + hashlib.sha1(rel.encode("utf-8")).hexdigest()[:8] + "~" + rel[-30:]
+    rel = backup_name(p.relative_to(vault.resolve()).as_posix())
     stamp = time.strftime("%Y%m%d-%H%M%S")
     dst = BACKUP_DIR / (stamp + "_" + rel)
     n = 2
@@ -2801,6 +2807,7 @@ def find_claude():
 
 
 PROMPT_HOOK = None     # server setzt hier die gelernten Regeln ein (lernen.prompt_block)
+CLOSED_HOOK = None     # nennt die Notizen, die für die KI gesperrt sind (conversation.closed_to_ai)
 CLAUDE_ENV = {}        # z. B. CLAUDE_CODE_OAUTH_TOKEN aus der dauerhaften Anmeldung (server.ki_token_apply)
 
 
@@ -2824,6 +2831,12 @@ def start_claude_job(vault: Path, key: str, label: str, prompt: str, extra_args=
                 extra = PROMPT_HOOK(vault) or ""
             except Exception:
                 extra = ""
+        closed = CLOSED_HOOK(vault) if CLOSED_HOOK else []      # schlägt das fehl, startet kein Auftrag
+        if closed:              # Gespräche „ohne KI“: das KI-Programm darf diese Dateien nicht öffnen
+            deny = logdir / "ki-sperre.json"
+            deny.write_text(json.dumps({"permissions": {"deny": ["%s(./%s)" % (t, re.sub(r"([*?\[\]\\])", r"\\\1", x)) for x in closed for t in ("Read", "Edit")]}}, ensure_ascii=False), encoding="utf-8")
+            extra_args = tuple(extra_args) + ("--settings", str(deny))
+            extra += "Diese Dateien sind für dich gesperrt. Lies, durchsuche und ändere sie nicht:\n%s\n\n" % "\n".join("- " + x for x in closed)
         full = "Heute ist %s (Ortszeit Deutschland).\n\n%s%s" % (now, extra, prompt)
         lf = open(log, "wb")
         flags = 0x08000000 if os.name == "nt" else 0  # CREATE_NO_WINDOW
