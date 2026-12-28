@@ -30,6 +30,15 @@ Eng begrenzt und mit Sicherungskopie: Aufgaben abhaken, verschieben oder ins Arc
 
 work/place ist kostenlos und wird ohne Gewähr bereitgestellt. Es gibt keinen Support. Die Nutzung geschieht auf eigene Verantwortung. Soweit gesetzlich zulässig, haftet der Herausgeber nicht für Schäden oder Datenverluste. Bitte sichere deine Daten selbst. Mehr unter „Rechtliche Hinweise“. Lizenz: EUPL-1.2 (Datei LICENSE). Die ausführliche Version steht in der README und im Handbuch.
 
+## Neu in 2.11.0
+
+Die KI hält beim Füllen aus Notizen jetzt auseinander, was fertig ist und was noch offen ist.
+
+- **Fertige Pakete:** Was laut deinen Notizen schon fertig ist, schlägt die KI als erledigtes Paket vor. Beendete Stränge legt sie nicht mehr neu an.
+- **Offene Fragen nur einmal:** Steht etwas schon als Aufgabe im Projekt, kommt es nicht zusätzlich als offene Frage ins Logbuch.
+- **Ehrenamt:** Auch ohne Auftrag schlägt die KI Pakete vor, wenn deine Rolle in den Notizen beschrieben ist.
+- **Textdateien:** Dateien mit der Endung .txt zeigt work/place an, bietet aber kein Bearbeiten mehr an. Bisher ließ sich der geänderte Text nicht speichern.
+
 ## Neu in 2.10.0
 
 Vorhandene Notizen kommen jetzt über einen Assistenten in die Datenbank, mit Quelle, Rückfragen und deiner Zustimmung.
