@@ -34,7 +34,7 @@ sys.path.insert(0, str(HERE / "fields"))
 import run as fields  # noqa: E402
 
 IDLE, STAND_SILENT, START_LIMIT, MAX_RESTARTS = 600, 120, 90, 8          # seconds, seconds, seconds, times
-PLAIN = ("regeltest", "modeltest", "billingtest", "flowtest", "storagetest", "catalogtest", "upgradetest", "importtest", "calendartest", "mailtest", "contactstest")
+PLAIN = ("regeltest", "modeltest", "billingtest", "flowtest", "storagetest", "catalogtest", "upgradetest", "importtest", "calendartest", "mailtest", "contactstest", "conversationtest")
 WITH_STAND = ("rueckfalltest", "aufgabentest", "seitentest", "zahlentest", "quellentest", "zeitreisetest", "journeytest", "praesentationstest", "projecttest", "projectdesktest", "projectfilltest", "projectboardtest", "projectlinktest",
               "projectoffertest", "projectbillingtest", "controllingtest", "projectpicturetest", "todaytest", "selecttest", "taskordertest", "inboxtest", "contactsimporttest")
 CLICK = {"settings": ["--seite", "einstellungen"], "manual": ["--seite", "handbuch"], "projects": ["--seite", "wp,board"], "today": ["--seite", "heute,eingang,woche,tage"],
@@ -50,6 +50,7 @@ def jobs():
         J[n] = {"cmd": [sys.executable, str(HERE / (n + ".py")), "{url}", "{work}"], "stand": []}
     for n in WITH_STAND:
         J[n] = {"cmd": ["node", str(HERE / (n + ".js")), "{url}", "{work}", "{out}"], "stand": []}
+    J["conversationtest-window"] = {"cmd": ["node", str(HERE / "conversationtest.js"), "{url}", "{work}", "{out}"], "stand": []}
     J["releasetest"] = {"cmd": ["node", str(HERE / "releasetest.js"), "{url}", "{work}", "{out}"], "stand": ["--seen", "2.2.0"]}
     J["ersterstart"] = {"cmd": ["node", str(HERE / "ersterstart.js"), "{url}", "{work}", "{out}"], "stand": ["--neu"]}
     J["vaultimporttest"] = {"cmd": ["node", str(HERE / "vaultimporttest.js"), "{url}", "{work}", "{out}"], "stand": ["--neu"]}

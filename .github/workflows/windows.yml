@@ -19,14 +19,14 @@ jobs:
         with:
           python-version: "3.12"
       - name: Pakete
-        run: python -m pip install -q --disable-pip-version-check numpy Pillow pypdfium2 cryptography segno python-pptx python-docx icalendar recurring-ical-events olefile
+        run: python -m pip install -q --disable-pip-version-check numpy Pillow pypdfium2 cryptography segno python-pptx python-docx icalendar recurring-ical-events olefile av
       - name: Regeltests
         run: python werkzeuge/tests/regeltest.py
       - name: Datenmodell der Projekte
         run: python werkzeuge/tests/modeltest.py
       - name: Ablauf, Abrechnung, Speicherregel und Umzug
         shell: bash
-        run: python werkzeuge/tests/flowtest.py && python werkzeuge/tests/billingtest.py && python werkzeuge/tests/storagetest.py && python werkzeuge/tests/upgradetest.py && python werkzeuge/tests/importtest.py && python werkzeuge/tests/calendartest.py && python werkzeuge/tests/mailtest.py && python werkzeuge/tests/contactstest.py
+        run: python werkzeuge/tests/flowtest.py && python werkzeuge/tests/billingtest.py && python werkzeuge/tests/storagetest.py && python werkzeuge/tests/upgradetest.py && python werkzeuge/tests/importtest.py && python werkzeuge/tests/calendartest.py && python werkzeuge/tests/mailtest.py && python werkzeuge/tests/contactstest.py && python werkzeuge/tests/conversationtest.py
       - name: Kreislauf Datenbank und Notizen
         shell: pwsh
         run: |
@@ -94,6 +94,11 @@ jobs:
           "---- app.log ----"; Get-Content $log -Tail 80
           if (-not (Test-Path "$env:LOCALAPPDATA\Programs\Workplace\Workplace.exe")) { throw "Workplace.exe fehlt." }
           if (Select-String -Path $log -Pattern "ImportError|ModuleNotFoundError|NameError|AttributeError|TypeError|SyntaxError" -Quiet) { exit 1 }
+      - name: Sprechertrennung nachladen und vier Stimmen erkennen
+        shell: pwsh
+        run: |
+          & "$env:LOCALAPPDATA\Programs\Workplace\.venv\Scripts\python.exe" werkzeuge/tests/speakertest.py
+          exit $LASTEXITCODE
       - name: Update-Suche ohne Stammzertifikat (wie auf einem neuen Rechner)
         shell: pwsh
         run: |

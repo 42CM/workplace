@@ -4,12 +4,14 @@
 
 Jeder Fall ist ein Fehler, der schon einmal aufgetreten ist. Alle Namen sind erfunden.
 """
+import contextlib
 import datetime as dt
 import hashlib
 import io
 import json
 import os
 import re
+import shutil
 import sys
 import tempfile
 import unittest
@@ -1413,6 +1415,77 @@ class ProjectPlan(Basis):
     def numbers(self):
         self.do(lambda k: server.tasks_note.read(self.v, CFG, k, quiet=0, own=lambda t: True))
 
+    @contextlib.contextmanager
+    def windows_limit(self, room):
+        """Moves and renames fail as on Windows when the target path is longer than the vault path plus room."""
+        limit = len(str(self.v)) + room
+        real_move, real_rename = shutil.move, Path.rename
+
+        def check(dst):
+            if len(str(dst)) > limit:
+                raise FileNotFoundError(3, "Das System kann den angegebenen Pfad nicht finden", str(dst))
+
+        def move(src, dst):
+            check(dst)
+            return real_move(src, dst)
+
+        def rename(src, dst):
+            check(dst)
+            return real_rename(src, dst)
+        with mock.patch.object(shutil, "move", move), mock.patch.object(Path, "rename", rename), mock.patch.object(workplace, "PATH_MAX", limit, create=True):
+            yield limit
+
+    def bins(self):
+        base = self.v / neu.trash_rel(CFG)
+        return sorted(base.iterdir()) if base.is_dir() else []
+
+    def test_long_path_still_reaches_the_bin(self):
+        """The plan file of a project without a plan could not be moved, its path in the bin was too long.
+        Every sync then left one more empty entry."""
+        pkg = self.save("work_package", {"name": "Probe"})
+        with self.windows_limit(115):
+            self.do(lambda k: pp.remove(k, "Strategie", "work_package", pkg))
+            for _ in range(3):
+                self.do(lambda k: None)
+            self.assertFalse((self.v / self.PLAN).exists())
+            self.assertEqual(len(self.bins()), 1)
+            rec = json.loads((self.bins()[0] / "undo.json").read_text(encoding="utf-8"))
+            self.assertEqual([m["from"] for m in rec["moved"]], [self.PLAN])
+            neu.trash_undo(self.v, CFG, self.bins()[0].name)
+        self.assertTrue((self.v / self.PLAN).is_file())
+
+    def test_a_file_that_cannot_be_moved_leaves_no_entry(self):
+        """One locked file: a notice, no empty entry in the bin, and all other files are still written."""
+        pkg = self.save("work_package", {"name": "Probe"})
+        person = self.v / "Personen/Alex Beispiel.md"
+        person.unlink()
+
+        def locked(src, dst):
+            shutil.copy2(src, dst)
+            raise PermissionError(13, "Zugriff verweigert", str(src))
+        with mock.patch.object(shutil, "move", locked):
+            self.do(lambda k: pp.remove(k, "Strategie", "work_package", pkg))
+            for _ in range(3):
+                self.do(lambda k: None)
+            self.assertEqual(self.bins(), [])
+            self.assertTrue((self.v / self.PLAN).is_file())
+            self.assertTrue(person.is_file())
+            told = [n["text"] for n in workplace.kern_read(self.v, lambda k: k.hinweise()) if "in den Papierkorb legen" in n["text"]]
+            self.assertEqual(len(told), 1)
+        self.do(lambda k: None)         # free again: the next sync clears it away
+        self.assertFalse((self.v / self.PLAN).exists())
+        self.assertEqual(len(self.bins()), 1)
+
+    def test_folder_with_long_names_can_be_restored(self):
+        """Deleting a folder moved it, then failed at a note inside with a long path. The entry was missing, nothing could be put back."""
+        rel = A + "/Dokumente/" + "lang " * 12 + "x.md"
+        self.notiz(rel, "Text")
+        with self.windows_limit(100):
+            res = workplace.trash_move(self.v, CFG, A + "/Dokumente", "Weg")
+            self.assertFalse((self.v / rel).exists())
+            neu.trash_undo(self.v, CFG, res["trash"])
+        self.assertEqual((self.v / rel).read_text(encoding="utf-8"), "Text")
+
     def test_no_file_without_a_plan(self):
         self.do(lambda k: None)
         self.assertFalse((self.v / self.PLAN).exists())
@@ -1969,6 +2042,22 @@ class NotesChangeNothing(ProjectPlan):
         self.assertEqual(self.facts(), old)
         self.assertTrue((self.v / "Personen" / "Erika Musterfrau.md").is_file() and not (self.v / "Personen" / "Erika Beispiel.md").exists())
         self.assertIn("In work/place gilt weiter Erika Musterfrau", self.hints())
+
+    def test_note_of_a_recorded_conversation(self):
+        """Names, date, project and head of the note of a conversation are text. Only a click on a suggestion saves something."""
+        C = server.conversation
+        m = {"id": "g-20261201-100000", "title": "Runde", "created": "2026-12-01T10:00:00", "consent": "2026-12-01T10:00:00", "project": "Strategie", "people": ["Anna Weber"]}
+        rel = C.write_note(self.v, m, [(0, 1, "Guten Morgen."), (5, 2, "Die Liste kommt bis Freitag.")], 10, True)
+        self.do(lambda k: None)
+        old = self.facts()
+        f = self.v / rel
+        t = f.read_text(encoding="utf-8")
+        self.assertIn("Sprecher 1", t)
+        f.write_text(t.replace("Sprecher 1", "Paul Unbekannt").replace("Anna Weber", "Ganz Anders").replace("2026-12-01", "2027-02-02").replace("Strategie", "Anderes Projekt"), encoding="utf-8")
+        f.rename(f.with_name("2027-03-03 – Umbenannt.md"))
+        self.do(lambda k: None)
+        self.read()
+        self.assertEqual(self.facts(), old)
 
     def test_new_line_is_a_question(self):
         old = self.facts()

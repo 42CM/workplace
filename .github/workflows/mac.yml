@@ -8,7 +8,7 @@ on:
         description: "Mac-Rechner, falls der übliche gerade nicht frei ist (z. B. macos-14, macos-15-intel)"
         default: "macos-latest"
   pull_request:
-    paths: ["app_mac.py", "install.sh", "requirements.txt", "server.py", "github_update.py", "cockpit.py", "dokfenster.py", "office.py", "workplace.py", "neu.py", "einsortieren.py", "calendar_feed.py", "mail_file.py", "web/**", ".github/workflows/mac.yml"]
+    paths: ["app_mac.py", "install.sh", "requirements.txt", "server.py", "github_update.py", "cockpit.py", "dokfenster.py", "office.py", "workplace.py", "neu.py", "einsortieren.py", "calendar_feed.py", "mail_file.py", "conversation.py", "web/**", ".github/workflows/mac.yml"]
   push:
     branches: ["claude/mac-*"]
 jobs:
@@ -56,9 +56,11 @@ jobs:
       - name: Pakete laden (Diktat, Fenster)
         run: |
           "$HOME/Applications/Workplace.app/Contents/Resources/venv/bin/python3" -c "import webview, sounddevice, faster_whisper, AppKit, pypdfium2, icalendar, recurring_ical_events, olefile; print('Pakete ok', webview.__version__ if hasattr(webview, '__version__') else '')"
+      - name: Sprechertrennung nachladen und vier Stimmen erkennen
+        run: '"$HOME/Applications/Workplace.app/Contents/Resources/venv/bin/python3" werkzeuge/tests/speakertest.py'
       - name: Inbox mit echten Dateien
         run: |
-          python3 -m pip install -q --disable-pip-version-check numpy Pillow pypdfium2 cryptography segno python-pptx python-docx icalendar recurring-ical-events olefile
+          python3 -m pip install -q --disable-pip-version-check numpy Pillow pypdfium2 cryptography segno python-pptx python-docx icalendar recurring-ical-events olefile av
           python3 werkzeuge/tests/modeltest.py
           python3 werkzeuge/tests/flowtest.py
           python3 werkzeuge/tests/billingtest.py
@@ -68,6 +70,7 @@ jobs:
           python3 werkzeuge/tests/calendartest.py
           python3 werkzeuge/tests/mailtest.py
           python3 werkzeuge/tests/contactstest.py
+          python3 werkzeuge/tests/conversationtest.py
           python3 werkzeuge/tests/teststand.py /tmp/inbox --port 8802 >/tmp/inbox.log 2>&1 &
           for i in $(seq 1 60); do curl -s -m 2 http://127.0.0.1:8802/ >/dev/null && break; sleep 2; done
           python3 werkzeuge/tests/inboxlauf.py http://127.0.0.1:8802 /tmp/inbox || { tail -n 40 /tmp/inbox.log; exit 1; }
