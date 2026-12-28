@@ -1,4 +1,4 @@
-"""Contacts from an address book (from 2.16.0): reads a vCard file (iPhone, iCloud, Mac, Google) or a CSV file (Outlook, Google) and proposes
+"""Contacts from an address book (from 2.15.0): reads a vCard file (iPhone, iCloud, Mac, Google) or a CSV file (Outlook, Google) and proposes
 what is new or different. Nothing is saved without the user's confirmation.
 
     parse(data)                     bytes of a file -> cards, no database needed
