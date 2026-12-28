@@ -94,6 +94,11 @@ jobs:
           "---- app.log ----"; Get-Content $log -Tail 80
           if (-not (Test-Path "$env:LOCALAPPDATA\Programs\Workplace\Workplace.exe")) { throw "Workplace.exe fehlt." }
           if (Select-String -Path $log -Pattern "ImportError|ModuleNotFoundError|NameError|AttributeError|TypeError|SyntaxError" -Quiet) { exit 1 }
+      - name: Sprechertrennung nachladen und vier Stimmen erkennen
+        shell: pwsh
+        run: |
+          & "$env:LOCALAPPDATA\Programs\Workplace\.venv\Scripts\python.exe" werkzeuge/tests/speakertest.py
+          exit $LASTEXITCODE
       - name: Update-Suche ohne Stammzertifikat (wie auf einem neuen Rechner)
         shell: pwsh
         run: |
