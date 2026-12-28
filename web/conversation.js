@@ -1,4 +1,4 @@
-/* Gespräche aufnehmen und auswerten (ab 2.15.0). Geladen beim ersten Aufnehmen, beim Öffnen eines Gesprächs und wenn etwas läuft.
+/* Gespräche aufnehmen und auswerten (ab 2.16.0). Geladen beim ersten Aufnehmen, beim Öffnen eines Gesprächs und wenn etwas läuft.
    Startfenster mit Zustimmung, Anzeige auf jeder Seite, Ansicht „Gespräch“ im Editor: Text mit Sprechern in der Mitte, Vorschläge rechts.
    Der Stand liegt immer beim Server (conversation.py). Hier steht nur, was gerade zu sehen ist. */
 "use strict";

@@ -1,4 +1,4 @@
-"""Record conversations (from 2.15.0): consent, safety after a crash, transcript, names, suggestions, conversations without AI.
+"""Record conversations (from 2.16.0): consent, safety after a crash, transcript, names, suggestions, conversations without AI.
 
     python werkzeuge/tests/conversationtest.py              all cases
     python werkzeuge/tests/conversationtest.py turns note   single cases

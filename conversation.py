@@ -1,4 +1,4 @@
-"""Conversations (from 2.15.0): record, write down with speakers, summarise, suggest tasks, meetings and notes.
+"""Conversations (from 2.16.0): record, write down with speakers, summarise, suggest tasks, meetings and notes.
 
   Recorder     writes the sound to disk while it is recorded, so that a crash costs seconds and not the conversation
   transcribe() sound → words with times → speakers → turns

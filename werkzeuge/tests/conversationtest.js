@@ -1,4 +1,4 @@
-// Gespräche aufnehmen und auswerten (ab 2.15.0): Startfenster, Aufnahme, Ansicht im Editor, Namen, Vorschläge per Klick und Sprache, Einstellungen
+// Gespräche aufnehmen und auswerten (ab 2.16.0): Startfenster, Aufnahme, Ansicht im Editor, Namen, Vorschläge per Klick und Sprache, Einstellungen
 // node conversationtest.js <url> <arbeitsordner> <ergebnisordner>
 const {chromium} = require("playwright"), fs = require("fs"), path = require("path");
 const [URL_, DIR, OUT = "."] = process.argv.slice(2), PROJ = "Datenplattform";
