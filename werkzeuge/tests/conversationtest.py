@@ -311,7 +311,8 @@ class App:
         assert r.get("id"), r
         time.sleep(secs)
         assert self.talk("stop")["id"] == r["id"]
-        return self.wait(lambda: (lambda v: v.get("rel") and not (v.get("job") or {}).get("state") == "waiting" and v)(self.talk("view", id=r["id"])))
+        # the note is there before the order to the AI, so the recording has to leave the queue as well
+        return self.wait(lambda: (lambda v: v.get("rel") and v["work"]["work"]["id"] != r["id"] and not (v.get("job") or {}).get("state") == "waiting" and v)(self.talk("view", id=r["id"])))
 
     def end(self):
         self.p.kill()
@@ -402,7 +403,7 @@ def steps(A):
     assert A.talk("ai", length="short", **q) == {"ask": "summary"} and "Von mir ergänzt" in f.read_text(encoding="utf-8")
     # speakers once more, now with a number
     ok(A.talk("again", speakers=2, **q))
-    v = A.wait(lambda: (lambda v: v["state"] == "ready" and v["names"] == ["Sprecher 1", "Sprecher 2"] and v)(A.talk("view", rel=v["rel"])))
+    v = A.wait(lambda: (lambda v: v["state"] == "ready" and v["names"] == ["Sprecher 1", "Sprecher 2"] and not v["work"]["work"]["id"] and v)(A.talk("view", rel=v["rel"])))
     assert "Von mir ergänzt" in v["summary"] and len(list(f.parent.glob("*Pilot*"))) == 1
     ok(A.talk("ics", sid=one("Auftakt Pilot"), **q))
     assert "Termin.ics" in (A.dir / "geoeffnet.log").read_text(encoding="utf-8")
