@@ -107,6 +107,10 @@ if "in einen Projektplan. Das Projekt heißt" in auftrag:      # Projektmanageme
              "goals": [{"text": "Alle Quellen sind auffindbar"}], "state": {"text": "Der Pilot läuft mit drei Fachbereichen.", "date": "2026-11-30"}, "time": [{"package": "Datenkatalog aufbauen", "days": 1}]}
     elif "Entwürfe für alle Felder von „evaluation“" in text:
         P = {"evaluation": {"goal_answer": "Der Leitfaden liegt vor.", "lasting_answer": "Der Leitfaden bleibt in Gebrauch."}}
+    elif "Ziele dieses Projekts messbar" in text:         # ein Ziel ergänzen, eins neu, ein Wert mit Datum
+        P = {"goals": [{"text": "Alle Fachbereiche melden ihre Daten", "indicator": {"name": "Meldende Fachbereiche", "unit": "Fachbereiche", "target": 12, "source": "Datenkatalog", "rhythm": "monatlich"}},
+                       {"text": "Datensätze sind auffindbar", "level": "outcome", "indicator": {"name": "Auffindbare Datensätze", "unit": "Datensätze", "source": "Suchprotokoll"}}],
+             "values": [{"goal": "Alle Fachbereiche melden ihre Daten", "value": 3, "date": "2026-12-01"}]}
     elif "höchstens fünf Lücken" in text:
         P = {"log": [{"kind": "question", "text": "Wer pflegt den Leitfaden nach dem Projekt?", "action": "Zuständigkeit klären"}]}
     elif "Tagessatz" in text:

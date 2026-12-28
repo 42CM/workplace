@@ -41,6 +41,23 @@ def view(k, v):
     return out
 
 
+def cards(k, me=()):
+    """Open packages of running projects for the board with all tasks (page "Board" and "Heute"). A package with an open task is left out,
+    there its tasks stand for it. Read from work_package, nothing is copied. me: names of the user, who has no need to wait for themselves."""
+    out = []
+    for r in k.db.execute("""SELECT w.id, w.name, w.status, w.starts_on, w.ends_on, w.waiting_for, w.responsible_id, p.name AS project, p.kunde_id FROM work_package w JOIN projekt p ON p.id = w.projekt_id
+            WHERE w.deleted IS NULL AND p.geloescht IS NULL AND coalesce(p.paused, 0) = 0 AND w.kind = 'package' AND w.status IN ('open', 'active', 'waiting')
+            AND NOT EXISTS (SELECT 1 FROM aufgabe a WHERE a.geloescht IS NULL AND a.status IN ('offen', 'in Arbeit', 'wartet')
+                            AND (a.package_id = w.id OR a.package_id IN (SELECT s.id FROM work_package s WHERE s.parent_id = w.id AND s.deleted IS NULL)))
+            AND NOT EXISTS (SELECT 1 FROM work_package s WHERE s.parent_id = w.id AND s.deleted IS NULL AND s.kind = 'package' AND s.status IN ('open', 'active', 'waiting'))
+            ORDER BY p.name, w.position, w.created"""):
+        who = k.name_of("person", r["responsible_id"]) if r["responsible_id"] else ""
+        other = who if who and who not in me else ""
+        out.append({"id": r["id"], "text": r["name"], "status": r["status"], "due": r["ends_on"] or "", "who": r["waiting_for"] or other if r["status"] == "waiting" else other,
+                    "wait": r["status"] == "waiting" or bool(other), "project": r["project"], "kunde": k.name_of("organisation", r["kunde_id"]) if r["kunde_id"] else ""})
+    return out
+
+
 def markdown(b):
     L = []
     for c, title in b["columns"]:
