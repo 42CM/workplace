@@ -36,6 +36,7 @@ Auf „Heute“ ist der Knopf zum Einsprechen jetzt immer zu sehen.
 
 - **Einsprechen auf „Heute“:** Passt „Heute einsprechen“ nicht ins Fenster, steht der Knopf „Einsprechen“ auch dort oben. In hohen Fenstern bleibt die Seite wie bisher.
 - **Daran hast du noch nicht gedacht:** Der Hinweis des Tages steht auf „Heute“ wieder rechts oben über den Aufgaben. Unter den Aufgaben war er meist nicht zu sehen.
+- **Rechnungsentwürfe:** Ein Entwurf lässt sich auch dann öffnen, wenn der Preis eines Pakets danach so klein wird, dass für den Anteil kein Betrag bleibt.
 
 ## Neu in 2.9.0
 
