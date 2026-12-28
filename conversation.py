@@ -813,35 +813,64 @@ def made_from(vault, rel):
 _heads, _heads_lock = {}, threading.Lock()
 
 
+def _head(f):
+    """The first lines of a note. Another program may hold the file for a moment (virus scanner, backup), so try more than once."""
+    for i in range(4):
+        try:
+            with open(f, encoding="utf-8-sig", errors="ignore") as fh:
+                t = fh.read(1500)
+            return t.split("\n---", 1)[0] if t.startswith("---") else ""
+        except FileNotFoundError:
+            raise
+        except OSError:
+            if i == 3:
+                raise
+            time.sleep(0.05)
+
+
+def _says_closed(head):
+    return bool(re.search(r"(?m)^ki: nein\s*$", head)) and "\naufnahme:" in head
+
+
 def recorded(vault):
-    """[(path in the vault, may the AI read it)] of all recorded conversations, wherever they lie. Only the first lines of new and changed notes are read."""
+    """[(path in the vault, may the AI read it, is it a conversation)] of all recorded conversations, wherever they lie. Only the first lines of new and
+    changed notes are read. A note that cannot be read right now counts as closed: nobody knows whether it says „ki: nein“."""
     with _heads_lock:
-        old, now = _heads.get(str(vault), {}), {}
-        for base, dirs, files in os.walk(vault):
+        old, now, busy = _heads.get(str(vault), {}), {}, {}
+
+        def skipped(ex):                # a folder that cannot be listed: what was known about its notes stays
+            if not isinstance(ex, FileNotFoundError):
+                now.update({f: v for f, v in old.items() if f.startswith(str(ex.filename) + os.sep)})
+        for base, dirs, files in os.walk(vault, onerror=skipped):
             dirs[:] = [d for d in dirs if not d.startswith(".") and d != "node_modules"]
             for name in files:
                 if not name.endswith(".md"):
                     continue
                 f = Path(base) / name
+                was = old.get(str(f))
                 try:
                     st = f.stat()
                     key = (st.st_mtime_ns, st.st_size)
-                    was = old.get(str(f))
                     if not was or was[0] != key:
-                        with open(f, encoding="utf-8-sig", errors="ignore") as fh:
-                            t = fh.read(1500)
-                        head = t.split("\n---", 1)[0] if t.startswith("---") else ""
-                        was = (key, bool(re.search(r"(?m)^aufnahme: g-", head)), bool(re.search(r"(?m)^ki: nein\s*$", head)) and "\naufnahme:" in head)
-                    now[str(f)] = was
-                except OSError:
+                        head = _head(f)
+                        was = (key, bool(re.search(r"(?m)^aufnahme: g-", head)), _says_closed(head))
+                except FileNotFoundError:
                     continue
+                except OSError:
+                    busy[str(f)] = bool(was and was[1])
+                    if was:
+                        now[str(f)] = was       # the old key stays, so the next round reads the note
+                    continue
+                now[str(f)] = was
         _heads[str(vault)] = now
-        return [(Path(f).relative_to(vault).as_posix(), not closed) for f, (_, talk, closed) in now.items() if talk or closed]
+        out = {f: (not closed, talk) for f, (_, talk, closed) in now.items() if talk or closed}
+        out.update({f: (False, talk) for f, talk in busy.items()})
+        return [(Path(f).relative_to(vault).as_posix(), may, talk) for f, (may, talk) in out.items()]
 
 
 def listing(vault):
     """All recorded conversations: [{rel, day, title}], the newest first. Copies in the bin do not count."""
-    out = [{"rel": r, "day": Path(r).name[:10], "title": Path(r).stem[13:] or Path(r).stem} for r, _ in recorded(vault) if not in_bin(r)]
+    out = [{"rel": r, "day": Path(r).name[:10], "title": Path(r).stem[13:] or Path(r).stem} for r, _, talk in recorded(vault) if talk and not in_bin(r)]
     return sorted(out, key=lambda x: (x["day"], x["rel"]), reverse=True)
 
 
@@ -897,17 +926,19 @@ def assign(vault, rel, project, day, daily, folder=""):
 
 def closed_to_ai(vault):
     """Notes that say „ki: nein“. Every order for the AI gets them as files it may not open."""
-    return [r for r, may in recorded(vault) if not may]
+    return [r for r, may, _ in recorded(vault) if not may]
 
 
 def is_closed(f):
-    try:
-        with open(f, encoding="utf-8-sig", errors="ignore") as fh:
-            t = fh.read(1500)
-    except OSError:
+    """May the AI not get this file? What cannot be read right now counts as closed."""
+    if not Path(f).is_file():
         return False
-    head = t.split("\n---", 1)[0] if t.startswith("---") else ""
-    return bool(re.search(r"(?m)^ki: nein\s*$", head)) and "\naufnahme:" in head
+    try:
+        return _says_closed(_head(f))
+    except FileNotFoundError:
+        return False
+    except OSError:
+        return True
 
 
 # ------------------------------------------------------------------ the AI

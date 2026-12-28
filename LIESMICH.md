@@ -41,6 +41,12 @@ Erklär der KI mit ein paar Sätzen, worum es in einem Termin geht. Danach entst
 - **Dokument erstellen:** Wählst du einen Kunden, zeigt die Seite seine Vorlagen und den Ordner dazu. Fehlt eine, lädst du sie dort hoch. Jeder Kundenordner bekommt dafür einen festen Ordner „Vorlagen“.
 - **Behoben:** Vorlagen eines Kunden wurden nicht gefunden, wenn sein Ordner anders hieß als die Organisation. „Vorbereitung erstellen“ tat bei Terminen, die mehr als zwei Wochen entfernt sind, nichts.
 
+## Neu in 2.16.3
+
+Eine Korrektur für Gespräche ohne KI.
+
+- **Gespräche ohne KI:** Hält ein anderes Programm eine Notiz gerade fest, bekommt die KI sie nicht. Vorher konnte die Sperre in diesem Moment ausfallen.
+
 ## Neu in 2.16.2
 
 Ein Fenster für jedes Dokument, ein klarer Speicherort und alle Ordner im Editor.
