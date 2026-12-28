@@ -40,6 +40,17 @@ Kontakte aus dem Adressbuch von iPhone oder Outlook kommen jetzt über eine Date
 - **Mit einem Klick zurück:** „Import zurücknehmen“ macht die ganze Übernahme rückgängig.
 - **Behoben:** „Rückgängig“ konnte in seltenen Fällen Aufwand doppelt zählen, wenn ein Arbeitspaket danach Unterpakete bekommen hatte.
 
+## Neu in 2.14.0
+
+Kalender rechnen Serientermine und fremde Zeitzonen jetzt richtig, und die Inbox liest gespeicherte Mails.
+
+- **Serientermine:** „Letzter Werktag im Monat“, „letzter Tag im Monat“ und „jeden Werktag“ stehen jetzt an den richtigen Tagen. Bisher fehlten solche Termine oder erschienen mehrfach.
+- **Abgesagte Einzeltermine:** Ist nur ein einzelner Termin einer Serie abgesagt, verschwindet er auch in work/place.
+- **Zeitzonen:** Einladungen aus anderen Ländern stehen zur richtigen deutschen Uhrzeit im Kalender. Das gilt für Kalender-Abos und exportierte Kalenderdateien.
+- **Veranstaltungen:** Wiederkehrende Veranstaltungen aus Event-Kalendern stehen mit ihrem nächsten Termin in der Liste.
+- **Mails in der Inbox:** work/place liest gespeicherte Mails mit den Endungen .eml und .msg: Betreff, Absender, Empfänger, Datum und Text. Von Anhängen kennt die KI nur die Namen.
+- **Einmal mit Internet aktualisieren:** Diese Version lädt drei kleine Bausteine nach. Fehlt danach einer, sagt work/place es im Kalender oder an der Datei.
+
 ## Neu in 2.13.0
 
 Projekte und Board zeigen jetzt immer denselben Bestand, und alles, was du einsprechen kannst, lässt sich auch eintippen.

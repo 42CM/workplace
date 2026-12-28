@@ -28,6 +28,8 @@ python werkzeuge/tests/flowtest.py
 python werkzeuge/tests/storagetest.py
 python werkzeuge/tests/upgradetest.py
 python werkzeuge/tests/importtest.py
+python werkzeuge/tests/calendartest.py
+python werkzeuge/tests/mailtest.py
 python werkzeuge/tests/contactstest.py
 python werkzeuge/catalog_check.py
 python werkzeuge/tests/catalogtest.py
@@ -91,6 +93,8 @@ node werkzeuge/tests/inboxtest.js http://127.0.0.1:8801 <arbeitsordner> <ergebni
 | `projectboardtest.js` | Board mit Maus und Tastatur, Karte mit Kriterien, Stränge, Team mit Nachfrage bei ähnlichen Namen, Auftrag mit Ordner, Dateien und Fristen (unter einer Minute) |
 | `projectlinktest.js` | Projekt und Board unter „Tag“ in beide Richtungen: anlegen, umbenennen, Stand, Frist, erledigen, löschen, zurücknehmen, pausieren, bei Aufgaben und Arbeitspaketen. Dazu Löschen unter „Ausgewählt“, Eintippen auf jeder Seite des Projekts und Vorschläge für Messwerte (rund zwei Minuten) |
 | `importtest.py` | Vorhandene Notizen übernehmen, ohne Oberfläche: fremder Notizordner, Quellen, Rückfragen, zweiter Lauf ohne Doppelte, Abgelehntes, gelöschte Einträge, abgebrochene Übernahme (wenige Sekunden) |
+| `calendartest.py` | Kalender lesen, ohne Oberfläche: Serientermine, verlegte und abgesagte Einzeltermine, Zeitzonen, beschädigte Dateien, Veranstaltungs-Feeds, fehlender Baustein (unter einer Sekunde) |
+| `mailtest.py` | Mails aus der Inbox lesen, ohne Oberfläche: Kodierungen, HTML, Anhänge, Outlook-Dateien, Beschädigtes, fehlender Baustein (unter einer Sekunde) |
 | `vaultimporttest.js` | Dasselbe über die Oberfläche: neuer Rechner mit fremdem Notizordner, Schritt im Einrichtungsassistenten, Sicherung, Bericht und Wiederholung unter Einstellungen › Datenbank. Der Teststand startet mit `--neu` (unter einer Minute) |
 | `contactstest.py` | Kontakte aus dem Adressbuch, ohne Oberfläche: vCard 2.1 bis 4.0, CSV aus Outlook und Google, Doppelte, ähnliche und gleiche Namen, Arbeitgeberwechsel, Abgelehntes, Zurücknehmen, 3.000 Kontakte (unter 20 Sekunden) |
 | `contactsimporttest.js` | Dasselbe über die Oberfläche: Datei auswählen und hineinziehen, Gruppen, Suche, Auswahl, zweiter Import, Zurücknehmen, Englisch (unter einer Minute) |
