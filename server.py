@@ -77,6 +77,7 @@ import upgrade
 import project_status
 import privacy
 import project_reports
+import note_findings
 import task_match
 import task_split
 import secrets
@@ -644,7 +645,7 @@ def build_ui():
         traceback.print_exc()
     if cfg.get("vault_path") and Path(cfg["vault_path"]).is_dir():
         note_tasks(cfg)
-        _notes["match"] = workplace.kern_read(Path(cfg["vault_path"]), lambda k: task_match.count(k, _notes["rows"])) if workplace.kern_on(Path(cfg["vault_path"])) else 0
+        _notes["match"] = workplace.kern_read(Path(cfg["vault_path"]), lambda k: task_match.count(k, _notes["rows"]) + len(note_findings.open_items(Path(cfg["vault_path"]), k, _notes["asks"]))) if workplace.kern_on(Path(cfg["vault_path"])) else 0
         notes_from_db(cfg)
     d = c.build_data(cfg)
     if d.get("error"):
@@ -996,12 +997,33 @@ def vault_sig(vault: Path):
     return (n, tot, mx, namen, kal)
 
 
-_notes = {"sig": None, "again": 0.0, "diff": [], "rows": [], "match": 0}       # diff: Zeilen, die etwas anderes sagen als ihre Aufgabe, rows: Zeilen mit Nummer, match: Zahl der Vorschläge aus task_match
+_notes = {"sig": None, "again": 0.0, "diff": [], "rows": [], "asks": [], "match": 0}       # diff: Zeilen, die etwas anderes sagen als ihre Aufgabe, rows: Zeilen mit Nummer, asks: neue Zeilen von außerhalb, über die der Nutzer entscheidet, match: Zahl der Vorschläge (task_match, note_findings)
 _notes_lock = threading.Lock()
 
 
+_job_lines = {}          # Lauf der KI: Aufgabenzeilen ohne Nummer, die schon vor ihm dastanden
+
+
+def input_job(q):
+    """Verarbeitet dieser Lauf eine Eingabe des Nutzers (Diktat, Sprachnotiz, abgelegte Datei, Auftrag an die KI)? Nur dann werden neue
+    Zeilen daraus ohne Nachfrage zu Aufgaben. Was die KI von sich aus in Notizen findet, etwa im Morgenbriefing, ist ein Vorschlag."""
+    return q["kind"] in ("diktat", "dateien", "officeki") or q["kind"] == "routine" and q["payload"] in workplace.HEAD_JOBS
+
+
+def numberless(cfg):
+    """Alle offenen Aufgabenzeilen, die noch keine Nummer haben."""
+    return {tasks_note.line_key(t["path"], t["raw"]) for t in aufgaben.scan(Path(cfg["vault_path"]), cfg) if t["open"] and not t["tid"]}
+
+
+def entered_here(t):
+    """Wurde diese Zeile in work/place eingegeben?"""
+    x = tasks_note.line_key(t["path"], t["raw"])
+    return x in tasks_note.OWN or any(x not in before for before in list(_job_lines.values()))
+
+
 def note_tasks(cfg, force=False):
-    """Neue Aufgaben aus geänderten Notizen in die Datenbank übernehmen und nachsehen, wo Notiz und Aufgabe auseinandergehen.
+    """Neue Aufgaben, die in work/place eingegeben wurden, aus den Notizen in die Datenbank übernehmen und nachsehen, was Notizen sonst noch sagen.
+    Zeilen von außerhalb ändern nichts, sie werden zu Vorschlägen (_notes["asks"], _notes["diff"]).
     Eine Notiz, in der gerade geschrieben wird, kommt nach einer kurzen Pause dran."""
     vault = Path(cfg.get("vault_path") or "")
     if not workplace.kern_on(vault):
@@ -1014,14 +1036,20 @@ def note_tasks(cfg, force=False):
             old = files_once(cfg, vault)
             rows = aufgaben.scan(vault, cfg)
             with workplace.kern_of(vault) as k:
-                r = tasks_note.read(vault, cfg, k, rows, old, tasks_note.QUIET if old is None else 0)
+                r = tasks_note.read(vault, cfg, k, rows, old, tasks_note.QUIET if old is None else 0, entered_here if old is None else lambda t: True)     # old: einmalige Übernahme beim Einrichten
                 if r["changed"]:
                     rows = aufgaben.scan(vault, cfg)
                 _notes["diff"] = tasks_note.differences(k, rows, vault)
             if old is not None:
                 state_update(lambda st: st.__setitem__("kanban", {"cols": (st.get("kanban") or {}).get("cols") or []}))
-            _notes["rows"] = [t for t in rows if t["tid"]]
-            waiting = any(t["open"] and not t["tid"] for t in rows)
+            key = lambda t: tasks_note.line_key(t["path"], t["raw"])
+            left = [t for t in rows if t["open"] and not t["tid"]]
+            known, seen = {key(t) for t in _notes["asks"]}, {(t["path"], t["line"]) for t in r["asks"]}
+            asks = [t for t in rows if t["open"] and (t["path"], t["line"]) in seen] + [t for t in left if key(t) in known and not entered_here(t) and (t["path"], t["line"]) not in seen]      # bekannte Fragen bleiben stehen, auch wenn die Notiz gerade geschrieben wurde
+            _notes["rows"], _notes["asks"] = [t for t in rows if t["tid"]], asks
+            tasks_note.OWN &= {key(t) for t in left}
+            asked = {(t["path"], t["line"]) for t in asks}
+            waiting = any((t["path"], t["line"]) not in asked for t in left)
             _notes.update(sig=(str(vault), vault_sig(vault)), again=time.time() + tasks_note.QUIET + 2 if waiting else 0.0)
             if r["new"]:
                 log_protocol("%s aus Notizen übernommen (Papierkorb: %s)" % ("1 Aufgabe" if len(r["new"]) == 1 else "%d Aufgaben" % len(r["new"]), r["trash"]))
@@ -1045,10 +1073,34 @@ def task_match_act(cfg, req):
         out["undo"] = task_db(cfg, run)
     elif op == "merge":
         out["undo"] = task_db(cfg, lambda k: task_match.merge(vault, cfg, k, str(req.get("keep")), str(req.get("drop"))))
+    elif op in ("take", "leave"):               # was Notizen sagen: übernehmen oder nicht
+        want = {str(x) for x in (req.get("keys") or [])[:1000]}
+        with _notes_lock:
+            items = [x for x in workplace.kern_read(vault, lambda k: note_findings.open_items(vault, k, _notes["asks"])) if x["key"] in want]
+            if len(items) < len(want):
+                raise c.Conflict("Die Notiz wurde inzwischen geändert. Bitte neu laden.")
+            lines = {tasks_note.line_key(x["path"], "- [ ] " + x["text"]) for x in items if x["kind"] == "task"}
+
+            def run(k):
+                if op == "take":
+                    if lines:
+                        tasks_note.read(vault, cfg, k, quiet=0, own=lambda t: tasks_note.line_key(t["path"], t["raw"]) in lines)
+                    for x in items:
+                        if x["kind"] == "value":
+                            note_findings.take_value(k, x)
+                for x in items:
+                    if op == "leave" or x["kind"] == "value":
+                        task_match.answer_line(k, x, "accepted" if op == "take" else "rejected")
+            if op == "take" and any(x["kind"] == "value" for x in items):
+                workplace.kern_write(vault, cfg, run)       # auch Projektnotiz und Seiten nachführen
+                ui_refresh_soon()
+            else:
+                task_db(cfg, run)
+            _notes["sig"] = None
     elif op == "different":
         task_db(cfg, lambda k: task_match.refuse(k, str(req.get("drop")), same_as=str(req.get("keep"))))
     note_tasks(cfg)
-    return dict(out, **workplace.kern_read(vault, lambda k: task_match.view(k, _notes["rows"])))
+    return dict(out, **workplace.kern_read(vault, lambda k: dict(task_match.view(k, _notes["rows"]), notes=note_findings.open_items(vault, k, _notes["asks"]))))
 
 
 def notes_from_db(cfg):
@@ -1632,6 +1684,8 @@ def _pump():
         q = _queue.pop(0)
     vault = Path(load_cfg()["vault_path"])
     try:
+        if input_job(q) and workplace.kern_on(vault):
+            _job_lines[id(q)] = numberless(load_cfg())
         if q["kind"] == "routine" and routine_leer(vault, q["payload"]):
             # nichts zu tun: kein KI-Lauf, spart Tokens (jeder Start liest Anweisungen und Notizen neu)
             state_update(lambda st: st.setdefault("last_run", {}).__setitem__(q["payload"], dt.datetime.now().isoformat(timespec="minutes")))
@@ -1710,6 +1764,7 @@ def _pump():
             j = c.start_claude_job(vault, "landmarks:" + dt.datetime.now().strftime("%H%M%S"), LANDMARK_LABEL, landmarks.prompt(q["payload"]), landmarks.TOOLS)
         else:
             return
+        q["watched"] = True
         threading.Thread(target=_watch, args=(j, q), daemon=True).start()
     except Exception as ex:
         if q["kind"] == "quellen":
@@ -1727,11 +1782,26 @@ def _pump():
         if q["kind"] == "stamm":
             _stamm["lauf"] = set()
         threading.Thread(target=pump, daemon=True).start()
+    finally:
+        if not q.get("watched"):          # nichts gestartet
+            _job_lines.pop(id(q), None)
+
+
+def job_lines_end(q):
+    """Der Lauf ist fertig: Was er neu geschrieben hat, bleibt eine Eingabe des Nutzers, auch wenn die Notiz noch ruhen muss."""
+    before = _job_lines.get(id(q))
+    if before is not None:
+        try:
+            tasks_note.OWN |= numberless(load_cfg()) - before
+        finally:
+            _job_lines.pop(id(q), None)
 
 
 def _watch(j, q):
     while j["status"] == "running":
         time.sleep(3)
+    if q["kind"] != "dateien":              # dort schreibt work/place die Notizen erst nach dem Lauf
+        job_lines_end(q)
     try:
         with open(j["log"], encoding="utf-8", errors="ignore") as fh:
             auth_note(fh.read(4000))
@@ -1758,6 +1828,8 @@ def _watch(j, q):
         except Exception as ex:
             traceback.print_exc()
             inbox_merken({"art": "dateien", "ok": False, "fehler": "Beim Ablegen ist etwas schiefgegangen: %s" % str(ex)[:200], "abgelegt": [], "offen": []})
+        finally:
+            job_lines_end(q)
     if q["kind"] == "routine" and q["payload"] in AUFR_NAMEN:
         try:
             inbox_ergebnis(j, q)

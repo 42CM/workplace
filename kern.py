@@ -1399,7 +1399,7 @@ class Kern:
         """Projektplan als Datei im Projektordner, sobald es einen gibt: {Pfad: (Kennung, None, Name, Text)}."""
         out = {}
         for r in self.rows("projekt"):
-            if r["notiz_pfad"] and "/" in r["notiz_pfad"] and project_plan.exists(self, r["id"]):
+            if r["notiz_pfad"] and "/" in r["notiz_pfad"] and project_plan.exists(self, r["id"]) and (self.root / r["notiz_pfad"]).is_file():       # fehlt der Ordner, legt der Plan keinen neuen an
                 stem = self._projekt_datei(r["id"], r["name"])
                 rel = "%s/Projektplan %s" % (r["notiz_pfad"].rsplit("/", 1)[0], re.sub(r"^! ", "", stem))
                 own = self.root / (rel + ".md")
@@ -1420,13 +1420,13 @@ class Kern:
         return "---\n" + "\n".join(fm + [MARK]) + "\n---\n\n# " + title + "\n\n" + HINT + "\n" + (("\n" + body.strip() + "\n") if body.strip() else "")
 
     def adopt(self):
-        """Notiztexte und Umbenennungen aus Obsidian jetzt übernehmen (vor dem Speichern aus der Karte)."""
+        """Notiztexte aus Obsidian jetzt übernehmen (vor dem Speichern aus der Karte)."""
         with _lock:
             self._adopt({r["pfad"]: dict(r) for r in self.db.execute("SELECT * FROM spiegel")}, [])
 
     def _adopt(self, known, notes):
-        """Was man in Obsidian an Spiegel-Dateien sinnvoll ändern kann, übernehmen statt wegräumen:
-        nur der Notiztext unter dem Hinweis geändert → in die Datenbank; Datei umbenannt (Person/Organisation) → Name ändern."""
+        """Der freie Text unter dem Hinweis kommt in die Datenbank, sonst nichts. Ein umbenannter Dateiname ändert keinen Namen:
+        work/place meldet ihn, mirror() schreibt die Datei unter dem richtigen Namen neu."""
         want = self._want()
         typ_of = {"Organisationen": "organisation", "Personen": "person"}
         for rel, k in known.items():
@@ -1467,13 +1467,7 @@ class Kern:
                 old_rel = "%s/%s.md" % (top, safe_file(row["name"]))
                 if (self.root / old_rel).exists():
                     continue
-                try:
-                    self.save(typ, {"name": p.stem}, row["id"], "In Obsidian umbenannt: %s → %s" % (row["name"], p.stem))
-                    self.db.execute("DELETE FROM spiegel WHERE pfad = ?", (old_rel,))
-                    self.db.execute("INSERT OR REPLACE INTO spiegel VALUES (?,?,?)", (rel, _hash(cur), row["id"]))   # wird ohne Papierkorb erneuert
-                    notes.append({"art": "uebernommen", "text": "%s heißt jetzt %s (in Obsidian umbenannt)" % (row["name"], p.stem), "rel": rel})
-                except KernFehler as ex:
-                    notes.append({"art": "hand", "text": "%s wurde in Obsidian umbenannt, das ging nicht: %s" % (rel, ex), "rel": rel})
+                notes.append({"art": "hand", "text": "Die Datei von %s wurde in „%s“ umbenannt. In work/place gilt weiter %s. Soll der neue Name gelten, ändere ihn unter Kontakte." % (row["name"], p.stem, row["name"]), "rel": old_rel})
 
     def mirror(self, trash=None):
         """Schreibt die Spiegel-Dateien neu, wo sich etwas geändert hat. trash(rel, label) legt eine Datei in den
@@ -1963,8 +1957,8 @@ Arten einer Organisation: {arten}. Phasen eines Projekts: {phasen}.
 
 ## Aufgaben und Zusagen
 
-Aufgaben (A-123) stehen in der Datenbank. Die Zeile in der Notiz ist eine Ausgabe davon: Eine neue Zeile `- [ ] …` übernimmt die App
-einmal und schreibt die Kennung `🆔 A-123` dahinter. Danach zieht die Zeile bei jeder Änderung nach. Kennungen nie ändern, kopieren
+Aufgaben (A-123) stehen in der Datenbank. Die Zeile in der Notiz ist eine Ausgabe davon. Eine neue Zeile `- [ ] …` von außerhalb der App
+ist nur ein Vorschlag: Erst wenn die Nutzerin oder der Nutzer ihn annimmt, bekommt sie die Kennung `🆔 A-123`. Danach zieht die Zeile bei jeder Änderung nach. Kennungen nie ändern, kopieren
 oder löschen. Ändern geht so:
 
 ```

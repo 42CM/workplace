@@ -39,6 +39,14 @@ Kontakte aus dem Adressbuch von iPhone oder Outlook kommen jetzt über eine Date
 - **Du entscheidest:** Gespeichert wird nur, was ausgewählt ist. Personen ohne Organisation sind nie vorausgewählt, weil dort oft private Kontakte stehen.
 - **Mit einem Klick zurück:** „Import zurücknehmen“ macht die ganze Übernahme rückgängig.
 
+## Neu in 2.12.0
+
+Notizen ändern keine Daten mehr. Was in work/place steht, änderst nur du in work/place.
+
+- **Feste Daten:** Änderst du außerhalb von work/place einen Namen, ein Datum, einen Kunden oder eine Aufgabe, bleibt in work/place alles gleich. Auch ein umbenannter oder gelöschter Ordner ändert kein Projekt mehr.
+- **Vorschläge aus Notizen:** Steht in einer Notiz eine neue Aufgabe oder bemerkt die KI dort einen neuen Stand, siehst du das unter „Braucht dich“. Du übernimmst es oder lehnst es ab.
+- **Eingaben gelten direkt:** Was du einsprichst, in work/place schreibst oder als Datei in die Inbox legst, wird weiter ohne Nachfrage übernommen.
+
 ## Neu in 2.11.0
 
 Die KI hält beim Füllen aus Notizen jetzt auseinander, was fertig ist und was noch offen ist.

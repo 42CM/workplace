@@ -364,12 +364,25 @@ def _merge_dates(home_raw, refs):
     return home_raw.rstrip() + add
 
 
-def apply(vault: Path, cfg, create, fill, rests=lambda t: True, rows=None):
+def apply(vault: Path, cfg, create, fill, rests=lambda t: True, rows=None, may=lambda t: True):
     """Plan berechnen und umsetzen. create(Zeile, Wortlaut) legt die Aufgabe an und gibt ihre Nummer, fill(Nummer, Wortlaut) ergänzt ein Datum,
-    das nur eine Kopie hatte. rests(Zeile) ist falsch, solange jemand in der Notiz schreibt: Diese Gruppe kommt beim nächsten Mal dran."""
+    das nur eine Kopie hatte. rests(Zeile) ist falsch, solange jemand in der Notiz schreibt: Diese Gruppe kommt beim nächsten Mal dran.
+    may(Zeile) ist falsch, wenn die Zeile nicht aus work/place kommt. Was dann die Datenbank ändern würde, bleibt liegen und steht unter „asks“."""
     p = plan(vault, cfg, rows)
     p["groups"] = [g for g in p["groups"] if all(rests(t) for t in [g["home"]] + g["refs"])]
     p["ohne_id"] = [t for t in p["ohne_id"] if rests(t)]
+    heim_alle, asks = {(g["home"]["path"], g["home"]["line"]) for g in p["groups"]}, []
+
+    def quiet_group(g):
+        """Ändert diese Gruppe nichts an der Datenbank, oder kommt sie aus work/place?"""
+        h = g["home"]
+        if g["done"] or any(may(t) for t in [h] + g["refs"]) or (h["tid"] and _merge_dates(h["raw"], g["refs"]) == h["raw"]):
+            return True
+        asks.append(next((t for t in g["refs"] if _merge_dates(h["raw"], [t]) != h["raw"]), g["refs"][0]) if h["tid"] else h)
+        return False
+    p["groups"] = [g for g in p["groups"] if quiet_group(g)]
+    asks += [t for t in p["ohne_id"] if (t["path"], t["line"]) not in heim_alle and not may(t)]
+    p["ohne_id"] = [t for t in p["ohne_id"] if (t["path"], t["line"]) not in heim_alle and may(t)]
     heim = {(g["home"]["path"], g["home"]["line"]) for g in p["groups"]}
     ohne = [t for t in p["ohne_id"] if (t["path"], t["line"]) not in heim]
     edits = {}            # path -> {line: (expected_raw, new_raw)}
@@ -392,7 +405,7 @@ def apply(vault: Path, cfg, create, fill, rests=lambda t: True, rows=None):
     for t in ohne:
         put(t, _add_tid(t["raw"], create(t, t["raw"])))
     if not edits:
-        return {"changed": 0, "files": 0, "trash": "", "summary": summary(p)}
+        return {"changed": 0, "files": 0, "trash": "", "summary": summary(p), "asks": asks}
     import note_steps
     folder = neu._trash_dir(vault, cfg, "Aufgaben übernommen")
     copies, restore, skipped, n = [], [], [], 0
@@ -422,4 +435,4 @@ def apply(vault: Path, cfg, create, fill, rests=lambda t: True, rows=None):
                                "when": dt.datetime.now().isoformat(timespec="seconds"),
                                "changes": [], "skipped": skipped, "copies": copies, "restore": restore,
                                "undone": None, "error": None})
-    return {"changed": n, "files": len(copies), "skipped": len(skipped), "trash": folder.name, "summary": summary(p)}
+    return {"changed": n, "files": len(copies), "skipped": len(skipped), "trash": folder.name, "summary": summary(p), "asks": asks}

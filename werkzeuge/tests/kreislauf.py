@@ -89,6 +89,14 @@ def lies(rel):
     return (V / rel).read_text(encoding="utf-8")
 
 
+def suggested(*words, op="take"):
+    """Notizen ändern keine Daten: Zeilen von außerhalb sind Vorschläge. Erst dieser Aufruf (der Klick) übernimmt sie oder lehnt sie ab."""
+    note_at_rest()
+    L = [x for x in post("/api/v3/tasks/match", op="view")["notes"] if any(w in x["text"] for w in words)]
+    ist("Vorschlag, noch keine Aufgabe", (len(L), [r["text"] for r in rows("aufgabe", True) if any(w in r["text"] for w in words)]), (len(words), []))
+    post("/api/v3/tasks/match", op=op, keys=[x["key"] for x in L]); ui(True)
+
+
 def aufgabe_in_notiz(nr):
     """(Pfad, Zeile) der Aufgabe mit dieser Nummer; mehr als eine Heimat ist ein Fehler."""
     L = [(p.relative_to(V).as_posix(), z) for p in V.rglob("*.md") if "Papierkorb" not in p.parts
@@ -366,8 +374,11 @@ def _():
 @fall("Notiz in anderem Programm: Aufgabe geschrieben, abgehakt, geändert, verschoben")
 def _():
     p = V / next(r["notiz_pfad"] for r in rows("projekt") if r["name"] == "Lenkungskreis Digitalisierung")
-    p.write_text(p.read_text(encoding="utf-8").rstrip("\n") + "\n- [ ] Von Hand in der Notiz 📅 %s\n" % tag(6), encoding="utf-8")
-    note_at_rest()
+    p.write_text(p.read_text(encoding="utf-8").rstrip("\n") + "\n- [ ] Von Hand in der Notiz 📅 %s\n- [ ] Nur ein Gedanke\n" % tag(6), encoding="utf-8")
+    suggested("Von Hand in der Notiz")
+    suggested("Nur ein Gedanke", op="leave")
+    ist("abgelehnt: keine Aufgabe, keine zweite Frage", (zeile("aufgabe", "Nur ein Gedanke"), [x for x in post("/api/v3/tasks/match", op="view")["notes"] if "Gedanke" in x["text"]]), (None, []))
+    p.write_text(lies(p.relative_to(V)).replace("- [ ] Nur ein Gedanke\n", ""), encoding="utf-8"); fresh()
     t = brett("Von Hand in der Notiz")
     ist("auf dem Board mit Nummer", bool(t and t["tid"]), True)
     z = aufgabe_in_notiz(t["tid"])[0][1]
@@ -585,7 +596,8 @@ def _():
     alt.parent.rename(neu)
     (neu / alt.name).rename(neu / alt.name.replace("Strategie 2030", "Strategie 2031"))
     time.sleep(3.2); ui(True); do("sync"); ui(True)
-    ist("Datenbank", next(x["name"] for x in rows("projekt") if x["id"] == r["id"]), "Strategie 2031")
+    n = next(x for x in rows("projekt") if x["id"] == r["id"])
+    ist("der Name bleibt, nur der Ort folgt", (n["name"], n["notiz_pfad"]), ("Strategie 2030", (neu / alt.name.replace("Strategie 2030", "Strategie 2031")).relative_to(V).as_posix()))
 
 
 @fall("Projektkopf in anderem Programm geändert")
@@ -651,7 +663,7 @@ def _():
     f.write_text(t[:a] + neu + t[b:], encoding="utf-8")
     post("/api/refresh"); time.sleep(3.2); ui(True)
     e = termin("Workshop Quellen")
-    ist("neue Zeit und alte Angaben", (e["start"][11:], e["project"], sorted(e["persons"])), ("13:00", "Strategie 2031", ["Anna Weber", "Tom Schulz"]))
+    ist("neue Zeit und alte Angaben", (e["start"][11:], e["project"], sorted(e["persons"])), ("13:00", "Strategie 2030", ["Anna Weber", "Tom Schulz"]))
 
 
 @fall("Folgetermin anlegen")
@@ -699,7 +711,7 @@ def _():
     f.parent.mkdir(exist_ok=True)
     f.write_text("---\ntyp: gespraech\ndatum: %s\nprojekt: \"[[%s]]\"\nteilnehmende: [\"[[Mira Probe]]\"]\n---\n\n# Notiz der KI\n\n- [ ] Aufgabe der KI 📅 %s\n- [ ] Unterlagen schicken #zusage an [[Mira Probe]]\n- [ ] \n" % (tag(0), pf.stem, tag(4)), encoding="utf-8")
     time.sleep(3.2); ui(True)
-    note_at_rest()
+    suggested("Aufgabe der KI", "Unterlagen schicken")
     r = zeile("aufgabe", "Aufgabe der KI")
     ist("Aufgabe der KI", r and (r["projekt"], r["frist"], bool(re.match(r"A-\d+$", r["nr"]))), ("Förderantrag", tag(4), True))
     ist("Zusage unter Heute", any("Unterlagen schicken" in z["raw"] for z in ui()["zusall"]), True)
@@ -887,7 +899,7 @@ def _():
 
 @fall("Projektmanagement: Plan, Ziel, Person, Aufgabe, Vorschläge, Umbenennen, Rückgängig")
 def _():
-    p = "Strategie 2031"
+    p = "Strategie 2030"
     plan = lambda op, **d: post("/api/v3/plan", op=op, project=p, **d)
     datei = lambda: next((lies(str(f.relative_to(V))) for f in (V / zeile("projekt", p)["notiz_pfad"]).parent.glob("Projektplan *.md")), "")
 
