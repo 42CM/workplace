@@ -61,7 +61,7 @@ function aufLastTalk(){ const I = AUF.info || {}, t = (I.sources || []).find(s =
  if(t && d) return (t.rel.match(/\d{4}-\d{2}-\d{2}/) || [""])[0] >= (d.date || "") ? {rel: t.rel, t: t.t} : {rel: d.path, t: "Daily " + dm(d.date)};
  return t ? {rel: t.rel, t: t.t} : d ? {rel: d.path, t: "Daily " + dm(d.date) + (d.h ? " · " + d.h : "")} : null }
 /* The folder as a path to read, with its last part first in view. act: opens and closes the list of folders */
-const placeHTML = (dir, open, act) => `<button class="aufc on aufort" data-act="${act}" aria-expanded="${!!open}" title="${esc(dir)}">${ic("folder")}<span data-noi18n>${esc(dir.split("/").join(" › "))}</span></button><button class="aufc" data-act="${act}">${open ? "Fertig" : "Anderer Ort …"}</button>`;
+const placeHTML = (dir, open, act) => `<button class="aufc on aufort" data-noi18n data-act="${act}" aria-expanded="${!!open}" title="${esc(dir)}">${ic("folder")}<span>${esc(dir.split("/").join(" › "))}</span></button><button class="aufc" data-act="${act}">${open ? "Fertig" : "Anderer Ort …"}</button>`;
 function aufRender(full){ const x = aufCtx(), I = AUF.info, st = aufState(), lt = I && !I.err ? aufLastTalk() : null, chip = tplChip;
  const kinds = [["konzept", "Konzept / Bericht"], ["angebot", "Angebot / Arbeitsplan"], ["memo", "Kurzpapier"], ["protokoll", "Protokoll"], ["brief", "Brief"]];
  const tplRow = !I ? '<span class="mute small">Lade Vorlagen …</span>' : I.err ? `<span class="err">${esc(I.err)}</span>` : tplRowHTML(st, st.fmt, x.client, "aufSet", "aufTpl", true);

@@ -75,6 +75,7 @@ def nr_label(typ, row):
     n = (row or {}).get("nr")
     return "%s-%d" % (NR_PRE[typ], n) if n else ""
 MARK = "quelle: datenbank"
+NOT_BINNED = "%s ließ sich nicht in den Papierkorb legen (%s). Nächster Versuch beim nächsten Abgleich."
 HINT = "> Diese Datei erzeugt Workplace aus der Datenbank. Den Notiztext unter diesem Hinweis kannst du hier ergänzen, er wird übernommen. Name und Felder oben bitte im Workplace ändern (Kontakte, Kunden, Einstellungen › Datenbank); Änderungen dort oben gehen sonst beim nächsten Abgleich verloren (die alte Fassung landet dann im Papierkorb)."
 
 # Spalten je Typ: (Name, Typ, Pflicht, Beschreibung). Gilt für Formulare, CSV-Export und CSV-Import.
@@ -1482,6 +1483,14 @@ class Kern:
             want_l = {w.lower() for w in want}
             listing = {}
 
+            def binned(rel, why):       # eine Datei, die sich nicht wegräumen lässt, hält die anderen nicht auf
+                try:
+                    trash(rel, why)
+                    return True
+                except OSError as ex:
+                    notes.append({"art": "kern", "text": NOT_BINNED % (rel, ex.strerror or ex), "rel": rel})
+                    return False
+
             def real(p):        # tatsächliche Schreibweise, Verzeichnis nur einmal lesen (sonst quadratisch langsam)
                 d = listing.get(p.parent)
                 if d is None:
@@ -1510,12 +1519,13 @@ class Kern:
                         notes.append({"art": "hand", "text": "%s nicht überschrieben (von Hand geändert); das übernimmt die App beim nächsten Abgleich" % rel, "rel": rel})
                         continue
                     if MARK not in cur.split("\n---", 1)[0]:
-                        if trash:   # Datei von vor der Datenbank (oder gleichnamige fremde Datei): Original aufheben
-                            trash(rel, "Vor Übernahme in die Datenbank: " + Path(rel).stem)
+                        # Datei von vor der Datenbank (oder gleichnamige fremde Datei): Original aufheben
+                        if trash and not binned(rel, "Vor Übernahme in die Datenbank: " + Path(rel).stem):
+                            continue
                         notes.append({"art": "hand", "text": "%s gab es schon als eigene Datei. Sie liegt im Papierkorb, die Datenbank gilt." % rel, "rel": rel})
                     elif not k or _hash(cur) != k["hash"]:
-                        if trash:
-                            trash(rel, "Kern-Datei von Hand geändert: " + Path(rel).stem)
+                        if trash and not binned(rel, "Kern-Datei von Hand geändert: " + Path(rel).stem):
+                            continue
                         notes.append({"art": "hand", "text": "%s war von Hand geändert. Die Version liegt im Papierkorb, die Datenbank gilt. "
                                       "Ändern bitte über Kontakte oder Einstellungen › Datenbank." % rel, "rel": rel})
                 try:
@@ -1533,15 +1543,15 @@ class Kern:
                         continue
                     head = (read_text(p) or "").split("\n---", 1)[0]
                     if MARK in head and trash:
-                        trash(rel, "Kern-Datei ohne Datensatz: " + p.stem)
+                        binned(rel, "Kern-Datei ohne Datensatz: " + p.stem)
             for rel, k in known.items():
                 if rel in want:
                     continue
                 p = self.root / rel
                 twin = next((self.root / w for w in want if w.lower() == rel.lower()), None)
                 same = twin is not None and twin.exists() and p.exists() and os.path.samefile(p, twin)
-                if p.is_file() and not same and trash:
-                    trash(rel, "Kern-Datei ersetzt: " + Path(rel).stem)   # umbenannt oder gelöscht: alte Spiegel-Datei aus dem Weg
+                if p.is_file() and not same and trash and not binned(rel, "Kern-Datei ersetzt: " + Path(rel).stem):
+                    continue        # umbenannt oder gelöscht: alte Spiegel-Datei aus dem Weg, sonst beim nächsten Abgleich noch einmal
                 self.db.execute("DELETE FROM spiegel WHERE pfad = ?", (rel,))
         return notes
 
