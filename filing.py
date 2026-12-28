@@ -105,6 +105,30 @@ def guess(vault, projects, text="", project="", client="", path=""):
     return {"dir": d, "project": "", "why": "Es ist kein Projekt genannt." if d == loose() else ""}
 
 
+def written(k, rel):
+    """What the database writes this file for: "plan" (project plan), "contact" (person, organisation) or "". Such a file is an output, never a source."""
+    try:
+        r = k.db.execute("SELECT ref_id FROM spiegel WHERE pfad = ?", (rel,)).fetchone()
+    except sqlite3.OperationalError:
+        r = None
+    return "" if not r else "plan" if str(r[0]).startswith("plan-") else "contact" if rel.startswith(("Personen/", "Organisationen/")) else ""
+
+
+def frozen(k, rel):
+    """Why the text of this file stays as it is, or "". An issued invoice and a sent offer say what the client has in hand, a file written from the database follows the database."""
+    out = written(k, rel)
+    if out:
+        return "work/place schreibt diese Datei aus dem Projekt. Ändere den Plan im Projekt." if out == "plan" else "work/place schreibt diese Datei aus den Kontakten. Ändere die Angaben beim Kontakt."
+    try:
+        if k.db.execute("SELECT 1 FROM invoice WHERE status <> 'draft' AND deleted IS NULL AND ? IN (file_path, xml_path, pdf_path, sheet_path)", (rel,)).fetchone():
+            return "Das ist eine gestellte Rechnung. Sie lässt sich ansehen, aber nicht mehr ändern."
+        if k.db.execute("SELECT 1 FROM document_version WHERE file_path = ? AND status <> 'draft' AND deleted IS NULL", (rel,)).fetchone():
+            return "Dieser Stand ist beim Kunden. Er lässt sich ansehen, aber nicht mehr ändern."
+    except sqlite3.OperationalError:
+        pass
+    return ""
+
+
 def hold(vault, rel, k=None):
     """Why this file stays where it is, or ""."""
     kind = aufgaben._kind(rel)[0]
@@ -115,6 +139,8 @@ def hold(vault, rel, k=None):
     if shut(rel.rsplit("/", 1)[0]) and not rel.startswith(c.PATHS["inbox"] + "/"):
         return "Diese Datei verwaltet work/place selbst, sie bleibt an ihrem Ort."
     if k:
+        if written(k, rel):         # moved away, the next change would write it again at the old place
+            return "Diese Datei schreibt work/place selbst, sie bleibt an ihrem Ort."
         try:
             if k.db.execute("SELECT 1 FROM invoice WHERE ? IN (file_path, xml_path, pdf_path, sheet_path) UNION SELECT 1 FROM document_version WHERE file_path = ?", (rel, rel)).fetchone():
                 return "Diese Datei gehört zu einer Rechnung, einem Angebot oder einem Bericht und bleibt an ihrem Ort."

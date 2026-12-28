@@ -69,6 +69,9 @@ The rule covers names only. Interface texts are still needed in German and Engli
 | `file_versions`, `versions`, `file_back` | earlier states of a file (UI: „Frühere Stände“) | lists the copies made before each change and puts one back; stores nothing of its own |
 | `made_from`, `listing` | files made from a conversation; all conversations | a translation moves along with its conversation |
 | `filing.py`, `place`, `guess`, `relink`, `hold` | where a file lies (UI: „Speichern in“, „Verschieben …“) | suggests a folder, moves a file and lets the links follow; some files stay where they are |
+| `file_history.py`, `events`, `bulks`, `understand` | what happened to files (UI: „Verlauf“, „neu“) | reads folders, times and the log, stores nothing; many files at once are one transfer; a spoken question becomes kind, day and words |
+| `web/files-page.js`, `fpMount` | folders, history and preview (UI: „Dateien“, „Projekte › Dokumente“) | the one view for finding files, used wherever files of a folder are shown |
+| `frozen`, `written` in `filing.py` | files that stay as they are | an issued invoice, a sent offer, a file written from the database |
 | `web/folders.js`, `folMount` | folders of the vault as a tree (UI: „Alle Ordner“, „Anderer Ort …“) | the same tree for choosing, moving and browsing |
 | `web/document-order.js`, `docOrder`, `docOrderSet` | order for a document (UI: „Dokument erstellen“) | the one window for every document made by the AI |
 | `web/templates.js`, `tplChoice`, `tplRowHTML` | choice of a template (UI: „Vorlage“) | the same choice wherever a document is ordered |

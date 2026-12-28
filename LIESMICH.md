@@ -30,6 +30,18 @@ Eng begrenzt und mit Sicherungskopie: Aufgaben abhaken, verschieben oder ins Arc
 
 work/place ist kostenlos und wird ohne Gewähr bereitgestellt. Es gibt keinen Support. Die Nutzung geschieht auf eigene Verantwortung. Soweit gesetzlich zulässig, haftet der Herausgeber nicht für Schäden oder Datenverluste. Bitte sichere deine Daten selbst. Mehr unter „Rechtliche Hinweise“. Lizenz: EUPL-1.2 (Datei LICENSE). Die ausführliche Version steht in der README und im Handbuch.
 
+## Neu in 2.20.0
+
+Eine Seite für alle Dateien: Du siehst, was sich zuletzt geändert hat, wo es liegt und wie es aussieht.
+
+- **Dateien:** Der neue Menüpunkt unter „Nachschlagen“ zeigt links die Ordner, in der Mitte den Verlauf und rechts die gewählte Datei mit Vorschau. An jedem Ordner steht, wie viel darin neu ist.
+- **Finden per Sprache:** „die Präsentation von gestern zur Datenplattform“ genügt. work/place zeigt, was es verstanden hat.
+- **Direkt ändern:** „Mit KI ändern“ öffnet das bekannte Fenster. Du änderst die Datei oder machst eine neue daraus. Die Meldung am Ende nennt den Ordner und führt mit einem Klick dorthin.
+- **Verschieben mit Rückweg:** „An anderen Ort legen“ oder ziehen. Verweise in Notizen und Datenbank ziehen mit, „Rückgängig“ legt die Datei zurück. Gestellte Rechnungen und verschickte Angebote bleiben, wo sie sind.
+- **Projekte › Dokumente:** Dort steht jetzt dieselbe Ansicht, sie beginnt beim Ordner des Projekts. Der Umschalter „Übersicht“ und „Ordner“ entfällt. Ein Klick zeigt die Vorschau, ein Doppelklick öffnet den Editor.
+- **Inbox:** „Sprachnotizen und Transkripte“ zeigt die letzten Transkripte als Verweis auf ihren Ort.
+- **Behoben:** Projektplan und Kontaktnotizen, die work/place aus der Datenbank schreibt, lassen sich nicht mehr verschieben oder durch die KI ändern. Vorher konnte so eine zweite Fassung entstehen.
+
 ## Neu in 2.19.0
 
 Die Handy-App sagt bei jedem Vorschlag, worum es geht, und zeigt News und Events aus dem Horizont.
