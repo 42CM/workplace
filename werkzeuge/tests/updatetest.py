@@ -391,7 +391,8 @@ class Case:
         work, js = self.dir / "work", self.code / "werkzeuge" / "tests" / (self.fill + ".js")
         s = self.start(work, self.code).ready()
         try:
-            s.post("/api/v2/aufgaben/aufraeumen", {})          # from then on every task has a number and a record
+            if '"/api/v2/aufgaben/aufraeumen"' in (self.code / "server.py").read_text(encoding="utf-8"):          # until 2.6.0 a task got its number and record this way
+                s.post("/api/v2/aufgaben/aufraeumen", {})
             r = subprocess.run(["node", str(js), s.url, str(work), str(self.dir / "fill")], capture_output=True, text=True, encoding="utf-8", timeout=400)
             (self.dir / "fill.log").write_text(r.stdout + r.stderr, encoding="utf-8")
             s.post("/api/settings", {"app": SETTINGS})
