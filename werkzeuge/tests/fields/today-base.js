@@ -17,7 +17,9 @@ module.exports = async (area, opt = {}) => {
  T.noToast = () => page.evaluate(() => document.querySelector("#toast").innerHTML = "");
  T.dlg = () => page.evaluate(() => document.querySelector("#ovl").classList.contains("on"));
  T.say = s => fs.writeFileSync(path.join(T.WORK, "diktat.txt"), s);
- T.write = (rel, s) => { const f = path.join(T.WORK, "vault", rel); fs.mkdirSync(path.dirname(f), {recursive: true}); fs.writeFileSync(f, s); const old = Date.now() / 1000 - 40 - Math.random(); fs.utimesSync(f, old, old) };   /* die Notiz ruht: neue Aufgaben daraus zählen erst nach einer halben Minute Ruhe */
+ T.write = (rel, s) => { const f = path.join(T.WORK, "vault", rel); fs.mkdirSync(path.dirname(f), {recursive: true}); fs.writeFileSync(f, s); const old = Date.now() / 1000 - 40 - Math.random(); fs.utimesSync(f, old, old) };   /* die Notiz ruht: neue Zeilen daraus werden erst nach einer halben Minute Ruhe vorgeschlagen */
+ /* Notizen ändern keine Daten: von außen geschriebene Aufgaben sind Vorschläge und gelten erst nach „Übernehmen“ */
+ T.take = async (rx, n) => { let L = []; await T.until(async () => (L = (await T.post("/api/v3/tasks/match", {op: "view"})).notes.filter(x => rx.test(x.text))).length === n, 15000); ok("Vorschläge aus Notizen: " + rx.source, L.length === n, L.map(x => x.text)); await T.post("/api/v3/tasks/match", {op: "take", keys: L.map(x => x.key)}) };
  T.opened = () => { try { return fs.readFileSync(path.join(T.WORK, "geoeffnet.log"), "utf8") } catch(e){ return "" } };
  const p2 = n => String(n).padStart(2, "0"), iso = d => `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`; T.iso = iso; T.day = n => { const d = new Date(); d.setDate(d.getDate() + n); return iso(d) };
  /* Termine heute, in Minuten ab jetzt; bestehende Termine der Datei bleiben */
