@@ -22,6 +22,7 @@ import urllib.request
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from pathlib import Path
 
+import calendar_feed
 import certificates
 import daten
 import project_status
@@ -811,192 +812,8 @@ def fetch_published_calendar(cfg, win_start, win_end):
     return _pub_cache["events"], _pub_cache["err"]
 
 
-def last_sunday(year, month):
-    d = dt.date(year, month + 1, 1) - dt.timedelta(days=1) if month < 12 else dt.date(year, 12, 31)
-    return d - dt.timedelta(days=(d.weekday() + 1) % 7)
-
-
-def utc_to_berlin(t):
-    start = dt.datetime.combine(last_sunday(t.year, 3), dt.time(1))
-    end = dt.datetime.combine(last_sunday(t.year, 10), dt.time(1))
-    return t + dt.timedelta(hours=2 if start <= t < end else 1)
-
-
-def parse_dt(value, params):
-    value = value.strip()
-    if re.fullmatch(r"\d{8}", value) or ("VALUE=DATE" in params and "DATE-TIME" not in params):
-        return dt.datetime.strptime(value[:8], "%Y%m%d"), True
-    m = re.fullmatch(r"(\d{8}T\d{6})(Z?)", value)
-    if not m:
-        return None, False
-    t = dt.datetime.strptime(m.group(1), "%Y%m%dT%H%M%S")
-    tz = re.search(r"TZID=([^;:]+)", params)
-    tzn = tz.group(1).strip('"') if tz else ""
-    if m.group(2) == "Z" or tzn in ("UTC", "GMT Standard Time", "Greenwich Standard Time", "Etc/UTC"):
-        t = utc_to_berlin(t)
-    elif "/" in tzn and tzn not in ("Europe/Berlin", "Europe/Vienna", "Europe/Zurich", "Europe/Amsterdam",
-                                     "Europe/Brussels", "Europe/Paris", "Europe/Rome", "Europe/Madrid"):
-        try:   # andere Zeitzone (z. B. Einladung aus New York): in Berliner Zeit umrechnen
-            from zoneinfo import ZoneInfo
-            t = t.replace(tzinfo=ZoneInfo(tzn)).astimezone(ZoneInfo("Europe/Berlin")).replace(tzinfo=None)
-        except Exception:
-            pass      # ohne Zeitzonendaten (tzdata) bleibt es bei der bisherigen Annahme
-    return t, False
-
-
-def parse_duration(v):
-    """ICS-DURATION wie PT1H30M, P1D, P1W -> timedelta (oder None)."""
-    m = re.fullmatch(r"([+-]?)P(?:(\d+)W)?(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?", (v or "").strip())
-    if not m or not any(m.groups()[1:]):
-        return None
-    w, d, h, mi, se = (int(x or 0) for x in m.groups()[1:])
-    td = dt.timedelta(weeks=w, days=d, hours=h, minutes=mi, seconds=se)
-    return -td if m.group(1) == "-" else td
-
-
-WD = {"MO": 0, "TU": 1, "WE": 2, "TH": 3, "FR": 4, "SA": 5, "SU": 6}
-
-
-def expand(ev, win_start, win_end):
-    start, rule = ev["start"], ev.get("rrule")
-    if not rule:
-        return [start] if win_start <= start <= win_end else []
-    r = dict(p.split("=", 1) for p in rule.split(";") if "=" in p)
-    freq, interval = r.get("FREQ"), int(r.get("INTERVAL", "1"))
-    count = int(r["COUNT"]) if "COUNT" in r else None
-    until = None
-    if "UNTIL" in r:
-        until, _ = parse_dt(r["UNTIL"], "")
-        if until and len(r["UNTIL"]) == 8:
-            until = until.replace(hour=23, minute=59)
-    hard_end = min(win_end, until) if until else win_end
-    out, n = [], 0
-    tod = start.time()
-
-    def emit(t):
-        nonlocal n
-        if t < start:
-            return True
-        n += 1
-        if (count and n > count) or (until and t > until) or t > win_end:
-            return False
-        if t >= win_start:
-            out.append(t)
-        return True
-
-    if freq == "DAILY":
-        t = start
-        while t <= hard_end and emit(t):
-            t += dt.timedelta(days=interval)
-    elif freq == "WEEKLY":
-        days = sorted(WD[d[-2:]] for d in r.get("BYDAY", "").split(",") if d[-2:] in WD) or [start.weekday()]
-        week0 = start.date() - dt.timedelta(days=start.weekday())
-        for w in range(2000):
-            wk = week0 + dt.timedelta(weeks=w * interval)
-            if dt.datetime.combine(wk, dt.time()) > hard_end:
-                break
-            if not all(emit(dt.datetime.combine(wk + dt.timedelta(days=d), tod)) for d in days):
-                break
-    elif freq in ("MONTHLY", "YEARLY"):
-        step = interval if freq == "MONTHLY" else 12 * interval
-        y, mo = start.year, start.month
-        for _ in range(600):
-            cand = []
-            if "BYDAY" in r:
-                for spec in r["BYDAY"].split(","):
-                    mm = re.fullmatch(r"([+-]?\d)?(MO|TU|WE|TH|FR|SA|SU)", spec)
-                    if not mm:
-                        continue
-                    nth, wd = int(mm.group(1) or "1"), WD[mm.group(2)]
-                    if "BYSETPOS" in r:
-                        nth = int(r["BYSETPOS"])
-                    first = dt.date(y, mo, 1)
-                    nxt = dt.date(y + (mo == 12), mo % 12 + 1, 1)
-                    all_d = [first + dt.timedelta(days=i) for i in range((nxt - first).days)
-                             if (first + dt.timedelta(days=i)).weekday() == wd]
-                    try:
-                        cand.append(all_d[nth - 1] if nth > 0 else all_d[nth])
-                    except IndexError:
-                        pass
-            else:
-                try:
-                    cand.append(dt.date(y, mo, int(r.get("BYMONTHDAY", start.day))))
-                except ValueError:
-                    pass
-            if not all(emit(dt.datetime.combine(c, tod)) for c in sorted(cand)) or dt.datetime(y, mo, 1) > hard_end:
-                break
-            mo += step
-            while mo > 12:
-                mo -= 12
-                y += 1
-    else:
-        return [start] if win_start <= start <= win_end else []
-    ex = set(ev.get("exdates", []))
-    return [t for t in out if t not in ex]
-
-
 def unesc(s):
     return s.replace("\\n", " ").replace("\\N", " ").replace("\\,", ",").replace("\\;", ";").replace("\\\\", "\\").strip()
-
-
-def parse_ics(text, win_start, win_end):
-    text = re.sub(r"\r?\n[ \t]", "", text)
-    raw = []
-    for blk in re.findall(r"BEGIN:VEVENT\r?\n(.*?)END:VEVENT", text, re.S):
-        props, exdates = {}, []
-        for line in blk.splitlines():
-            if ":" not in line:
-                continue
-            head, val = line.split(":", 1)
-            name, _, params = head.partition(";")
-            if name == "EXDATE":
-                for v in val.split(","):
-                    t, _ = parse_dt(v, params)
-                    if t:
-                        exdates.append(t)
-            elif name not in props:
-                props[name] = (params, val)
-        if "DTSTART" not in props or props.get("STATUS", ("", ""))[1].strip().upper() == "CANCELLED":
-            continue
-        start, allday = parse_dt(props["DTSTART"][1], props["DTSTART"][0])
-        if not start:
-            continue
-        end = parse_dt(props["DTEND"][1], props["DTEND"][0])[0] if "DTEND" in props else None
-        if end is None and "DURATION" in props:
-            du = parse_duration(props["DURATION"][1])
-            end = start + du if du else None
-        rid = parse_dt(props["RECURRENCE-ID"][1], props["RECURRENCE-ID"][0])[0] if "RECURRENCE-ID" in props else None
-        raw.append({"uid": props.get("UID", ("", ""))[1].strip(), "start": start, "end": end, "allday": allday,
-                    "title": unesc(props.get("SUMMARY", ("", ""))[1]) or "(ohne Titel)",
-                    "loc": unesc(props.get("LOCATION", ("", ""))[1]), "rrule": props.get("RRULE", ("", ""))[1].strip(),
-                    "exdates": exdates, "rid": rid,
-                    "busy": props.get("X-MICROSOFT-CDO-BUSYSTATUS", ("", ""))[1].strip(),
-                    "private": props.get("CLASS", ("", ""))[1].strip().upper() == "PRIVATE"})
-    overrides = {}
-    for e in raw:
-        if e["rid"]:
-            overrides.setdefault(e["uid"], set()).add(e["rid"])
-    events = []
-    for e in raw:
-        dur = (e["end"] - e["start"]) if e["end"] else dt.timedelta(hours=0 if e["allday"] else 1)
-        # mehrtägige Ganztagstermine, die vor dem Fenster beginnen (z. B. Urlaub seit Wochen), trotzdem aufspannen
-        w0 = win_start - dur if e["allday"] and dur.days > 1 else win_start
-        occ = ([e["start"]] if w0 <= e["start"] <= win_end else []) if e["rid"] else expand(e, w0, win_end)
-        span = [(t + dt.timedelta(days=k)) for t in occ for k in range(max(1, dur.days))] if e["allday"] else occ
-        if e["allday"] and w0 != win_start:
-            span = [t for t in span if t + dt.timedelta(days=1) > win_start]
-        if e["allday"]:
-            dur = dt.timedelta(days=1)
-        for t in span:
-            if not e["rid"] and t in overrides.get(e["uid"], ()):
-                continue
-            events.append({"start": t.isoformat(timespec="minutes"), "end": (t + dur).isoformat(timespec="minutes"),
-                           "allday": e["allday"], "title": e["title"], "loc": e["loc"],
-                           "recurring": bool(e["rrule"]) or bool(e["rid"]), "busy": e["busy"].upper(),
-                           "private": e["private"], "follow": e["title"].startswith("Sie folgen"),
-                           "kid": ("i:" + e["uid"] + ("|" + (e["rid"] or t).isoformat(timespec="minutes") if e["rrule"] or e["rid"] else "")) if e["uid"] else ""})
-    events.sort(key=lambda x: (x["start"], not x["allday"]))
-    return events
 
 
 # ----------------------------------------------------------------- Outlook auf dem PC: Kategorien (Farben)
@@ -1091,12 +908,15 @@ def load_calendar(vault: Path, cfg, today):
                     _ics_cache.update(url=ics_url, t=time.time(), text=r.read(8_000_000).decode("utf-8", "ignore"))
             info["source"] = "Kalender-Abo live"
             info["fetched"] = dt.datetime.fromtimestamp(_ics_cache["t"]).isoformat(timespec="minutes")
-            return parse_ics(_ics_cache["text"], win_start, win_end), info
+            return calendar_feed.events(_ics_cache["text"], win_start, win_end), info
+        except calendar_feed.Missing as ex:
+            info["warning"] = "%s." % ex
+            return [], info
         except Exception as ex:
             info["warning"] = "Kalender-Abo nicht erreichbar (%s)." % ex
             if _ics_cache["text"]:
                 info["source"] = "Kalender-Abo zwischengespeichert"
-                return parse_ics(_ics_cache["text"], win_start, win_end), info
+                return calendar_feed.events(_ics_cache["text"], win_start, win_end), info
     live, err = fetch_published_calendar(cfg, win_start, win_end)
     if live is not None:
         info["source"] = "Outlook live"
@@ -1134,7 +954,11 @@ def load_calendar(vault: Path, cfg, today):
         if age >= cfg["calendar_stale_days"]:
             info["warning"] = (info["warning"] + " " if info["warning"] else "") + \
                 "Kalender-Export ist %d Tage alt." % age
-        return parse_ics(read(f), win_start, win_end), info
+        try:
+            return calendar_feed.events(read(f), win_start, win_end), info
+        except calendar_feed.Missing as ex:
+            info["warning"] = "%s." % ex
+            return [], info
     info["warning"] = "Noch keine Kalenderquelle eingerichtet (Einstellungen › Kalender)."
     info["none"] = True     # kein Fehler, nur noch nicht eingerichtet: nicht rot anzeigen
     return [], info
@@ -1977,35 +1801,7 @@ def ev_short_loc(loc):
 
 
 def parse_event_feed(text):
-    from urllib.parse import unquote
-    text = re.sub(r"\r?\n[ \t]", "", text)
-    out = []
-    for blk in re.findall(r"BEGIN:VEVENT\r?\n(.*?)END:VEVENT", text, re.S):
-        props = {}
-        for line in blk.splitlines():
-            if ":" not in line:
-                continue
-            head, val = line.split(":", 1)
-            name, _, params = head.partition(";")
-            props.setdefault(name, (params, val))
-        if "DTSTART" not in props or props.get("STATUS", ("", ""))[1].strip().upper() == "CANCELLED":
-            continue
-        s, allday = parse_dt(props["DTSTART"][1], props["DTSTART"][0])
-        if not s:
-            continue
-        e = parse_dt(props["DTEND"][1], props["DTEND"][0])[0] if "DTEND" in props else None
-        e = e or s
-        end_d = (e - dt.timedelta(days=1)).date() if allday and e > s else e.date()
-        org = re.search(r'CN="?([^":;]+)', props.get("ORGANIZER", ("", ""))[0])
-        cats = [unesc(c) for c in re.split(r"(?<!\\),", props.get("CATEGORIES", ("", ""))[1]) if c.strip()]
-        out.append({"von": s.date().isoformat(), "bis": max(end_d, s.date()).isoformat(),
-                    "zeit": None if allday else s.strftime("%H:%M") + ("–" + e.strftime("%H:%M") if e > s else ""),
-                    "title": unesc(props.get("SUMMARY", ("", ""))[1]) or "(ohne Titel)",
-                    "ort": ev_short_loc(props.get("LOCATION", ("", ""))[1]),
-                    "veranstalter": unquote(org.group(1)).strip() if org else "",
-                    "link": props.get("URL", ("", ""))[1].strip(), "cats": cats,
-                    "desc": unesc(props.get("DESCRIPTION", ("", ""))[1])[:420]})
-    return out
+    return [dict(x, ort=ev_short_loc(x["ort"])) for x in calendar_feed.feed_events(text)]
 
 
 def _fetch_feed(url):
