@@ -24,7 +24,7 @@ function tplRowHTML(st, fmt, client, act, id, add){ const more = add && client ?
   ${st.src === "" ? '<span class="aufwarn">Bitte wählen: Kundenvorlage oder eigene?</span>' : ""}${more}` }
 
 /* ---------- Ordner einer Organisation zeigen und füllen ---------- */
-const tplRedraw = () => { if(PAGE === "kunden") R.kunden(); else if(PAGE === "kontakte") R.kontakte(); else if(PAGE === "wp") R.wp() };
+const tplRedraw = () => { if(PAGE === "kunden") R.kunden(); else if(PAGE === "kontakte") R.kontakte(); else if(PAGE === "wp") R.wp(); else if(PAGE === "werk") R.werk() };
 /* Content of the folder, null while it loads. Files can also be put there outside the app, so an older answer is checked again in the background. */
 function tplOf(org){ const c = TPLC[org]; if(!c || (!c.busy && Date.now() - c.at > 60000)){ const n = TPLC[org] = {at: Date.now(), busy: true, v: c ? c.v : null};
   API("/api/v2/tpl/status", {kunde: org}).then(r => r.kunde, e => ({files: [], err: e.message})).then(v => { if(TPLC[org] !== n) return; const same = JSON.stringify(n.v) === JSON.stringify(v); n.v = v; n.busy = false; n.at = Date.now(); if(!same) tplRedraw() }) }
@@ -39,7 +39,7 @@ const tplCount = org => ((tplOf(org) || {}).files || []).length;
 /* Box for a page. cls and tag heading fit it to the page around it. */
 const tplBoxHTML = (org, cls, h) => `<section class="${cls}" ${tplDrop(org)}><${h}>${ic("doc")}Vorlagen<small>${tplCount(org)}</small><span class="tplbtns">${tplUpBtn(org)}${tplDirBtn(org)}</span></${h}>${tplListHTML(org)}</section>`;
 /* After an upload: every place that shows templates reads them again */
-function tplChanged(){ TPLC = {}; WK.info = null; if(PAGE === "einstellungen"){ TPLS = null; R.einstellungen() } else tplRedraw(); if($("#mpG")) mpLoad() }
+function tplChanged(){ TPLC = {}; WK.info = null; if(PAGE === "werk" && WK.kunde) WK.want = "kunde"; if(PAGE === "einstellungen"){ TPLS = null; R.einstellungen() } else tplRedraw(); if($("#mpG")) mpLoad() }
 const TPLACT = {
  tplDir: async a => { try { const r = await API("/api/v2/wp/act", {op: "open_tpl", org: a || ""}); toast(r.opened ? "Vorlagenordner geöffnet." : "Ordner: " + r.abs); if(TPLS && !TPLS.own.exists) tplLoad() } catch(e){ fail(e) } },
  tplUp: a => { const i = document.createElement("input"); i.type = "file"; i.multiple = true; i.accept = ".potx,.pptx,.dotx,.docx,.dotm,.md,.png,.jpg,.svg"; const [kind, dir, label] = JSON.parse(a); i.onchange = () => dropUpload([...i.files].map(f => [f.name, f]), dir, label, kind); i.click() }

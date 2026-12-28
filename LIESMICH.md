@@ -38,6 +38,7 @@ Erklär der KI mit ein paar Sätzen, worum es in einem Termin geht. Danach entst
 - **Dein Text bleibt am Termin:** Er steht dort als Hinweis und fließt auch in spätere Fassungen ein.
 - **Vorlagen hochladen:** Den Knopf „+ Vorlage“ gibt es jetzt beim Kunden, bei der Organisation, im Projekt unter Dokumente und beim Vorbereiten eines Termins. Alle Knöpfe legen in denselben Ordner der Organisation.
 - **Ordner „Vorlagen“ im Projekt:** Unter Dokumente siehst du die Vorlagen des Kunden. Es sind dieselben Dateien wie beim Kunden, keine Kopien.
+- **Dokument erstellen:** Wählst du einen Kunden, zeigt die Seite seine Vorlagen und den Ordner dazu. Fehlt eine, lädst du sie dort hoch. Jeder Kundenordner bekommt dafür einen festen Ordner „Vorlagen“.
 - **Behoben:** Vorlagen eines Kunden wurden nicht gefunden, wenn sein Ordner anders hieß als die Organisation. „Vorbereitung erstellen“ tat bei Terminen, die mehr als zwei Wochen entfernt sind, nichts.
 
 ## Neu in 2.16.0

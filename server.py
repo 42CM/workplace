@@ -7701,6 +7701,7 @@ def scheduler():
                          lambda: tick_mobil(cfg, data, now),
                          lambda: tick_vorschlaege(cfg, now),
                          lambda: tick_update(cfg, data, now),
+                         lambda: tick_client_templates(cfg, now),
                          lambda: tick_talk(cfg),
                          lambda: HOOKS["status_changed"](ampel())):
                 try:
@@ -8268,6 +8269,28 @@ def talk_ics(vault, tid, sid):
     f.write_text(conversation.ics(t["id"], t["titel"], t["beginn"], t["ende"] or "", t["ort"] or ""), encoding="utf-8", newline="")
     os_open(f)
     return {}
+
+
+def tick_client_templates(cfg, now, _seen={"day": "", "names": set()}):
+    """Every client folder has the fixed folder „Vorlagen“. Only the missing empty folder is created, next to an existing client folder.
+    A folder that belongs to no organisation (a project without client) is left alone and looked at again the next day."""
+    vault = Path(cfg["vault_path"])
+    base = vault / c.PATHS["projects"]
+    if _seen["day"] != str((vault, now.date())):
+        _seen.update(day=str((vault, now.date())), names=set())
+    if not base.is_dir() or not workplace.kern_on(vault):
+        return
+    new = {d.name for d in base.iterdir() if d.is_dir() and not d.name.startswith((".", "_"))} - _seen["names"]
+    new = {n for n in new if not (base / n / "Vorlagen").is_dir()}
+    if not new:
+        return
+    _seen["names"] |= new
+    with workplace.K.Kern(vault) as k:
+        names = [o["name"] for o in k.rows("organisation")]
+    for org in names:
+        d = vault / vorlagen.kunde_dir(vault, cfg, org)
+        if d.name == "Vorlagen" and d.parent.parent == base and d.parent.name in new and d.parent.is_dir():
+            d.mkdir(exist_ok=True)
 
 
 def tick_talk(cfg, _day=[""]):
