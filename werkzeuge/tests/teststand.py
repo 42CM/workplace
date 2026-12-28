@@ -65,6 +65,15 @@ if m and "Erstelle daraus" in auftrag:      # Präsentation aus einer Notiz wirk
     except ImportError:
         open(m.group(1), "wb").close()
     print("Fertig."); sys.exit(0)
+m = re.search("Speichere unter `([^`]+[.]docx)`", auftrag)
+if m and "Erstelle daraus" in auftrag:      # Textdokument aus einer Datei wirklich anlegen
+    import os
+    from docx import Document
+    os.makedirs(os.path.dirname(m.group(1)), exist_ok=True)
+    d = Document()
+    d.add_paragraph("Erstellter Text")
+    d.save(m.group(1))
+    print("Fertig."); sys.exit(0)
 if "STAMMDATEN:" in auftrag:      # Kontakte im Internet prüfen: feste Funde für Personen, eine verbotene und eine private Quelle dazu
     P, O = [], []
     for l in auftrag.splitlines():

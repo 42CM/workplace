@@ -40,6 +40,7 @@ Ein Fenster für jedes Dokument, ein klarer Speicherort und alle Ordner im Edito
 - **Ort für Gespräche:** Gehört ein Gespräch noch zu keinem Projekt, schlägt die KI nach dem Inhalt einen Ort vor. Verschoben wird erst, wenn du zustimmst.
 - **Eine Datei, ein Ort:** Jede Datei liegt genau einmal. Die Daily Note bekommt einen Verweis auf jedes Gespräch, jede Übersetzung und jedes erstellte Dokument, und der Verweis zieht beim Verschieben mit.
 - **Schutz für Gespräche ohne KI:** Die Sperre gilt jetzt in jedem Ordner, auch nach dem Verschieben.
+- **Papierkorb:** Dateien mit sehr langem Pfad kommen jetzt zuverlässig in den Papierkorb. Vorher konnten dort leere Einträge entstehen.
 
 ## Neu in 2.16.1
 
