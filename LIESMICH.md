@@ -30,6 +30,21 @@ Eng begrenzt und mit Sicherungskopie: Aufgaben abhaken, verschieben oder ins Arc
 
 work/place ist kostenlos und wird ohne Gewähr bereitgestellt. Es gibt keinen Support. Die Nutzung geschieht auf eigene Verantwortung. Soweit gesetzlich zulässig, haftet der Herausgeber nicht für Schäden oder Datenverluste. Bitte sichere deine Daten selbst. Mehr unter „Rechtliche Hinweise“. Lizenz: EUPL-1.2 (Datei LICENSE). Die ausführliche Version steht in der README und im Handbuch.
 
+## Neu in 2.16.1
+
+Gespräche aufnehmen nach der ersten Probe überarbeitet: Die App bleibt bedienbar, Stimmen lassen sich anhören, und du siehst, wo das Gespräch liegt.
+
+- **Kein Stillstand mehr:** Die Sprechertrennung rechnet jetzt neben der App. Vorher ließ sich work/place währenddessen nicht bedienen, bei langen Gesprächen eine Minute oder länger.
+- **Stimmen anhören:** Der Knopf am Sprecher spielt einen Beitrag dieser Stimme und hört danach auf. Für bis zu zwölf Stimmen gibt es eigene Farben.
+- **Gespeichert, und wo:** Oben im Gespräch stehen Ordner und Projekt. Wählst du ein anderes Projekt, zieht die Notiz mit den offenen Vorschlägen dorthin um.
+- **Vorschläge erklärt:** Rechts steht, woher sie kommen und was beim Übernehmen daraus wird. Bekommt ein Sprecher seinen Namen, steht er auch in Zusammenfassung und Vorschlägen.
+- **Oben rechts:** „Einsprechen“ und „Gespräch aufnehmen“ stehen immer dort, auch auf „Heute“. Ein Gespräch mit mehreren zeigt überall dasselbe Zeichen mit mindestens zwei Personen.
+- **Zurück, auch mehrere Schritte:** Im Editor zeigt „Zurück“ alle früheren Stände einer Datei, ob du sie geändert hast oder die KI. Du liest einen Stand und stellst ihn wieder her, der jetzige bleibt erhalten.
+- **Übersetzung daneben:** „Übersetze ins Englische“ legt eine eigene Datei an. Der deutsche Text bleibt, wie er ist.
+- **Ort im Editor:** Links steht, in welchem Ordner die Datei liegt, und darunter alles, was dazugehört, auch ohne Projekt. „Alle Gespräche“ unter „Daily Notes“ listet jedes Gespräch.
+- **Präsentation mit Vorlage:** Vor dem Erstellen wählst du die Vorlage. Solange die Datei entsteht, steht das links im Editor, danach der richtige Ort.
+- **Lücken finden:** Die KI prüft bei Notizen nur noch den Inhalt, keine Eigenschaften, Tags oder Ordner.
+
 ## Neu in 2.16.0
 
 Besprechungen aufnehmen, mitschreiben lassen und gemeinsam mit der KI auswerten, in der Daily Note, am Termin und im Projekt.

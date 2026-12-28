@@ -63,6 +63,11 @@ The rule covers names only. Interface texts are still needed in German and Engli
 | `note_findings.py` | from notes (UI: „Aus Notizen“) | suggestions from lines that were not entered in work/place; stores only the answer |
 | `conversation.py`, `web/conversation.js`, `talks`, `talk_…` | conversation (UI: „Gespräch“, „Gespräche aufnehmen“) | records a meeting, writes the transcript, tells speakers apart and turns the answers of the user into tasks, meetings and notes |
 | `Note`, `turns`, `consent`, `keep_days` in `conversation.py` | note of a conversation, contributions (UI: „Beiträge“), consent („Zustimmung“), period („Ton aufbewahren“) | the note in the vault is the only place of the text; the sound waits in the data folder until the period ends |
+| `speech_worker.py`, `worker` | own process for speech work | tells speakers apart and runs Parakeet beside the app, so that the pages stay usable |
+| `file_versions`, `versions`, `file_back` | earlier states of a file (UI: „Frühere Stände“) | lists the copies made before each change and puts one back; stores nothing of its own |
+| `made_from`, `listing` | files made from a conversation; all conversations | translation and presentation move along with their conversation |
+| `assign`, `talk_assign`, `revise` | put a conversation into a project (UI: „Projekt“ im Gespräch) | moves the note, its link in the daily note and the open suggestions |
+| `meet`, `group` | symbol for a conversation with several people | at least two people in every design set; the microphone means speaking alone |
 | `install_sherpa`, `fetch` | component for telling speakers apart | loaded once when the first conversation is transcribed |
 | `task_match.py`, `suggestion` | sort tasks (UI: „Aufgaben ordnen“) | suggests projects and tasks to merge; stores only what was rejected |
 | `events_posts.py`, `event`, `post` | events (UI: „Veranstaltungen“), posts („Beiträge“) | events and social media posts in the database, and the notes written from them |

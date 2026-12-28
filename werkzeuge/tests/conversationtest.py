@@ -128,6 +128,76 @@ def locked():
     assert not bad and C.meta_read(d) == {"id": d.name, "n": n}, bad[:3]
 
 
+FAKE = """import ctypes, os, time, types
+hold = (lambda s: ctypes.PyDLL("kernel32").Sleep(int(s * 1000))) if os.name == "nt" else (lambda s: ctypes.PyDLL(None).usleep(int(s * 1e6)))      # keeps Python's lock, like the real library
+class Any:
+    def __init__(self, *a, **k): self.k = k
+    def validate(self): return self.k["clustering"].k["num_clusters"] != 9
+OfflineSpeakerDiarizationConfig = OfflineSpeakerSegmentationModelConfig = OfflineSpeakerSegmentationPyannoteModelConfig = SpeakerEmbeddingExtractorConfig = FastClusteringConfig = Any
+class OfflineSpeakerDiarization:
+    def __init__(self, cfg): self.n = cfg.k["clustering"].k["num_clusters"]
+    def process(self, x, callback):
+        print("chatter of the library")
+        open(os.environ["FAKE_LOG"], "a").write("start %d %d\\n" % (os.getpid(), len(x)))
+        for i in range(60 if self.n == 8 else 4):
+            hold(0.4)
+            callback(i + 1, 4)
+            open(os.environ["FAKE_LOG"], "a").write("tick\\n")
+        S = [types.SimpleNamespace(start=0.0, end=float(abs(x).max()), speaker=0)]
+        return types.SimpleNamespace(sort_by_start_time=lambda: S)
+"""
+
+
+def worker():
+    """Telling speakers apart runs in a process of its own: the app goes on meanwhile, stopping ends it, and it does not outlive the app."""
+    import numpy as np
+    d, x, seen = Path(tempfile.mkdtemp()), np.array([0, 0.5, -0.25] * 40000, dtype=np.float32), []
+    (d / "sherpa_onnx.py").write_text(FAKE, encoding="utf-8")
+    log, old = d / "log", dict(os.environ)
+    os.environ.update(PYTHONPATH=str(d), FAKE_LOG=str(log))
+    ticks, stop = [time.time()], threading.Event()
+
+    def tick():
+        while not stop.wait(0.01):
+            ticks.append(time.time())
+    T = threading.Thread(target=tick)
+    T.start()
+    try:
+        assert C.speakers(x, d, 0, seen.append) == [(0.0, 0.5, 0)] and seen[:2] == [0.25, 0.5], seen
+        stop.set()
+        T.join()
+        assert max(b - a for a, b in zip(ticks, ticks[1:])) < 0.35, "die App stand still"
+        raises("abgebrochen", C.speakers, x, d, 9)
+        lines = lambda: log.read_text().splitlines() if log.exists() else []
+
+        def quiet():
+            time.sleep(0.8)                             # what runs may finish its step
+            n = len(lines())
+            time.sleep(1.2)
+            return n == len(lines())
+        log.unlink()
+        try:
+            C.speakers(x, d, 8, lambda share: None, lambda: len(lines()) > 2)
+            raise AssertionError("nicht angehalten")
+        except C.Cancelled:
+            assert quiet()
+        # the app dies in the middle of it
+        log.unlink()
+        code = "import sys; sys.path.insert(0, %r); import conversation as C, numpy as np; from pathlib import Path; C.speakers(np.zeros(120000, dtype=np.float32), Path(%r), 8)" % (str(HERE.parents[1]), str(d))
+        p = subprocess.Popen([sys.executable, "-c", code])
+        end = time.time() + 30
+        while len(lines()) < 2 and time.time() < end:
+            time.sleep(0.1)
+        assert len(lines()) >= 2
+        p.kill()
+        p.wait()
+        assert quiet(), "die Berechnung läuft ohne die App weiter"
+    finally:
+        stop.set()
+        os.environ.clear()
+        os.environ.update(old)
+
+
 def turns():
     """More than two people, numbered in the order they first talk. Changes at the end of a sentence, times slightly off."""
     said = [(7, "Guten Morgen zusammen."), (3, "Hallo, ich bin da."), (9, "Ich auch."), (7, "Dann fangen wir an."), (1, "Gern.")]
@@ -158,6 +228,12 @@ def note():
     assert not n.summary_mine() and n.text().index("## Zusammenfassung") < n.text().index("## Transkript") and "Bleibt.  \n" in n.text()
     n.set_section(C.SUMMARY, "Kurz, aber von mir.")
     assert n.summary_mine() and n.text().count("## Zusammenfassung") == 1
+    # a voice gets its name: the summary says it too and still counts as written by the AI
+    n.set_section(C.SUMMARY, "Sprecher 2 liefert, Sprecher 21 nicht.")
+    n.set_head("zusammenfassung", "short " + C.sign_of(n.section(C.SUMMARY)))
+    n.rename("Sprecher 2", "Erika Musterfrau")
+    assert n.section(C.SUMMARY) == "Erika Musterfrau liefert, Sprecher 21 nicht." and not n.summary_mine() and "Sprecher 1 schreibt mit." in n.text()
+    assert C.named({"text": "laut Sprecher 4", "people": ["Sprecher 4"], "at": 5}, "Sprecher 4", "Kim") == {"text": "laut Kim", "people": ["Kim"], "at": 5}
 
 
 def answer():
@@ -291,6 +367,16 @@ def steps(A):
     # names
     ok(A.talk("rename", rel=v["rel"], old="Sprecher 3", new="Anna Weber"))
     assert A.talk("view", rel=v["rel"])["names"][2] == "Anna Weber"
+    # the sound can only be fetched with the key of the window, and from any place
+    url = "http://127.0.0.1:%d/api/v2/talk/sound?id=%s" % (PORT, r["id"])
+    try:
+        urllib.request.urlopen(url)
+        raise AssertionError("Ton ohne Schlüssel")
+    except urllib.error.HTTPError as ex:
+        assert ex.code == 403
+    key = json.load(urllib.request.urlopen(urllib.request.Request("http://127.0.0.1:%d/api/ui" % PORT, headers={"X-Cockpit": "1"})))["app"]["ft"]
+    with urllib.request.urlopen(urllib.request.Request(url + "&t=" + key, headers={"Range": "bytes=100-199"})) as s:
+        assert s.status == 206 and len(s.read()) == 100
     # change, accept, unknown person first asks
     ok(A.talk("edit", sid=one("Raum für"), data={"text": "Raum 2 buchen", "due": "2027-01-15"}, **q))
     a = A.talk("accept", ids=[one("Zahlen")], **q)
@@ -339,6 +425,53 @@ def steps(A):
     t = next(x for x in v2["suggestions"] if x["data"].get("text", "").startswith("Raum für"))
     ok(A.talk("accept", id=v2["id"], rel=v2["rel"], ids=[t["id"]]))
     assert len(re.findall("Raum für den Auftakt buchen", day.read_text(encoding="utf-8"))) == 1
+    # into a project later on: file, line, link in the daily note and open suggestions follow, what was accepted stays
+    open_ = [x["id"] for x in A.talk("view", rel=v2["rel"])["suggestions"] if x["status"] == "open"]
+    raises("Projekt nicht gefunden", lambda: ok(A.talk("project", rel=v2["rel"], project="Gibt es nicht")))
+    to = ok(A.talk("project", rel=v2["rel"], project=project))["rel"]
+    v3, text = A.talk("view", rel=to), (A.vault / to).read_text(encoding="utf-8")
+    assert to.startswith("Projekte/") and "/Gespräche/" in to and not (A.vault / v2["rel"]).exists() and v3["project"] == project and v3["sound"] and [(x["name"], x["at"], x["text"]) for x in v3["turns"]] == [(x["name"], x["at"], x["text"]) for x in v2["turns"]], to
+    assert text.count("Projekt: [[") == 1 and text.index("Projekt: [[") < text.index("\n## "), text[:600]
+    assert open_ and all(x["data"]["project"] == project for x in v3["suggestions"] if x["id"] in open_) and next(x for x in v3["suggestions"] if x["id"] == t["id"])["data"]["project"] == ""
+    note = day.read_text(encoding="utf-8")
+    assert "[[%s|%s]]" % (to[:-3], Path(to).stem) in note and "[[" + v2["rel"][:-3] + "|" not in note and v["rel"][:-3] + "|" in note, note
+    assert A.talk("view", id=v2["id"])["rel"] == to
+    assert A.db("SELECT DISTINCT source_path FROM suggestion WHERE source_place = ?", "aufnahme:" + v2["id"]) == [(to,)]
+    back = ok(A.talk("project", rel=to, project=""))["rel"]
+    assert back == v2["rel"] and "Projekt: [[" not in (A.vault / back).read_text(encoding="utf-8") and "[[%s|" % back[:-3] in day.read_text(encoding="utf-8")
+    # a translation is a file of its own, the original stays word for word and keeps the recording
+    before = (A.vault / back).read_text(encoding="utf-8")
+    off = lambda op, **k: ok(A.call("/api/v2/office/" + op, k))
+    en = off("uebersetzen", path=back, sprache="en")["rel"]
+    A.wait(lambda: off("ki/status", path=en)["status"] == "fertig")
+    text = (A.vault / en).read_text(encoding="utf-8")
+    assert "Good morning" in text and "aufnahme:" not in text and (A.vault / back).read_text(encoding="utf-8") == before and en.endswith("(EN).md")
+    # earlier states: change by the AI, back, forward again
+    off("ki", path=back, auftrag="TESTÄNDERUNG", seiten=[])
+    A.wait(lambda: off("ki/status", path=back)["status"] == "fertig")
+    changed = (A.vault / back).read_text(encoding="utf-8")
+    L = off("versions", path=back)["items"]
+    assert L[0]["ai"] and L[0]["label"] == "TESTÄNDERUNG" and off("version", path=back, id=L[0]["id"])["text"] == before, L
+    off("back", path=back, id=L[0]["id"])
+    assert (A.vault / back).read_text(encoding="utf-8") == before
+    L2 = off("versions", path=back)["items"]
+    assert off("version", path=back, id=L2[0]["id"])["text"] == changed, L2
+    raises("nicht mehr", lambda: off("back", path=en, id=L2[0]["id"]))
+    # a presentation asks for its layout, says where it lies and moves along with the conversation
+    raises("Vorlage", lambda: off("umwandeln", path=back, ziel="pptx", vorlage="Projekte/fremd.pptx"))
+    pp = off("umwandeln", path=back, ziel="pptx", vorlage="")["rel"]
+    raises("KI arbeitet", lambda: ok(A.talk("project", rel=back, project=project)))
+    A.wait(lambda: ok(A.call("/api/v2/werk/stand", {"out": [pp]}))[pp] == "fertig")
+    assert {f["rel"] for f in off("liste", path=back)["docs"]} >= {back, en, pp}
+    r2 = ok(A.talk("project", rel=back, project=project))
+    there = r2["rel"].rsplit("/", 1)[0]
+    assert not r2["left"] and all((A.vault / there / Path(x).name).is_file() and not (A.vault / x).exists() for x in (back, en, pp))
+    assert off("versions", path=r2["rel"])["items"] and off("ki/status", path=r2["rel"])["verlauf"], "Verlauf nach dem Umzug weg"
+    items = A.talk("list")["items"]
+    assert next(x for x in items if x["rel"] == r2["rel"])["project"] == project and next(x for x in items if x["rel"] == v["rel"])["project"] == "" and not any(x["rel"].endswith("(EN).md") for x in items)
+    raises("gesperrt", lambda: off("umwandeln", path=v["rel"], ziel="pptx"))
+    raises("gesperrt", lambda: off("uebersetzen", path=v["rel"], sprache="en"))
+    assert not list((A.vault / "Gespräche").glob("*Vertraulich*(EN)*"))
     # discarded: nothing stays
     r = A.talk("start", title="Weg", consent=True)["id"]
     time.sleep(0.5)
@@ -369,7 +502,7 @@ def steps(A):
     A.wait(lambda: A.talk("view", id=r).get("rel"))
 
 
-CASES = [consent, crash, retention, locked, turns, note, answer, cut, closed, app]
+CASES = [consent, crash, retention, locked, worker, turns, note, answer, cut, closed, app]
 
 if __name__ == "__main__":
     bad = 0

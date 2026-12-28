@@ -42,6 +42,7 @@ import vorlagen
 import daten
 import kern as K
 import bilanz
+import file_versions
 import github_update
 import landmarks
 import word_file
@@ -1909,7 +1910,7 @@ def _watch(j, q):
                                                                        "text": "Dokument nicht erstellt: " + Path(q["payload"]["out"]).name}))
             else:
                 log_protocol("Dokument fertig: %s" % q["payload"]["out"])
-                push_msg("Dokument fertig", Path(q["payload"]["out"]).name + " liegt im Projektordner.", "note:" + q["payload"]["out"])
+                push_msg("Dokument fertig", Path(q["payload"]["out"]).name + " liegt unter „%s“." % (Path(q["payload"]["out"]).parent.as_posix().replace("/", " › ")), "note:" + q["payload"]["out"])
             if made and q["payload"].get("pdf"):
                 try:
                     vault = Path(load_cfg()["vault_path"])
@@ -5597,7 +5598,7 @@ def office_quellen(vault, cfg, rel):
     if parts[:len(pr)] == pr and len(parts) > len(pr) + 1:
         kunde = parts[len(pr)]
         pdir = "/".join(parts[:len(pr) + 2]) if len(parts) > len(pr) + 2 else "/".join(parts[:len(pr) + 1])
-    out = [dict(x, on=False) for x in werk_sources(cfg, kunde, pdir)]
+    out, tpl = [dict(x, on=False) for x in werk_sources(cfg, kunde, pdir)], []
     seen = {x["rel"] for x in out} | {rel}
     if pdir and (vault / pdir).is_dir():
         fs = []
@@ -5615,9 +5616,10 @@ def office_quellen(vault, cfg, rel):
     for key, typ in (("kunde", "Kundenvorlage"), ("own", "Vorlage")):
         for f in (st.get(key) or {}).get("files") or []:
             if f["rel"] not in seen:
+                tpl.append({"rel": f["rel"], "t": f["name"], "typ": typ, "kind": f.get("kind", "")})
                 out.append({"rel": f["rel"], "t": f["name"], "typ": typ, "kind": f.get("kind", ""), "on": False})
                 seen.add(f["rel"])
-    return {"quellen": out[:60], "kunde": kunde, "leser": leser_rollen(cfg)}
+    return {"quellen": out[:60], "vorlagen": tpl, "kunde": kunde, "leser": leser_rollen(cfg)}
 
 
 def _merk_umzug(rel, von, nach):
@@ -5686,8 +5688,17 @@ def office_uebersetzen(vault, cfg, rel, sprache):
     code, name = SPRACHEN.get(str(sprache), (None, None))
     if not code:
         raise c.Conflict("Unbekannte Sprache")
+    if conversation.is_closed(f):
+        raise c.Conflict("Dieses Gespräch ist für die KI gesperrt.")
+    if not c.find_claude():
+        raise c.Conflict("Das KI-Programm ist nicht installiert.")
     ziel = office.uebersetzt_name(f, code)
     shutil.copy2(f, ziel)
+    if f.suffix.lower() == ".md" and conversation.read_note(vault, rel).head("aufnahme"):        # die Kopie ist ein eigener Text, das Gespräch mit Ton und Vorschlägen bleibt das Original
+        def own(n):
+            n.set_head("aufnahme", "")
+            n.set_head("zusammenfassung", "")
+        conversation.change_note(vault, ziel.relative_to(vault).as_posix(), own)
     zrel = ziel.relative_to(vault).as_posix()
     log_protocol("Übersetzung angelegt: %s (Kopie von %s)" % (zrel, rel))
     prompt = office.ki_prompt(zrel, f.suffix.lower(), "Übersetze den gesamten Text dieser Datei ins %s. Fachbegriffe, Eigennamen, Zahlen und "
@@ -5696,7 +5707,22 @@ def office_uebersetzen(vault, cfg, rel, sprache):
     return {"rel": zrel}
 
 
-def office_umwandeln(vault, cfg, rel, ziel, quellen=()):
+def file_back(vault, cfg, rel, vid):
+    """Früheren Stand wiederherstellen. Der jetzige bleibt als Kopie erhalten, so geht es auch wieder vorwärts."""
+    f = office._file(vault, rel)
+    if (_oki.get(rel) or {}).get("status") in ("wartet", "läuft"):
+        raise c.Conflict("Die KI arbeitet noch an der Datei.")
+    if f.suffix.lower() == ".md":
+        note_save(vault, cfg, rel, file_versions.text(vault, cfg, rel, vid), f.stat().st_mtime)
+    else:
+        if office.locked(f):
+            raise c.Conflict("Die Datei ist gerade in einem anderen Programm geöffnet. Bitte dort schließen und noch einmal versuchen.")
+        file_versions.replace(vault, cfg, rel, vid)
+    log_protocol("Früherer Stand wiederhergestellt: " + rel)
+    return {"rel": rel}
+
+
+def office_umwandeln(vault, cfg, rel, ziel, quellen=(), vorlage=None):
     """Textdokument → Präsentation oder umgekehrt, immer als NEUE Datei neben dem Original (Auftrag wie „Dokument erstellen“)."""
     f = office._file(vault, rel)
     if ziel not in ("pptx", "docx"):
@@ -5705,10 +5731,17 @@ def office_umwandeln(vault, cfg, rel, ziel, quellen=()):
         raise c.Conflict("Das KI-Programm ist nicht installiert.")
     if f.suffix.lower() == "." + ziel:
         raise c.Conflict("Die Datei hat schon dieses Format.")
+    if conversation.is_closed(f):
+        raise c.Conflict("Dieses Gespräch ist für die KI gesperrt.")
     out = office.uebersetzt_name(f.with_suffix("." + ziel), "Präsentation" if ziel == "pptx" else "Text")
     orel = out.relative_to(vault).as_posix()
     qs = [q for q in dict.fromkeys(str(x) for x in (quellen or [])) if c.inside(vault, vault / q) and (vault / q).is_file()][:8]
     vorl = [q for q in qs if re.search(r"\.(potx|pptx|dotx|docx)$", q, re.I) and re.search(r"/(Angebotsv|V)orlagen/", "/" + q)]
+    if vorlage is not None:             # im Fenster gewählt: eine Vorlage oder ausdrücklich keine
+        own = [x["rel"] for x in office_quellen(vault, cfg, rel)["vorlagen"]]
+        if vorlage and vorlage not in own:
+            raise c.Conflict("Diese Vorlage gibt es nicht mehr.")
+        qs, vorl = [q for q in qs if q not in vorl], [vorlage] if vorlage else []
     tech = ("python-pptx (falls nötig `pip install python-pptx`). Eine Kernaussage je Folie, höchstens fünf Stichpunkte, Sprechernotizen mit den Details."
             if ziel == "pptx" else "python-docx (falls nötig `pip install python-docx`). Gegliedert mit Überschriften, ganze Sätze, Tabellen wo sinnvoll.")
     prompt = ("Erstelle aus der Datei „%s“ eine neue %s und speichere sie genau unter „%s“. Die Ausgangsdatei bleibt unverändert. %s"
@@ -5716,7 +5749,7 @@ def office_umwandeln(vault, cfg, rel, ziel, quellen=()):
               "Inhalt vollständig und sachlich übernehmen, nichts erfinden. Hilfsdateien nur im System-Temp-Ordner."
               % (rel, "Präsentation" if ziel == "pptx" else "Textdatei", orel,
                  ("Baue auf der Vorlage „%s“ auf (Kopie davon, Design und Layouts übernehmen). " % vorl[0]) if vorl else "", tech,
-                 office.quellen_text([q for q in qs if q not in vorl]), ""))
+                 office.quellen_text([q for q in qs if q not in vorl]), "")) + (" " + office.INHALT if f.suffix.lower() == ".md" else "")
     enqueue("doc", {"out": orel, "prompt": prompt, "model": cfg["app"].get("doc_model") or "sonnet", "pdf": False}, front=True)
     log_protocol("Umwandeln beauftragt: %s → %s" % (rel, orel))
     return {"rel": orel}
@@ -7949,7 +7982,7 @@ def talk_transcribe(d, again=False):
     conversation.meta_write(d, state="ready", ready_at=time.time(), note=rel, seconds=round(secs), error=left)
     if first and m.get("daily"):
         project = "\n\nProjekt: [[%s|%s]]" % (workplace.project(m["project"])["path"][:-3], m["project"]) if m.get("project") else ""
-        append_daily("Aufnahme mit Transkript: [[%s|%s]]%s" % (rel[:-3], Path(rel).stem, project), "## Gespräch: " + m["title"], past_day(m["created"][:10]))
+        append_daily(conversation.LINKED + "[[%s|%s]]%s" % (rel[:-3], Path(rel).stem, project), "## Gespräch: " + m["title"], past_day(m["created"][:10]))
     if first and m.get("ai", True) and T:
         try:
             talk_ai(cfg, rel, m["length"])
@@ -8122,7 +8155,16 @@ def talk_do(cfg, op, req):
         log_protocol("Tonaufnahme gelöscht: " + tid)
     elif op == "rename":
         only = req.get("line")
-        conversation.change_note(vault, rel, lambda n: n.rename(str(req.get("old") or ""), str(req.get("new") or ""), only if isinstance(only, int) else None))
+        old, new = str(req.get("old") or ""), str(req.get("new") or "")
+        conversation.change_note(vault, rel, lambda n: n.rename(old, new, only if isinstance(only, int) else None))
+        if not isinstance(only, int) and conversation.NUMBERED.fullmatch(old) and workplace.kern_on(vault):
+            tid = conversation.read_note(vault, rel).head("aufnahme")
+            workplace.kern_read(vault, lambda k: conversation.revise(k, tid, lambda x: conversation.named(x, old, conversation.plain_name(new))))
+    elif op == "list":
+        P = sorted((p for p in workplace.projects() if p.get("is_dir")), key=lambda p: -len(p["dir"]))
+        return {"items": [dict(x, project=next((p["name"] for p in P if x["rel"].startswith(p["dir"] + "/")), "")) for x in conversation.listing(vault)]}
+    elif op == "project":
+        return talk_assign(cfg, vault, rel, str(req.get("project") or ""))
     elif op == "ai":
         n = conversation.read_note(vault, rel)
         if n.summary_mine() and not req.get("sure"):
@@ -8142,6 +8184,48 @@ def talk_do(cfg, op, req):
 
 
 _talk_accept = threading.Lock()
+
+
+def made_waiting(rel):
+    """Dokumente, die gerade aus dieser Datei entstehen, etwa eine Präsentation."""
+    with _q_lock:
+        L = [(q.get("payload") or {}).get("out") for q in _queue if q.get("kind") == "doc"]
+    L += [str(j.get("key") or "")[4:] for j in list(c.JOBS.values()) if j["status"] == "running" and str(j.get("key") or "").startswith("doc:")]
+    return [x for x in L if x and x.startswith(rel.rsplit(".", 1)[0] + " (")]
+
+
+def talk_assign(cfg, vault, rel, project):
+    """Gespräch einem Projekt zuordnen oder daraus lösen. Offene Vorschläge gehen mit, übernommene bleiben, wo sie sind."""
+    with _talk_accept:
+        n = conversation.read_note(vault, rel)
+        tid = n.head("aufnahme")
+        if not conversation.ID.fullmatch(tid):
+            raise c.Conflict("In dieser Notiz steht kein aufgenommenes Gespräch.")
+        with _talk_lock:
+            if _talk["id"] == tid or any(x[0] == tid for x in _talk["queue"]):
+                raise c.Conflict("Das Gespräch wird gerade verschriftet. Bitte danach zuordnen.")
+        if (_talk_ai.get(tid) or {}).get("state") == "waiting":
+            raise c.Conflict("Die KI liest das Gespräch gerade. Bitte danach zuordnen.")
+        left = conversation.made_from(vault, rel)
+        if any((_oki.get(r) or {}).get("status") in ("wartet", "läuft") for r in [rel] + left) or made_waiting(rel):
+            raise c.Conflict("Die KI arbeitet gerade an diesem Gespräch. Bitte danach zuordnen.")
+        was, day = talk_project(vault, rel, n), Path(rel).name[:10]
+        if not c.valid_iso(day):
+            day = c.valid_iso(n.head("date") or n.head("datum")) or dt.date.today().isoformat()
+        new, moved = conversation.assign(vault, rel, project, day, daily_path(vault, dt.date.fromisoformat(day)).relative_to(vault).as_posix())
+        d = TALK.root / tid
+        if d.is_dir() and conversation.meta_read(d):
+            conversation.meta_write(d, note=new, project=project)
+        if workplace.kern_on(vault):
+            workplace.kern_read(vault, lambda k: conversation.revise(k, tid, lambda x: dict(x, project=project) if (x.get("project") or "") == was else x, new))
+    def follow(st):                     # was die KI an der Datei getan hat, bleibt unter dem neuen Ort sichtbar
+        for key in ("office_chat", "office_merk"):
+            for a, b in moved.items():
+                if a != b and a in (st.get(key) or {}):
+                    st[key][b] = st[key].pop(a)
+    state_update(follow)
+    ui_refresh_soon()
+    return {"rel": new, "project": project, "left": [r for r in left if r not in moved]}
 
 
 def talk_accept(cfg, vault, tid, rel, ids, create):
@@ -9983,7 +10067,13 @@ class Handler(c.Handler):
             if path == "/api/v2/office/uebersetzen":
                 return ok(office_uebersetzen(vault, cfg, str(req.get("path") or ""), str(req.get("sprache") or "en")))
             if path == "/api/v2/office/umwandeln":
-                return ok(office_umwandeln(vault, cfg, str(req.get("path") or ""), str(req.get("ziel") or ""), req.get("quellen") or []))
+                return ok(office_umwandeln(vault, cfg, str(req.get("path") or ""), str(req.get("ziel") or ""), req.get("quellen") or [], None if req.get("vorlage") is None else str(req["vorlage"])))
+            if path == "/api/v2/office/versions":
+                return ok(file_versions.versions(vault, cfg, str(req.get("path") or "")))
+            if path == "/api/v2/office/version":
+                return ok({"text": file_versions.text(vault, cfg, str(req.get("path") or ""), str(req.get("id") or ""))})
+            if path == "/api/v2/office/back":
+                return ok(file_back(vault, cfg, str(req.get("path") or ""), str(req.get("id") or "")))
             if path == "/api/v2/office/merk":
                 office._file(vault, str(req.get("path") or ""))
                 return ok({"merk": office_merk(str(req.get("path") or ""), req.get("nr") or 0, req.get("text"))})

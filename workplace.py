@@ -114,7 +114,12 @@ def doc_list(vault, rel):
     """Dokumentliste im Editor: alle Dateien des Projekts, zu dem die Datei gehört, neueste zuerst. Ohne Projekt bleibt die Liste leer."""
     p = next((x for x in sorted(projects(), key=lambda x: len(x["dir"]), reverse=True) if x.get("is_dir") and rel.startswith(x["dir"] + "/")), None)
     if not p:
-        return {"projekt": "", "docs": []}
+        if not rel.startswith("Gespräche/"):
+            return {"projekt": "", "docs": []}
+        T = files_tree(vault, "Gespräche")          # Gespräche ohne Projekt, mit dem, was daraus entstanden ist
+        L = sorted((f for f in T if not f["dir"]), key=lambda f: f["mtime"], reverse=True)
+        return {"projekt": "", "folder": "Gespräche", "dir": "Gespräche", "path": "", "dirs": [f["rel"] for f in T if f["dir"]],
+                "docs": [{k: f[k] for k in ("rel", "name", "ext", "mtime")} for f in L]}
     T = files_tree(vault, p["dir"])
     L = sorted((f for f in T if not f["dir"]), key=lambda f: f["mtime"], reverse=True)
     return {"projekt": p["name"], "kunde": p.get("kunde") or "", "dir": p["dir"], "path": p["path"],

@@ -2546,6 +2546,14 @@ def safe_path(vault: Path, rel: str) -> Path:
 _BACKUP_NAME = re.compile(r"^(\d{8})-\d{6}(?:-\d+)?_.+")
 
 
+def backup_name(rel):
+    """Name einer Einzelkopie ohne Zeitstempel."""
+    rel = rel.replace("/", "__")
+    if len(rel) > 120:   # Windows-Pfadlänge: lange Namen kürzen, Endung behalten
+        rel = rel[:80] + "~" + hashlib.sha1(rel.encode("utf-8")).hexdigest()[:8] + "~" + rel[-30:]
+    return rel
+
+
 def backup(p: Path, vault: Path):
     """Legt vor einer Einzeländerung eine Kopie in DATA_DIR/backup an.
     Aufgeräumt werden nur eigene Einzelkopien (Name beginnt mit Zeitstempel), und zwar
@@ -2553,9 +2561,7 @@ def backup(p: Path, vault: Path):
     alte Änderungsdatum der Notiz, sonst würde die frische Kopie sofort wieder gelöscht.
     Ordner (Programmsicherungen), Profilbilder und alles andere bleiben unangetastet."""
     BACKUP_DIR.mkdir(exist_ok=True)
-    rel = p.relative_to(vault.resolve()).as_posix().replace("/", "__")
-    if len(rel) > 120:   # Windows-Pfadlänge: lange Namen kürzen, Endung behalten
-        rel = rel[:80] + "~" + hashlib.sha1(rel.encode("utf-8")).hexdigest()[:8] + "~" + rel[-30:]
+    rel = backup_name(p.relative_to(vault.resolve()).as_posix())
     stamp = time.strftime("%Y%m%d-%H%M%S")
     dst = BACKUP_DIR / (stamp + "_" + rel)
     n = 2
