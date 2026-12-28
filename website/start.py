@@ -11,7 +11,7 @@ Hat sie ein eigenes Bild, kommt es zusätzlich in PICTURES.
 # „spick“ und „handy-…“ sind Hochformate und bekommen in bauen.py einen eigenen Hintergrund. „anpassen“ zeigt die Design-Sets (DESIGNS).
 PICTURES = {
  "vorbereitet": [("heute", "Heute", "Today"), ("meetingprep", "Termin vorbereiten", "Prepare a meeting"), ("spick", "Spickzettel", "Cheat sheet"), ("st-vorb", "Vorbereitung planen", "Schedule preparation")],
- "einsprechen": [("eingang", "Inbox", "Inbox"), ("talks", "Gespräch aufnehmen", "Record a conversation"), ("vorschlag", "Vorschläge bestätigen", "Confirm suggestions"), ("tage", "Daily Notes", "Daily notes")],
+ "einsprechen": [("dictation", "Einsprechen und sortieren", "Dictate and sort"), ("eingang", "Inbox", "Inbox"), ("talks", "Gespräch aufnehmen", "Record a conversation"), ("vorschlag", "Vorschläge bestätigen", "Confirm suggestions"), ("tage", "Daily Notes", "Daily notes")],
  "unterwegs": [("handy-heute", "Heute", "Today"), ("handy-projekte", "Projekte", "Projects"), ("handy-kunden", "Kunden", "Clients"), ("handy-personen", "Personen", "People"), ("handy-horizont", "Horizont", "Horizon")],
  "fristen": [("board", "Aufgaben", "Tasks"), ("woche", "Kalender", "Calendar"), ("aufm", "Aufmerksamkeit", "Attention")],
  "schreibtisch": [("wp", "Projektseite", "Project page"), ("dateien", "Dateien", "Files"), ("projektplan", "Projektmanagement", "Project management"), ("projektangebot", "Angebot", "Offer"), ("projektbild", "Ansichten", "Views"), ("contracts", "Controlling", "Controlling"), ("documents", "Angebote und Rechnungen nach Jahr und Kunde", "Offers and invoices by year and client"), ("reporting", "Reporting", "Reporting"), ("billing", "Rechnungen", "Invoices"),
@@ -43,7 +43,7 @@ S = {
    dict(id="einsprechen", i="diktat", k="Gedanken sofort abgelegt",
         h="Du sprichst, work/place ordnet.", b="Gedanken gehen zwischen zwei Terminen verloren.",
         p="Nach einem Gespräch genügen drei Sätze. Daraus werden Mitschrift, Aufgaben und Zusagen im richtigen Projekt.",
-        fx=[("Einsprechen auf jeder Seite", "Die Spracherkennung läuft auf deinem Rechner.", "eingang"),
+        fx=[("Ein Knopf für alles", "Notiz, Aufgabe, Termin oder Auftrag für ein Dokument: einfach sagen. Die KI sortiert, du bestätigst jede Karte. Die Spracherkennung läuft auf deinem Rechner.", "dictation"),
             ("Inbox aufräumen", "Ein Knopf liest Sprachnotizen, Gedanken und Dateien und legt sie im passenden Projekt ab. Bei Unklarheit fragt er nach.", "eingang"),
             ("Gespräche aufnehmen", "Mit Zustimmung aller: Transkript mit getrennten Stimmen, Zusammenfassung und Vorschläge für Aufgaben, Termine und Notizen. Der Ton bleibt auf deinem Rechner.", "talks"),
             ("Merk dir", "Eine gesprochene Regel gilt ab dann für jeden Auftrag an die KI.", "lernen"),
@@ -173,7 +173,7 @@ S = {
    dict(id="einsprechen", i="diktat", k="Thoughts filed at once",
         h="You speak, work/place sorts.", b="Thoughts get lost between two meetings.",
         p="Three sentences after a conversation are enough. They become minutes, tasks and commitments in the right project.",
-        fx=[("Dictate on every page", "Speech recognition runs on your computer.", "eingang"),
+        fx=[("One button for everything", "A note, a task, a meeting or an order for a document: just say it. The AI sorts it, you confirm every card. Speech recognition runs on your computer.", "dictation"),
             ("Tidy up the inbox", "One button reads voice notes, thoughts and files and files them in the matching project. If something is unclear, it asks.", "eingang"),
             ("Record conversations", "With everybody's consent: a transcript with separate voices, a summary and suggestions for tasks, meetings and notes. The sound stays on your computer.", "talks"),
             ("Remember this", "A spoken rule applies to every AI task from then on.", "lernen"),

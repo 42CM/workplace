@@ -30,6 +30,17 @@ Eng begrenzt und mit Sicherungskopie: Aufgaben abhaken, verschieben oder ins Arc
 
 work/place ist kostenlos und wird ohne Gewähr bereitgestellt. Es gibt keinen Support. Die Nutzung geschieht auf eigene Verantwortung. Soweit gesetzlich zulässig, haftet der Herausgeber nicht für Schäden oder Datenverluste. Bitte sichere deine Daten selbst. Mehr unter „Rechtliche Hinweise“. Lizenz: EUPL-1.2 (Datei LICENSE). Die ausführliche Version steht in der README und im Handbuch.
 
+## Neu in 2.21.0
+
+Der Knopf „Einsprechen“ oben rechts nimmt jetzt alles auf, was ansteht. Die KI sortiert, du bestätigst.
+
+- **Ein Knopf für alles:** Notiz, Aufgabe, Termin, Auftrag für ein Dokument oder Hinweis zu einem Projekt, auch alles in einem Zug. Der Text steht sofort wörtlich in der Daily Note.
+- **Du entscheidest:** Jeder Vorschlag ist eine Karte mit Art und Projekt, beides kannst du ändern. Gespeichert wird nur, was du übernimmst. Offene Vorschläge stehen unter „Braucht dich“.
+- **Dokumente:** Ein gesprochener Auftrag öffnet das Fenster „Dokument erstellen“, Text und Projekt sind schon eingetragen.
+- **Lieber tippen:** Dasselbe geht ohne Mikrofon. Im Spickzettel heißt der Weg „Von der KI sortieren lassen“.
+- **Nur eine Notiz:** Gibt es nichts zu entscheiden, bleibt alles in der Daily Note wie bisher. „Heute einsprechen“ schreibt weiter direkt dorthin.
+- **Kanban auf dem Board:** Die Titel der Karten sind so groß wie die Überschriften der Spalten und bleiben fett.
+
 ## Neu in 2.20.0
 
 Eine Seite für alle Dateien: Du siehst, was sich zuletzt geändert hat, wo es liegt und wie es aussieht.

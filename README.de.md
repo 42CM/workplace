@@ -25,7 +25,7 @@ Eine Desktop-App für Windows und macOS (Vorschau), die deinen Obsidian-Vault un
 ## Was work/place kann
 
 - **Termine vorbereiten:** Ziel, Personen, offene Punkte und das letzte Gespräch liegen vor dem Termin bereit. Ein kleines Fenster (Spickzettel) zeigt sie während des Gesprächs.
-- **Einsprechen:** Du diktierst nach einem Gespräch, die Spracherkennung läuft auf deinem Rechner. Claude ordnet Mitschrift, Aufgaben und Zusagen dem Projekt zu.
+- **Einsprechen:** Ein Knopf für alles, die Spracherkennung läuft auf deinem Rechner. Claude macht daraus Aufgaben, Termine, Notizen und Aufträge für Dokumente beim passenden Projekt. Gespeichert wird, was du bestätigst.
 - **Gespräche aufnehmen:** Mit Zustimmung aller Beteiligten entsteht auf deinem Rechner ein Transkript mit getrennten Stimmen. Claude fasst zusammen und schlägt Aufgaben, Termine und Notizen vor, gespeichert wird nur, was du übernimmst. Auf Wunsch bleibt ein Gespräch ganz ohne KI.
 - **Aufgaben und Zusagen:** die offenen Punkte aller Projekte auf einer Seite. Haken aus Obsidian, vom Handy und aus der App werden abgeglichen.
 - **Projekte:** Lage, offene Punkte, Dokumente, Termine und Personen eines Projekts auf einer Seite. Dazu Planung mit Arbeitspaketen, Board, Team und Auswertung.

@@ -1001,7 +1001,7 @@ KIND = {"decision": "Entscheidung", "question": "Offene Frage", "risk": "Risiko"
 
 
 def clean_item(kind, x):
-    """One suggestion with only the fields work/place knows. None, when the main thing is missing."""
+    """One suggestion with only the fields work/place knows. None, when the main thing is missing. document: an order for the AI to write something."""
     if not isinstance(x, dict):
         return None
     at = {"at": x["at"] if isinstance(x.get("at"), int) else _at(x.get("at"))}
@@ -1013,13 +1013,15 @@ def clean_item(kind, x):
         t, start = one_line(x.get("title")), _time(x.get("start"))
         return dict(at, title=t, date=_day(x.get("date")), start=start, end=_time(x.get("end")) if start else "", place=one_line(x.get("place")), people=people) if t and _day(x.get("date")) else None
     t = one_line(x.get("text"), 1000)
+    if kind == "document":
+        return dict(at, text=t) if len(t) > 2 else None
     return dict(at, kind=x.get("kind") if x.get("kind") in KIND else "note", text=t) if len(t) > 2 else None
 
 
-def parse(text):
-    """{"summary", "items": [(kind, data)]} or None when the answer cannot be read."""
+def answer_json(text, mark=MARK):
+    """The JSON object after the mark, or None when the answer cannot be read."""
     t = str(text or "")
-    i = t.rfind(MARK)
+    i = t.rfind(mark)
     a = t.find("{", i) if i >= 0 else -1
     if a < 0:
         return None
@@ -1027,7 +1029,13 @@ def parse(text):
         p = json.JSONDecoder(strict=False).raw_decode(t[a:])[0]
     except ValueError:
         return None
-    if not isinstance(p, dict):
+    return p if isinstance(p, dict) else None
+
+
+def parse(text):
+    """{"summary", "items": [(kind, data)]} or None when the answer cannot be read."""
+    p = answer_json(text)
+    if p is None:
         return None
     s = p.get("summary") if isinstance(p.get("summary"), str) else ""
     s = re.sub(r"(?m)^#{1,2} ", "### ", no_box(s)).strip()
@@ -1037,7 +1045,12 @@ def parse(text):
 
 
 # ------------------------------------------------------------------ suggestions
-TABLE = {"task": "aufgabe", "meeting": "termin", "note": "log_entry", "place": "document"}        # place: the folder the note could move to, data = {"folder", "why"}
+TABLE = {"task": "aufgabe", "meeting": "termin", "note": "log_entry", "place": "document", "document": "document"}        # place: the folder the note could move to, data = {"folder", "why"}
+
+
+def _source(tid):
+    """Where a suggestion comes from: a recorded conversation (g-…) or a dictation (d-…, dictation.py)."""
+    return ("diktat:" if tid.startswith("d-") else "aufnahme:") + tid
 
 
 def _words(kind, x):
@@ -1050,7 +1063,7 @@ def _words(kind, x):
 
 def rows(k, tid, status=None):
     out = []
-    for r in k.db.execute("SELECT id, target_id, payload, status, source_path FROM suggestion WHERE source_place = ? AND deleted IS NULL ORDER BY created, rowid", ("aufnahme:" + tid,)):
+    for r in k.db.execute("SELECT id, target_id, payload, status, source_path FROM suggestion WHERE source_place = ? AND deleted IS NULL ORDER BY created, rowid", (_source(tid),)):
         p = json.loads(r["payload"])
         if status is None or r["status"] == status:
             out.append({"id": r["id"], "kind": p["talk"], "data": p["data"], "status": r["status"], "target": r["target_id"] or "", "path": r["source_path"], "first": p.get("first", "")})
@@ -1065,7 +1078,7 @@ def revise(k, tid, run, path=None):
             if new != r["data"]:
                 _set(k, r["id"], "open", data=new)
         if path:
-            k.db.execute("UPDATE suggestion SET source_path = ? WHERE source_place = ? AND deleted IS NULL", (path, "aufnahme:" + tid))
+            k.db.execute("UPDATE suggestion SET source_path = ? WHERE source_place = ? AND deleted IS NULL", (path, _source(tid)))
 
 
 def _alike(a, b):
@@ -1086,7 +1099,7 @@ def store(k, tid, rel, project, items):
             old.append((kind, w))
             n += 1
             k.db.execute("INSERT INTO suggestion (id, projekt_id, target_table, target_id, payload, text, source_path, source_place, status, created, changed) VALUES (?,NULL,?,NULL,?,?,?,?,'open',?,?)",
-                         ("sug-" + uuid.uuid4().hex[:8], TABLE[kind], json.dumps({"talk": kind, "data": dict(x, project=project)}, ensure_ascii=False), w, rel, "aufnahme:" + tid, now, now))
+                         ("sug-" + uuid.uuid4().hex[:8], TABLE[kind], json.dumps({"talk": kind, "data": dict(x, project=x.get("project") or project)}, ensure_ascii=False), w, rel, _source(tid), now, now))
     return n
 
 
@@ -1131,6 +1144,22 @@ def edit(k, tid, sid, data):
         _set(k, sid, "open", data=new)
 
 
+def change_kind(k, tid, sid, kind):
+    """The user says that it is something else, such as a task instead of a note. Text, project, person and day move along."""
+    kind, _, note = str(kind or "").partition(":")
+    r = next((r for r in rows(k, tid, "open") if r["id"] == sid and r["kind"] != "place"), None)
+    if not r or kind not in ("task", "meeting", "document", "note"):
+        raise c.Conflict("Dieser Vorschlag ist schon beantwortet. Bitte neu laden.")
+    x = r["data"]
+    text, day, who = x.get("text") or x.get("title"), x.get("due") or x.get("date"), x.get("person") or ", ".join((x.get("people") or [])[:1])
+    new = clean_item(kind, {"text": text, "title": text, "due": day, "date": day or dt.date.today().isoformat(), "person": who, "people": [who] if who else [], "start": x.get("start"), "end": x.get("end"), "place": x.get("place"), "kind": note, "at": x.get("at")})
+    if not new:
+        raise c.Conflict("Bitte einen Text eingeben.")
+    p = {"talk": kind, "data": dict(new, project=x.get("project") or ""), "first": r["first"] or _words(r["kind"], x)}
+    with k.lock, k._tx():
+        k.db.execute("UPDATE suggestion SET target_table = ?, payload = ?, text = ?, changed = ? WHERE id = ?", (TABLE[kind], json.dumps(p, ensure_ascii=False), _words(kind, p["data"]), tasks.now(), sid))
+
+
 def unknown_people(k, tid, ids, me=()):
     """Names in these suggestions that are no contact yet."""
     out = []
@@ -1147,6 +1176,8 @@ def accept(vault, cfg, k, tid, sid, daily, me=()):
     if not r:
         raise c.Conflict("Dieser Vorschlag ist schon beantwortet. Bitte neu laden.")
     x, kind = r["data"], r["kind"]
+    if kind == "document":
+        raise c.Conflict("Dokumente entstehen über das Fenster „Dokument erstellen“.")
     pid = ""
     if x.get("project"):
         pid = (k.find(x["project"], "projekt")[1] or {}).get("id")

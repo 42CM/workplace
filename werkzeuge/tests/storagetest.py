@@ -451,7 +451,7 @@ OWN_FILES = {        # files of the program and its data folder, never a file of
     ("conversation.py", "to_mp3"): 3, ("conversation.py", "fetch"): 2, ("github_update.py", "cleanup"): 1, ("github_update.py", "download"): 1, ("mobil.py", "write_status"): 1, ("office.py", "_soffice_pdf"): 3,
     ("office.py", "preview_pdf"): 1, ("office.py", "_prune"): 1, ("office.py", "page_png"): 1, ("server.py", "save_cfg_patch"): 1, ("server.py", "state_update"): 1, ("server.py", "ki_token_remove"): 2,
     ("server.py", "dateien_fertig"): 1, ("server.py", "_backup_run"): 7, ("server.py", "backup_clean"): 1, ("server.py", "backup_aussortieren"): 1, ("server.py", "firmenlogo_set"): 1, ("server.py", "uw_verschriften"): 1,
-    ("server.py", "uw_beiseite"): 2, ("server.py", "Handler"): 2, ("server.py", "Recorder"): 1, ("server.py", "talk_ai_done"): 1, ("social.py", "speichern"): 1, ("unterwegs.py", "Ablage"): 1, ("upgrade.py", "backup"): 1,
+    ("server.py", "uw_beiseite"): 2, ("server.py", "Handler"): 2, ("server.py", "Recorder"): 1, ("server.py", "talk_ai_done"): 1, ("server.py", "dictation_done"): 1, ("social.py", "speichern"): 1, ("unterwegs.py", "Ablage"): 1, ("upgrade.py", "backup"): 1,
     ("vault_import.py", "apply"): 3, ("workplace.py", "kern_build"): 3,
 }
 NO_FILES = {("server.py", "talk_do"): 1}         # calls of the same name that touch no file

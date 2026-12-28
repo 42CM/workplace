@@ -76,6 +76,7 @@ import contacts_sync
 import contracts
 import controlling
 import conversation
+import dictation
 import project_finance
 import project_log
 import project_plan
@@ -1864,6 +1865,8 @@ def _pump():
             j = c.start_claude_job(vault, "plan:" + dt.datetime.now().strftime("%H%M%S"), PLAN_LABELS[bool(q["payload"].get("fill"))], q["payload"]["prompt"], plan_ai.TOOLS)
         elif q["kind"] == "talk":
             j = c.start_claude_job(vault, "talk:" + q["payload"]["id"], "Gespräch auswerten", q["payload"]["prompt"], conversation.TOOLS)
+        elif q["kind"] == "dictation":
+            j = c.start_claude_job(vault, "dictation:" + q["payload"]["id"], "Diktat sortieren", q["payload"]["prompt"], conversation.TOOLS)
         elif q["kind"] == "otherpath":
             j = c.start_claude_job(vault, "otherpath:" + q["payload"]["key"], "Der andere Weg: Gedankenspiel", landmarks.path_prompt(**q["payload"]["ask"]), landmarks.TOOLS)
         elif q["kind"] == "landmarks":
@@ -1882,6 +1885,8 @@ def _pump():
             _lm["running"] = False
         if q["kind"] == "talk":
             _talk_ai[q["payload"]["id"]] = {"state": "error", "error": "Der Auftrag an die KI ließ sich nicht starten."}
+        if q["kind"] == "dictation":
+            _dict[q["payload"]["id"]].update(state="error", error="Der Auftrag an die KI ließ sich nicht starten.")
         if q["kind"] == "otherpath":
             _paths[q["payload"]["key"]] = {"error": "Das Gedankenspiel ließ sich nicht starten."}
         log_protocol("FEHLER beim Start (%s): %s" % (q["kind"], ex))
@@ -1932,6 +1937,8 @@ def _watch(j, q):
         plan_job_done(j, q["payload"])
     if q["kind"] == "talk":
         talk_ai_done(j, q["payload"])
+    if q["kind"] == "dictation":
+        dictation_done(j, q["payload"])
     if q["kind"] == "landmarks":
         landmarks_done(j, q["payload"])
     if q["kind"] == "otherpath":
@@ -3423,7 +3430,7 @@ def aktiv_view(cfg):
     vs = [v for v in st.get("vorschlaege") or [] if v.get("status") == "offen"]
     return {"run": run, "queue": waitq, "log": (st.get("akt_log") or [])[:15], "next": sorted(nxt, key=lambda x: x["at"])[:5],
             "vorschlaege": len(vs), "aha": sum(1 for v in vs if v.get("art") in ("chance", "vorlauf")),   # Logo: Aha-Moment
-            "rec": REC.state, "mobil_at": _mob.get("took", ""),
+            "dictation": dictation_open(cfg), "rec": REC.state, "mobil_at": _mob.get("took", ""),
             "regeln": _regeln_n(cfg), "regeln_rel": lernen.rel(), "claude": _claude.get("status"), "auth": auth_info(), "social": social.ablauf(DATA_DIR),
             "contacts": contacts_notice(cfg),
             "now": now.isoformat(timespec="minutes")}
@@ -8639,13 +8646,15 @@ def talk_accept(cfg, vault, tid, rel, ids, create):
                 try:
                     kind, target, line = conversation.accept(vault, cfg, k, tid, i, daily, me)
                     done.append({"id": i, "kind": kind, "target": target})
-                    lines.extend([line] if line else [])
+                    lines.extend([(kinds[i]["data"].get("project") or "", line)] if line else [])
                 except (c.Conflict, K.KernFehler) as ex:
                     failed.append(str(ex))
             return {}
         workplace.kern_write(vault, cfg, run)
-        if lines:
-            conversation.change_note(vault, rel, lambda n: n.set_section(conversation.NOTES, (n.section(conversation.NOTES) + "\n" + "\n".join(lines)).strip(), ("Aufnahme", conversation.TRANSCRIPT)))
+        if tid.startswith("d-"):
+            dictation_notes(vault, rel, lines)
+        elif lines:
+            conversation.change_note(vault, rel, lambda n: n.set_section(conversation.NOTES, (n.section(conversation.NOTES) + "\n" + "\n".join(x for _, x in lines)).strip(), ("Aufnahme", conversation.TRANSCRIPT)))
     plan_export_soon(cfg)
     ui_refresh_soon()
     return {"done": done, "failed": failed, "people": new}
@@ -8663,6 +8672,164 @@ def talk_ics(vault, tid, sid):
     f = Path(tempfile.mkdtemp(prefix="workplace-")) / "Termin.ics"
     f.write_text(conversation.ics(t["id"], t["titel"], t["beginn"], t["ende"] or "", t["ort"] or ""), encoding="utf-8", newline="")
     os_open(f)
+    return {}
+
+
+# ======================================================================= Einsprechen: Die KI sortiert ein Diktat (dictation.py)
+_dict = {}              # Diktat -> {"state": waiting|done|daily|error, "text", "rel", "time", "here", "ask", "error", "seen"}, nur im Speicher. Der Text steht in der Daily Note
+_dict_open = {"vault": "", "n": None}
+
+
+def dictation_open(cfg):
+    """Wie viele Vorschläge aus Diktaten noch auf eine Antwort warten."""
+    vault = str(cfg.get("vault_path") or "")
+    if _dict_open["n"] is None or _dict_open["vault"] != vault:
+        try:
+            _dict_open.update(vault=vault, n=workplace.kern_read(Path(vault), dictation.count_open) if vault and workplace.kern_on(Path(vault)) else 0)
+        except Exception:
+            traceback.print_exc()
+            return 0
+    return _dict_open["n"]
+
+
+def dictation_ready(vault):
+    return workplace.kern_on(vault) and _claude["status"] in ("ok", "unbekannt") and bool(c.find_claude())
+
+
+def dictation_people(vault):
+    return workplace.kern_read(vault, lambda k: [r[0] for r in k.db.execute("SELECT name FROM person WHERE geloescht IS NULL ORDER BY name")])
+
+
+def dictation_start(cfg, text, here=""):
+    """Der Text kommt sofort und wörtlich in die Daily Note, das ist sein einziger Ort. Danach sortiert ihn die KI, gespeichert wird nur, was der Nutzer übernimmt."""
+    vault, zeit = Path(cfg["vault_path"]), time.strftime("%H:%M")
+    me = {x.casefold() for x in talk_me(cfg)}
+    ix = ix_now(cfg)
+    hits = [ix.find(n, "person") for n in dictation.spoken_names(text, dictation_people(vault)) if n.casefold() not in me] if ix else []
+    links = ", ".join("[[%s|%s]]" % (h["rel"][:-3], h["name"]) for h in hits if h and h.get("rel"))        # damit das Diktat auch bei der Person steht
+    rel = append_daily(text.strip() + ("\n\nPersonen: " + links if links else ""), "## Diktat " + zeit)
+    tid = dictation.new_id(_dict)
+    for old in list(_dict)[:-20]:
+        _dict.pop(old, None)
+    _dict[tid] = {"state": "waiting", "text": text, "rel": rel, "time": zeit, "here": here}
+    dictation_ai(cfg, tid)
+    ui_refresh_soon()
+    return {"target": "smart", "id": tid, "path": rel, "claude": True}
+
+
+def dictation_ai(cfg, tid):
+    vault, d = Path(cfg["vault_path"]), _dict[tid]
+    P = [(p["name"], p.get("kunde") or "") for p in workplace.projects() if p.get("group") != "done"]
+    here = d["here"] if d["here"] in [n for n, _ in P] else ""
+    day = "%s-%s-%s" % (tid[2:6], tid[6:8], tid[8:10])
+    d.update(state="waiting", error="")
+    enqueue("dictation", {"id": tid, "vault": str(vault), "label": "Diktat sortieren",
+                          "prompt": dictation.prompt(d["text"], day, P, dictation.near_names(d["text"], dictation_people(vault)), (talk_me(cfg) or [""])[0], here)}, front=True)
+
+
+def dictation_done(j, p):
+    d, n = _dict.get(p["id"]), 0
+    if d is None:
+        return
+    try:
+        if j["status"] == "failed":
+            raise c.Conflict((j.get("message") or "Die KI hat nicht geantwortet.")[:200])
+        found = dictation.parse(Path(j["log"]).read_text(encoding="utf-8", errors="ignore"), [x["name"] for x in workplace.projects()])
+        if found is None:
+            raise c.Conflict("Die KI hat keine lesbare Antwort geliefert. Bitte noch einmal versuchen.")
+        if dictation.plain(found):          # nichts zu entscheiden: Die Daily Note wird geordnet wie bei jedem anderen Diktat
+            d["state"] = "daily"
+            enqueue("diktat", {"pfad": d["rel"], "zeit": d["time"], "datum": dt.date.fromisoformat("%s-%s-%s" % (p["id"][2:6], p["id"][6:8], p["id"][8:10])).strftime("%d.%m.%Y")}, front=True)
+        else:
+            n = workplace.kern_read(Path(p["vault"]), lambda k: conversation.store(k, p["id"], d["rel"], "", found["items"]))
+            d.update(state="done", ask=found["ask"])
+    except Exception as ex:
+        if not isinstance(ex, c.Conflict):
+            traceback.print_exc()
+        d.update(state="error", error=str(ex) if isinstance(ex, c.Conflict) else "Beim Sortieren ist etwas schiefgegangen. Bitte noch einmal versuchen.")
+    finally:
+        try:            # die Antwort enthält Teile des Diktats und bleibt nicht im Protokollordner liegen
+            Path(j["log"]).unlink()
+        except OSError:
+            pass
+        _dict_open["n"] = None
+    if time.time() - d.get("seen", 0) > 6:          # das Fenster ist zu
+        if d["state"] == "done":
+            push_msg("Diktat sortiert", ("1 Vorschlag wartet auf dein Ja." if n == 1 else "%d Vorschläge warten auf dein Ja." % n) if n else "Darin steckt eine Frage an work/place.", "dictation:" + p["id"], art="dictation")
+        elif d["state"] == "error":
+            push_msg("Diktat nicht sortiert", "Der Text steht in der Daily Note.", "dictation:" + p["id"], art="dictation")
+    ui_refresh_soon()
+
+
+def dictation_notes(vault, rel, lines):
+    """Übernommene Notizen stehen beim Projekt in der Daily Note des Diktats. Ohne Projekt gibt es nichts zu tun: Der Text steht dort schon wörtlich."""
+    P = {p["name"]: p for p in workplace.projects()}
+    todo = [(P[n], line) for n, line in lines if n in P]
+    if todo:
+        def put(n):
+            for p, line in todo:
+                n.lines[:] = workplace.daily_eintrag(list(n.lines), p["name"], line, workplace.projekt_datei(p))
+        conversation.change_note(vault, rel if (vault / rel).is_file() else daily_today()["path"], put)
+
+
+def dictation_view(cfg, req):
+    """Ein Diktat mit allen Vorschlägen (id) oder alles, was aus Diktaten noch offen ist. keep: gerade beantwortete, die noch zu sehen sein sollen."""
+    vault, tid = Path(cfg["vault_path"]), str(req.get("id") or "")
+    d = _dict.get(tid) or {}
+    d and d.update(seen=time.time())
+    on = workplace.kern_on(vault)
+    keep = {str(x) for x in req.get("keep") or []}
+    sug = [] if not on else workplace.kern_read(vault, lambda k: conversation.rows(k, tid) if dictation.ID.fullmatch(tid) else dictation.open_rows(k, keep))
+    P = [p for p in workplace.projects() if p.get("group") != "done"]
+    return {"id": tid, "dictation": True, "db": on, "suggestions": sug, "names": [], "people": [], "me": (talk_me(cfg) or [""])[0], "projects": [p["name"] for p in P],
+            "places": {p["name"]: {"client": p.get("kunde") or "", "dir": p.get("dir") or ""} for p in P},
+            "text": d.get("text", ""), "rel": d.get("rel") or next((x["path"] for x in sug), ""), "state": d.get("state") or "done", "error": d.get("error", ""), "ask": d.get("ask", "")}
+
+
+def dictation_do(cfg, op, req):
+    vault = Path(cfg["vault_path"])
+    ids = [str(x) for x in req.get("ids") or ([req["sid"]] if req.get("sid") else [])]
+    if op == "text":                    # getippt statt gesprochen
+        return assign("smart", str(req.get("text") or "")[:20000], req.get("meta") if isinstance(req.get("meta"), dict) else {})
+    if op == "retry":
+        d = _dict.get(str(req.get("id") or ""))
+        if not d:
+            raise c.Conflict("Dieses Diktat steht nur noch in der Daily Note.")
+        if d["state"] == "error":
+            ai_ready()
+            dictation_ai(cfg, str(req["id"]))
+        return {}
+    G = workplace.kern_read(vault, lambda k: dictation.by_dictation(k, ids)) if workplace.kern_on(vault) else {}
+    if not G:
+        raise c.Conflict("Diesen Vorschlag gibt es nicht mehr. Bitte neu laden.")
+    first = next(iter(G))
+    try:
+        if op in ("reject", "reopen"):
+            for tid, L in G.items():
+                workplace.kern_read(vault, lambda k: conversation.answer(k, tid, L, "rejected" if op == "reject" else "open"))
+        elif op == "edit":
+            workplace.kern_read(vault, lambda k: conversation.edit(k, first, ids[0], req.get("data") if isinstance(req.get("data"), dict) else {}))
+        elif op == "kind":
+            workplace.kern_read(vault, lambda k: conversation.change_kind(k, first, ids[0], req.get("kind")))
+        elif op == "ordered":
+            workplace.kern_read(vault, lambda k: dictation.ordered(k, first, ids[0]))
+        elif op == "ics":
+            return talk_ics(vault, first, ids[0])
+        elif op == "accept":
+            me = talk_me(cfg)
+            new = list(dict.fromkeys(n for tid, L in G.items() for n in workplace.kern_read(vault, lambda k: conversation.unknown_people(k, tid, L, me))))
+            if new and not req.get("create"):
+                return {"ask": "people", "names": new}
+            out = {"done": [], "failed": [], "people": []}
+            for tid, L in G.items():
+                rel = next((x["path"] for x in workplace.kern_read(vault, lambda k: conversation.rows(k, tid)) if x["path"]), "")
+                for f, x in talk_accept(cfg, vault, tid, rel, L, True).items():
+                    out[f] += x
+            return out
+        else:
+            raise c.Conflict("Unbekannte Aktion")
+    finally:
+        _dict_open["n"] = None
     return {}
 
 
@@ -9120,11 +9287,15 @@ def assign(target, text, meta=None):
     cfg = load_cfg()
     vault = Path(cfg["vault_path"])
     zeit = time.strftime("%H:%M")
-    if target in ("daily", "capture", "nach"):
+    if target in ("daily", "capture", "nach", "smart"):
         r = lern_merk(text, "eingesprochen")
         if r:
             ui_refresh_soon()
             return {"target": "lernen", "rule": r, "path": lernen.rel(), "claude": False}
+    if target == "smart":
+        if dictation_ready(vault):
+            return dictation_start(cfg, text, str(meta.get("project") or ""))
+        target = "daily"                    # ohne KI oder Datenbank: wie jedes andere Diktat
     if target in ("daily", "nach"):
         head = "## Diktat %s" % zeit + (" · Nachbereitung %s" % meta.get("title", "")[:80] if target == "nach" else "")
         day = past_day(meta.get("day")) if target == "daily" else None
@@ -9816,7 +9987,7 @@ class Handler(c.Handler):
                 if re.fullmatch(r"[a-z0-9_-]+\.js", name) and f.exists():
                     return self.send(200, f.read_bytes(), "application/javascript; charset=utf-8")
                 return self.send(404, json.dumps({"error": "nicht gefunden"}))
-            if path in ("/topics.js", "/vault-import.js", "/contacts-import.js", "/conversation.js", "/zeitreise.js", "/spiel.js", "/landmarks.js", "/game-objects.js", "/goal-view.js"):   # Zeitreise mit Projektweg und das Spiel darin, erst beim ersten Öffnen geladen
+            if path in ("/topics.js", "/vault-import.js", "/contacts-import.js", "/conversation.js", "/dictation.js", "/zeitreise.js", "/spiel.js", "/landmarks.js", "/game-objects.js", "/goal-view.js"):   # Zeitreise mit Projektweg und das Spiel darin, erst beim ersten Öffnen geladen
                 return self.send(200, (c.WEB_DIR / path[1:]).read_bytes(), "application/javascript; charset=utf-8")
             if path in ("/fields.json", "/places.json"):   # Themenkatalog und Orte, erst bei Bedarf geladen
                 return self.send(200, (c.WEB_DIR / path[1:]).read_bytes(), "application/json; charset=utf-8")
@@ -10010,6 +10181,10 @@ class Handler(c.Handler):
                 return ok(talk_view(cfg, req))
             if path.startswith("/api/v2/talk/"):
                 return ok(talk_do(cfg, path.rsplit("/", 1)[-1], req))
+            if path == "/api/v2/dictation/view":
+                return ok(dictation_view(cfg, req))
+            if path.startswith("/api/v2/dictation/"):
+                return ok(dictation_do(cfg, path.rsplit("/", 1)[-1], req))
             if path == "/api/todo":
                 return ok(task_act(cfg, [req], str(req.get("target") or "")))
             if path == "/api/todo/undo":        # „Rückgängig“ nach einem Knopf an einer Aufgabe

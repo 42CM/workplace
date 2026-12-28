@@ -37,7 +37,7 @@ try:
     auftrag = sys.stdin.read() + " ".join(a)
 except Exception:
     auftrag = ""
-if "Meine Anweisung (oft diktiert" in auftrag or "Vorbereitung" in auftrag[:3000]:      # was die KI zu Dokumenten und Terminen wirklich bekommt, für meetingpreptest.js
+if "Meine Anweisung (oft diktiert" in auftrag or "- Abschnitt: `## Diktat" in auftrag or "Vorbereitung" in auftrag[:3000]:      # was die KI zu Dokumenten und Terminen wirklich bekommt, für meetingpreptest.js
     with open(__file__ + "-orders.txt", "a", encoding="utf-8") as f:
         f.write(auftrag + "\\n=====\\n")
 time.sleep(1.5)
@@ -178,6 +178,20 @@ if "GESPRAECH:" in auftrag:      # Gespräch auswerten: Aufgaben mit bekannter, 
     if "- place:" in auftrag:
         G["place"] = {"project": re.findall("(?m)^- Projekt: (.+?)(?: [(][^)]*[)])?$", auftrag)[0], "why": "Es geht um den Pilot."}
     print("Ich habe das Gespräch gelesen."); print("GESPRAECH:"); print(json.dumps(G, ensure_ascii=False)); sys.exit(0)
+if "DIKTAT-ERGEBNIS:" in auftrag:      # Diktat sortieren: Was die Antwort enthält, steht als Stichwort im gesprochenen Text
+    import datetime as dt
+    gesagt = auftrag.split("<<<TEXT")[-1].split("TEXT>>>")[0]
+    if "TESTABBRUCH" in gesagt:
+        print("Testabbruch"); sys.exit(1)
+    tag = lambda n: (dt.date.today() + dt.timedelta(days=n)).isoformat()
+    G, PJ = {}, "datenplattform"
+    if "Liste" in gesagt: G["tasks"] = [{"text": "Liste an Anna Weber schicken", "due": tag(3), "project": PJ}, {"text": "Zahlen liefern", "person": "Paul Unbekannt", "project": "Gibt es nicht"}]
+    if "Auftakt" in gesagt: G["meetings"] = [{"title": "Auftakt Diktat", "date": tag(8), "start": "10:00", "place": "Raum 2", "project": PJ}]
+    if "Präsentation" in gesagt: G["documents"] = [{"text": "Erstelle eine Präsentation mit höchstens fünf Folien zur Datenplattform", "project": PJ}]
+    if "entschieden" in gesagt: G["notes"] = [{"kind": "decision", "text": "Der Probebetrieb beginnt im März", "project": PJ}, {"kind": "note", "text": "Die Ansprechperson wechselt im Mai", "project": PJ}]
+    if "Kantine" in gesagt: G.setdefault("notes", []).append({"kind": "note", "text": "Die Kantine war voll"})
+    if "zuletzt" in gesagt: G["ask"] = "Wann habe ich zuletzt mit Anna Weber gesprochen?"
+    print("DIKTAT-ERGEBNIS:"); print(json.dumps(G, ensure_ascii=False)); sys.exit(0)
 if "Antworte nur mit dem Wort OK" in " ".join(a):      # Prüfung der Verbindung: Ohne diese Antwort gilt die KI als gestört und ihre Knöpfe sind gesperrt
     print("OK"); sys.exit(0)
 print("Testlauf ohne KI: nichts geändert.")

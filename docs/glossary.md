@@ -64,6 +64,7 @@ The rule covers names only. Interface texts are still needed in German and Engli
 | `note_steps.py` | numbering while a note is open | keeps the numbers work/place adds to a note when the open editor saves its older text |
 | `note_findings.py` | from notes (UI: „Aus Notizen“) | suggestions from lines that were not entered in work/place; stores only the answer |
 | `conversation.py`, `web/conversation.js`, `talks`, `talk_…` | conversation (UI: „Gespräch“, „Gespräche aufnehmen“) | records a meeting, writes the transcript, tells speakers apart and turns the answers of the user into tasks, meetings and notes |
+| `dictation.py`, `web/dictation.js`, target `smart`, `dc…` | dictation (UI: „Einsprechen“, „Vorschläge aus Diktaten“) | sorts a spoken text into suggestions (task, meeting, document, note), the user decides. Cards and saving come from `conversation.py` |
 | `Note`, `turns`, `consent`, `keep_days` in `conversation.py` | note of a conversation, contributions (UI: „Beiträge“), consent („Zustimmung“), period („Ton aufbewahren“) | the note in the vault is the only place of the text; the sound waits in the data folder until the period ends |
 | `speech_worker.py`, `worker` | own process for speech work | tells speakers apart and runs Parakeet beside the app, so that the pages stay usable |
 | `file_versions`, `versions`, `file_back` | earlier states of a file (UI: „Frühere Stände“) | lists the copies made before each change and puts one back; stores nothing of its own |
