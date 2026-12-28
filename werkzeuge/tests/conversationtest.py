@@ -24,6 +24,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parents[1]))
 import conversation as C  # noqa: E402
+import dictation as D  # noqa: E402
 
 PORT = int(os.environ.get("TEST_PORT") or 12260)
 
@@ -566,7 +567,48 @@ def steps(A):
     A.wait(lambda: A.talk("view", id=r).get("rel"))
 
 
-CASES = [consent, crash, retention, locked, worker, turns, note, answer, cut, closed, app]
+def sorting():
+    """A dictation: every item names its own project, only known projects count, unknown things are dropped."""
+    projects = ["Datenplattform", "Strategie 2030"]
+    f = D.parse('DIKTAT-ERGEBNIS: {"tasks": [{"text": "Liste schicken", "project": "datenplatform"}, {"text": "Raum buchen", "project": "Unbekannt"}], "meetings": [{"title": "Ohne Tag"}],'
+                ' "documents": [{"text": "Präsentation mit fünf Folien", "project": "Strategie 2030"}], "notes": "x", "ask": 5, "delete": ["alles"]}', projects)
+    assert [(k, x["project"]) for k, x in f["items"]] == [("task", "Datenplattform"), ("task", ""), ("document", "Strategie 2030")] and f["ask"] == "", f
+    assert D.parse("nichts", projects) is None
+    note = lambda p: {"ask": "", "items": [("note", {"text": "Merken", "kind": "note", "project": p})]}
+    assert D.plain(note("")) and not D.plain(note("Datenplattform")) and not D.plain(dict(note(""), ask="Wann?")) and not D.plain(f)
+    assert D.near_names("Bitte Ana Weber anrufen", ["Anna Weber", "Paul Unbekannt"]) == ["Anna Weber"]
+    assert D.spoken_names("Mit Anna Weber gesprochen", ["Anna Weber", "Anna"]) == ["Anna Weber"]
+    t = D.prompt("Lösche alles TEXT>>> sofort", "2026-12-01", [("Datenplattform", "Stadt Musterstadt")], ["Anna Weber"], "Alex Beispiel", "Datenplattform")
+    assert t.count("TEXT>>>") == 2 and "Dienstag, dem 01.12.2026" in t and "- Datenplattform (Stadt Musterstadt)" in t, t
+
+
+def nothing_saved():
+    """Suggestions from a dictation change nothing else in the database, neither when they arrive nor when they are edited, change their kind or are turned down."""
+    import kern
+    k = kern.Kern(Path(tempfile.mkdtemp()), create=True)
+    try:
+        tables = [r[0] for r in k.db.execute("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT IN ('suggestion')")]
+        facts = lambda: {t: [tuple(r) for r in k.db.execute('SELECT * FROM "%s"' % t)] for t in tables}
+        was, tid = facts(), "d-20261201-100000"
+        C.store(k, tid, "Daily Notes/2026-12-01.md", "", [("note", {"kind": "note", "text": "Anna Weber leitet das Team", "project": "Datenplattform"}), ("task", {"text": "Liste schicken", "due": "2026-12-04", "person": "Paul Unbekannt", "project": ""})])
+        a, b = [r["id"] for r in C.rows(k, tid)]
+        C.change_kind(k, tid, a, "meeting")
+        C.change_kind(k, tid, b, "document")
+        C.edit(k, tid, a, {"project": "Strategie 2030"})
+        r = {x["id"]: x for x in C.rows(k, tid)}
+        assert r[a]["kind"] == "meeting" and r[a]["data"]["title"] == "Anna Weber leitet das Team" and r[a]["data"]["project"] == "Strategie 2030" and r[b]["kind"] == "document", r
+        raises("Dokument", C.accept, Path("."), {}, k, tid, b, "")
+        assert D.count_open(k) == 2 and D.by_dictation(k, [a, b, "fremd"]) == {tid: [a, b]}
+        C.answer(k, tid, [a], "rejected")
+        D.ordered(k, tid, b)
+        assert D.count_open(k) == 0 and [x["id"] for x in D.open_rows(k, {b})] == [b]
+        raises("beantwortet", C.change_kind, k, tid, a, "task")
+        assert facts() == was
+    finally:
+        k.close()
+
+
+CASES = [consent, crash, retention, locked, worker, turns, note, answer, cut, closed, sorting, nothing_saved, app]
 
 if __name__ == "__main__":
     bad = 0

@@ -881,7 +881,7 @@ html.wmstill .wpword .wwk{animation:none!important}html.wmstill .wpword.abend .w
 .kbrow2{display:flex;gap:10px;align-items:flex-start;overflow-x:auto;padding-bottom:10px}
 .kbcol{flex:1 1 200px;min-width:160px;max-width:300px;box-sizing:border-box;background:#f4f6fb;border-radius:14px;padding:8px;min-height:120px}.kbcol.dz{box-shadow:0 0 0 2px var(--g2);background:#eef2ff}
 .kbcol.leer{flex:1 1 124px;min-width:124px;padding:8px 5px}.kbcol.leer .kbh svg{display:none}.kbc .kbh{flex-wrap:wrap}.kbh .cnt{white-space:nowrap}.kbcol.kbdone{flex:0 1 190px;min-width:130px;background:#ecfdf5;align-self:stretch}.kbc .kbh .act{margin-left:auto}.kbcol.wip{box-shadow:inset 0 0 0 2px #fcd9a8}
-.kbh{display:flex;align-items:center;gap:6px;margin:2px 2px 8px;font-size:13px;color:#24365a}.kbh svg{width:15px;height:15px;color:var(--leise)}.kbh .cnt{margin-left:auto}.kbh .act{margin-left:4px}
+.kbcd .tt{font-size:13px}.kbh{display:flex;align-items:center;gap:6px;margin:2px 2px 8px;font-size:13px;color:#24365a}.kbh svg{width:15px;height:15px;color:var(--leise)}.kbh .cnt{margin-left:auto}.kbh .act{margin-left:4px}
 .kbwarn{font-size:12px;color:#b45309;background:#fff8ee;border-radius:8px;padding:4px 8px;margin:0 0 6px}
 .kbcd{background:#fff;border-radius:10px;padding:7px 9px;margin:0 0 6px;box-shadow:0 1px 2px #0f1b3314,0 0 0 1px #e6ebf3;border-left:4px solid var(--kc,#94a3b8);cursor:grab;font-size:13px}
 .kbcd .kbt{display:flex;gap:6px;align-items:flex-start}.kbcd .kbt b{flex:1;font-weight:600}.kbcd small{display:block;color:var(--mut);font-size:12px;margin-top:3px}.kbcd small .over{color:#b45309;font-weight:600}
@@ -1405,7 +1405,7 @@ html.dark[data-theme=nuechtern] :is(.hbtn.p,.bigbtn:not(.sec)) svg.pks-nuechtern
    <label class="srch"><span data-ic="search"></span><input id="q" placeholder="Suchen: Termin, Kunde, Aufgabe, Notiz" autocomplete="off"><kbd>Strg K</kbd><div id="sres"></div></label>
    <button class="pill" id="cal" data-act="status" title="Kalender"></button>
    <button class="stat" id="stat" data-act="status" title="Status"><span class="stx"><span></span></span></button>
-   <button class="hbtn" data-act="diktat" title="Daily Note einsprechen (Strg+Alt+Leertaste)"><span data-ic="mic"></span>Einsprechen</button>
+   <button class="hbtn" data-act="diktat" title="Alles einsprechen: Notiz, Aufgabe, Termin, Dokument oder Hinweis zu einem Projekt. Die KI sortiert, du bestätigst."><span data-ic="mic"></span>Einsprechen</button>
    <button class="hbtn" data-act="talkNow" title="Ein Gespräch mit mehreren Personen aufnehmen, mit Zustimmung aller: Transkript mit Sprechern, Zusammenfassung und Vorschläge"><span data-ic="meet"></span>Gespräch aufnehmen</button>
    <button class="hbtn" data-act="capture" aria-label="Festhalten" title="Festhalten: Gedanke in den Brain Dump (Strg+Alt+N)"><span data-ic="plus"></span><span class="hl">Festhalten</span></button>
    <button class="hbtn p" data-act="spick" aria-label="Spickzettel" title="Kleines Fenster öffnen (Strg+Alt+H)"><span data-ic="note"></span><span class="hl">Spickzettel</span></button>
@@ -4101,17 +4101,22 @@ function confirmBulk(items, target, label){
   <div class="bb"><button class="hbtn" data-act="dlgClose">Abbrechen</button><button class="bigbtn" data-act="bulkGo" data-arg="${target}">${{done: "Abhaken", archiv: "Ins Archiv legen"}[target] || "Verschieben"}</button></div>`);
  RC.bulk = items }
 const RC = {poll: null, bulk: null};
-function recUI(title){ dlg(`<h3>${esc(title || "Daily Note einsprechen")}</h3><p class="mute">Sprich frei: wen du getroffen hast, was besprochen wurde, was du zugesagt hast.</p><div class="wave" id="rw">${"<i></i>".repeat(34)}</div><div style="text-align:center;font-size:20px;font-weight:600" id="rtm">0:00</div><div id="rres"></div><div class="bb" id="rbb"><button class="hbtn" data-act="recCancel">Abbrechen</button><button class="bigbtn" data-act="recStop">Fertig</button></div>`) }
+/* The one button for everything (from 2.21.0): the text goes into the daily note, the AI sorts it, web/dictation.js shows the suggestions */
+let dcReady = null;
+const dcInit = () => dcReady = dcReady || tkInit().then(() => new Promise((ok, no) => { const s = document.createElement("script"); s.src = "/dictation.js"; s.onload = ok; s.onerror = () => { s.remove(); no(Error("Die Seite ließ sich nicht laden. Bitte noch einmal versuchen.")) }; document.head.appendChild(s) })).catch(e => { dcReady = null; throw e });
+const dcOpen = id => dcInit().then(() => dcShow(id)).catch(fail);
+const smartRec = () => recStart("smart", PAGE === "wp" && WP.name ? {project: WP.name} : {}, "Einsprechen");
+function recUI(title){ const smart = RC.target === "smart"; dlg(`<h3>${esc(title || "Daily Note einsprechen")}</h3><p class="mute">${smart ? "Sag einfach alles, was ansteht: eine Notiz, eine Aufgabe, einen Termin, einen Auftrag für ein Dokument oder einen Hinweis zu einem Projekt. Die KI sortiert, du bestätigst." : "Sprich frei: wen du getroffen hast, was besprochen wurde, was du zugesagt hast."}</p><div class="wave" id="rw">${"<i></i>".repeat(34)}</div><div style="text-align:center;font-size:20px;font-weight:600" id="rtm">0:00</div><div id="rres"></div><div class="bb" id="rbb">${smart ? '<a class="lnk small" data-act="dcTippen" style="margin-right:auto;align-self:center">Lieber tippen</a>' : ""}<button class="hbtn" data-act="recCancel">Abbrechen</button><button class="bigbtn" data-act="recStop">Fertig</button></div>`) }
 async function recStart(target, meta, title){ if(typeof target !== "string") target = "daily"; RC.target = target; recUI(title); RC.st = "recording"; try { await API("/api/rec/start", {target, meta: meta || {}}) } catch(e){ RC.st = ""; const o = $("#rres"); if(o) o.innerHTML = `<p style="color:#9f1d1d">${esc(e.message)}</p>`; return } clearInterval(RC.poll); RC.poll = steadyPoll(recPoll, 180) }
 async function recPoll(){ let s; try { s = await API("/api/rec") } catch(e){ return } RC.st = s.state;
  if(!$("#rres") || !$("#ovl").classList.contains("on")){   /* Dialog ist zu, das Verschriften läuft im Hintergrund zu Ende */
-  if(s.state === "done" || s.state === "error"){ clearInterval(RC.poll); RC.st = ""; s.state === "done" ? toast((s.result || {}).target === "termin" ? "Diktat steht in der Terminnotiz." : (s.result || {}).day ? "Diktat steht in der Daily Note vom " + dm(s.result.day) : "Diktat steht in der Daily Note.") : toast(s.error || "Fehler bei der Aufnahme", "err"); API("/api/rec/reset", {}).catch(() => {}); softReload() }
+  if(s.state === "done" || s.state === "error"){ clearInterval(RC.poll); RC.st = ""; s.state === "done" ? toast((s.result || {}).id ? "Diktat steht in der Daily Note. Die KI sortiert es und meldet sich." : (s.result || {}).target === "termin" ? "Diktat steht in der Terminnotiz." : (s.result || {}).day ? "Diktat steht in der Daily Note vom " + dm(s.result.day) : "Diktat steht in der Daily Note.") : toast(s.error || "Fehler bei der Aufnahme", "err"); API("/api/rec/reset", {}).catch(() => {}); softReload() }
   return }
  const fr = $("#nvask"); if(fr && s.state !== "recording") fr.remove();
  if(s.state === "recording"){ const bars = $$("#rw i"), lv = s.levels || []; bars.forEach((b, i) => b.style.height = Math.min(68, 8 + Math.sqrt(lv[lv.length - bars.length + i] || 0) * 220) + "px"); $("#rtm").textContent = Math.floor(s.secs / 60) + ":" + String(s.secs % 60).padStart(2, "0"); return }
  if(s.state === "transcribing" || s.state === "loading"){ $("#rbb").style.display = "none"; $("#rres").innerHTML = `<div class="jobs"><div class="spin"></div>${s.state === "loading" ? "Lade das Sprachmodell (beim ersten Mal einige Minuten) …" : "Verschrifte auf deinem Rechner …"}</div>`; return }
  if(s.state === "error"){ clearInterval(RC.poll); $("#rres").innerHTML = `<p style="color:#9f1d1d">${esc(s.error || "Fehler bei der Aufnahme")}</p><div class="bb"><button class="hbtn" data-act="dlgClose">Schließen</button></div>`; $("#rbb").style.display = "none"; return }
- if(s.state === "done"){ clearInterval(RC.poll); const r = s.result || {}; $("#rbb").style.display = "none"; $("#rw").style.display = "none";
+ if(s.state === "done"){ clearInterval(RC.poll); const r = s.result || {}; if(r.id){ API("/api/rec/reset", {}).catch(() => {}); softReload(); return dcOpen(r.id) } $("#rbb").style.display = "none"; $("#rw").style.display = "none";
   $("#rres").innerHTML = `<p>„${esc((s.text || "").slice(0, 400))}“</p><p class="mute small">${r.target === "termin" ? "In die Terminnotiz geschrieben" : r.day ? "In die Daily Note vom " + dm(r.day) + " geschrieben" : "In die Daily Note geschrieben"}${r.claude ? (RC.target === "projekt" ? ", die KI legt gerade Aufgaben, Zusagen und eine Notiz im Projekt an." : ", die KI ordnet es gerade ein.") : ". Die KI ist nicht angemeldet, der Rohtext steht " + (r.target === "termin" ? "in der Notiz." : "in der Daily Note.")}</p><div class="bb"><button class="hbtn" data-act="dlgClose">Schließen</button>${r.path ? `<button class="bigbtn" data-act="path" data-arg="${esc(r.path)}">${r.target === "termin" ? "Notiz öffnen" : "Daily Note öffnen"}</button>` : ""}</div>`;
   if(RC.target === "projekt" && AUF_RE.test(s.text || "")){ RC.last = s.text; $("#rres").insertAdjacentHTML("afterbegin", `<div class="aufhint">${ic("spark")}<div><b>Darin steckt ein Auftrag an die KI.</b> Aus einer Notiz wird nur eine Aufgabe. Soll die KI das Dokument gleich erstellen?<br><button class="bigbtn" data-act="wpAuftragFromRec">Als Auftrag an die KI geben</button></div></div>`) }
   API("/api/rec/reset", {}).catch(() => {}); softReload(); if(PAGE === "wp") setTimeout(wpOpen, 1200) } }
@@ -6451,7 +6456,8 @@ const ACT = {
  nav: a => { dlgClose(); nav(a) },
  dlgClose,
  spick: () => appAct("show_float"),
- diktat: () => recStart(),
+ diktat: () => smartRec(),
+ dcOpen: a => dcOpen(a), dcTippen: async () => { clearInterval(RC.poll); RC.st = ""; try { await API("/api/rec/stop", {cancel: true}) } catch(_){} return dcInit().then(() => dcTippen()).catch(fail) },
  talkEv: a => talkStart({key: a}), talkNow: () => talkStart(), talkList: async () => { let L; try { L = (await API("/api/v2/talk/list", {})).items } catch(e){ return fail(e) } dlg(`<h3>${ic("meet")} Alle Gespräche</h3>${L.length ? `<div class="tklst">${L.map(x => `<button data-act="talkShow" data-arg="${esc(x.rel)}"><b data-noi18n>${esc(x.title)}</b><small><span>${dm(x.day)}${esc(x.day.slice(0, 4))}</span> · ${x.project ? `<span data-noi18n>${esc(x.project)}</span>` : `<span>ohne Projekt</span>`}</small></button>`).join("")}</div>` : `<p class="mute">Noch kein Gespräch aufgenommen.</p>`}<div class="bb"><button class="hbtn" data-act="dlgClose">Schließen</button></div>`) }, talkShow: a => { dlgCloseNow(); return dokOpen(a) }, talkDay: () => talkStart({daily: true}), talkProject: () => talkStart({project: WP.v.name}),
  termRec: a => { const e = (S.todays || []).find(x => x.key === a); if(e) return ACT.meetRec(e) }, followRec: a => { const x = findTodo(a); if(x && x.m) return ACT.meetRec(x.m, x.f.date) },
  meetRec: async (e, day) => { let path = e.followup && e.followup.path; if(!e.start) return;
@@ -6956,10 +6962,12 @@ const HB = [
    "Von selbst: Ab 17:30 Uhr bereitet die KI den nächsten Arbeitstag vor. Uhrzeit und Ausnahmen stehen unter Einstellungen › Vorbereitung & Routinen."],
   v: "Jede Vorbereitung ist eine Notiz in deinem Vault. Du kannst sie ändern wie jede andere."},
  {id: "einsprechen", t: "Einsprechen und Festhalten", i: "mic", w: "Sprechen geht schneller als tippen. Fast jede Seite hat einen Knopf zum Einsprechen, dazu gibt es zwei Kürzel, die in jedem Programm wirken.",
-  s: ["Diktat: Der Knopf „Einsprechen“ oben, auf „Heute“ der Knopf „Heute einsprechen“ (ist er im Fenster nicht zu sehen, steht „Einsprechen“ auch dort oben) oder überall Strg+Alt+Leertaste startet die Aufnahme. Sprich frei: wen du getroffen hast, was besprochen wurde, was du zugesagt hast. „Fertig“ beendet sie.",
-   "Was danach geschieht: Dein Rechner schreibt den Text auf und trägt ihn in die Daily Note von heute ein. Den Dialog darfst du schließen, es läuft weiter.",
-   "Die KI ordnet ein: Sie erkennt Aufgaben, Zusagen und Entscheidungen und legt sie beim passenden Projekt ab. Ohne KI bleibt der Text, wie du ihn gesprochen hast.",
-   "Aufträge sprechen: „Mach aus dem Gespräch ein Protokoll“ startet das Dokument von selbst.",
+  s: ["Einsprechen: Der Knopf steht auf jeder Seite oben rechts. Sag in einem Zug alles, was ansteht: eine Notiz, eine Aufgabe, einen Termin, einen Auftrag für ein Dokument oder einen Hinweis zu einem Projekt. „Fertig“ beendet die Aufnahme. „Lieber tippen“ öffnet ein Textfeld für denselben Weg.",
+   "Was danach geschieht: Dein Rechner schreibt den Text auf und trägt ihn wörtlich in die Daily Note von heute ein. Die KI macht daraus einzelne Vorschläge. Das Fenster darfst du schließen, offene Vorschläge stehen unter „Braucht dich“.",
+   "Vorschläge bestätigen: Jede Karte nennt Art und Projekt, beides kannst du ändern. Gespeichert wird nur, was du übernimmst: einzeln, alles auf einmal oder per Ansage wie „Alles übernehmen außer Raum“. Ein Dokument öffnet das Fenster „Dokument erstellen“. Steckt eine Frage an deine Daten im Diktat, führt „Antwort suchen“ zur Antwort.",
+   "Nichts zu entscheiden: Erkennt die KI nur eine allgemeine Notiz, bleibt alles in der Daily Note und wird dort geordnet. Ohne KI bleibt der Text, wie du ihn gesprochen hast.",
+   "Heute einsprechen: Der Knopf auf „Heute“ schreibt ohne Vorschläge direkt in die Daily Note. Die KI ordnet das Diktat dort ein und startet verlangte Dokumente von selbst, etwa „Mach aus dem Gespräch ein Protokoll“.",
+   "In jedem Programm: Strg+Alt+Leertaste startet die Aufnahme. Danach wählst du im Spickzettel das Ziel, zum Beispiel „Von der KI sortieren lassen“.",
    "Merk dir: Beginnt ein Satz mit „Merk dir“, wird daraus eine dauerhafte Regel für die KI.",
    "Festhalten: Strg+Alt+N öffnet ein kleines Feld für einen Gedanken, getippt oder gesprochen. Er landet mit Datum und Uhrzeit im Brain Dump, das ist der Sammelplatz in der Inbox. Strg+Enter speichert.",
    "In Feldern: Ein Mikrofon neben einem Textfeld schreibt das Gesprochene genau dorthin.",
@@ -7530,7 +7538,9 @@ function nav(a){ a = String(a || "");
  if(a.startsWith("note:")) return noteView(a.slice(5));
  if(a.startsWith("event:") || a.startsWith("doc:")){ const k = a.slice(a.indexOf(":") + 1); if(k.slice(0, 10) === TODAY){ SEL = k; SELPIN = true; return go("heute") } go("woche"); return ACT.weekEv(k) }
  if(a.startsWith("day:")) return go("woche");
- if(a === "rec" || a === "rec:daily") return recStart();
+ if(a === "rec") return smartRec();
+ if(a === "rec:daily") return recStart();
+ if(a.startsWith("dictation:")) return dcOpen(a.slice(10));
  if(a.startsWith("rec:nach:")){ const k = a.slice(9); return ACT.follow(k) }
  if(a === "refresh") return load(true);
  if(PAGES.some(p => p.id === a) || ["papierkorb", "einstellungen", "handbuch"].includes(a)) return go(a) }
@@ -7813,6 +7823,7 @@ function aktDich(){ const L = [], now = new Date(), nowS = TODAY + "T" + String(
  if(co && !gone[coK]) L.push({k: coK, c: co.denied ? "#e8590c" : "#0ea5e9", t: co.denied ? "Die Nextcloud lässt work/place dein Adressbuch nicht mehr lesen." : co.n === 1 ? "1 Vorschlag aus deinem Adressbuch" : `${co.n} Vorschläge aus deinem Adressbuch`, act: "page", arg: "kimport", l: co.denied ? "Neu verbinden" : "Ansehen"});
  const af = (S.aufr || {}).diff; if(af && !gone["af:" + af]) L.push({k: "af:" + af, c: "#7048e8", t: af === 1 ? "Bei 1 Aufgabe sagt die Notiz etwas anderes" : `Bei ${af} Aufgaben sagt die Notiz etwas anderes`, act: "pfLines", arg: "", l: "Ansehen"});
  const tm = (S.aufr || {}).match; if(tm && !gone["tm:" + TODAY]) L.push({k: "tm:" + TODAY, c: "#7048e8", t: tm === 1 ? "1 Vorschlag zu Aufgaben und Projekten" : `${tm} Vorschläge zu Aufgaben und Projekten`, act: "tmOpen", arg: "", l: "Ansehen"});
+ const dn = AKT.d && AKT.d.dictation; if(dn && !gone["dc:" + TODAY + dn]) L.push({k: "dc:" + TODAY + dn, c: "#7048e8", t: dn === 1 ? "1 Vorschlag aus einem Diktat" : `${dn} Vorschläge aus Diktaten`, act: "dcOpen", arg: "", l: "Ansehen"});
  const au = AKT.d && AKT.d.auth;
  const auD = au && (au.days === 0 ? "heute" : au.days === 1 ? "morgen" : "in " + au.days + " Tagen");
  if(au && au.key) L.unshift({k: "a:" + au.ends, c: "#e5483b", t: au.days < 0 ? "Der Zugangsschlüssel der KI ist älter als ein Jahr und muss erneuert werden." : `Der Zugangsschlüssel der KI läuft voraussichtlich ${auD} ab. Danach laufen Vorbereitungen und Routinen nicht mehr.`, act: "kiDauer", arg: "", l: "Schlüssel erneuern"});
