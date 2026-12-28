@@ -144,3 +144,16 @@ textarea { resize: vertical; min-height: 84px; }
 .kontakt .leer { padding: 12px 10px; }
 .name-link { font-size: inherit; padding: 6px 0; text-align: left; } .titel .name-link { font-weight: 600; padding: 0; }
 .fakten.erst { margin-top: 0; } .fakten.erst li:first-child { border-top: 0; }
+
+/* ab 2.19.0: Vorschläge mit Menü, Horizont */
+.vs .marke-klein { margin: 0 0 4px; }
+.zwei { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+a.knopf { display: inline-flex; align-items: center; text-decoration: none; }
+.knopf.an { border-color: var(--blau); color: var(--blau); background: var(--blau-hell); }
+.knopf.weg, .menue .weg { color: var(--rot); }
+.knopf.punkte { width: 48px; padding: 0; display: inline-flex; align-items: center; justify-content: center; gap: 4px; }
+.punkte i { width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
+.menue { margin-top: 10px; border: 1px solid var(--linie); border-radius: 12px; overflow: hidden; }
+.menue button { all: unset; box-sizing: border-box; display: block; width: 100%; min-height: 46px; padding: 12px 14px; font-size: 15px; font-weight: 500; cursor: pointer; }
+.menue button + button { border-top: 1px solid var(--linie); }
+.chip.an { border-color: var(--blau); color: var(--blau); background: var(--blau-hell); }

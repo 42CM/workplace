@@ -13,3 +13,4 @@ certifi>=2024.2.2
 icalendar>=7.0
 recurring-ical-events>=3.8
 olefile>=0.47
+keyring>=25.0

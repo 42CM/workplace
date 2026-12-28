@@ -72,6 +72,7 @@ import project_picture
 import release_notes
 import consistency
 import contacts_import
+import contacts_sync
 import contracts
 import controlling
 import conversation
@@ -85,6 +86,7 @@ import project_reports
 import note_findings
 import task_match
 import task_split
+import secret_store
 import secrets
 import social
 import mimetypes
@@ -137,6 +139,7 @@ APP_DEFAULTS = {
     "backup_max_gb": 0,             # Obergrenze für alle Sicherungen dieses Vaults zusammen, 0 = keine
     "mobil_on": False, "mobil_dir": "", "mobil_every": 5,
     "unterwegs_on": False, "unterwegs_url": "", "unterwegs_vorbereitung": True, "unterwegs_kontakte": True,     # Handy-App über die eigene Webadresse, Ende-zu-Ende verschlüsselt (unterwegs.py)
+    "contacts_sync": {},        # verbundenes Adressbuch: {"url", "user"}, leer = nicht verbunden. Das Passwort liegt im Schlüsselspeicher des Betriebssystems (secret_store.py)
     "linkedin_dir": "",      # Ordner mit dem LinkedIn-Datenexport (Connections.csv) für den Abgleich im Radar; nur gelesen     # Status und Eingang fürs Handy über einen Cloud-Ordner (mobil.py)
     "whisper_vocab": True,
     "open_with": "",            # "obsidian" oder "cockpit"; leer = Obsidian, wenn installiert
@@ -3422,6 +3425,7 @@ def aktiv_view(cfg):
             "vorschlaege": len(vs), "aha": sum(1 for v in vs if v.get("art") in ("chance", "vorlauf")),   # Logo: Aha-Moment
             "rec": REC.state, "mobil_at": _mob.get("took", ""),
             "regeln": _regeln_n(cfg), "regeln_rel": lernen.rel(), "claude": _claude.get("status"), "auth": auth_info(), "social": social.ablauf(DATA_DIR),
+            "contacts": contacts_notice(cfg),
             "now": now.isoformat(timespec="minutes")}
 
 
@@ -5329,11 +5333,19 @@ def vs_set(cfg, req):
         return _vs_set(cfg, req)
 
 
+def vs_task_text(v):
+    """Wortlaut der Aufgabe, wenn ein Vorschlag erst einmal nur als Aufgabe gespeichert wird."""
+    d = v.get("daten") or {}
+    if v["art"] in ("aufgabe", "chance", "vorlauf"):
+        return d.get("text") or v["titel"]
+    return "Vorschlag prüfen: %s%s%s" % (v["titel"], " (%s)" % v["beleg"][:160] if v.get("beleg") else "", " " + d["url"] if d.get("url") else "")
+
+
 def _vs_set(cfg, req):
     ids = [str(x) for x in req.get("ids") or []][:400]
     mode = str(req.get("mode") or "")
     daten = req.get("daten") if isinstance(req.get("daten"), dict) else {}
-    if mode not in ("ok", "no"):
+    if mode not in ("ok", "no", "task"):
         raise c.Conflict("Ungültige Angabe")
     L = {v["id"]: v for v in state_get().get("vorschlaege") or []}
     done, errs = [], []
@@ -5348,8 +5360,14 @@ def _vs_set(cfg, req):
             except Exception as ex:
                 errs.append(str(ex)[:120])
                 continue
+        if mode == "task":          # nicht übernehmen, sondern zum Prüfen vormerken
+            try:
+                radar_task(cfg, {"text": vs_task_text(v), "project": (v.get("daten") or {}).get("project") or ""})
+            except Exception as ex:
+                errs.append(str(ex)[:120])
+                continue
         done.append(i)
-    stat = "angenommen" if mode == "ok" else "abgelehnt"
+    stat = "abgelehnt" if mode == "no" else "angenommen"
 
     def put(st):
         for v in st.get("vorschlaege") or []:
@@ -5357,8 +5375,8 @@ def _vs_set(cfg, req):
                 v["status"] = stat
                 v["done"] = dt.datetime.now().isoformat(timespec="minutes")
     state_update(put)
-    if done and mode == "ok":
-        akt_log("%d %s übernommen" % (len(done), "Vorschlag" if len(done) == 1 else "Vorschläge"))
+    if done and mode != "no":
+        akt_log("%d %s %s" % (len(done), "Vorschlag" if len(done) == 1 else "Vorschläge", "übernommen" if mode == "ok" else "als Aufgabe gespeichert"))
         ui_refresh_soon()
     return {"ok": True, "n": len(done), "errors": errs}
 
@@ -6033,7 +6051,7 @@ def mobil_status(cfg):
 
 # ---------------------------------------------------------------- Unterwegs: Handy-App über die eigene Webadresse (ab 2.0.70)
 _uw = {"spiegel_at": 0.0, "kern": "", "eingang_at": 0.0, "fehler": "", "geholt": "", "hochgeladen": "", "geraete": [], "geprueft": "",
-       "koppeln": {}, "lock": threading.Lock()}
+       "koppeln": {}, "no_vault": set(), "lock": threading.Lock()}
 UW_ABLAGE = unterwegs.Ablage(DATA_DIR)
 _uw_ton = threading.Lock()
 
@@ -6096,6 +6114,9 @@ def uw_sync(url, token):
             mobil_log("Handy „%s“ gekoppelt" % (v.get("name") or "Handy"))
         elif v.get("gekoppelt") and k not in am_server:
             UW_ABLAGE.geraet_setzen(k, gekoppelt=False)
+    no_vault = {k for k, g in am_server.items() if g.get("tresor") is False}
+    if no_vault != _uw["no_vault"]:
+        _uw["no_vault"], _uw["kern"] = no_vault, ""      # gleich neu schicken: mit Schlüssel, solange der Tresor fehlt, danach ohne
     _uw["sync_at"] = time.time()
     _uw["geprueft"] = dt.datetime.now().isoformat(timespec="seconds")
     return am_server
@@ -6141,10 +6162,11 @@ def uw_spiegel(cfg, url, token, geraete, force=False):
     _uw["spiegel_at"] = time.time()
     if not force and kern == _uw["kern"] and time.time() - (_uw.get("spiegel_voll") or 0) < 600:
         return
-    roh = json.dumps(sp, ensure_ascii=False).encode("utf-8")
     for gid in geraete:
         key = UW_ABLAGE.schluessel(gid)
         if key:
+            # Ohne Tresor bekommt das Handy seinen eigenen Schlüssel im verschlüsselten Paket und legt den Tresor beim Entsperren selbst an
+            roh = json.dumps(dict(sp, device_key=unterwegs.b64u(key)) if gid in _uw["no_vault"] else sp, ensure_ascii=False).encode("utf-8")
             try:
                 unterwegs.aufruf(url, "pc_spiegel", {"geraet": gid, "paket": unterwegs.verschluesseln(key, "spiegel", gid, roh)}, token)
             except unterwegs.Fehler as ex:
@@ -6247,9 +6269,15 @@ def uw_verarbeiten(cfg, gid, pid, d):
             mobil_log("Nicht abgehakt, die Aufgabe hat sich inzwischen geändert: %s" % mobil._clean(d.get("text"), 60))
         return
     if typ == "vorschlag":
-        mode = "ok" if d.get("mode") == "ok" else "no"
+        mode = d.get("mode") if d.get("mode") in ("ok", "task") else "no"
+        v = next((x for x in state_get().get("vorschlaege") or [] if x["id"] == str(d.get("id") or "")), None)
         r = vs_set(cfg, {"ids": [str(d.get("id") or "")], "mode": mode})
-        mobil_log(("Vorschlag übernommen (vom Handy)" if mode == "ok" else "Vorschlag abgelehnt (vom Handy)") if r.get("n") else "Vorschlag war schon erledigt")
+        was = {"ok": "Vorschlag übernommen", "task": "Vorschlag als Aufgabe gespeichert", "no": "Vorschlag verworfen"}[mode]
+        mobil_log("%s: %s" % (was if r.get("n") else "Vorschlag nicht übernommen (%s)" % (r.get("errors") or ["schon erledigt"])[0], mobil._clean((v or {}).get("titel") or "", 60)))
+        _uw["kern"] = ""
+        return
+    if typ in ("news", "event"):
+        uw_horizon(cfg, d)
         return
     if typ == "vorbereiten":
         e = d.get("termin") or {}
@@ -6258,6 +6286,35 @@ def uw_verarbeiten(cfg, gid, pid, d):
         state_update(lambda st: st.get("prep_fail", {}).pop(ev_key(e), None))
         enqueue("prep", {"event": {k: e.get(k) for k in ("start", "end", "title", "loc", "project", "persons", "kunde")}, "renew": False}, front=True)
         mobil_log("Vorbereitung beauftragt: %s" % mobil._clean(e.get("title"), 60))
+
+
+def uw_horizon(cfg, d):
+    """News und Events vom Handy: Das Handy nennt nur die Kennung, alles andere steht im eigenen Bestand."""
+    data = ui_get() or {}
+    if d["typ"] == "news":
+        n = next((x for x in data.get("newsAll") or [] if unterwegs.news_ref(x) == d["ref"]), None)
+        if not n:
+            raise c.Conflict("Die Meldung „%s“ steht nicht mehr in deinen News" % d.get("titel", ""))
+        if d["op"] == "task":
+            radar_task(cfg, {"text": ("Meldung prüfen: %s %s" % (n["title"], n.get("link") or "")).strip()})
+            mobil_log("Aufgabe aus einer Meldung angelegt: " + mobil._clean(n["title"], 60))
+        else:
+            c.news_keep(Path(cfg["vault_path"]), {"title": n["title"], "source": n.get("via") or n.get("source") or "", "date": n.get("date"), "link": n.get("link") or ""})
+            mobil_log("Meldung in der Inbox gemerkt: " + mobil._clean(n["title"], 60))
+    else:
+        e = next((x for x in data.get("evAll") or [] if unterwegs.event_ref(x) == d["ref"]), None)
+        if not e:
+            raise c.Conflict("„%s“ steht nicht mehr in deinen Events" % d.get("titel", ""))
+        if d["op"] == "task":
+            tag = lambda iso: "%s.%s.%s" % (iso[8:10], iso[5:7], iso[:4])
+            wann = "" if e.get("open") else " am " + tag(e["von"])
+            radar_task(cfg, {"text": "Veranstaltung prüfen: %s%s%s" % (e["title"], wann, " (%s)" % e["ort"] if e.get("ort") else "")})
+            mobil_log("Aufgabe zu einer Veranstaltung angelegt: " + mobil._clean(e["title"], 60))
+        else:
+            event_act(cfg, {"op": "status", "id": e["id"], "status": d["status"]} if e.get("id") else {"op": "status", "event": e, "status": d["status"]})
+            wort = {"interessant": "Interessant", "dabei": "Dabei", "nein": "Ausgeblendet", "": "Status entfernt"}[d["status"]]
+            mobil_log("%s: %s" % (wort, mobil._clean(e["title"], 70)))
+    _uw["kern"] = ""
 
 
 def uw_karte(d):
@@ -6408,7 +6465,7 @@ def uw_status(cfg, pruefen=False):
             am_server = uw_sync(A["unterwegs_url"], UW_ABLAGE.token())
             out["server"] = {"ok": True}
             _uw["fehler"] = ""
-            out["geraete"] = [dict(g, gekoppelt=g["id"] in am_server, wartet=(am_server.get(g["id"]) or {}).get("wartet", 0)) for g in out["geraete"]]
+            out["geraete"] = [dict(g, gekoppelt=g["id"] in am_server, wartet=(am_server.get(g["id"]) or {}).get("wartet", 0), tresor=(am_server.get(g["id"]) or {}).get("tresor")) for g in out["geraete"]]
         except unterwegs.Fehler as ex:
             out["server"] = {"ok": False, "fehler": str(ex)}
     return out
@@ -6990,6 +7047,7 @@ def contacts_apply(cfg, req):
     no = [str(x) for x in req.get("no") or []][:contacts_import.MAX_CARDS]
     res = workplace.kern_write(vault, cfg, lambda k: contacts_import.apply(k, cards, take, no, _contacts_me(cfg)), "Kontakte aus dem Adressbuch")
     _contacts.update(token="", cards=[], name="")
+    contacts_recount(cfg)
     if res["new"] or res["more"]:
         log_protocol("Cockpit: Kontakte aus dem Adressbuch übernommen (%d neu, %d ergänzt)" % (len(res["new"]), len(res["more"])))
     ui_get(force=True)                          # Kontakte, Suche und Projekte zeigen den neuen Stand sofort
@@ -6999,8 +7057,159 @@ def contacts_apply(cfg, req):
 def contacts_undo(cfg, req):
     log = [int(x) for x in req.get("log") or [] if isinstance(x, int)][:100000]
     res = workplace.kern_write(_contacts_db(cfg), cfg, lambda k: {"ok": True, "left": contacts_import.undo(k, log)}, "Kontakte-Import zurückgenommen")
+    contacts_recount(cfg)
     ui_get(force=True)
     return res
+
+
+# Abgleich mit dem Adressbuch einer Nextcloud (contacts_sync.py): liest nur, das Ergebnis sind Vorschläge auf der Seite „Kontakte importieren“.
+# Die gelesenen Karten bleiben im Arbeitsspeicher, nach einem Neustart liest work/place neu.
+CONTACTS_EVERY, CONTACTS_RETRY, CONTACTS_LOGIN = 3600, 900, 1200        # Sekunden, die Nextcloud lässt für die Anmeldung 20 Minuten Zeit
+_cs = {"cards": None, "state": None, "tried": 0.0, "at": "", "error": "", "denied": False, "n": 0, "private": 0, "flow": None, "login_error": ""}
+_cs_lock = threading.Lock()
+
+
+def _cs_account(cfg):
+    a = cfg["app"].get("contacts_sync")
+    return (a["url"], a["user"]) if isinstance(a, dict) and a.get("url") and a.get("user") else None
+
+
+def _cs_reset():
+    _cs.update(cards=None, state=None, tried=0.0, at="", error="", denied=False, n=0, private=0)
+
+
+def contacts_recount(cfg):
+    """Wie viele Vorschläge offen sind. Personen ohne Organisation zählen getrennt, weil es oft private Kontakte sind."""
+    cards = _cs["cards"]
+    if cards is None or not _cs_account(cfg):
+        return
+    items = [i for i in workplace.kern_read(_contacts_db(cfg), lambda k: contacts_import.look(k, cards, _contacts_me(cfg)))["items"] if not i["no"]]
+    private = sum(1 for i in items if i["group"] == "private")
+    _cs.update(n=len(items) - private, private=private)
+
+
+def contacts_fetch(cfg):
+    """Das Adressbuch lesen und vergleichen. Fehler stehen danach im Status, work/place versucht es später wieder."""
+    with _cs_lock:
+        account = _cs_account(cfg)
+        if not account:
+            return
+        _cs["tried"] = time.time()
+        try:
+            password = secret_store.get("Nextcloud", "%s %s" % account)
+            if not password:
+                raise contacts_sync.SyncError("Auf diesem Rechner fehlt die Anmeldung bei der Nextcloud. Bitte neu verbinden.", True)
+            state, cards = contacts_sync.fetch(*account, password, _cs["state"])
+            if _cs_account(load_cfg()) != account:              # inzwischen getrennt
+                return
+            _cs["state"] = state
+            if cards is not None:
+                _cs["cards"] = cards
+            contacts_recount(cfg)
+            _cs.update(at=dt.datetime.now().isoformat(timespec="seconds"), error="", denied=False)
+        except (contacts_sync.SyncError, secret_store.Unavailable, c.Conflict) as ex:
+            _cs.update(error=str(ex), denied=getattr(ex, "denied", False))
+
+
+def tick_contacts(cfg):
+    if cfg.get("beispiel") or not _cs_account(cfg) or _cs["denied"] or _cs_lock.locked():       # nach einer Absage nicht weiter anfragen, sonst sperrt die Nextcloud den Rechner
+        return
+    if time.time() - _cs["tried"] >= (CONTACTS_RETRY if _cs["error"] else CONTACTS_EVERY):
+        threading.Thread(target=contacts_fetch, args=(cfg,), daemon=True).start()
+
+
+def contacts_notice(cfg):
+    """Für „Braucht dich“: offene Vorschläge und eine abgelaufene Anmeldung."""
+    return {"n": _cs["n"], "denied": _cs["denied"]} if _cs_account(cfg) and (_cs["n"] or _cs["denied"]) else None
+
+
+def contacts_status(cfg):
+    a = _cs_account(cfg)
+    return {"on": bool(a), "server": a[0] if a else "", "user": a[1] if a else "", "at": _cs["at"], "error": _cs["error"], "denied": _cs["denied"], "n": _cs["n"], "private": _cs["private"],
+            "busy": bool(a) and _cs_lock.locked(), "login": _cs["flow"]["login"] if _cs["flow"] else "", "login_error": _cs["login_error"]}
+
+
+def _contacts_wait(flow):
+    """Wartet, bis die Anmeldung im Browser bestätigt ist. Eine neue Anmeldung oder „Abbrechen“ beendet das Warten."""
+    end, error = time.time() + CONTACTS_LOGIN, "Die Anmeldung wurde nicht bestätigt. Bitte noch einmal verbinden."
+    while _cs["flow"] is flow and time.time() < end:
+        time.sleep(2)
+        if _cs["flow"] is not flow:
+            return
+        try:
+            got = contacts_sync.poll(flow)
+        except contacts_sync.SyncError as ex:
+            if time.time() + 60 < end and "nicht erreichbar" in str(ex):        # kurze Unterbrechung
+                continue
+            error = str(ex)
+            break
+        if not got:
+            continue
+        server, user, password = got
+        if _cs["flow"] is not flow:             # zu spät: das Passwort wird nicht gebraucht
+            contacts_sync.revoke(server, user, password)
+            return
+        try:
+            contacts_disconnect(load_cfg())             # die bisherige Verbindung endet erst, wenn die neue steht
+            secret_store.put("Nextcloud", "%s %s" % (server, user), password)
+            save_cfg_patch({"contacts_sync": {"url": server, "user": user}})
+        except (secret_store.Unavailable, OSError) as ex:
+            contacts_sync.revoke(server, user, password)
+            error = str(ex)
+            break
+        _cs.update(flow=None, login_error="")
+        log_protocol("Cockpit: Adressbuch der Nextcloud verbunden, work/place liest nur")
+        return contacts_fetch(load_cfg())
+    if _cs["flow"] is flow:
+        _cs.update(flow=None, login_error=error)
+
+
+def contacts_disconnect(cfg):
+    """Trennen: Das Passwort wird in der Nextcloud und auf diesem Rechner gelöscht. Übernommene Kontakte bleiben."""
+    a, revoked = _cs_account(cfg), True
+    if a:
+        name = "%s %s" % a
+        try:
+            password = secret_store.get("Nextcloud", name)
+            revoked = bool(password) and contacts_sync.revoke(*a, password)
+            secret_store.remove("Nextcloud", name)
+        except secret_store.Unavailable:
+            revoked = False
+        save_cfg_patch({"contacts_sync": {}})
+        log_protocol("Cockpit: Adressbuch der Nextcloud getrennt")
+    _cs_reset()
+    return revoked
+
+
+def contacts_connection(cfg, req):
+    """op: status, connect (address), cancel, now, open (Vorschläge ansehen), disconnect."""
+    op, more = req.get("op"), {}
+    try:
+        if op == "connect":
+            _contacts_db(cfg)
+            if cfg.get("beispiel"):
+                raise c.Conflict("Im Beispiel gibt es keine Verbindung. Wechsle zuerst in deinen eigenen Arbeitsbereich.")
+            flow = contacts_sync.start(req.get("address"))
+            _cs.update(flow=flow, login_error="")
+            threading.Thread(target=_contacts_wait, args=(flow,), daemon=True).start()
+            open_url(flow["login"])
+        elif op == "cancel":
+            _cs.update(flow=None, login_error="")
+        elif op == "now":
+            _cs["denied"] = False
+            contacts_fetch(cfg)
+        elif op == "disconnect":
+            more = {"revoked": contacts_disconnect(cfg)}
+        elif op == "open":
+            vault, cards = _contacts_db(cfg), _cs["cards"]
+            if cards is None or not _cs_account(cfg):
+                raise c.Conflict("Das Adressbuch ist noch nicht gelesen. Bitte zuerst „Jetzt abgleichen“ wählen.")
+            res = workplace.kern_read(vault, lambda k: contacts_import.look(k, cards, _contacts_me(cfg)))
+            _contacts.update(token=secrets.token_hex(12), cards=cards, name="Nextcloud", at=time.time())
+            return dict(res, token=_contacts["token"], file=_contacts["name"])
+    except (contacts_sync.SyncError, secret_store.Unavailable) as ex:
+        raise c.Conflict(str(ex))
+    return dict(contacts_status(load_cfg()), **more)
 
 
 def kern_status(cfg):
@@ -7727,6 +7936,7 @@ def scheduler():
                          lambda: tick_pruefung(cfg, now),            # immer vor der Sicherung
                          lambda: not cfg.get("beispiel") and backup_due(cfg, now) and backup_start(cfg),
                          lambda: tick_mobil(cfg, data, now),
+                         lambda: tick_contacts(cfg),
                          lambda: tick_vorschlaege(cfg, now),
                          lambda: tick_update(cfg, data, now),
                          lambda: tick_client_templates(cfg, now),
@@ -9226,7 +9436,7 @@ def settings_save(req):
     A = cfg["app"]
     patch, root = {}, {}
     for k, v in (req.get("app") or {}).items():
-        if k not in APP_DEFAULTS or k in ("routines", "workspaces"):
+        if k not in APP_DEFAULTS or k in ("routines", "workspaces", "contacts_sync"):
             continue
         dv = APP_DEFAULTS[k]
         if isinstance(dv, bool):
@@ -9974,6 +10184,8 @@ class Handler(c.Handler):
                 return ok(contacts_read(load_cfg(), req))
             if path == "/api/v3/contacts/apply":
                 return ok(contacts_apply(load_cfg(), req))
+            if path == "/api/v3/contacts/sync":
+                return ok(contacts_connection(load_cfg(), req))
             if path == "/api/v3/contacts/undo":
                 return ok(contacts_undo(load_cfg(), req))
             if path == "/api/v3/kern/adopt":

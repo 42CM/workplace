@@ -309,7 +309,7 @@ TXT = {
             ("woche", "Kalender mit Plan", "Eine oder vier Wochen als Zeitraster. Große Termine bekommen eingeplante Vorbereitungszeit, Lücken werden zu Vorschlägen.",
              ["Outlook- oder ICS-Kalender", "Vorbereitung großer Termine im Blick", "Energiekurve des Tages"]),
             ("kontakte", "Kontakte mit Gedächtnis", "Jede Person steht einmal in der Datenbank und gehört zu so vielen Kunden und Organisationen, wie es passt. Frühere Arbeitgeber bleiben mit Zeitraum sichtbar. Dazu Projekte, Zusagen, Gespräche und Daily Notes. Die KI sucht fehlende Angaben auf öffentlichen Internetseiten und schlägt sie mit Quelle vor. Du übernimmst, änderst oder verwirfst.",
-             ["Adressbuch aus Smartphone oder Mailprogramm per Datei übernehmen, ohne Doppelte", "Listen von A bis Z, mit Filter, Gruppen und Sortierung", "Vorschläge ab dem ersten Buchstaben", "Beliebig viele Personen einem Projekt zuordnen, auch per Sprache", "Doppelte Personen zusammenführen, mit Rückgängig", "Landkarte: ein Klick auf ein Bundesland zeigt deine Organisationen dort"]),
+             ["Adressbuch aus der eigenen Cloud automatisch abgleichen oder per Datei übernehmen, ohne Doppelte", "Listen von A bis Z, mit Filter, Gruppen und Sortierung", "Vorschläge ab dem ersten Buchstaben", "Beliebig viele Personen einem Projekt zuordnen, auch per Sprache", "Doppelte Personen zusammenführen, mit Rückgängig", "Landkarte: ein Klick auf ein Bundesland zeigt deine Organisationen dort"]),
             ("radar", "Radar mit fünf Blickwinkeln", "Beziehungen, Kunden, Markt und Themen, Umfeld und Social Media. Jede Übersicht zeigt ein Bild und darunter Hinweise in Ampelfarben: Rot handeln, Gelb im Blick behalten, Grün läuft gut.",
              ["„Frag das Radar“: jede Frage per Sprache, die KI wählt das passende Bild", "Kunden als Matrix aus Gewicht und Wärme", "Auswertungen merken und mit neuen Zahlen wiederholen"]),
             ("werk", "Dokumente mit Claude", "Präsentationen, Konzepte, Angebote und Protokolle. Du sagst, was entstehen soll, work/place sammelt die passenden Notizen und Vorlagen.",
@@ -360,7 +360,7 @@ TXT = {
   "sign_states": ["Bereit", "Hört zu", "KI arbeitet", "Bereitet vor", "Gespeichert", "Neuer Hinweis", "Aha-Moment", "Diktat vom Handy", "Pause", "Ohne Verbindung"],
   "fx_other_h": "Außerdem", "fx_other": [("Zweisprachig", "Deutsch und Englisch, wählbar im Assistenten oder in den Einstellungen. Claude antwortet in der gewählten Sprache."),
                                            ("Acht Design-Sets", "Vom klaren Standard bis Comic, mit Hell und Dunkel und eigener Bildsprache je Darstellung. Hintergrund und Hauptfarbe wählst du für jedes Set selbst."),
-                                           ("Handy-App", "Einsprechen, dein Tag, Termine, Projekte und Kunden auf dem Handy, Ende-zu-Ende verschlüsselt über deine eigene Webadresse. Einmal koppeln, danach entsperrst du mit Gesichtserkennung oder Fingerabdruck."),
+                                           ("Handy-App", "Einsprechen, dein Tag, Termine, Projekte, Kunden, News und Events auf dem Handy, Ende-zu-Ende verschlüsselt über deine eigene Webadresse. Einmal koppeln, danach entsperrst du mit Gesichtserkennung oder Fingerabdruck."),
                                            ("Schnell gefunden", "Eine Nummer wie A-12 oder P-3 im Suchfeld öffnet die Aufgabe oder das Projekt. Das Handbuch hat ein eigenes Suchfeld."),
                                            ("Mit der Tastatur bedienbar", "Dialoge und Menüs lassen sich ohne Maus bedienen. Der gewählte Knopf ist deutlich markiert."),
                                            ("Eine Datenbank für alles", "Aufgaben, Zusagen, Termine, Projekte, Personen und Organisationen haben je eine feste Nummer. Was du auf einer Seite änderst, steht sofort auf allen anderen. Neue Aufgaben aus Notizen kommen von selbst dazu. Für Aufgaben ohne Projekt schlägt work/place das passende vor, mögliche Doppelte legst du mit einem Klick zusammen. Ein Termin behält Projekt, Teilnehmende und Notiz auch nach dem Verschieben. Jeden Tag prüft work/place, ob alles zusammenpasst, und bietet Reparaturen per Klick an."),
@@ -456,7 +456,7 @@ TXT = {
             ("woche", "Calendar with a plan", "One or four weeks as a time grid. Big meetings get planned preparation time, gaps turn into suggestions.",
              ["Outlook or ICS calendar", "Preparation for big meetings in view", "Energy curve of the day"]),
             ("kontakte", "Contacts with memory", "Each person is in the database once and belongs to as many clients and organisations as needed. Previous employers stay visible with their period. Plus projects, commitments, conversations and daily notes. The AI looks for missing details on public web pages and suggests them with their source. You accept, edit or reject.",
-             ["Take over your address book from smartphone or mail program as a file, without duplicates", "Lists from A to Z, with filters, groups and sorting", "Suggestions from the first letter", "Assign any number of people to a project, also by voice", "Merge duplicate people, with undo", "Map: click a state to see your organisations there"]),
+             ["Sync the address book from your own cloud automatically or take it over as a file, without duplicates", "Lists from A to Z, with filters, groups and sorting", "Suggestions from the first letter", "Assign any number of people to a project, also by voice", "Merge duplicate people, with undo", "Map: click a state to see your organisations there"]),
             ("radar", "Radar with five perspectives", "Relationships, clients, market and topics, surroundings and social media. Each view shows a picture with hints in traffic-light colours below: red means act, yellow keep an eye on it, green is going well.",
              ["“Ask the radar”: any question by voice, the AI picks the right chart", "Clients as a matrix of weight and warmth", "Save analyses and rerun them with fresh numbers"]),
             ("werk", "Documents with Claude", "Presentations, concepts, offers and minutes. You say what you need, work/place gathers the right notes and templates.",
@@ -506,7 +506,7 @@ TXT = {
   "sign_states": ["Ready", "Listening", "AI at work", "Preparing", "Saved", "New hint", "Aha moment", "Dictation from phone", "Paused", "Offline"],
   "fx_other_h": "Also", "fx_other": [("Bilingual", "English and German, chosen in the assistant or in the settings. Claude answers in the chosen language."),
                                        ("Eight design sets", "From the clear standard to comic, with light and dark and its own pictograms per look. You choose background and main colour for each set."),
-                                       ("Phone app", "Dictate, see your day, meetings, projects and clients on your phone, end-to-end encrypted via your own web address. Pair once, then unlock with face recognition or fingerprint."),
+                                       ("Phone app", "Dictate, see your day, meetings, projects, clients, news and events on your phone, end-to-end encrypted via your own web address. Pair once, then unlock with face recognition or fingerprint."),
                                        ("Found quickly", "A number such as A-12 or P-3 in the search field opens the task or project. The manual has its own search field."),
                                        ("Works with the keyboard", "Dialogs and menus can be used without a mouse. The selected button is clearly marked."),
                                        ("One database for everything", "Tasks, commitments, appointments, projects, people and organisations each have a fixed number. What you change on one page shows on all others at once. New tasks from notes are added on their own. For tasks without a project work/place suggests the right one, and you merge possible duplicates with one click. An appointment keeps its project, participants and note even after it is moved. Every day work/place checks that everything fits together and offers repairs with one click."),
@@ -1328,6 +1328,8 @@ CHG_NEUTRAL = [
     ("LinkedIn, Mastodon und Bluesky lassen sich", "Drei soziale Netzwerke lassen sich"), ("mit zu LinkedIn, Mastodon und Bluesky", "mit in die verbundenen Netzwerke"), (" X wird nicht unterstützt.", ""),
     ("Hinweis zu LinkedIn:** Die Verbindung geht nicht direkt mit dem privaten LinkedIn-Konto, sondern nur über eine selbst angelegte App bei LinkedIn Developers.", "Hinweis zum beruflichen Netzwerk:** Die Verbindung braucht eine selbst angelegte App im Entwicklerbereich des Netzwerks, das private Konto allein genügt nicht."),
     ("in Obsidian", "im Vault"), ("LinkedIn-Impressionen je Woche aus der Excel-Statistik", "Impressionen je Woche aus der Statistik-Tabelle"),
+    ("gleicht dein Adressbuch in der Nextcloud ab", "gleicht das Adressbuch in deiner eigenen Cloud ab"), ("die Adresse deiner Nextcloud ein", "die Adresse deiner Cloud ein"), ("löscht es dort und in der Nextcloud", "löscht es dort und in deiner Cloud"),
+    ("**iPhone:** Trägst du die Nextcloud auf dem iPhone als Account", "**Smartphone:** Trägst du deine Cloud auf dem Smartphone als Account"),
     ("Endet die LinkedIn-Anmeldung bald", "Endet eine Anmeldung bald"),
     ("an einen neuen LinkedIn-Export, weil LinkedIn keine Schnittstelle anbietet", "an einen neuen Datenexport aus deinem beruflichen Netzwerk, weil es dafür keine Schnittstelle gibt"),
     ("LinkedIn-Datenexport", "Datenexport aus dem beruflichen Netzwerk"), ("LinkedIn-Export", "Netzwerk-Export"),
@@ -1338,6 +1340,8 @@ CHG_WARN = re.compile(r"\b(Obsidian|Anthropic|LinkedIn|Nextcloud|Outlook|PowerPo
 
 
 CHG_EN = [("address book of your iPhone or Outlook", "address book of your smartphone or mail program"), ("(.vcf) from the iPhone and CSV files from Outlook", "(.vcf) from the smartphone and CSV files from the mail program"),
+          ("syncs with your address book in Nextcloud", "syncs with the address book in your own cloud"), ("the address of your Nextcloud", "the address of your cloud"), ("deletes it there and in Nextcloud", "deletes it there and in your cloud"),
+          ("**iPhone:** If you add your Nextcloud to the iPhone as an account", "**Smartphone:** If you add your cloud to the smartphone as an account"),
           ("as a Word file", "as a text document"), ("as Word", "as a text document"), ("in Obsidian", "in the vault")]
 
 

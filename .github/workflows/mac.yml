@@ -55,12 +55,12 @@ jobs:
           ! grep -E "Traceback|ImportError|NameError|AttributeError|TypeError" "$D/logs/app.log"
       - name: Pakete laden (Diktat, Fenster)
         run: |
-          "$HOME/Applications/Workplace.app/Contents/Resources/venv/bin/python3" -c "import webview, sounddevice, faster_whisper, AppKit, pypdfium2, icalendar, recurring_ical_events, olefile; print('Pakete ok', webview.__version__ if hasattr(webview, '__version__') else '')"
+          "$HOME/Applications/Workplace.app/Contents/Resources/venv/bin/python3" -c "import webview, sounddevice, faster_whisper, AppKit, pypdfium2, icalendar, recurring_ical_events, olefile, keyring; print('Pakete ok', webview.__version__ if hasattr(webview, '__version__') else '')"
       - name: Sprechertrennung nachladen und vier Stimmen erkennen
         run: '"$HOME/Applications/Workplace.app/Contents/Resources/venv/bin/python3" werkzeuge/tests/speakertest.py'
       - name: Inbox mit echten Dateien
         run: |
-          python3 -m pip install -q --disable-pip-version-check numpy Pillow pypdfium2 cryptography segno python-pptx python-docx icalendar recurring-ical-events olefile av
+          python3 -m pip install -q --disable-pip-version-check numpy Pillow pypdfium2 cryptography segno python-pptx python-docx icalendar recurring-ical-events olefile av keyring
           python3 werkzeuge/tests/modeltest.py
           python3 werkzeuge/tests/flowtest.py
           python3 werkzeuge/tests/billingtest.py
@@ -70,6 +70,7 @@ jobs:
           python3 werkzeuge/tests/calendartest.py
           python3 werkzeuge/tests/mailtest.py
           python3 werkzeuge/tests/contactstest.py
+          python3 werkzeuge/tests/contactssynctest.py
           python3 werkzeuge/tests/conversationtest.py
           python3 werkzeuge/tests/filestest.py
           python3 werkzeuge/tests/teststand.py /tmp/inbox --port 8802 >/tmp/inbox.log 2>&1 &

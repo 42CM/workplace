@@ -10,7 +10,7 @@ const ref = n => ({path: "Beispiel.md", line: n, raw: ""});
 const abst = T("a", "18T10:30", "18T11:30", "Abstimmung Datenplattform", "Muster Logistik GmbH", {
   vorbereitet: true, projekt: "Datenplattform", personen: ["Anna Weber", "Jan Hofmann"], punkte: ["Struktur des Datenkatalogs freigeben", "Zeitplan bis zur Vorstandssitzung"]});
 const SPIEGEL = {
-  v: 1, stand: "2026-12-18T10:25:00", vorname: "Alex", naechstes: abst,
+  v: 4, stand: "2026-12-18T10:25:00", vorname: "Alex", naechstes: abst,
   tage: [{datum: "2026-12-18", termine: [T("w", "18T09:00", "18T09:30", "Wochenplanung", ""), abst, T("t", "18T16:00", "18T16:30", "Telefonat Rahmenvertrag", "Beispiel Maschinenbau AG")]}],
   aufgaben: [{text: "Zahlen von Tom Schulz einarbeiten", projekt: "Rahmenvertrag", ref: ref(1)}],
   kunden: [
@@ -25,6 +25,14 @@ const SPIEGEL = {
     ["Anna Weber", "Leitung Digitalisierung", "Muster Logistik GmbH"], ["Jan Hofmann", "IT-Leitung", "Muster Logistik GmbH"], ["Lea Kraus", "Einkauf", "Beispiel Maschinenbau AG"],
     ["Petra Lang", "Geschäftsführung", "Probe Handel KG"], ["Tom Schulz", "Vertrieb", "Beispiel Maschinenbau AG"]
   ].map(([name, funktion, org]) => ({name, funktion, orgs: [org], tel: "000 000", mail: "kontakt@example.org", zuletzt: "2026-12-17", projekte: [], zusagen: []})),
+  horizont: {tage: 14, news_mehr: 0, events_mehr: 0,
+    news: [
+      ["18", "Neue Förderung für digitale Lieferketten im Mittelstand", "Wirtschaft Beispielland", ["Muster Logistik GmbH"], ["Förderung"]],
+      ["17", "Einheitliche Produktdaten: Was sich 2027 im Handel ändert", "Handelsmagazin Musterstadt", ["Probe Handel KG"], ["Daten"]],
+      ["16", "Maschinenbau setzt stärker auf Wartung aus der Ferne", "Technik Beispiel", ["Beispiel Maschinenbau AG"], ["Digitalisierung"]],
+      ["15", "Leitfaden zu Datenkatalogen in Unternehmen erschienen", "Verband Beispiel", [], ["Daten"]],
+      ["13", "Fachkräfte: Studie zu Weiterbildung in kleinen Betrieben", "Wirtschaft Beispielland", [], ["Weiterbildung"]]
+    ].map(([t, titel, quelle, kunden, themen], i) => ({id: "n" + i, datum: "2026-12-" + t, titel, quelle, kunden, themen, text: "Kurztext zur Meldung.", link: "https://www.example.org/" + i})), events: []},
   fristen: [], vorschlaege: [], wichtig: [], laeuft: [], fertig: [], log: []
 };
 (async () => {
@@ -53,7 +61,7 @@ const SPIEGEL = {
   }, SPIEGEL);
   await p.reload();
   const bild = {};
-  for (const tab of ["heute", "kunden", "projekte", "personen"]) {
+  for (const tab of ["heute", "kunden", "projekte", "personen", "horizont"]) {
     await p.click(`[data-tab=${tab === "personen" ? "kunden" : tab}]`);
     if (tab === "personen") await p.click("[data-kt=personen]");
     await p.waitForTimeout(300);

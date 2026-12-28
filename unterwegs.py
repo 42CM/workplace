@@ -2,7 +2,7 @@
 
 Aufbau
 - Auf dem Webspace liegen die Handy-App (Ordner „unterwegs/“ im Programm) und ein kleines PHP-Skript als Briefkasten.
-- Workplace verschlüsselt eine knappe Tagesansicht (nächster Termin, Termine, Aufgaben, Vorschläge) je Handy mit
+- Workplace verschlüsselt eine knappe Tagesansicht (nächster Termin, Termine, Aufgaben, Vorschläge, News und Events) je Handy mit
   dessen eigenem Schlüssel und legt sie in den Briefkasten. Diktate, Häkchen und Antworten vom Handy kommen
   verschlüsselt zurück und werden hier entschlüsselt und verarbeitet.
 - Der Webspace sieht nur unlesbare Pakete. Schlüssel liegen nur hier (Datei unterwegs.json im Datenordner) und
@@ -29,7 +29,7 @@ import urllib.request
 import zipfile
 from pathlib import Path
 
-V = 3      # 2: Woche, Termin-Details, Projekte, Kunden, Tageshinweis (ab 2.0.75); 3: Personen (ab 2.0.90)
+V = 4      # 2: Woche, Termin-Details, Projekte, Kunden, Tageshinweis (ab 2.0.75); 3: Personen (ab 2.0.90); 4: Vorschläge mit Art, Horizont (ab 2.19.0)
 AAD = "workplace-unterwegs/v1/"
 ALPHA = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"      # 32 Zeichen, ohne 0/O und 1/I
 PBKDF2_ITER = 210_000
@@ -462,6 +462,53 @@ def _hinweis(h, today):
             "proj": _kurz(h.get("proj"), 60), "erledigt": h.get("done") or ""}
 
 
+NEWS_DAYS, EVENT_DAYS, NEWS_MAX, EVENT_MAX = 14, 60, 100, 60      # Horizont fürs Handy: ein Ausschnitt, alles steht am PC
+
+
+def _http(u):
+    return str(u or "") if re.match(r"https?://[^\s]+$", str(u or "")) and len(str(u)) <= 600 else ""
+
+
+def news_ref(n):
+    """Kennung einer Meldung. Das Handy schickt nur sie zurück, die Angaben liest der PC aus seinem eigenen Bestand."""
+    return hashlib.sha1(("%s|%s" % (n.get("link") or "", n.get("title") or "")).encode("utf-8")).hexdigest()[:14]
+
+
+def event_ref(e):
+    """Kennung einer Veranstaltung. Bleibt gleich, wenn ein Eintrag aus einem Kalender-Feed durch seinen Status eine Nummer bekommt."""
+    return hashlib.sha1(("%s|%s|%s" % (e.get("link") or "", e.get("von") or "", e.get("title") or "")).encode("utf-8")).hexdigest()[:14]
+
+
+def _suggestions(items, news):
+    """Offene Vorschläge mit ihrer Art, damit auf dem Handy steht, was ein Tipp auslöst. Kontaktangaben zuletzt, davon gibt es oft viele."""
+    texts = {n["link"]: n.get("summary") for n in news or [] if n.get("link")}
+    out = []
+    for v in sorted((x for x in items or [] if x.get("status") == "offen"), key=lambda x: x.get("art") == "angabe")[:5]:
+        d = v.get("daten") if isinstance(v.get("daten"), dict) else {}
+        link = v.get("key") if v.get("art") == "chance" else d.get("url") or d.get("quelle")
+        out.append({"id": v["id"], "titel": _kurz(v.get("titel"), 160), "beleg": _kurz(v.get("beleg"), 400), "art": v.get("art") or "", "typ": _kurz(d.get("typ"), 20),
+                    "text": _kurz(d.get("text") or d.get("regel"), 240), "worum": _kurz(texts.get(v.get("key")), 300), "quelle": _kurz(v.get("quelle"), 120), "link": _http(link)})
+    return out
+
+
+def _horizon(data, now):
+    """Meldungen der letzten zwei Wochen und Veranstaltungen der nächsten zwei Monate. Ausgeblendete Veranstaltungen fehlen wie am PC."""
+    names = data.get("newsNames") or {}
+    since, today = (now.date() - dt.timedelta(days=NEWS_DAYS)).isoformat(), now.date().isoformat()
+    until = (now.date() + dt.timedelta(days=EVENT_DAYS)).isoformat()
+    news = sorted((n for n in data.get("newsAll") or [] if n.get("title") and str(n.get("date") or "")[:10] >= since), key=lambda n: str(n["date"]), reverse=True)
+    evs = sorted((e for e in data.get("evAll") or [] if e.get("title") and e.get("von") and e.get("status") != "nein"
+                  and str(e.get("bis") or e["von"]) >= today and str(e["von"]) <= until), key=lambda e: str(e["von"]))
+    return {"tage": NEWS_DAYS, "news_mehr": max(0, len(news) - NEWS_MAX), "events_mehr": max(0, len(evs) - EVENT_MAX),
+            "news": [{"id": news_ref(n), "titel": _kurz(n["title"], 200), "datum": str(n["date"])[:10], "quelle": _kurz(n.get("via") or n.get("source"), 60),
+                      "text": _kurz(n.get("summary"), 300), "kunden": [_kurz(names.get(k) or k, 50) for k in n.get("kunden") or []][:3],
+                      "themen": [_kurz(t, 40) for t in n.get("themen") or []][:3], "link": _http(n.get("link"))} for n in news[:NEWS_MAX]],
+            "events": [{"id": event_ref(e), "titel": _kurz(e["title"], 200), "von": str(e["von"])[:10], "bis": str(e.get("bis") or "")[:10], "offen": bool(e.get("open")),
+                        "zeit": _kurz(e.get("zeit"), 20), "ort": _kurz(e.get("ort"), 80), "veranstalter": _kurz(e.get("veranstalter"), 80), "status": e.get("status") or "",
+                        "format": e.get("format") or "", "text": _kurz(e.get("desc"), 300), "themen": [_kurz(t, 40) for t in e.get("themes") or []][:3],
+                        "link": _http(e.get("link"))} for e in evs[:EVENT_MAX]]}
+
+
 def spiegel(data, vorschlaege, ampel, log, jobs, now, vorname="", hint=None, kunde_status=None, fertig=None, prep_on=True, personen=None):
     """Tagesansicht fürs Handy: Tag, Woche, Termin-Details, Projekte, Kunden. Keine Gesprächsnotizen, keine Dokumente;
     von der Terminvorbereitung nur eine Kurzfassung (abschaltbar)."""
@@ -497,12 +544,12 @@ def spiegel(data, vorschlaege, ampel, log, jobs, now, vorname="", hint=None, kun
     fr.sort(key=lambda z: z["due"])
     fristen = [{"art": "zusage", "text": _kurz(z.get("text"), 120), "faellig": z["due"], "person": _kurz(z.get("person"), 40),
                 "ref": {"path": z["path"], "line": z["line"], "raw": z["raw"]}} for z in fr[:8]]
-    vs = [{"id": v["id"], "titel": _kurz(v.get("titel"), 120), "beleg": _kurz(v.get("beleg"), 140)}
-          for v in sorted((x for x in vorschlaege or [] if x.get("status") == "offen"), key=lambda x: x.get("art") == "angabe")][:5]      # Kontaktangaben zuletzt, davon gibt es oft viele
+    vs = _suggestions(vorschlaege, data.get("newsAll"))
     wichtig = [_kurz(a.get("text"), 140) for a in ((ampel or {}).get("red") or [])][:3] + \
               [_kurz(a.get("text"), 140) for a in ((ampel or {}).get("yellow") or [])][:2]
     return {"v": V, "stand": now.isoformat(timespec="seconds"), "vorname": vorname, "naechstes": naechstes, "heute": heute,
-            "morgen": morgen, "aufgaben": auf, "fristen": fristen, "vorschlaege": vs, "wichtig": wichtig,
+            "morgen": morgen, "aufgaben": auf, "fristen": fristen, "vorschlaege": vs, "vorschlaege_mehr": sum(1 for v in vorschlaege or [] if v.get("status") == "offen") - len(vs),
+            "wichtig": wichtig, "horizont": _horizon(data, now),
             "laeuft": [_kurz(j, 80) for j in (jobs or [])][:3],
             "fertig": [{"at": x.get("at"), "text": _kurz(x.get("text"), 100)} for x in (fertig or [])][:5],
             "tage": _tage(data, now, data.get("zusall") or [], prep_on), "kunden": _kunden(data, now, kunde_status),
@@ -516,7 +563,7 @@ def spiegel_kern(sp):
 
 
 # ---------------------------------------------------------------- Eingang vom Handy
-ARTEN = ("text", "audio", "erledigt", "vorschlag", "vorbereiten", "hinweis")
+ARTEN = ("text", "audio", "erledigt", "vorschlag", "vorbereiten", "hinweis", "news", "event")
 ZWECKE = ("diktat", "notiz", "auftrag", "merken", "abschluss")     # wofür ein Text oder eine Aufnahme gedacht ist
 ZIELE = ("done", "tomorrow", "next")                                 # Aufgabe: erledigt, morgen, nächste Woche
 AUDIO_ENDUNG = {"audio/mp4": ".m4a", "audio/aac": ".aac", "audio/webm": ".webm", "audio/ogg": ".ogg", "audio/mpeg": ".mp3", "audio/wav": ".wav"}
@@ -539,6 +586,12 @@ def eingang_lesen(key, geraet, blob):
         d["person"] = _kurz(d.get("person"), 60)
     if d["typ"] == "erledigt":
         d["ziel"] = d.get("ziel") if d.get("ziel") in ZIELE else "done"
+    if d["typ"] in ("news", "event"):
+        d["ref"], d["titel"] = str(d.get("ref") or "")[:40], _kurz(d.get("titel"), 90)
+        d["op"] = d.get("op") if d.get("op") in (("task", "keep") if d["typ"] == "news" else ("task", "status")) else ""
+        d["status"] = d.get("status") if d.get("status") in ("", "interessant", "dabei", "nein") else None
+        if not d["ref"] or not d["op"] or d["op"] == "status" and d["status"] is None:
+            raise ValueError("Unbekannte Nachricht")
     if d["typ"] == "hinweis":
         d["mode"] = d.get("mode") if d.get("mode") in ("ok", "later", "task") else "ok"
         d["k"] = str(d.get("k") or "")[:200]
