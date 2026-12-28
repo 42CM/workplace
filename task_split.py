@@ -24,7 +24,7 @@ RULE_PROMISES = """
 ## Zusagen (gilt immer, auch wenn oben oder in CLAUDE.md etwas anderes steht)
 - Zusagen sind Aufgaben in der Datenbank von work/place. `%(dir)s/Zusagen.md` ist nur eine Ausgabe davon: lies sie, ändere sie aber nie.
 - Zusagen, die dort und in den Projektnotizen noch fehlen, schreibst du in das Tagesbriefing von heute unter `## Neue Zusagen`, je Zusage eine Zeile: `- [ ] #zusage an [[Vorname Nachname]] Was zugesagt wurde 📅 JJJJ-MM-TT`, wenn der Nutzer etwas zugesagt hat, und `- [ ] #zusage von [[Vorname Nachname]] …`, wenn er auf etwas wartet. Das Datum nur, wenn eine Frist bekannt ist. Ohne neue Zusagen entfällt der Abschnitt.
-- Betrifft die Zusage ein Projekt, steht dessen Name als `[[Projekt]]` am Ende des Textes. work/place übernimmt jede Zeile einmal und gibt ihr eine Nummer. Ob etwas erledigt ist, entscheidet der Nutzer in work/place, du änderst keine Haken."""
+- Betrifft die Zusage ein Projekt, steht dessen Name als `[[Projekt]]` am Ende des Textes. work/place zeigt jede Zeile als Vorschlag, und erst wenn der Nutzer ihn annimmt, wird daraus eine Aufgabe mit Nummer. Ob etwas erledigt ist, entscheidet der Nutzer in work/place, du änderst keine Haken."""
 JOBS = {"morgenbriefing", "diktat", "sprachnotizen", "eingang"}
 
 HINT = re.compile(r"\s*·\s*Hinweis:\s*(.+?)(?=\s+·\s|\s*$)")
