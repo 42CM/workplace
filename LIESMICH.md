@@ -40,6 +40,9 @@ Projekte und Board zeigen jetzt immer denselben Bestand, und alles, was du einsp
 - **Löschen:** Unter „Ausgewählt“ löscht der Papierkorb eine Aufgabe, eine Zusage oder ein Arbeitspaket. „Rückgängig“ holt sie zurück.
 - **Messwerte vorschlagen:** In der Evaluation leitet die KI aus Auftrag, Zielsetzung und Arbeitspaketen Ziele, Messgrößen und genannte Werte ab. Du übernimmst, änderst oder verwirfst jeden Vorschlag.
 - **Logbuch:** Der Reiter steht jetzt ganz rechts, hinter „Dokumente“.
+- **Fokus auf „Heute“:** Unter dem Datum steht in einer Zeile, worauf es heute ankommt.
+- **Weiterarbeiten:** Die Einträge im Fenster über der Verlaufsleiste lassen sich jetzt direkt anklicken und öffnen.
+- **Aufstieg:** In der Zeitreise läuft der Aufstieg gleichmäßig, und das Tempo lässt sich einstellen.
 
 ## Neu in 2.12.0
 
