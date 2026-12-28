@@ -62,8 +62,8 @@ async function tkStart(ctx){ ctx = ctx || {}; let s; try { [s] = await Promise.a
  const f = $("#tkfile"); $("#tkfl").addEventListener("click", x => { if(!$("#tkok").checked){ x.preventDefault(); toast("Bitte zuerst bestätigen, dass alle Beteiligten einverstanden sind.", "err") } });
  $("#tkfl").onkeydown = x => { if(x.key === "Enter" || x.key === " "){ x.preventDefault(); if($("#tkok").checked) f.click(); else toast("Bitte zuerst bestätigen, dass alle Beteiligten einverstanden sind.", "err") } }; f.onchange = () => f.files[0] && tkDatei(f.files[0]) }
 const tkForm = () => { const q = TK.ask, L = $("#tkpeople").value.split(";").map(x => x.trim()).filter(Boolean); return {title: $("#tktitle").value.trim() || (q.ev || {}).title || "", project: q.project || $("#tkproj").value, note: q.note || "", daily: !!q.daily, people: L, speakers: +$("#tkn").value, ai: $("#tkai").checked, length: $("#tklen").value, consent: $("#tkok").checked} };
-async function tkDatei(f){ const q = tkForm(); if(!q.title) q.title = f.name.replace(/\.[^.]+$/, ""); const d = new Date(f.lastModified); q.day = isoD(d); dlgSperre(1);
- try { const r = await fetch("/api/v2/talk/import", {method: "POST", headers: {"X-Cockpit": "1", "X-Rel": encodeURIComponent(f.name), "X-Talk": encodeURIComponent(JSON.stringify(q))}, body: f}), j = await r.json().catch(() => ({})); if(!r.ok) throw Error(j.error || "Die Datei ließ sich nicht lesen."); dlgCloseNow(); tkPoll(); dokOpen("gespraech:" + j.id) } catch(e){ dlgSperre(0); fail(e) } }
+async function tkDatei(f){ const q = tkForm(); if(!q.title) q.title = f.name.replace(/\.[^.]+$/, ""); const d = new Date(f.lastModified); q.day = isoD(d); dlgLock(1);
+ try { const r = await fetch("/api/v2/talk/import", {method: "POST", headers: {"X-Cockpit": "1", "X-Rel": encodeURIComponent(f.name), "X-Talk": encodeURIComponent(JSON.stringify(q))}, body: f}), j = await r.json().catch(() => ({})); if(!r.ok) throw Error(j.error || "Die Datei ließ sich nicht lesen."); dlgCloseNow(); tkPoll(); dokOpen("gespraech:" + j.id) } catch(e){ dlgLock(0); fail(e) } }
 
 /* ---------- Stand vom Server und Anzeige auf jeder Seite ---------- */
 let tkTimer = 0;
@@ -174,7 +174,7 @@ async function tkSprich(text){ const v = TK.v, said = []; let s = " " + String(t
 /* ---------- Knöpfe ---------- */
 
 Object.assign(ACT, {
- tkGo: async () => { const q = tkForm(); if(!q.consent) return; dlgSperre(1); try { const r = await tkA("start", q); dlgCloseNow(); await tkPoll(); return dokOpen("gespraech:" + r.id) } catch(e){ dlgSperre(0); fail(e) } },
+ tkGo: async () => { const q = tkForm(); if(!q.consent) return; dlgLock(1); try { const r = await tkA("start", q); dlgCloseNow(); await tkPoll(); return dokOpen("gespraech:" + r.id) } catch(e){ dlgLock(0); fail(e) } },
  tkPause: async () => { const r = (TK.st || {}).rec || {}; try { await tkA(r.state === "paused" ? "resume" : "pause") } catch(e){ fail(e) } return tkPoll() },
  tkStop: async () => { if(tkHier()) await tkJotJetzt(); try { const r = await tkA("stop"); TK.lk = ""; if(!tkHier() && r.id) toast("Die Aufnahme ist gesichert und wird jetzt verschriftet.") } catch(e){ fail(e) } await tkPoll(); if(tkHier()) tkLade() },
  tkWeg: () => dlg(`<h3>Aufnahme verwerfen?</h3><p>Der Ton und die eigenen Notizen dazu werden gelöscht. Das lässt sich nicht zurücknehmen.</p><div class="bb"><button class="hbtn" data-act="dlgClose">Weiter aufnehmen</button><button class="bigbtn" data-act="tkWegJa">Aufnahme löschen</button></div>`),
