@@ -2981,5 +2981,73 @@ class TaskSplit(unittest.TestCase):
         self.assertEqual([server.workplace.HEAD_RULE.strip() in t for t in with_database + [without]], [True, True, False, False])
 
 
+class NoteSaveTest(unittest.TestCase):
+    """While a note is open in the editor, work/place may add the numbers of new tasks. Saving keeps them, any other change stays a conflict."""
+
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        self.vault = Path(self.dir.name) / "Vault"
+        (self.vault / "Notizen").mkdir(parents=True)
+        self.note = self.vault / "Notizen" / "Beispiel.md"
+        self.cfg = dict(server.load_cfg())
+        self.was = server.ui_refresh_soon
+        server.ui_refresh_soon = lambda *a, **k: None
+
+    def tearDown(self):
+        server.ui_refresh_soon = self.was
+        self.dir.cleanup()
+
+    def open(self, text):
+        self.note.write_bytes(text.encode("utf-8"))
+        os.utime(self.note, (1_700_000_000, 1_700_000_000))
+        return self.note.stat().st_mtime
+
+    def step(self, old, new):
+        """what tasks_note.read does: write the note and remember the step"""
+        before, stamp = self.read().split("\n"), self.note.stat().st_mtime
+        after = [l.replace(old, new) if l == old else l for l in before]
+        self.note.write_bytes("\n".join(after).encode("utf-8"))
+        os.utime(self.note, (stamp + 40, stamp + 40))
+        server.note_steps.remember(self.note.resolve(), stamp, before, after, self.note.stat().st_mtime)
+
+    def read(self):
+        return self.note.read_bytes().decode("utf-8")
+
+    def save(self, text, stamp):
+        return server.note_save(self.vault, self.cfg, "Notizen/Beispiel.md", text, stamp)["mtime"]
+
+    def test_numbers_survive_saving(self):
+        m = self.open("# Beispiel\n- [ ] Angebot schreiben\nText")
+        self.step("- [ ] Angebot schreiben", "- [ ] Angebot schreiben 🆔 A-7")
+        m = self.save("# Beispiel\nNeu davor\n- [ ] Angebot schreiben\nText", m)
+        self.assertEqual(self.read(), "# Beispiel\nNeu davor\n- [ ] Angebot schreiben 🆔 A-7\nText")
+        # the editor still shows the text without the number and saves again
+        self.save("# Beispiel\nNeu davor\n- [ ] Angebot schreiben\nText und mehr", m)
+        self.assertEqual(self.read(), "# Beispiel\nNeu davor\n- [ ] Angebot schreiben 🆔 A-7\nText und mehr")
+
+    def test_edited_line_keeps_its_words_and_gets_the_number(self):
+        m = self.open("- [ ] Angebot schreiben\n- [ ] Raum buchen")
+        self.step("- [ ] Angebot schreiben", "- [ ] Angebot schreiben 🆔 A-7")
+        self.step("- [ ] Raum buchen", "- [ ] Raum buchen 🆔 A-8")
+        self.save("- [ ] Angebot heute schreiben\n- [ ] Raum buchen", m)
+        self.assertEqual(self.read(), "- [ ] Angebot heute schreiben 🆔 A-7\n- [ ] Raum buchen 🆔 A-8")
+
+    def test_deleted_line_does_not_come_back(self):
+        m = self.open("- [ ] Angebot schreiben\nText")
+        self.step("- [ ] Angebot schreiben", "- [ ] Angebot schreiben 🆔 A-7")
+        self.save("Text", m)
+        self.assertEqual(self.read(), "Text")
+
+    def test_foreign_change_stays_a_conflict(self):
+        m = self.open("- [ ] Angebot schreiben\nText")
+        self.step("- [ ] Angebot schreiben", "- [ ] Angebot schreiben 🆔 A-7")
+        foreign = self.read() + "\nvon einem anderen Gerät"
+        self.note.write_bytes(foreign.encode("utf-8"))
+        os.utime(self.note, (1_700_000_900, 1_700_000_900))
+        with self.assertRaises(c.Conflict):
+            self.save("- [ ] Angebot schreiben\nMein Text", m)
+        self.assertEqual(self.read(), foreign)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=1)

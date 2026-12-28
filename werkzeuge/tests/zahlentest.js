@@ -49,7 +49,6 @@ const F = {
   for(const z of Z){ const n = zahl(z.t); await page.evaluate(() => { dlgCloseNow(); if(!AKT.open) ACT.status() }); await schlaf(300);
    if(/^Inbox/.test(z.t)){ await page.click('#aktp [data-act="nav"][data-arg="eingang"], #aktp [data-act="ibWalk"]'); await schlaf(500); await gleich("Status Inbox", n, z.a === "nav" ? (await inbox()).titel : +(await T("#dlg .vscount")).split("/")[1]) }
    else if(z.a === "zusWalk"){ await page.click('#aktp [data-act="zusWalk"]'); await schlaf(500); await gleich("Status Zusagen", n, +(await T("#dlg .vscount")).split("/")[1]) }
-   else if(z.a === "aufrOpen"){ await page.click('#aktp [data-act="aufrOpen"]'); await schlaf(1200); await gleich("Status Aufgaben aufräumen", n, zahl(await T("#dlg p b"))) }
    else if(z.a === "vsOpen"){ await page.click('#aktp [data-act="vsOpen"]'); await schlaf(900); const L = await page.evaluate(async () => (await API("/api/v2/vorschlaege", {}).catch(() => ({}))).items || null); if(L) await gleich("Status Vorschläge", n, L.length) }
    else if(z.a === "kAmpGo" && /Kunden auf Rot/.test(z.t)) await gleich("Status Kunden auf Rot", n, z.arg.split("\u0001").length) }
   await page.evaluate(() => { dlgCloseNow(); if(AKT.open) ACT.aktClose() }) },

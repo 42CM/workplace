@@ -9,10 +9,15 @@ module.exports = async (area, opt) => { const work = process.argv[3], cf = path.
  const pick0 = T.pick; T.pick = async (sel, x, on) => { if(on) await on.locator(sel).locator("visible=true").first().focus({timeout: 4000}).catch(() => {}); return pick0(sel, x, on) };
  T.click = async (sel, on) => { await quiet(on); return click0(sel, on) };
  T.inbox = () => walk(path.join(work, "vault/Inbox")); T.vaultHas = x => walk(path.join(work, "vault")).filter(f => f.endsWith(".md") && !/Papierkorb/.test(f)).some(f => { const t = fs.readFileSync(f, "utf8"); return x instanceof RegExp ? x.test(t) : t.includes(x) }); T.opened = () => { const f = path.join(work, "geoeffnet.log"); return fs.existsSync(f) ? fs.readFileSync(f, "utf8") : "" };
- T.wrap = F => { const W = {F, dlg: () => F.evaluate(() => document.querySelector("#dlg").open),
+ T.wrap = F => {
+  /* Von Hand ziehen: dragAndDrop rollt die Seite zwischen Greifen und Ablegen und erwischt bei langen Spalten eine andere Karte */
+  const carry = async (from, to) => { const card = F.locator(from), col = F.locator(to), page = F.page ? F.page() : F; await card.evaluate(e => e.scrollIntoView({block: "center"})); await wait(80); const a = await card.boundingBox(); if(!a) return;
+   await page.mouse.move(a.x + a.width / 2, a.y + 10); await page.mouse.down(); await page.mouse.move(a.x + a.width / 2 + 14, a.y + 14, {steps: 4}); await col.evaluate(e => (e.querySelector("h2") || e).scrollIntoView({block: "center"})); await wait(80);
+   const b = await col.boundingBox(); await page.mouse.move(b.x + b.width / 2, b.y + 20, {steps: 6}); await page.mouse.up() };
+  const W = {F, dlg: () => F.evaluate(() => document.querySelector("#dlg").open),
   idle: async (ms = 120) => { await wait(ms); await F.evaluate(async () => { let c; do { c = chain; await c } while(c !== chain) }); await wait(60) }, v: () => F.evaluate(() => V), rec: (t, id) => F.evaluate(([t, id]) => rec(t, id), [t, id]), at: async p => { await F.evaluate(p => { document.querySelector("#dlg").close(); DO.page(p) }, p); await W.idle() },
   /* Karte ziehen. Fällt ein Neuzeichnen genau zwischen letzte Bewegung und Loslassen, meldet der ferngesteuerte Browser kein Ablegen: dann noch einmal */
-  drag: async (id, col) => { for(let i = 0; i < 3; i++){ await W.idle(); await F.dragAndDrop("#bc-" + id, `[data-col="${col}"]`); await W.idle(900); if(await F.evaluate(([id, col]) => V.board[bdKind][col].some(x => x.id === id), [id, col])) return; } },
+  drag: async (id, col) => { for(let i = 0; i < 3; i++){ await W.idle(); await carry("#bc-" + id, `[data-col="${col}"]`); await W.idle(900); if(await F.evaluate(([id, col]) => V.board[bdKind][col].some(x => x.id === id), [id, col])) return; } },
   enter: async (sel, x) => { await F.fill(sel, x); await F.press(sel, "Enter"); await W.idle() },
   /* Feld: ausfüllen, Wert im Stand, Wert im Feld nach einem Neuzeichnen, Wert aus der Datenbank */
   field: async (t, id, f, x, want = x, as = f) => { let seen; const sel = `#f-${id}-${f}`, n = `${t}.${f} = „${String(x).slice(0, 30)}“`; if(!(await T.fill(sel, x, F))) return; await W.idle(); const mem = (await W.rec(t, id) || {})[as]; await F.evaluate(() => call("view")); await W.idle(); const db = (await W.rec(t, id) || {})[as], w = want ?? x; ok(n + " gespeichert", eq(db, w) && eq(mem, w), [mem, db].map(v => String(v).slice(0, 80))); if(want === x) ok(n + " steht im Feld", (v => (seen = v) === String(x))(await F.locator(sel).locator("visible=true").first().inputValue().catch(e => "Fehler: " + e.message)), seen) },

@@ -393,6 +393,7 @@ def apply(vault: Path, cfg, create, fill, rests=lambda t: True, rows=None):
         put(t, _add_tid(t["raw"], create(t, t["raw"])))
     if not edits:
         return {"changed": 0, "files": 0, "trash": "", "summary": summary(p)}
+    import note_steps
     folder = neu._trash_dir(vault, cfg, "Aufgaben übernommen")
     copies, restore, skipped, n = [], [], [], 0
     with c._write_lock:
@@ -411,8 +412,9 @@ def apply(vault: Path, cfg, create, fill, rests=lambda t: True, rows=None):
                 ok += 1
             if not ok:
                 continue
-            f = neu._keep_copy(vault, folder, rel)
+            f, stamp = neu._keep_copy(vault, folder, rel), pth.stat().st_mtime
             c.write_text(pth, ("\r\n" if crlf else "\n").join(new), bom)
+            note_steps.remember(pth.resolve(), stamp, lines, new, pth.stat().st_mtime)
             copies.append({"file": f, "path": rel})
             restore.append({"file": f, "path": rel, "after": neu.file_hash(pth)})
             n += ok

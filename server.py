@@ -30,6 +30,7 @@ from pathlib import Path
 
 import cockpit as c
 import neu
+import note_steps
 import beispiel
 import einrichtung
 import einsortieren
@@ -3775,14 +3776,27 @@ def note_save(vault, cfg, rel, text, mtime):
         mtime = float(mtime or 0)
     except (TypeError, ValueError):
         raise c.Conflict("Bitte die Notiz neu laden")
-    def stale():
-        if abs(f.stat().st_mtime - mtime) > 0.01:
+    mine, saved = str(text).replace("\r\n", "\n").split("\n"), []
+
+    def current():
+        """Der Text aus dem Editor mit den Nummern, die work/place inzwischen selbst in die Notiz geschrieben hat. Jede fremde Änderung ist ein Konflikt."""
+        lines = note_steps.carry(f.resolve(), mtime, f.stat().st_mtime, mine)
+        if lines is None:
             raise c.Conflict("Die Notiz wurde inzwischen geändert (z. B. von der KI oder auf einem anderen Gerät). Bitte neu laden und dann noch einmal ändern.")
-    stale()
+        return lines
+    current()
 
     def put(lines):
-        stale()     # noch einmal unter der Schreibsperre: zwei gleichzeitige Speicherungen dürfen sich nicht still überschreiben
-        return str(text).replace("\r\n", "\n").split("\n")
+        saved[:] = current()     # noch einmal unter der Schreibsperre: zwei gleichzeitige Speicherungen dürfen sich nicht still überschreiben
+        return list(saved)
+
+    def done(r):
+        """Stand für das nächste Speichern. Kamen Nummern dazu, kennt der Editor sie nicht: Er bekommt einen eigenen Stand, von dem aus sie wieder ergänzt werden."""
+        now = f.stat().st_mtime
+        if saved == mine:
+            return dict(r, mtime=now)
+        note_steps.remember(f.resolve(), now + 1e9, mine, saved, now)
+        return dict(r, mtime=now + 1e9)
     cur = K.read_text(f) or ""
     if K.MARK in cur.split("\n---", 1)[0] and workplace.kern_on(vault):
         # Spiegel-Datei: nur der Notiztext unter dem Hinweis darf sich ändern (er wird in die Datenbank übernommen)
@@ -3794,11 +3808,11 @@ def note_save(vault, cfg, rel, text, mtime):
                           put, trash=False)
         workplace.kern_sync(vault, cfg)
         ui_refresh_soon()
-        return dict(r, mtime=f.stat().st_mtime)
+        return done(r)
     r = quellen._edit(vault, cfg, f.relative_to(vault.resolve()).as_posix(), "Notiz bearbeitet: " + f.stem,
                       put)
     ui_refresh_soon()
-    return dict(r, mtime=f.stat().st_mtime)
+    return done(r)
 
 
 # ---------------------------------------------------------------- Analyse (Radar, Wissensnetz): im Hintergrund rechnen

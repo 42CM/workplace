@@ -1812,7 +1812,7 @@ function rail(){
   const bd = p.id === "eingang" ? eingangN() : 0;
   h += `<button class="g${{Tag: "h", Arbeit: "p", Nachschlagen: "n", Analyse: "a"}[p.g]} ${famOf(PAGE) === p.id ? "on" : ""}" data-act="page" data-arg="${p.id}" title="${navT(p)}${n < 10 ? ` (Alt+${n + 1 === 10 ? 0 : n + 1})` : ""}"><span class="ti">${ic(p.i)}</span><span class="lt">${navT(p)}</span>${bd ? `<span class="bd">${bd}</span>` : ""}</button>` });
  const tn = S.trash_n != null ? S.trash_n : (S.trash || []).filter(x => !x.undone).length;
- h += `<div class="sp"></div><button class="gg ${PAGE === "papierkorb" ? "on" : ""}" data-act="page" data-arg="papierkorb" title="Papierkorb: alles, was work/place geändert hat"><span class="ti">${ic("trash")}</span><span class="lt">Papierkorb</span>${tn ? `<span class="bd" style="background:#9aa8bf">${tn}</span>` : ""}</button>
+ h += `<div class="sp"></div><button class="gg ${PAGE === "papierkorb" ? "on" : ""}" data-act="page" data-arg="papierkorb" title="Papierkorb: alles, was work/place geändert hat"><span class="ti">${ic("trash")}</span><span class="lt">Papierkorb</span>${tn ? `<span class="bd" style="background:#5e6d87">${tn}</span>` : ""}</button>
   <button class="gg ${PAGE === "handbuch" ? "on" : ""}" data-act="page" data-arg="handbuch" title="Handbuch"><span class="ti">${ic("help")}</span><span class="lt">Handbuch</span></button>
   <button class="gg ${PAGE === "einstellungen" ? "on" : ""}" data-act="settings" title="Einstellungen"><span class="ti">${ic("gear")}</span><span class="lt">Einstellungen</span></button>`;
  $("#rail").innerHTML = h }
