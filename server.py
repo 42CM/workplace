@@ -5222,11 +5222,19 @@ def vs_set(cfg, req):
         return _vs_set(cfg, req)
 
 
+def vs_task_text(v):
+    """Wortlaut der Aufgabe, wenn ein Vorschlag erst einmal nur als Aufgabe gespeichert wird."""
+    d = v.get("daten") or {}
+    if v["art"] in ("aufgabe", "chance", "vorlauf"):
+        return d.get("text") or v["titel"]
+    return "Vorschlag prüfen: %s%s%s" % (v["titel"], " (%s)" % v["beleg"][:160] if v.get("beleg") else "", " " + d["url"] if d.get("url") else "")
+
+
 def _vs_set(cfg, req):
     ids = [str(x) for x in req.get("ids") or []][:400]
     mode = str(req.get("mode") or "")
     daten = req.get("daten") if isinstance(req.get("daten"), dict) else {}
-    if mode not in ("ok", "no"):
+    if mode not in ("ok", "no", "task"):
         raise c.Conflict("Ungültige Angabe")
     L = {v["id"]: v for v in state_get().get("vorschlaege") or []}
     done, errs = [], []
@@ -5241,8 +5249,14 @@ def _vs_set(cfg, req):
             except Exception as ex:
                 errs.append(str(ex)[:120])
                 continue
+        if mode == "task":          # nicht übernehmen, sondern zum Prüfen vormerken
+            try:
+                radar_task(cfg, {"text": vs_task_text(v), "project": (v.get("daten") or {}).get("project") or ""})
+            except Exception as ex:
+                errs.append(str(ex)[:120])
+                continue
         done.append(i)
-    stat = "angenommen" if mode == "ok" else "abgelehnt"
+    stat = "abgelehnt" if mode == "no" else "angenommen"
 
     def put(st):
         for v in st.get("vorschlaege") or []:
@@ -5250,8 +5264,8 @@ def _vs_set(cfg, req):
                 v["status"] = stat
                 v["done"] = dt.datetime.now().isoformat(timespec="minutes")
     state_update(put)
-    if done and mode == "ok":
-        akt_log("%d %s übernommen" % (len(done), "Vorschlag" if len(done) == 1 else "Vorschläge"))
+    if done and mode != "no":
+        akt_log("%d %s %s" % (len(done), "Vorschlag" if len(done) == 1 else "Vorschläge", "übernommen" if mode == "ok" else "als Aufgabe gespeichert"))
         ui_refresh_soon()
     return {"ok": True, "n": len(done), "errors": errs}
 
@@ -6132,9 +6146,15 @@ def uw_verarbeiten(cfg, gid, pid, d):
             mobil_log("Nicht abgehakt, die Aufgabe hat sich inzwischen geändert: %s" % mobil._clean(d.get("text"), 60))
         return
     if typ == "vorschlag":
-        mode = "ok" if d.get("mode") == "ok" else "no"
+        mode = d.get("mode") if d.get("mode") in ("ok", "task") else "no"
+        v = next((x for x in state_get().get("vorschlaege") or [] if x["id"] == str(d.get("id") or "")), None)
         r = vs_set(cfg, {"ids": [str(d.get("id") or "")], "mode": mode})
-        mobil_log(("Vorschlag übernommen (vom Handy)" if mode == "ok" else "Vorschlag abgelehnt (vom Handy)") if r.get("n") else "Vorschlag war schon erledigt")
+        was = {"ok": "Vorschlag übernommen", "task": "Vorschlag als Aufgabe gespeichert", "no": "Vorschlag verworfen"}[mode]
+        mobil_log("%s: %s" % (was if r.get("n") else "Vorschlag nicht übernommen (%s)" % (r.get("errors") or ["schon erledigt"])[0], mobil._clean((v or {}).get("titel") or "", 60)))
+        _uw["kern"] = ""
+        return
+    if typ in ("news", "event"):
+        uw_horizon(cfg, d)
         return
     if typ == "vorbereiten":
         e = d.get("termin") or {}
@@ -6143,6 +6163,35 @@ def uw_verarbeiten(cfg, gid, pid, d):
         state_update(lambda st: st.get("prep_fail", {}).pop(ev_key(e), None))
         enqueue("prep", {"event": {k: e.get(k) for k in ("start", "end", "title", "loc", "project", "persons")}, "renew": False}, front=True)
         mobil_log("Vorbereitung beauftragt: %s" % mobil._clean(e.get("title"), 60))
+
+
+def uw_horizon(cfg, d):
+    """News und Events vom Handy: Das Handy nennt nur die Kennung, alles andere steht im eigenen Bestand."""
+    data = ui_get() or {}
+    if d["typ"] == "news":
+        n = next((x for x in data.get("newsAll") or [] if unterwegs.news_ref(x) == d["ref"]), None)
+        if not n:
+            raise c.Conflict("Die Meldung „%s“ steht nicht mehr in deinen News" % d.get("titel", ""))
+        if d["op"] == "task":
+            radar_task(cfg, {"text": ("Meldung prüfen: %s %s" % (n["title"], n.get("link") or "")).strip()})
+            mobil_log("Aufgabe aus einer Meldung angelegt: " + mobil._clean(n["title"], 60))
+        else:
+            c.news_keep(Path(cfg["vault_path"]), {"title": n["title"], "source": n.get("via") or n.get("source") or "", "date": n.get("date"), "link": n.get("link") or ""})
+            mobil_log("Meldung in der Inbox gemerkt: " + mobil._clean(n["title"], 60))
+    else:
+        e = next((x for x in data.get("evAll") or [] if unterwegs.event_ref(x) == d["ref"]), None)
+        if not e:
+            raise c.Conflict("„%s“ steht nicht mehr in deinen Events" % d.get("titel", ""))
+        if d["op"] == "task":
+            tag = lambda iso: "%s.%s.%s" % (iso[8:10], iso[5:7], iso[:4])
+            wann = "" if e.get("open") else " am " + tag(e["von"])
+            radar_task(cfg, {"text": "Veranstaltung prüfen: %s%s%s" % (e["title"], wann, " (%s)" % e["ort"] if e.get("ort") else "")})
+            mobil_log("Aufgabe zu einer Veranstaltung angelegt: " + mobil._clean(e["title"], 60))
+        else:
+            event_act(cfg, {"op": "status", "id": e["id"], "status": d["status"]} if e.get("id") else {"op": "status", "event": e, "status": d["status"]})
+            wort = {"interessant": "Interessant", "dabei": "Dabei", "nein": "Ausgeblendet", "": "Status entfernt"}[d["status"]]
+            mobil_log("%s: %s" % (wort, mobil._clean(e["title"], 70)))
+    _uw["kern"] = ""
 
 
 def uw_karte(d):

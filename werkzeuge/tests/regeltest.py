@@ -846,6 +846,63 @@ class Handy(unittest.TestCase):
             self.assertEqual((Path(tmp) / "unterwegs/ton/beiseite/4.txt").read_text(encoding="utf-8"), "Fehler")
             self.assertIn("unterwegs/ton/beiseite", logs[0])
 
+    def test_vorschlaege_nennen_ihre_art(self):
+        """Das Handy zeigt, was ein Tipp auslöst. Dafür braucht es Art und Link, aber nie einen, der keine Internetadresse ist."""
+        news = [{"title": "Förderaufruf", "link": "https://example.org/1", "summary": "Worum es geht", "date": "2026-12-20"}]
+        V = [{"id": "1", "art": "quelle", "titel": "example.org", "status": "offen", "key": "k", "daten": {"typ": "news", "url": "https://example.org/feed"}},
+             {"id": "2", "art": "chance", "titel": "Förderaufruf", "status": "offen", "key": "https://example.org/1", "daten": {"text": "Prüfen"}},
+             {"id": "3", "art": "quelle", "titel": "x", "status": "offen", "key": "k3", "daten": {"typ": "news", "url": "javascript:alert(1)"}},
+             {"id": "4", "art": "regel", "titel": "x", "status": "abgelehnt", "daten": {}}]
+        L = unterwegs._suggestions(V, news)
+        self.assertEqual([(x["art"], x["typ"], x["link"], x["worum"]) for x in L],
+                         [("quelle", "news", "https://example.org/feed", ""), ("chance", "", "https://example.org/1", "Worum es geht"), ("quelle", "news", "", "")])
+
+    def test_horizont_ist_ein_ausschnitt(self):
+        now = dt.datetime(2026, 12, 28, 9)
+        data = {"newsNames": {"MU": "Stadt Musterstadt"}, "newsAll": [{"title": t, "date": d, "link": "https://example.org/" + t, "kunden": ["MU"]} for t, d in (("alt", "2026-12-13"), ("rand", "2026-12-14"), ("neu", "2026-12-28T07:00"))],
+                "evAll": [{"title": t, "von": v, "bis": b, "status": s} for t, v, b, s in (("vorbei", "2026-12-01", "2026-12-02", ""), ("läuft", "2026-12-27", "2026-12-29", ""), ("bald", "2027-01-10", "2027-01-10", "dabei"),
+                                                                                          ("weg", "2027-01-11", "2027-01-11", "nein"), ("fern", "2027-06-01", "2027-06-01", ""))]}
+        h = unterwegs._horizon(data, now)
+        self.assertEqual(([n["titel"] for n in h["news"]], [e["titel"] for e in h["events"]], h["news"][0]["kunden"]), (["neu", "rand"], ["läuft", "bald"], ["Stadt Musterstadt"]))
+        data["newsAll"] = [{"title": "n%d" % i, "date": "2026-12-28"} for i in range(130)]
+        h = unterwegs._horizon(data, now)
+        self.assertEqual((len(h["news"]), h["news_mehr"]), (100, 30))
+
+    def test_news_und_events_vom_handy(self):
+        """Vom Handy kommt nur die Kennung. Was eingetragen wird, liest der PC aus seinem eigenen Bestand."""
+        n = {"title": "Meldung", "link": "https://example.org/1", "source": "Zeitung", "date": "2026-12-28"}
+        e = {"title": "Tagung", "von": "2027-01-10", "ort": "Musterstadt", "id": None}
+        tasks_, kept, marks = [], [], []
+        with mock.patch.multiple(server, ui_get=lambda: {"newsAll": [n], "evAll": [e]}, radar_task=lambda cfg, r: tasks_.append(r["text"]), event_act=lambda cfg, r: marks.append((r["status"], r["event"]["title"])), mobil_log=lambda t: None), \
+                mock.patch.object(c, "news_keep", lambda vault, r: kept.append(r["title"])):
+            go = lambda **d: server.uw_horizon({"vault_path": "x"}, d)
+            go(typ="news", op="task", ref=unterwegs.news_ref(n), titel="gefälscht")
+            go(typ="news", op="keep", ref=unterwegs.news_ref(n))
+            go(typ="event", op="task", ref=unterwegs.event_ref(e))
+            go(typ="event", op="status", ref=unterwegs.event_ref(e), status="dabei")
+            with self.assertRaises(c.Conflict):
+                go(typ="news", op="task", ref="gibt es nicht")
+        self.assertEqual(tasks_, ["Meldung prüfen: Meldung https://example.org/1", "Veranstaltung prüfen: Tagung am 10.01.2027 (Musterstadt)"])
+        self.assertEqual((kept, marks), (["Meldung"], [("dabei", "Tagung")]))
+
+    def test_horizont_nachricht_wird_geprueft(self):
+        key = b"k" * 32
+        send = lambda **d: unterwegs.eingang_lesen(key, "g", unterwegs.verschluesseln(key, "eingang", "g", json.dumps(d).encode()))
+        self.assertEqual(send(typ="news", ref="a", op="keep")["op"], "keep")
+        self.assertEqual(send(typ="event", ref="a", op="status", status="")["status"], "")
+        for bad in (dict(typ="news", ref="a", op="status", status="dabei"), dict(typ="event", ref="a", op="keep"), dict(typ="news", ref="", op="task"), dict(typ="event", ref="a", op="status", status="x"), dict(typ="event", ref="a", op="status")):
+            with self.assertRaises(ValueError):
+                send(**bad)
+
+    def test_vorschlag_als_aufgabe(self):
+        """„Als Aufgabe speichern“ übernimmt den Vorschlag nicht, sondern merkt ihn zum Prüfen vor."""
+        st = {"vorschlaege": [{"id": "1", "art": "quelle", "titel": "example.org", "beleg": "News-Quelle", "status": "offen", "daten": {"url": "https://example.org/feed"}}]}
+        tasks_ = []
+        with mock.patch.multiple(server, state_get=lambda: st, state_update=lambda f: f(st), radar_task=lambda cfg, r: tasks_.append(r["text"]), akt_log=lambda *a: None, ui_refresh_soon=lambda: None,
+                                 vs_apply=lambda *a: self.fail("darf nicht übernommen werden")):
+            self.assertEqual(server.vs_set({}, {"ids": ["1"], "mode": "task"})["n"], 1)
+        self.assertEqual((tasks_, st["vorschlaege"][0]["status"]), (["Vorschlag prüfen: example.org (News-Quelle) https://example.org/feed"], "angenommen"))
+
     def test_personen(self):
         L = unterwegs._personen([{"name": "Erika Musterfrau", "org": "Stadt Musterstadt", "telefon": "0000 1", "email": "e@example.org", "letzter": "2026-12-01"},
                                  {"name": "Alex Beispiel", "orgs": [{"name": "Muster GmbH"}, {"name": "Verein Beispiel"}]},

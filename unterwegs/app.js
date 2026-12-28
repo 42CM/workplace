@@ -1,4 +1,5 @@
-/* work/place unterwegs: Handy-App (ab 2.0.70, Woche, Termine, Projekte und Kunden ab 2.0.75, Kopplung bleibt ab 2.0.78, Personen ab 2.0.90)
+/* work/place unterwegs: Handy-App (ab 2.0.70, Woche, Termine, Projekte und Kunden ab 2.0.75, Kopplung bleibt ab 2.0.78, Personen ab 2.0.90,
+   Vorschläge mit Art und Menü, Horizont ab 2.19.0)
    Einsprechen zuerst. Alle Inhalte sind Ende-zu-Ende verschlüsselt: Der Schlüssel liegt nur hier (nicht auslesbar
    im Browser-Speicher) und auf dem PC. Der Webspace speichert nur unlesbare Pakete.
    Paketformat und Ableitung wie in unterwegs.py. */
@@ -484,10 +485,109 @@ function hinweisKarte(h) {
     <button class="knopf" data-act="hinweis" data-mode="later">Später</button><button class="knopf" data-act="hinweis" data-mode="ok">Passt so</button></div></section>`;
 }
 
+/* ---------------------------------------------------------- Vorschläge: Art, Folge und Knopf in klaren Worten */
+const TASK = "Als Aufgabe speichern";
+const VART = {      // Art: [Überschrift, Knopf, was dann passiert]
+  "quelle:news": ["Neue News-Quelle", "Als Quelle aufnehmen", "work/place liest diese Quelle dann regelmäßig. Neue Meldungen stehen unter Horizont."],
+  "quelle:event": ["Neuer Event-Kalender", "Kalender aufnehmen", "Die Veranstaltungen aus diesem Kalender stehen dann unter Horizont."],
+  "quelle:thema": ["Neues Thema", "Thema aufnehmen", "work/place achtet bei News und Events dann auch auf dieses Thema."],
+  chance: ["Mögliche Chance aus den News", TASK, "work/place legt diese Aufgabe an:"],
+  vorlauf: ["Thema im Kommen", TASK, "work/place legt diese Aufgabe an:"],
+  aufgabe: ["Aufgabe", TASK, "work/place legt diese Aufgabe an:"],
+  regel: ["Soll ich mir das merken?", "Merken", "Gilt danach für alle künftigen Aufträge an die KI."],
+  kapazitaet: ["Zeit für Fristen", "Zeit blocken", "work/place trägt die Schreibzeit in seinen Kalender ein."],
+  sicherung: ["Alte Sicherungen", "Aussortieren", "Die alten Sicherungen wandern in den Unterordner „Aussortiert“. Gelöscht wird nichts."],
+  region: ["Bundesland einer Organisation", "Eintragen", "Das Bundesland steht danach bei der Organisation."],
+  angabe: ["Kontakt ergänzen", "Eintragen", "Die Angabe steht danach beim Kontakt."],
+  kontakt: ["Kontakt ergänzen", "Eintragen", "Die Angaben stehen danach beim Kontakt."],
+  stamm: ["Kontakt ergänzen", "Eintragen", "Die Angaben stehen danach beim Kontakt."]
+};
+const vart = v => VART[v.art + ":" + v.typ] || VART[v.art] || ["Vorschlag", "Übernehmen", "work/place setzt den Vorschlag um."];
+const sicher = u => /^https?:\/\/[^\s]+$/.test(u || "") ? u : "";
+const lesen = (u, wort) => sicher(u) ? `<a class="knopf" href="${esc(u)}" target="_blank" rel="noopener noreferrer">${wort || "Im Original lesen"}</a>` : "";
+const vsKnopf = (v, mode, wort, kl) => `<button class="${kl}" data-act="vorschlag" data-id="${esc(v.id)}" data-mode="${mode}">${esc(wort)}</button>`;
+const vsOffen = sp => (sp.vorschlaege || []).filter(v => !S.gesendet["v:" + v.id]);
+
+function vorschlagKarte(v) {
+  const [kopf, knopf] = vart(v), auf = S.menu === v.id;
+  return `<section class="karte vs">
+    <button class="karten-knopf" data-act="blatt" data-art="vorschlag" data-id="${esc(v.id)}"><span class="marke-klein blau">${esc(kopf)}</span>
+      <div class="titel">${esc(v.titel)}</div>${v.beleg ? `<div class="klein mute zwei">${esc(v.beleg)}</div>` : ""}</button>
+    <div class="knoepfe">${vsKnopf(v, "ok", knopf, "knopf primaer")}<button class="knopf punkte" data-act="menu" data-id="${esc(v.id)}" aria-expanded="${auf}" aria-label="Weitere Möglichkeiten"><i></i><i></i><i></i></button></div>
+    ${auf ? `<div class="menue"><button data-act="blatt" data-art="vorschlag" data-id="${esc(v.id)}">Einzelheiten lesen</button>
+      ${knopf === TASK ? "" : vsKnopf(v, "task", TASK, "")}${vsKnopf(v, "no", "Verwerfen, kommt nicht wieder", "weg")}</div>` : ""}</section>`;
+}
+function vorschlagListe(sp) {
+  const L = vsOffen(sp), mehr = sp.vorschlaege_mehr || 0;
+  if (!L.length) return "";
+  if (!(sp.v >= 4)) return `<h2>Vorschläge</h2><section class="karte"><p class="mute">Vorschläge brauchen work/place 2.19.0 am PC. Bitte dort das Update laden.</p></section>`;      // ältere Fassungen verstehen „Als Aufgabe speichern“ als Ablehnung
+  return `<h2>Vorschläge von work/place</h2>${L.map(vorschlagKarte).join("")}${mehr ? `<p class="klein mute rand">${mehr === 1 ? "1 weiterer Vorschlag wartet" : mehr + " weitere Vorschläge warten"}.</p>` : ""}`;
+}
+const zurueckKnopf = `<button class="link zurueck" data-act="zurueck">‹ Zurück</button>`;
+function ansichtVorschlag(v) {
+  if (!v) return `${zurueckKnopf}<section class="karte"><p class="mute">Dieser Vorschlag ist erledigt.</p></section>`;
+  const [kopf, knopf, folge] = vart(v);
+  return `${zurueckKnopf}
+  <section class="karte"><span class="marke-klein blau">${esc(kopf)}</span><h1 class="termin-titel">${esc(v.titel)}</h1>
+    ${v.worum ? `<p>${esc(v.worum)}</p>` : ""}${v.beleg ? `<p class="${v.worum ? "mute klein" : ""}">${esc(v.beleg)}</p>` : ""}
+    ${v.quelle ? `<p class="mute klein">Gefunden über: ${esc(v.quelle)}</p>` : ""}
+    ${sicher(v.link) ? `<div class="knoepfe">${lesen(v.link, v.art === "chance" ? "Im Original lesen" : "Quelle ansehen")}</div>` : ""}</section>
+  <h2>Was passiert bei „${esc(knopf)}“</h2>
+  <section class="karte"><p>${esc(folge)}</p>${v.text ? `<p><b>${esc(v.text)}</b></p>` : ""}
+    <div class="knoepfe">${vsKnopf(v, "ok", knopf, "knopf primaer")}${knopf === TASK ? "" : vsKnopf(v, "task", TASK, "knopf")}${vsKnopf(v, "no", "Verwerfen", "knopf weg")}</div>
+    <p class="mute klein">„Verwerfen“ löscht den Vorschlag, er kommt nicht wieder. Mit „Zurück“ bleibt er offen.</p></section>`;
+}
+
+/* ---------------------------------------------------------- Horizont: News und Events als Ausschnitt */
+const EVWORT = {interessant: "Interessant", dabei: "Dabei", vortrag: "Vortrag", geplant: "Geplant"};
+const FORMAT = {online: "Online", vorort: "Vor Ort", hybrid: "Hybrid"};
+const datum = iso => { const d = new Date(String(iso).slice(0, 10) + "T12:00:00"); return WT[d.getDay()] + " " + d.getDate() + "." + (d.getMonth() + 1) + "." + (d.getFullYear() !== new Date().getFullYear() ? d.getFullYear() : ""); };
+const evWann = e => e.offen ? new Date(e.von + "T12:00:00").toLocaleDateString("de-DE", {month: "long", year: "numeric"}) + ", Tag offen" : datum(e.von) + (e.bis && e.bis !== e.von ? " bis " + datum(e.bis) : "") + (e.zeit ? ", " + e.zeit : "");
+const evStatus = e => S.gesendet["e:" + e.id] !== undefined ? S.gesendet["e:" + e.id] : e.status;
+const horizont = (art, id) => ((S.sp && S.sp.horizont || {})[art === "news" ? "news" : "events"] || []).find(x => x.id === id);
+const blattZeile = (art, x, oben, unten, marke) => `<li><button class="zeile" data-act="blatt" data-art="${art}" data-id="${esc(x.id)}"><span class="was"><span class="mute">${esc(oben)}</span><b>${esc(x.titel)}</b>${unten ? `<span class="mute">${esc(unten)}</span>` : ""}${marke ? `<span class="marke-klein gruen">${esc(marke)}</span>` : ""}</span><span class="pfeil" aria-hidden="true">›</span></button></li>`;
+
+function ansichtHorizont(sp) {
+  const h = sp.horizont, teil = S.hz || "news";
+  const oben = `<div class="seg" role="group" aria-label="News oder Events">${[["news", "News"], ["events", "Events"]].map(([k, l]) => `<button class="${teil === k ? "an" : ""}" aria-pressed="${teil === k}" data-act="hz" data-hz="${k}">${l}</button>`).join("")}</div>`;
+  if (!h) return `${oben}<section class="karte"><p class="mute">News und Events kommen mit dem nächsten Abgleich vom PC (ab work/place 2.19.0).</p></section>`;
+  const rest = n => n ? `<p class="klein mute rand">${n} weitere stehen am PC unter Horizont.</p>` : "";
+  if (teil === "news") {
+    const nur = S.nurKunden, L = (h.news || []).filter(n => !nur || (n.kunden || []).length);
+    const filter = `<div class="chips">${[["", "Alle"], ["1", "Nur zu Kunden"]].map(([k, l]) => `<button class="chip${!!nur === !!k ? " an" : ""}" aria-pressed="${!!nur === !!k}" data-act="nurKunden" data-k="${k}">${l}</button>`).join("")}</div>`;
+    return `${oben}<p class="klein mute rand">Meldungen der letzten ${h.tage || 14} Tage zu deinen Kunden und Themen.</p>${filter}${L.length ? `<section class="karte eng"><ul class="termine">${L.map(n =>
+      blattZeile("news", n, tagName(n.datum) + (n.quelle ? " · " + n.quelle : ""), [...(n.kunden || []), ...(n.themen || [])].slice(0, 3).join(", "))).join("")}</ul></section>${rest(h.news_mehr)}` : `<section class="karte"><p class="mute">${nur ? "Keine Meldungen zu deinen Kunden." : "Keine neuen Meldungen."}</p></section>`}`;
+  }
+  const L = (h.events || []).filter(e => evStatus(e) !== "nein");
+  return `${oben}<p class="klein mute rand">Veranstaltungen der nächsten zwei Monate.</p>${L.length ? `<section class="karte eng"><ul class="termine">${L.map(e => blattZeile("event", e, evWann(e), e.ort, EVWORT[evStatus(e)])).join("")}</ul></section>${rest(h.events_mehr)}` : `<section class="karte"><p class="mute">Keine Veranstaltungen in den nächsten zwei Monaten.</p></section>`}`;
+}
+const hzKnopf = (art, x, op, wort, kl, st) => { const k = art + ":" + op + ":" + x.id, fertig = op !== "status" && S.gesendet[k];
+  return `<button class="knopf${kl ? " " + kl : ""}" data-act="hzTun" data-art="${art}" data-id="${esc(x.id)}" data-op="${op}"${st !== undefined ? ` data-status="${st}"` : ""}${fertig ? " disabled" : ""}>${fertig ? "✓ " : ""}${esc(wort)}</button>`; };
+function ansichtNews(n) {
+  if (!n) return `${zurueckKnopf}<section class="karte"><p class="mute">Diese Meldung ist älter als zwei Wochen und steht nur noch am PC.</p></section>`;
+  const passt = [...(n.kunden || []), ...(n.themen || [])];
+  return `${zurueckKnopf}
+  <section class="karte"><div class="klein mute">${esc([datum(n.datum), n.quelle].filter(Boolean).join(" · "))}</div><h1 class="termin-titel">${esc(n.titel)}</h1>
+    ${n.text ? `<p>${esc(n.text)}</p>` : ""}${passt.length ? `<p class="mute klein">Passt zu: ${esc(passt.join(", "))}</p>` : ""}
+    <div class="knoepfe">${lesen(n.link).replace('class="knopf"', 'class="knopf primaer"')}${hzKnopf("news", n, "task", TASK)}${hzKnopf("news", n, "keep", "In der Inbox merken")}</div></section>`;
+}
+function ansichtEvent(e) {
+  if (!e) return `${zurueckKnopf}<section class="karte"><p class="mute">Diese Veranstaltung steht nicht mehr in der Liste.</p></section>`;
+  const st = evStatus(e), wahl = (s, w) => hzKnopf("event", e, "status", (st === s ? "✓ " : "") + w, st === s ? "an" : "", st === s && s !== "nein" ? "" : s);
+  return `${zurueckKnopf}
+  <section class="karte"><div class="klein mute">${esc(evWann(e))}</div><h1 class="termin-titel">${esc(e.titel)}</h1>
+    ${e.ort || e.format ? `<div>${esc([e.ort, FORMAT[e.format]].filter(Boolean).join(" · "))}</div>` : ""}${e.veranstalter ? `<div class="mute klein">${esc(e.veranstalter)}</div>` : ""}
+    ${e.text ? `<p>${esc(e.text)}</p>` : ""}${(e.themen || []).length ? `<p class="mute klein">Passt zu: ${esc(e.themen.join(", "))}</p>` : ""}
+    <div class="knoepfe">${wahl("interessant", "Interessant")}${wahl("dabei", "Dabei")}${wahl("nein", "Ausblenden")}</div>
+    <div class="knoepfe">${lesen(e.link, "Seite öffnen")}${hzKnopf("event", e, "task", TASK)}</div></section>`;
+}
+function ansichtBlatt(b, sp) {
+  return b.art === "vorschlag" ? ansichtVorschlag(vsOffen(sp).find(v => v.id === b.id)) : b.art === "news" ? ansichtNews(horizont("news", b.id)) : ansichtEvent(horizont("event", b.id));
+}
+
 function ansichtHeute(sp) {
-  const n = sp.naechstes, vsDone = id => S.gesendet["v:" + id];
+  const n = sp.naechstes;
   const t0 = (sp.tage || [])[0], heute = t0 && t0.datum === heuteIso() ? t0 : null;
-  const vs = (sp.vorschlaege || []).filter(v => !vsDone(v.id));
   return `${sprechKnopf()}${schnell(sp)}
   ${sp.leer ? `<section class="karte"><p>Gekoppelt. Sobald work/place auf dem PC läuft, erscheint hier dein Tag.</p></section>` : ""}
   ${(sp.wichtig || []).length ? `<h2>Jetzt wichtig</h2><section class="karte"><ul class="liste">${sp.wichtig.map(t => `<li>${esc(t)}</li>`).join("")}</ul></section>` : ""}
@@ -501,10 +601,7 @@ function ansichtHeute(sp) {
   </section>` : ""}
   ${hinweisKarte(sp.hinweis)}
   ${heute && (heute.termine || []).length ? `<h2>Dein Tag</h2><section class="karte eng"><ul class="termine">${heute.termine.map(e => terminZeile(e)).join("")}</ul></section>` : ""}
-  ${vs.length ? `<h2>Vorschläge</h2>${vs.map(v => `<section class="karte">
-    <div>${esc(v.titel)}</div>${v.beleg ? `<div class="klein mute">${esc(v.beleg)}</div>` : ""}
-    <div class="knoepfe"><button class="knopf primaer" data-act="vorschlag" data-id="${esc(v.id)}" data-mode="ok">Ja</button><button class="knopf" data-act="vorschlag" data-id="${esc(v.id)}" data-mode="no">Nein</button></div>
-  </section>`).join("")}` : ""}
+  ${vorschlagListe(sp)}
   ${(sp.aufgaben || []).length ? `<h2>Aufgaben heute</h2><section class="karte"><ul class="liste ohne">${sp.aufgaben.map((x, i) => haken(x, i, "aufgabe")).join("")}</ul></section>` : ""}
   ${(sp.fristen || []).length ? `<h2>Zusagen und Fristen</h2><section class="karte"><ul class="liste ohne">${sp.fristen.map((x, i) => haken(x, i, "zusage")).join("")}</ul></section>` : ""}
   <h2>Schreiben</h2>
@@ -632,12 +729,13 @@ function ansichtTermin(e, sp) {
 const REITER = [["heute", "Heute", '<path d="M12 3v2M12 19v2M4.2 4.2l1.4 1.4M18.4 18.4l1.4 1.4M3 12h2M19 12h2M4.2 19.8l1.4-1.4M18.4 5.6l1.4-1.4"/><circle cx="12" cy="12" r="4"/>'],
   ["woche", "Woche", '<rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/>'],
   ["projekte", "Projekte", '<path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/>'],
-  ["kunden", "Kunden", '<circle cx="9" cy="9" r="3.2"/><path d="M3.5 19c.8-3 3-4.5 5.5-4.5s4.7 1.5 5.5 4.5"/><circle cx="17" cy="9.5" r="2.4"/><path d="M15.5 14.6c2.3-.3 4.3 1 5 3.9"/>']];
+  ["kunden", "Kunden", '<circle cx="9" cy="9" r="3.2"/><path d="M3.5 19c.8-3 3-4.5 5.5-4.5s4.7 1.5 5.5 4.5"/><circle cx="17" cy="9.5" r="2.4"/><path d="M15.5 14.6c2.3-.3 4.3 1 5 3.9"/>'],
+  ["horizont", "Horizont", '<path d="M3 17h18M6.5 17a5.5 5.5 0 0 1 11 0M12 5v3M4.9 8.4l1.9 1.9M19.1 8.4l-1.9 1.9M7 20.5h10"/>']];
 
 function zeigeHaupt() {
   const sp = S.sp || {};
   const tab = S.tab || "heute";
-  const inhalt = S.person ? ansichtPerson(personOffen()) : S.detail ? ansichtTermin(terminZu(S.detail), sp) : tab === "woche" ? ansichtWoche(sp) : tab === "projekte" ? ansichtProjekte(sp) : tab === "kunden" ? ansichtKunden(sp) : ansichtHeute(sp);
+  const inhalt = S.blatt ? ansichtBlatt(S.blatt, sp) : S.person ? ansichtPerson(personOffen()) : S.detail ? ansichtTermin(terminZu(S.detail), sp) : tab === "woche" ? ansichtWoche(sp) : tab === "projekte" ? ansichtProjekte(sp) : tab === "kunden" ? ansichtKunden(sp) : tab === "horizont" ? ansichtHorizont(sp) : ansichtHeute(sp);
   const oben = window.scrollY;
   // Der Abgleich zeichnet jede Minute neu: Getipptes und die Schreibmarke bleiben dabei stehen
   const feld = document.activeElement && /^(text|psuche)$/.test(document.activeElement.id) ? document.activeElement : null;
@@ -645,12 +743,12 @@ function zeigeHaupt() {
   S.getippt = getippt;
   APP.innerHTML = `
   <header class="kopf"><span class="name">${esc(sp.vorname ? "Hallo " + sp.vorname : "work/place")}</span><span class="stand">${statusZeile(sp)}</span></header>
-  ${S.aufnahme && (S.person || S.detail || tab !== "heute") ? sprechKnopf() : ""}
+  ${S.aufnahme && (S.blatt || S.person || S.detail || tab !== "heute") ? sprechKnopf() : ""}
   ${inhalt}
   <footer class="fuss"><button class="link" data-act="neu">Aktualisieren</button> · <button class="link" data-act="abmelden">Sperren</button> · <button class="link" data-act="neuKoppeln">Neu koppeln</button>
     ${S.tresorFehlt ? `<div class="klein">Tipp: Einmal „Neu koppeln“, dann bleibt die Kopplung auch, wenn das Handy seinen Speicher leert.</div>` : ""}
     <div class="klein mute">Ende-zu-Ende verschlüsselt. Der Webspace sieht nur unlesbare Daten.</div></footer>
-  <nav class="reiter" aria-label="Bereiche">${REITER.map(([k, l, ic]) => `<button class="${!S.detail && !S.person && tab === k ? "an" : ""}" data-act="reiter" data-tab="${k}" aria-label="${l}"><svg viewBox="0 0 24 24" aria-hidden="true">${ic}</svg><span>${l}</span></button>`).join("")}</nav>`;
+  <nav class="reiter" aria-label="Bereiche">${REITER.map(([k, l, ic]) => `<button class="${!S.blatt && !S.detail && !S.person && tab === k ? "an" : ""}" data-act="reiter" data-tab="${k}" aria-label="${l}"><svg viewBox="0 0 24 24" aria-hidden="true">${ic}</svg><span>${l}</span></button>`).join("")}</nav>`;
   if ($("#text")) $("#text").value = getippt;
   if (marke && $("#" + marke.id)) { const f = $("#" + marke.id); f.focus({preventScroll: true}); try { f.setSelectionRange(marke.a, marke.b); } catch (e) {} }
   if (S.halteScroll || marke) window.scrollTo(0, oben);
@@ -682,16 +780,28 @@ APP.addEventListener("click", async e => {
     S.abmelden = Promise.race([Promise.resolve(lauf), new Promise(r => setTimeout(r, 5000))]).then(() => api("abmelden", {})).catch(() => {});
     return;
   }
-  if (act === "reiter") { S.tab = b.dataset.tab; S.detail = S.person = null; zeigeHaupt(); return window.scrollTo(0, 0); }
+  if (act === "reiter") { S.tab = b.dataset.tab; S.detail = S.person = S.blatt = S.menu = null; zeigeHaupt(); return window.scrollTo(0, 0); }
   if (act === "termin") { if (!b.dataset.key) return; S.detail = b.dataset.key; zeigeHaupt(); return window.scrollTo(0, 0); }
   if (act === "kt") { S.kt = b.dataset.kt; zeigeHaupt(); return window.scrollTo(0, 0); }
   if (act === "person") { const p = (sp.personen || [])[+b.dataset.i]; if (!p) return; S.personOben = window.scrollY; S.person = personKey(p); zeigeHaupt(); return window.scrollTo(0, 0); }
+  if (act === "menu") { S.menu = S.menu === b.dataset.id ? null : b.dataset.id; S.halteScroll = true; return zeigeHaupt(); }
+  if (act === "blatt") { S.blattOben = window.scrollY; S.menu = null; S.blatt = {art: b.dataset.art, id: b.dataset.id}; zeigeHaupt(); return window.scrollTo(0, 0); }
+  if (act === "hz") { S.hz = b.dataset.hz; zeigeHaupt(); return window.scrollTo(0, 0); }
+  if (act === "nurKunden") { S.nurKunden = !!b.dataset.k; return zeigeHaupt(); }
+  if (act === "zurueck" && S.blatt) { S.blatt = null; zeigeHaupt(); return window.scrollTo(0, S.blattOben || 0); }
+  if (act === "hzTun") {
+    const {art, id, op, status} = b.dataset, x = horizont(art, id); if (!x) return;
+    if (op === "status") S.gesendet["e:" + id] = status; else S.gesendet[art + ":" + op + ":" + id] = 1;
+    if (status === "nein") { S.blatt = null; }
+    S.halteScroll = true;
+    return senden({typ: art, op, ref: id, status, titel: x.titel}, true).then(ok => ok && toast(op === "task" ? "Aufgabe wird angelegt." : op === "keep" ? "Wird in der Inbox gemerkt." : status === "nein" ? "Ausgeblendet." : status ? "Vorgemerkt: " + EVWORT[status] + "." : "Status entfernt."));
+  }
   if (act === "zurueck") { const y = S.person ? S.personOben || 0 : 0; if (S.person) S.person = null; else S.detail = null; zeigeHaupt(); return window.scrollTo(0, y); }
   if (act === "zweckWeg") { S.zweck = S.vonDort = null; return zeigeHaupt(); }
   if (act === "zweck") {         // ein Tipp: Zweck wählen und gleich aufnehmen
     const z = zweckSetzen(b); if (!z) return;
     if (z.projekt || z.person || z.kunde || z.termin) S.vonDort = {tab: S.tab, detail: S.detail, person: S.person};
-    S.zweck = z; S.detail = S.person = null; S.tab = "heute";
+    S.zweck = z; S.detail = S.person = S.blatt = null; S.tab = "heute";
     window.scrollTo(0, 0);
     return aufnahme();
   }
@@ -710,8 +820,8 @@ APP.addEventListener("click", async e => {
     return senden({typ: "erledigt", art, ziel, ref: x.ref, text: x.text}, true).then(ok => ok && toast(ziel === "tomorrow" ? planMsg() : ziel === "next" ? "Auf nächste Woche verschoben." : "Abgehakt. work/place trägt es ein."));
   }
   if (act === "vorschlag") {
-    S.gesendet["v:" + b.dataset.id] = 1; S.halteScroll = true;
-    return senden({typ: "vorschlag", id: b.dataset.id, mode: b.dataset.mode}, true).then(ok => ok && toast(b.dataset.mode === "ok" ? "Übernommen. work/place setzt es um." : "Abgelehnt. Kommt nicht wieder."));
+    S.gesendet["v:" + b.dataset.id] = 1; S.menu = S.blatt = null; S.halteScroll = true;
+    return senden({typ: "vorschlag", id: b.dataset.id, mode: b.dataset.mode}, true).then(ok => ok && toast({ok: "Übernommen. work/place setzt es um.", task: "Wird als Aufgabe gespeichert."}[b.dataset.mode] || "Verworfen. Kommt nicht wieder."));
   }
   if (act === "hinweis" && sp.hinweis) {
     S.gesendet["h:" + sp.hinweis.k] = 1; S.halteScroll = true;

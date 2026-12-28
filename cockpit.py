@@ -2660,6 +2660,14 @@ def set_marker(line, target, today):
     return head + content
 
 
+def news_keep(vault: Path, n):
+    """Eine Meldung in der Inbox merken, vom PC und vom Handy auf demselben Weg."""
+    t = (n.get("title") or "").strip()[:300]
+    if not t:
+        raise Conflict("Leere Meldung")
+    capture(vault, "News: %s (%s%s) %s" % (t, n.get("source", ""), ", " + n["date"][:10] if n.get("date") else "", n.get("link", "")))
+
+
 def capture(vault: Path, text: str):
     text = text.strip()
     if not text:
@@ -2969,11 +2977,7 @@ class Handler(BaseHTTPRequestHandler):
                 news_trigger(load_news_sources(vault), force=True)
                 return self.send(200, json.dumps({"ok": True}))
             if path == "/api/news/merken":
-                t = (req.get("title") or "").strip()[:300]
-                if not t:
-                    raise Conflict("Leere Meldung")
-                capture(vault, "News: %s (%s%s) %s" % (t, req.get("source", ""), ", " + req["date"][:10] if req.get("date") else "",
-                                                       req.get("link", "")))
+                news_keep(vault, req)
                 return self.send(200, json.dumps({"ok": True}))
             return self.send(404, json.dumps({"error": "unbekannt"}))
         except Conflict as c:
