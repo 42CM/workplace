@@ -323,8 +323,7 @@ def moved(k, v, r):
                 share = x["share_percent"] or 100
                 if share > n["share_max"]:
                     continue
-                n = _part(k, n, share)
-            cents = n["price_cents"]
+            cents = _share_cents(n, share) if x["source"] == "package" else n["price_cents"]      # may be nothing by now, the draft still opens
             if mixed and x["package_id"] not in optional:       # both together stay within the agreed amount
                 cents = max(0, min(cents, x["price_cents"] + room))
                 room += x["price_cents"] - cents
@@ -343,6 +342,11 @@ def take_over(k, project, rid):
         e.log(pid, "geändert", "Beträge im Rechnungsentwurf übernommen: " + k.name_of("projekt", pid))
 
 
+def _share_cents(x, share):
+    """The amount for a part of a package. The last part takes what is left of the price."""
+    return x["price_cents"] if share == x["share_max"] else min(x["price_cents"], offer.whole(offer._dec(x["full_cents"]) * offer._dec(share) / 100))
+
+
 def _part(k, x, share):
     """A line for a part of a package. The last part takes what is left of the price, so that all parts add up to the cent."""
     try:
@@ -352,7 +356,7 @@ def _part(k, x, share):
     if not 0 < share <= x["share_max"]:
         raise k.Error("„%s“: Der Anteil liegt zwischen 0 und %s %%." % (x["text"], offer.num(x["share_max"])))
     last = share == x["share_max"]
-    cents = x["price_cents"] if last else min(x["price_cents"], offer.whole(offer._dec(x["full_cents"]) * offer._dec(share) / 100))
+    cents = _share_cents(x, share)
     if not cents:
         raise k.Error("„%s“: Für diesen Anteil bleibt kein Betrag." % x["text"])
     text = x["text"] if share == 100 else "%s, %s %s %%" % (x["text"], "restlicher Anteil" if last else "Anteil", offer.num(share))
