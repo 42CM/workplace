@@ -1301,6 +1301,62 @@ def kern_of(vault):
     return K.Kern(vault) if kern_on(vault) else None
 
 
+PATH_MAX = 259      # Windows nimmt im ganzen Pfad höchstens so viele Zeichen an, für einen Ordner elf weniger
+TXT = ".txt"
+
+
+def _bin_target(folder, name, sub="", is_dir=False):
+    """Freier Platz im Papierkorb-Ordner für eine Datei oder einen Ordner. Wird der Pfad unter Windows zu lang, werden erst der
+    Unterordner und dann der Name gekürzt. Die alte Stelle steht vollständig in undo.json."""
+    room = PATH_MAX - len(str(folder)) - 1 - (11 if is_dir else len(TXT))
+    p = Path(name)
+    stem, ext = (name, "") if is_dir else (p.stem, p.suffix)
+    if sub:
+        left = room - len(name) - 1
+        sub = sub[-left:].strip(" .–") if left >= 12 else ""
+    parent = folder / sub if sub else folder
+    room -= len(sub) + 1 if sub else 0
+    n = 1
+    while True:
+        tail = (" (%d)" % n if n > 1 else "") + ext
+        dst = parent / (stem[:max(8, room - len(tail))].rstrip(" .") + tail)
+        if not dst.exists() and not dst.with_name(dst.name + TXT).exists():
+            return dst
+        n += 1
+
+
+def _into_bin(folder, src, sub=""):
+    """Verschiebt eine Datei oder einen Ordner in den Papierkorb-Ordner. Gibt den neuen Ort und die Notizen mit angehängtem .txt zurück."""
+    is_dir = src.is_dir()
+    dst = _bin_target(folder, src.name, sub, is_dir)
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        shutil.move(str(src), str(dst))
+    except OSError:
+        if not is_dir and src.is_file() and dst.is_file():
+            dst.unlink()        # Original gesperrt: die eben angelegte Kopie nicht liegen lassen, sonst kommt bei jedem Versuch eine dazu
+        raise
+    renamed = []
+    targets = [dst] if not is_dir else [Path(dp) / fn for dp, _, fns in os.walk(dst) for fn in fns]
+    for f in targets:
+        if f.suffix.lower() == ".md" and not f.with_name(f.name + TXT).exists():      # gibt es „x.md.txt“ schon, bleibt der Name
+            try:
+                f.rename(f.with_name(f.name + TXT))
+            except OSError:     # Pfad zu lang oder Datei gesperrt: Die Notiz behält ihren Namen, der Ordner bleibt zurücknehmbar
+                continue
+            renamed.append(f.relative_to(folder).as_posix())
+    return dst.relative_to(folder).as_posix(), renamed
+
+
+def _drop_empty(folder):
+    """Einen leeren Papierkorb-Ordner wieder wegnehmen. rmdir entfernt nur, was wirklich leer ist."""
+    for d in sorted((x for x in folder.rglob("*") if x.is_dir()), key=lambda x: len(x.parts), reverse=True) + [folder]:
+        try:
+            d.rmdir()
+        except OSError:
+            pass
+
+
 class _Bin:
     """Sammelt alle Dateien eines Abgleichs in EINEM Papierkorb-Ordner (mit Zurücknehmen)."""
     def __init__(self, vault, cfg, label):
@@ -1312,26 +1368,16 @@ class _Bin:
             return
         if self.folder is None:
             self.folder = neu._trash_dir(self.vault, self.cfg, self.label)
-        sub = Path(rel).parent.as_posix().replace("/", " – ")[-80:]     # kurz halten (Windows: 260 Zeichen je Pfad)
-        dst = self.folder / sub / p.name
-        n = 2
-        while dst.exists() or dst.with_name(dst.name + ".txt").exists():
-            dst = self.folder / sub / ("%s (%d)%s" % (p.stem, n, p.suffix))
-            n += 1
-        dst.parent.mkdir(parents=True, exist_ok=True)
-        shutil.move(str(p), str(dst))
-        renamed = []
-        targets = [dst] if dst.is_file() else [Path(dp) / fn for dp, _, fns in os.walk(dst) for fn in fns]
-        for f in targets:
-            if f.suffix.lower() == ".md" and not f.with_name(f.name + ".txt").exists():
-                f.rename(f.with_name(f.name + ".txt"))
-                renamed.append(f.relative_to(self.folder).as_posix())
-        self.moved.append({"from": rel, "to": dst.relative_to(self.folder).as_posix(), "renamed": renamed, "why": why})
+        to, renamed = _into_bin(self.folder, p, Path(rel).parent.as_posix().replace("/", " – ")[-80:])
+        self.moved.append({"from": rel, "to": to, "renamed": renamed, "why": why})
 
     def finish(self):
-        if self.folder is not None:
-            neu._write_record(self.folder, {"action": "trash", "label": self.label, "when": dt.datetime.now().isoformat(timespec="seconds"),
-                                            "changes": [], "skipped": [], "copies": [], "undone": None, "error": None, "moved": self.moved})
+        if self.folder is None:
+            return
+        if not self.moved:      # nichts verschoben: kein Eintrag im Papierkorb
+            return _drop_empty(self.folder)
+        neu._write_record(self.folder, {"action": "trash", "label": self.label, "when": dt.datetime.now().isoformat(timespec="seconds"),
+                                        "changes": [], "skipped": [], "copies": [], "undone": None, "error": None, "moved": self.moved})
 
 
 SYNC_GONE = "Projektnotiz nicht mehr im Ordner: "
@@ -1436,7 +1482,10 @@ def _sync_projects(vault, cfg, k, b, notes):
             else:       # in der Datenbank gelöscht: Projektordner in den Papierkorb, damit überall dasselbe gilt
                 # nur die eigene Notiz; eine Kopie mit derselben ID (z. B. Ordner als Vorlage kopiert) bleibt und wird als doppelt gemeldet
                 for pth in ([p for p in paths if p == r["notiz_pfad"]] or paths[:1]):
-                    b(_project_note_folder(vault, pth), "Projekt gelöscht: " + r["name"])
+                    try:
+                        b(_project_note_folder(vault, pth), "Projekt gelöscht: " + r["name"])
+                    except OSError as ex:
+                        notes.append({"art": "kern", "text": K.NOT_BINNED % (pth, ex.strerror or ex), "rel": pth})
                 continue
         if paths and not r["geloescht"] and r["notiz_pfad"] not in paths:
             if not r["notiz_pfad"]:       # gerade angelegt: kein eigener Eintrag im Protokoll, sonst lässt sich das Anlegen nie zurücknehmen
@@ -1767,17 +1816,14 @@ def trash_move(vault: Path, cfg, rel, label=""):
         # Datei ohne Datensatz (eigene Notiz o. Ä.): ganz normal in den Papierkorb
     with c._write_lock:
         folder = neu._trash_dir(vault, cfg, label or ("Gelöscht: " + p.name))
-        dst = folder / p.name
-        shutil.move(str(p), str(dst))
-        renamed = []
-        targets = [dst] if dst.is_file() else [Path(dp) / fn for dp, _, fns in os.walk(dst) for fn in fns]
-        for f in targets:
-            if f.suffix.lower() == ".md" and not f.with_name(f.name + ".txt").exists():   # gibt es „x.md.txt“ schon, bleibt der Name
-                f.rename(f.with_name(f.name + ".txt"))
-                renamed.append(f.relative_to(folder).as_posix())
+        try:
+            to, renamed = _into_bin(folder, p)
+        except OSError:
+            _drop_empty(folder)
+            raise
     neu._write_record(folder, {"action": "trash", "label": label or ("Gelöscht: " + p.name), "when": dt.datetime.now().isoformat(timespec="seconds"),
                                "changes": [], "skipped": [], "copies": [], "undone": None, "error": None,
-                               "moved": [{"from": Path(rel).as_posix(), "to": p.name, "renamed": renamed}]})
+                               "moved": [{"from": Path(rel).as_posix(), "to": to, "renamed": renamed}]})
     return {"ok": True, "trash": folder.name}
 
 

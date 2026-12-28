@@ -9237,6 +9237,7 @@ window.I18N.en = {
 ["Der Ordner von Projekt (.+) fehlt\\. Das Projekt bleibt mit allen Angaben in work/place\\. Leg den Ordner zurück oder lösche das Projekt in work/place\\.", "The folder of project $1 is missing. The project stays in work/place with all its details. Put the folder back or delete the project in work/place."],
 ["(.+) war von Hand geändert\\. Die Version liegt im Papierkorb, die Datenbank gilt\\.", "$1 had been changed by hand. That version is in the bin, the database applies."],
 ["(.+) ließ sich nicht schreiben \\((.+)\\)\\. Nächster Versuch beim nächsten Abgleich\\.", "$1 could not be written ($2). Next attempt at the next sync."],
+["(.+) ließ sich nicht in den Papierkorb legen \\((.+)\\)\\. Nächster Versuch beim nächsten Abgleich\\.", "$1 could not be moved to the bin ($2). Next attempt at the next sync."],
 ["Projekt (.+) ist zurückgeholt, sein Ordner liegt aber nicht mehr im Papierkorb\\.", "Project $1 has been restored, but its folder is no longer in the bin."],
 ["Projekt (.+) hat keinen gültigen Kunden, deshalb noch kein Projektordner", "Project $1 has no valid client, so there is no project folder yet"],
 ["(\\S.*) → dich", "$1 → you"],
