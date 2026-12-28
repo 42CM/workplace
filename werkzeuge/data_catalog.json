@@ -1,7 +1,7 @@
 {
  "about": "Datenkatalog von work/place: jede Angabe mit Bedeutung und einzigem Ort. Geprüft von werkzeuge/catalog_check.py. Änderungen nur mit Freigabe des Inhabers.",
  "baseline": {"version": "2.6.0", "fields": 498},
- "approval": {"date": "2026-12-27", "what": "Nachtrag für 2.7.0 freigegeben vom Inhaber am 27.12.2026: zuständige Programmteile der neuen Tabellen, zwei Einstellungen aus aliases.json, zwei Reste vom Umzug, sieben kürzer gewordene alte Wege. Davor am selben Tag: Datenkatalog für 2.7.0 (Aufgaben, Zusagen, Termine, Dateiverzeichnis, Veranstaltungen, Beiträge)", "fingerprint": "e98f3f34f065d336"},
+ "approval": {"date": "2026-12-28", "what": "Obergrenze für Institutionen.md von 21 auf 15 gesenkt, keine neuen Felder (2.10.0)", "fingerprint": "d3282094375bf170"},
  "tables": {
   "absence": {
    "name": "Abwesenheit",
@@ -930,7 +930,7 @@
   "Tabelle package_task": {"pattern": "\\b(?:FROM|JOIN|INTO|UPDATE)\\s+package_task\\b", "most": 1, "ends": "Fundament Teil 2"},
   "Tabelle task_strand": {"pattern": "\\b(?:FROM|JOIN|INTO|UPDATE)\\s+task_strand\\b", "most": 1, "ends": "Fundament Teil 2"},
   "Zusagen.md lesen": {"pattern": "\\bload_zusagen\\b", "most": 0, "ends": "Fundament Teil 2"},
-  "Institutionen.md": {"pattern": "Institutionen\\.md", "most": 21, "ends": "nach Fundament Teil 2"},
+  "Institutionen.md": {"pattern": "Institutionen\\.md", "most": 15, "ends": "nach Fundament Teil 2"},
   "hints.json": {"pattern": "\\bHINTS_PATH\\b", "most": 0, "ends": "Fundament Teil 2"},
   "aliases.json": {"pattern": "\\bALIAS_PATH\\b", "most": 0, "ends": "Fundament Teil 2"},
   "Abgleich Zusatzdaten": {"pattern": "\\bneben_sync\\b", "most": 0, "ends": "Fundament Teil 2"},
