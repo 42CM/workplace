@@ -50,6 +50,7 @@ def jobs():
         J[n] = {"cmd": [sys.executable, str(HERE / (n + ".py")), "{url}", "{work}"], "stand": []}
     for n in WITH_STAND:
         J[n] = {"cmd": ["node", str(HERE / (n + ".js")), "{url}", "{work}", "{out}"], "stand": []}
+    J["meetingpreptest"] = {"cmd": ["node", str(HERE / "meetingpreptest.js"), "{url}", "{work}", "{out}"], "stand": []}
     J["conversationtest-window"] = {"cmd": ["node", str(HERE / "conversationtest.js"), "{url}", "{work}", "{out}"], "stand": []}
     J["releasetest"] = {"cmd": ["node", str(HERE / "releasetest.js"), "{url}", "{work}", "{out}"], "stand": ["--seen", "2.2.0"]}
     J["ersterstart"] = {"cmd": ["node", str(HERE / "ersterstart.js"), "{url}", "{work}", "{out}"], "stand": ["--neu"]}

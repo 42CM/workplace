@@ -20,6 +20,7 @@ import re
 import shutil
 import threading
 import time
+import traceback
 from pathlib import Path
 
 import cockpit as c
@@ -774,20 +775,28 @@ def kunde_new(vault, cfg, name, f=None):
     return {"ok": True, "kunde": name}
 
 
+def _org_row(vault, name):
+    """The organisation from the database under this or one of its other names, else None."""
+    if name and kern_on(vault):
+        try:
+            with K.Kern(vault) as k:
+                o = k.find(name, "organisation")[1]
+                return dict(k.view("organisation", o)) if o else None
+        except Exception:
+            traceback.print_exc()
+    return None
+
+
+def org_is_own(vault, name):
+    return str((_org_row(vault, name) or {}).get("art") or "").lower() == "intern"
+
+
 def kunde_dir(vault, kunde):
     """Ordnername des Kunden unter dem Projektordner. Gibt es schon einen Ordner unter dem Namen oder einem
     Zweitnamen der Organisation (z. B. „Musterstadt (Stadt)“ für „Stadt Musterstadt“), wird dieser genommen."""
     base = vault / c.PATHS["projects"]
-    names = [kunde]
-    if kern_on(vault):
-        try:
-            with K.Kern(vault) as k:
-                o = k.find(kunde, "organisation")[1]
-                if o:
-                    names = [o["name"]] + K.as_list(k.view("organisation", o).get("alias"))
-        except Exception:
-            pass
-    for n in names:
+    o = _org_row(vault, kunde)
+    for n in ([o["name"]] + K.as_list(o.get("alias")) if o else []) + [kunde]:
         if n and (base / clean_name(n)).is_dir():
             return clean_name(n)
     return clean_name(kunde)

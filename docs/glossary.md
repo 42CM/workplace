@@ -72,6 +72,8 @@ The rule covers names only. Interface texts are still needed in German and Engli
 | `web/folders.js`, `folMount` | folders of the vault as a tree (UI: „Alle Ordner“, „Anderer Ort …“) | the same tree for choosing, moving and browsing |
 | `web/document-order.js`, `docOrder`, `docOrderSet` | order for a document (UI: „Dokument erstellen“) | the one window for every document made by the AI |
 | `web/templates.js`, `tplChoice`, `tplRowHTML` | choice of a template (UI: „Vorlage“) | the same choice wherever a document is ordered |
+| `web/meeting-prep.js`, `prep_info`, `prep_start` | meeting preparation (UI: „Termin vorbereiten“) | what is said about a meeting becomes a briefing, a document or both |
+| `client_folder`, `client_templates` | template folder of an organisation (UI: „Vorlagen“) | exactly one folder for each organisation, reached from every page |
 | `docs_open` | documents still being made | a file is not moved while the AI makes a document from it |
 | `assign`, `talk_assign`, `revise` | put a conversation into a project (UI: „Projekt“ im Gespräch) | moves the note, its link in the daily note and the open suggestions |
 | `meet`, `group` | symbol for a conversation with several people | at least two people in every design set; the microphone means speaking alone |

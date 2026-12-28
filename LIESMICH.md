@@ -39,6 +39,17 @@ Die Handy-App sagt bei jedem Vorschlag, worum es geht, und zeigt News und Events
 - **Horizont am Handy:** Der neue Bereich zeigt die News der letzten 14 Tage und die Events der nächsten zwei Monate. Jede Meldung lässt sich lesen, als Aufgabe speichern oder in der Inbox merken.
 - **Einmal nötig:** Erstelle nach dem Update unter Einstellungen › Handy das Webspace-Paket neu und lade es hoch. Dein Handy bleibt gekoppelt.
 
+## Neu in 2.18.0
+
+Erklär der KI mit ein paar Sätzen, worum es in einem Termin geht. Danach entstehen Briefing, Präsentation oder Textdokument in der passenden Vorlage.
+
+- **Termin vorbereiten:** „Vorbereitung erstellen“ öffnet das Fenster „Dokument erstellen“, ergänzt um Termin, Projekt und Briefing. Du sprichst ein, worum es geht. work/place erkennt Format, Projekt, Vorlage, Umfang und Speicherort, du kannst alles ändern.
+- **Dein Text bleibt am Termin:** Er steht dort als Hinweis und fließt auch in spätere Fassungen ein.
+- **Vorlagen hochladen:** Den Knopf „+ Vorlage“ gibt es jetzt beim Kunden, bei der Organisation, im Projekt unter Dokumente und beim Erstellen eines Dokuments. Alle Knöpfe legen in denselben Ordner der Organisation.
+- **Ordner „Vorlagen“ im Projekt:** Unter Dokumente siehst du die Vorlagen des Kunden. Es sind dieselben Dateien wie beim Kunden, keine Kopien.
+- **Dokument erstellen:** Wählst du einen Kunden, zeigt die Seite seine Vorlagen und den Ordner dazu. Fehlt eine, lädst du sie dort hoch. Jeder Kundenordner bekommt dafür einen festen Ordner „Vorlagen“.
+- **Behoben:** Vorlagen eines Kunden wurden nicht gefunden, wenn sein Ordner anders hieß als die Organisation. „Vorbereitung erstellen“ tat bei Terminen, die mehr als zwei Wochen entfernt sind, nichts.
+
 ## Neu in 2.17.0
 
 work/place gleicht dein Adressbuch in der Nextcloud ab und schlägt neue und geänderte Kontakte vor.
