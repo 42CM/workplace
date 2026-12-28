@@ -2080,6 +2080,7 @@ function heroHTML(){
   if(e.tnr) btn.push(`<button class="hbtn" data-act="dbOpen" data-arg="termin|${esc(e.tnr)}" title="Projekt, Teilnehmende und Notiz zu diesem Termin festlegen. Sie bleiben, auch wenn der Termin verschoben wird.">${ic("link")}Zuordnen</button>`);
   if(past || run) btn.push(e.followup ? `<button class="hbtn" data-act="path" data-arg="${esc(e.followup.path || "")}">Notiz öffnen</button>` : `<button class="hbtn" data-act="follow" data-arg="${esc(e.key)}">${ic("pen")}Notiz anlegen</button>`);
   if(!/\b(mittag|mittags|mittagspause|mittagessen|lunch|pause)\b/i.test(e.title || "")) btn.unshift(`<button class="hbtn p rec1" data-act="termRec" data-arg="${esc(e.key)}" title="${past || run ? "Was besprochen wurde" : "Gedanken, Ziele, Fragen vorab"}: Whisper schreibt auf deinem Rechner mit, der Text kommt als Abschnitt in die Notiz zu diesem Termin, die KI ordnet ihn danach ein.">${ic("mic")}Einsprechen</button>`);
+  if((e.kind === "prep" || e.talk) && !past) btn.push(`<button class="hbtn" data-act="talkEv" data-arg="${esc(e.key)}" title="Das Gespräch mit Zustimmung aller aufnehmen. Titel, Projekt und Teilnehmende kommen aus dem Termin.">${ic("people")}Gespräch aufnehmen</button>`);
   if(!past) btn.push(`<button class="hbtn" data-act="hint" data-arg="${esc(e.key)}" title="Notiz für die KI, fließt in die Vorbereitung ein">${ic("bulb")}Hinweis eintragen</button>`);
  }
  const R7 = rows.slice(0, 9);
@@ -3927,7 +3928,7 @@ R.tage = () => {
  $("#v-tage").innerHTML = `<div class="tools"><div class="seg">${[["woche", "Woche"], ["monat", "Monat"], ["jahr", "Jahr"]].map(([k, l]) => `<button class="${dnR === k ? "on" : ""}" data-act="dnR" data-arg="${k}">${l}</button>`).join("")}</div>
    <div class="dnav"><button class="ibtn" data-act="dnOff" data-arg="-1" aria-label="zurück">‹</button><b>${esc(label)}</b><button class="ibtn" data-act="dnOff" data-arg="1" aria-label="vor" ${dnOff >= 0 ? "disabled" : ""}>›</button>${dnOff ? `<button class="act lite" data-act="dnOff" data-arg="0">Heute</button>` : ""}</div>
    <label class="q2">${ic("book")}<input id="dnq" value="${esc(dnQ)}" placeholder="Suchen in Daily Notes"></label>
-   ${dnDay ? `<button class="act" data-act="dnDay" data-arg="">Alle Tage zeigen</button>` : ""}<span class="mute small">${L.length} ${L.length === 1 ? "Notiz" : "Notizen"}${q && !dnDay ? " in allen Daily Notes" : ""}</span><button class="hbtn p" style="margin-left:auto" data-act="dnRec" title="Einsprechen: der Text landet in der heutigen Daily Note, die KI ordnet Aufgaben und Zusagen zu">${ic("mic")}Einsprechen</button><button class="hbtn" data-act="dnToday" title="Heutige Daily Note öffnen, bei Bedarf anlegen">${ic("pen")}Heutige Note öffnen</button></div>
+   ${dnDay ? `<button class="act" data-act="dnDay" data-arg="">Alle Tage zeigen</button>` : ""}<span class="mute small">${L.length} ${L.length === 1 ? "Notiz" : "Notizen"}${q && !dnDay ? " in allen Daily Notes" : ""}</span><button class="hbtn p" style="margin-left:auto" data-act="dnRec" title="Einsprechen: der Text landet in der heutigen Daily Note, die KI ordnet Aufgaben und Zusagen zu">${ic("mic")}Einsprechen</button><button class="hbtn" data-act="talkDay" title="Ein Gespräch aufnehmen: Transkript mit Sprechern, Zusammenfassung und Vorschläge für Aufgaben, Termine und Notizen">${ic("people")}Gespräch aufnehmen</button><button class="hbtn" data-act="dnToday" title="Heutige Daily Note öffnen, bei Bedarf anlegen">${ic("pen")}Heutige Note öffnen</button></div>
   ${strip}<div class="tg2">${L.slice(0, 120).map(tile).join("") || `<div class="empty">${q ? "Keine Daily Note passt zur Suche." : "Keine Daily Notes in diesem Zeitraum."}</div>`}</div>`;
  const inp = $("#dnq"); inp.oninput = () => { dnQ = inp.value; clearTimeout(inp._t); inp._t = setTimeout(() => { const p = inp.selectionStart; R.tage(); const i2 = $("#dnq"); i2.focus(); i2.setSelectionRange(p, p) }, 250) } };
 
@@ -4336,7 +4337,7 @@ function dwScope(){ if(DW.pin) return [DW.pin.nr]; if(DW.sel.length) return DW.s
 
 /* Notizen: Änderungen werden beim Wechsel, beim Schließen, beim Verlassen des Fensters und mit Strg+S gespeichert */
 const dwDirty = () => !!(DW.md && DW.md.edit && document.getElementById("dwwe") && weText("dwwe") !== DW.md.text);
-function dwStat(t){ const el = $("#dwstat"); if(el){ const k = t || (DW.md && DW.md.edit ? (dwDirty() ? "nicht gespeichert" : "gespeichert") : ""); if(el.textContent !== k) el.textContent = k; el.classList.toggle("no", k === "nicht gespeichert") } }
+function dwStat(t){ const el = $("#dwstat"); if(el){ const k = t || (DW.md && DW.md.edit && !dwTalkView() ? (dwDirty() ? "nicht gespeichert" : "gespeichert") : ""); if(el.textContent !== k) el.textContent = k; el.classList.toggle("no", k === "nicht gespeichert") } }
 let dwSaving = null;
 function dwSaveNow(frag){ if(dwSaving) return dwSaving.then(() => dwSaveNow(frag)); if(!dwDirty()) return Promise.resolve(true);
  const M = DW.md, t = weText("dwwe"); dwStat("speichert …");
@@ -4346,7 +4347,7 @@ function dwSaveNow(frag){ if(dwSaving) return dwSaving.then(() => dwSaveNow(frag
 function dwKonflikt(M){ if($("#ovl").classList.contains("on")) return; dlg(`<h3>Die Notiz wurde inzwischen an anderer Stelle geändert</h3><p><b>${esc(M.rel.split("/").pop())}</b> ist auf der Festplatte neuer als dein Stand hier. Dein Text steht noch im Editor.</p><p class="mute small">Die ersetzte Version liegt danach im Papierkorb.</p><div class="bb"><button class="hbtn" data-act="dwKonfNeu">Meinen Text verwerfen, neu laden</button><button class="hbtn" data-act="dlgClose">Weiter bearbeiten</button><button class="bigbtn" data-act="dwKonfMein">Meinen Text speichern</button></div>`) }
 /* Aufruf aus der Desktop-Hülle: anderes Dokument zeigen (vorher speichern) bzw. vor dem Schließen speichern */
 async function dokWechsel(rel){ if(!rel) return false; if(rel === DW.rel && DW.info) return dwFrisch(); if(PR.i) await dwPrEnde(); if(!(await dwSaveNow())) return false;
- if(!rel.includes("/")){ try { rel = (await API("/api/v2/office/liste", {path: rel})).rel } catch(e){ fail(e); return false } }
+ if(!rel.includes("/") && !rel.startsWith("gespraech:")){ try { rel = (await API("/api/v2/office/liste", {path: rel})).rel } catch(e){ fail(e); return false } }
  try { history.replaceState(null, "", "/?dok=" + encodeURIComponent(rel)) } catch(_){} dwShow(rel); return true }
 async function dokSichern(){ if(await dwSaveNow()) return true; API("/api/app", {action: "doc_window", arg: DW.rel}).catch(() => {}); return false }
 /* Liegt eine neuere Version auf der Festplatte (KI, anderes Gerät, Programm), neu laden, solange hier nichts Ungespeichertes steht */
@@ -4355,8 +4356,10 @@ async function dwFrisch(){ if(!DW.rel || !DW.info || dwDirty() || dwSaving) retu
 /* Angefangener Merkzettel: bleibt je Datei und Seite liegen, bis er gespeichert, geschlossen oder gelöscht ist */
 const DW_MK = {}, DW_TX = {}, dwMkKey = () => DW.rel + "|" + DW.cur;
 function dwMkKeep(){ const m = document.getElementById("dwmktx"); if(!m || !DW.merkOpen) return; if(m.value !== m.defaultValue) DW_MK[m.dataset.k] = m.value; else delete DW_MK[m.dataset.k] }
-function dwShow(rel){ dwMkKeep(); const tx = document.getElementById("dwtx"); if(tx) DW_TX[DW.rel] = tx.value;   /* angefangener Auftrag bleibt bei seiner Datei */ clearInterval(DW.poll); clearInterval(DW.tick); Object.assign(DW, {rel, info: null, cur: 1, sel: [], st: null, text: "", md: null, draft: DW_TX[rel] || "", vor: null, src: [], qlist: [], talk: null, merkOpen: 0, rtab: {}, repHide: "", ganz: null, leser: DW.leser || [], modus: DW.modus === "frage" ? "frage" : "aendern", menu: "", view: "", pin: null, ziel: false, hiAll: false, hiOff: false, jump: false});
- if(tx) tx.value = DW.draft; document.title = rel.split("/").pop() + " · work/place"; dwRender(); dwLoad(); dwListe() }
+function dwShow(rel){ dwMkKeep(); const tx = document.getElementById("dwtx"); if(tx) DW_TX[DW.rel] = tx.value;   /* angefangener Auftrag bleibt bei seiner Datei */ clearInterval(DW.poll); clearInterval(DW.tick); Object.assign(DW, {rel, info: null, cur: 1, sel: [], st: null, text: "", md: null, draft: DW_TX[rel] || "", vor: null, src: [], qlist: [], talk: null, merkOpen: 0, rtab: {}, repHide: "", ganz: null, leser: DW.leser || [], modus: DW.modus === "frage" ? "frage" : "aendern", menu: "", view: "", tk: true, pin: null, ziel: false, hiAll: false, hiOff: false, jump: false});
+ if(tx) tx.value = DW.draft; document.title = (dwRoh() ? "Gespräch" : rel.split("/").pop()) + " · work/place"; dwRender(); if(dwRoh()) return; dwLoad(); dwListe() }
+/* Aufgenommene Gespräche (web/conversation.js): Solange es noch keine Notiz gibt, steht statt des Pfads „gespraech:<id>“ da. Danach ist es die Notiz mit „aufnahme:“ im Kopf. */
+const dwRoh = () => (DW.rel || "").startsWith("gespraech:"), dwGespr = () => !!DW.md && /^\ufeff?---\r?\n(?:(?!---).*\r?\n)*?aufnahme: g-\d{8}-\d{6}/.test(DW.md.text), dwTalkView = () => dwRoh() || !!DW.tk && dwGespr();
 async function dwListe(){ const rel = DW.rel; try { const r = await API("/api/v2/office/liste", {path: rel}); if(DW.rel === rel){ DW.list = r; dwListPaint() } } catch(_){} }
 function dwListHTML(){ const L = DW.list; if(!L || !L.projekt) return `<p class="mute small">Diese Datei gehört zu keinem Projekt.</p>`; const q = DW.lq.trim().toLowerCase();
  const F = L.docs.map(f => docItem(f, L.dir, L.path)).filter(x => (DW.lk === "z" || x.cat === DW.lk) && (!q || (x.n + " " + x.o).toLowerCase().includes(q)));
@@ -4508,7 +4511,8 @@ function dwTalkHTML(i){ const T = DW.talk, n = dwSlides(i), note = ((i.notes || 
  return `<div class="dwtalk"><div class="dwtk">${dwPic(i, DW.cur, 1400)}</div><div class="dwtn">${note ? esc(note).replace(/\n/g, "<br>") : '<span class="mute">Keine Sprechernotiz.</span>'}</div>
   <div class="dwtc"><button class="hbtn" data-act="dwTalkGo" data-arg="-1" ${DW.cur <= 1 ? "disabled" : ""}>‹ Zurück</button><b class="dwclock">${dwMin(sec)}</b><span class="mute small">${dwArt(i, 1)} ${DW.cur} von ${n} · gesamt ${dwMin(tot)}</span>${DW.cur < n ? `<button class="bigbtn" data-act="dwTalkGo" data-arg="1">Weiter ›</button>` : `<button class="bigbtn" data-act="dwTalkStop">Fertig</button>`}<button class="ibtn" data-act="dwTalkEnd" title="Abbrechen">✕</button></div></div>` }
 const dwMin = s => Math.floor(s / 60) + ":" + String(Math.round(s % 60)).padStart(2, "0");
-function dwHTML(){ const i = DW.info, st = DW.st || {}, busy = st.status === "wartet" || st.status === "läuft", fr = dwFr(), N = dwSlides(i), ext = i ? i.ext : wpExt(DW.rel), kann = dwKann(i);
+function dwHTML(){ if(dwRoh()) return `<div class="dww"><div class="dwhd">${ic("mic")}<b class="dwn">Gespräch</b><span class="sp"></span><button class="hbtn${DW.foc ? " on" : ""}" data-act="dwFoc" title="Nur das Dokument zeigen (Strg+.)">${ic("sun")}Fokus</button></div><div class="dwbd"><main class="dwbig tk" id="tkmid"></main><aside class="dwki tkside" id="tkside"></aside></div></div>`;
+ const tk = dwTalkView(), i = DW.info, st = DW.st || {}, busy = st.status === "wartet" || st.status === "läuft", fr = dwFr(), N = dwSlides(i), ext = i ? i.ext : wpExt(DW.rel), kann = dwKann(i);
  const open = `<button class="bigbtn" data-act="wpExt" data-arg="${esc(DW.rel)}">${ic("open")}Im Programm öffnen</button>`;
  const big = !i ? `<div class="dwbig"><div class="spin"></div><p class="mute">Öffne ${esc(DW.rel.split("/").pop())} …</p></div>` : DW.talk ? `<div class="dwbig">${dwTalkHTML(i)}</div>`
   : N ? dwMitteHTML(i)
@@ -4522,10 +4526,10 @@ function dwHTML(){ const i = DW.info, st = DW.st || {}, busy = st.status === "wa
  const sc = dwScope(), n = DW.sel.length, um = DW.pin ? "a" : n ? "b" : sc.length ? "a" : "c", chip = (k, t, title) => `<button class="${um === k ? "on" : ""}" data-act="dwUm" data-arg="${k}" aria-pressed="${um === k}" title="${title}">${t}</button>`;
  const gilt = N ? `<div class="dwumh">Gilt für</div><div class="dwum" role="group" aria-label="Gilt für">${chip("a", DW.pin ? "Markierte Stelle" : `<span id="dwumc">${dwArt(i, 1)} ${DW.cur}</span>`, "Der Auftrag gilt nur hier")}${chip("b", n ? `${n} gewählt` : "Auswahl", n ? `${dwArt(i, n)} ${sc.join(", ")}` : "Mehrere in der Übersicht wählen")}${chip("c", "Ganze Datei", "Der Auftrag gilt für die ganze Datei")}</div>` : n ? `<div class="dwsel">Gilt für ${dwArt(i, n)} ${sc.join(", ")}. <a class="lnk" data-act="dwSelNone">Auswahl aufheben</a></div>` : "";
  return `<div class="dww${DW.foc ? " dwfoc" : ""}"><div class="dwhd"><a class="lnk" id="dwpj" data-act="dwProjekt" ${DW.list && DW.list.projekt ? "" : "hidden"}>${ic("undo")}Zum Projekt</a>${extB(ext)}<b class="dwn" title="${esc(DW.rel)}">${esc(DW.rel.split("/").pop().replace(/\.[^.]+$/, ""))}</b><span id="dwstat" class="mute small"></span><span class="sp"></span>
-  ${ext === "md" && DW.md ? `<div class="wpseg">${[["", "Bearbeiten"], ["1", "Lesen"]].map(([k, t]) => `<button class="${!!k === !DW.md.edit ? "on" : ""}" data-act="dwLesen" data-arg="${k}" title="${k ? "Lesen, Verweise anklicken, Aufgaben abhaken" : "Direkt in die Notiz schreiben"}">${t}</button>`).join("")}</div>` : ""}
+  ${ext === "md" && DW.md ? `<div class="wpseg"${dwGespr() ? ' style="width:270px"' : ""}>${(dwGespr() ? [["g", "Gespräch"]] : []).concat([["", "Bearbeiten"], ["1", "Lesen"]]).map(([k, t]) => `<button class="${(k === "g" ? tk : !tk && !!k === !DW.md.edit) ? "on" : ""}" data-act="dwLesen" data-arg="${k}" title="${k === "g" ? "Sprecher, Zusammenfassung, Vorschläge und Ton" : k ? "Lesen, Verweise anklicken, Aufgaben abhaken" : "Direkt in die Notiz schreiben"}">${t}</button>`).join("")}</div>${dwGespr() ? "" : `<button class="hbtn" data-act="dwAufn" title="Ein Gespräch aufnehmen, mit Transkript, Zusammenfassung und Vorschlägen">${ic("mic")}Gespräch aufnehmen</button>`}` : ""}
   <button class="hbtn${DW.foc ? " on" : ""}" data-act="dwFoc" title="Nur das Dokument zeigen (Strg+.)">${ic("sun")}Fokus</button><button class="hbtn kurz${DW.voll ? " on" : ""}" data-act="dwVoll" title="${DW.voll ? "Vollbild beenden (Escape)" : "Den Editor auf dem ganzen Bildschirm zeigen (F11)"}" aria-label="${DW.voll ? "Vollbild beenden" : "Vollbild"}">${di(DW.voll ? "raus" : "voll")}<span>${DW.voll ? "Vollbild beenden" : "Vollbild"}</span></button>${N ? `<button class="hbtn dwpk1" data-act="dwPraes" ${i.pages ? "" : "disabled"} title="${i.pages ? "Von Anfang an auf dem ganzen Bildschirm vorführen (F5), ab hier mit Umschalt+F5" : "Dafür braucht work/place die Bildvorschau"}">${di("slides")}Präsentation</button>` : ""}<button class="hbtn" data-act="wpExt" data-arg="${esc(DW.rel)}">${ic("open")}Im Programm öffnen</button><button class="hbtn dwex" data-act="dwShow" title="Im Ordner zeigen" aria-label="Im Ordner zeigen">${di("auf")}</button><button class="hbtn" data-act="dwMehr" title="Im Ordner zeigen, als PDF ablegen, Papierkorb" aria-label="Mehr">⋯</button></div>
-  ${i ? dwBarHTML(i) : `<div class="dwtb"></div>`}
-  <div class="dwbd">${links}${big}
+  ${tk ? "" : i ? dwBarHTML(i) : `<div class="dwtb"></div>`}
+  <div class="dwbd">${links}${tk ? `<main class="dwbig tk" id="tkmid"></main><aside class="dwki tkside" id="tkside"></aside></div></div>` : big + `
   <aside class="dwki"><div class="dwkh"><h2>${ic("spark")}Mit der KI</h2><div class="wpseg"><button class="${fr ? "" : "on"}" data-act="dwMode" data-arg="aendern" ${!i || i.edit ? "" : "disabled"} title="Die KI ändert die Datei. Vorher legt work/place eine Kopie in den Papierkorb.">Ändern</button><button class="${fr ? "on" : ""}" data-act="dwMode" data-arg="frage" title="Die KI antwortet nur und ändert nichts.">Nur fragen</button></div></div>
    ${i && kann ? dwHintHTML(i, busy) : ""}${dwChatHTML(i)}
    ${kann ? `<div class="dwin">${gilt}
@@ -4533,7 +4537,7 @@ function dwHTML(){ const i = DW.info, st = DW.st || {}, busy = st.status === "wa
     ${DW.src.length ? `<div class="dwsrc">${ic("link")}${DW.src.map(q => `<span title="${esc(q)}">${esc(q.split("/").pop())}</span>`).join("")}<a class="lnk" data-act="dwTool" data-arg="quellen">ändern</a></div>` : ""}
     ${micBtn("dwtx")}
     <div class="dwty"><textarea id="dwtx" rows="1" placeholder="oder tippen" title="${fr ? "Zum Beispiel: Welche Zahlen kommen vor?" : "Zum Beispiel: Kürze auf drei Stichpunkte."} Strg+Eingabetaste schickt ab.">${esc(DW.draft || "")}</textarea><button class="bigbtn kib" data-act="dwGo2" ${busy ? "disabled" : ""} title="Abschicken (Strg+Eingabetaste)" aria-label="Abschicken">${di("up")}</button></div>
-    <p class="mute small" style="margin:0">${i && !i.edit ? (/^(doc|ppt|odt|odp|rtf)$/.test(ext) ? "Diese Dateiart kann die KI nur lesen. Im Programm als .docx oder .pptx gespeichert, kann sie sie auch ändern." : "Diese Dateiart kann die KI lesen, aber nicht ändern.") : fr ? "Beim Fragen bleibt die Datei unverändert." : `Vor jeder Änderung liegt eine Kopie im Papierkorb.${DW_OFF.test(ext) ? " Bitte die Datei im Programm schließen, solange die KI arbeitet." : ""}`}</p></div>` : `<p class="mute small">Diese Dateiart kann die KI hier nicht lesen.</p>`}</aside></div></div>` }
+    <p class="mute small" style="margin:0">${i && !i.edit ? (/^(doc|ppt|odt|odp|rtf)$/.test(ext) ? "Diese Dateiart kann die KI nur lesen. Im Programm als .docx oder .pptx gespeichert, kann sie sie auch ändern." : "Diese Dateiart kann die KI lesen, aber nicht ändern.") : fr ? "Beim Fragen bleibt die Datei unverändert." : `Vor jeder Änderung liegt eine Kopie im Papierkorb.${DW_OFF.test(ext) ? " Bitte die Datei im Programm schließen, solange die KI arbeitet." : ""}`}</p></div>` : `<p class="mute small">Diese Dateiart kann die KI hier nicht lesen.</p>`}</aside></div></div>`}` }
 /* Blättern beim Scrollen: nur die Markierungen nachziehen, nichts neu aufbauen */
 function dwMark(){ const i = DW.info; document.querySelectorAll(".dwfz").forEach(x => x.classList.toggle("cur", +x.dataset.t === DW.cur)); document.querySelectorAll(".v-lauf>.dwpg").forEach(x => x.classList.toggle("cur", +x.dataset.p === DW.cur)); const u = document.getElementById("dwumc"); if(u) u.textContent = dwArt(i, 1) + " " + DW.cur; dwThumb(); dwBarPaint() }
 function dwThumb(){ const th = document.querySelector(".dwth"), c = th && th.querySelector(".dwfz.cur"); if(c && (c.offsetTop < th.scrollTop || c.offsetTop + c.offsetHeight > th.scrollTop + th.clientHeight)) c.scrollIntoView({block: "nearest"}) }
@@ -4573,7 +4577,7 @@ function dwRender(){ if(!DW_SOLO) return; let el = document.getElementById("dwwr
  const lq = $("#dwlq"); if(lq) lq.oninput = () => { DW.lq = lq.value; dwListPaint() };
  if(dl) dl.onkeydown = e => { const a = e.target.closest("a[data-act]"); if(a && (e.key === "Enter" || e.key === " ")){ e.preventDefault(); a.click() } };
  const m2 = document.getElementById("dwmktx"); if(m2 && DW_MK[m2.dataset.k] !== undefined) m2.value = DW_MK[m2.dataset.k];
- if(aid && !rng){ const f = document.getElementById(aid); if(f) f.focus() } dwStat(); micUI() }
+ if(aid && !rng){ const f = document.getElementById(aid); if(f) f.focus() } dwStat(); micUI(); if(dwTalkView()) tkInit().then(() => dwTalkView() && tkZeig()).catch(fail) }
 async function dwText(rel, i){ if(i.ext === "md"){ try { const r = await API("/api/v2/note/read", {path: rel}); return {md: {rel, text: r.text, mtime: r.mtime, edit: !DW.read}, text: r.text} } catch(e){ fail(e); return {md: null, text: ""} } }
  if(DW_TXT.test(i.ext)){ try { return {md: null, text: await (await fetch(wpFile(rel))).text()} } catch(_){} } return {md: null, text: ""} }
 async function dwReloadDoc(rel){ const i = await dwInfo(rel).catch(() => null); if(DW.rel !== rel) return; if(i){ const T = await dwText(rel, i); if(DW.rel !== rel) return; DW.info = i; const box = document.getElementById("dwmdbox"); if(box) box.dataset.rel = ""; Object.assign(DW, T) }
@@ -4605,7 +4609,8 @@ Object.assign(RADACT, {
  dwFoc: () => { DW.foc = !DW.foc; dwRender() },
  dwVoll: () => dwVoll(!DW.voll),
  dwPraes: () => dwPraes(0),
- dwLesen: async a => { if(!DW.md || !(await dwSaveNow())) return; DW.read = !!a; store.set("dw.read", DW.read); DW.md.edit = !a; const b = document.getElementById("dwmdbox"); if(b) b.dataset.rel = ""; dwRender() },
+ dwAufn: async () => { if(!(await dwSaveNow())) return; const rel = DW.rel, tag = /(^|\/)(\d{4}-\d{2}-\d{2})\.md$/.exec(rel), g = /\/Gespräche\/[^/]+\.md$/.test(rel), pj = (DW.list || {}).projekt || ""; return talkStart(tag ? {daily: true} : {project: pj, note: g ? rel : "", title: g ? rel.split("/").pop().replace(/\.md$/, "").replace(/^\d{4}-\d{2}-\d{2} [–-] /, "") : ""}) },
+ dwLesen: async a => { if(!DW.md || !(await dwSaveNow())) return; if(a === "g"){ DW.tk = true; const b = document.getElementById("dwmdbox"); if(b) b.dataset.rel = ""; return dwRender() } if(dwTalkView()){ if(typeof tkStill === "function") tkStill(); DW.tk = false; DW.read = !!a; store.set("dw.read", DW.read); return dwReloadDoc(DW.rel) } DW.read = !!a; store.set("dw.read", DW.read); DW.md.edit = !a; const b = document.getElementById("dwmdbox"); if(b) b.dataset.rel = ""; dwRender() },
  dwProjekt: async () => { const n = (DW.list || {}).projekt; if(!n) return; if(!(await dwSaveNow())) return; try { await API("/api/app", {action: "show_main", arg: "wp:" + n}) } catch(_){} try { if(window.opener && !window.opener.closed){ window.opener.nav("wp:" + n); window.opener.focus() } } catch(_){} },
  dwMehr: (a, el) => wpPopup(el, `<b>${esc(DW.rel.split("/").pop())}</b><a data-act="dwShow">${ic("folder")}Im Ordner zeigen</a>${DW_OFF.test(wpExt(DW.rel)) ? `<a data-act="dwPdf">${ic("doc")}Als PDF ablegen</a>` : ""}${(S.app || {}).obsidian && /\.md$/i.test(DW.rel) ? `<a data-act="wpObs" data-arg="${esc(DW.rel)}">${ic("open")}In Obsidian öffnen</a>` : ""}<hr><a class="dan" data-act="dwTrash">${ic("trash")}In den Papierkorb …</a>`),
  dwTrash: () => { if(DW.list && DW.rel === DW.list.path) return toast("Das ist die Projektnotiz. Ein ganzes Projekt löschst du auf der Projektseite unter „Mehr“.", "err"); dlg(`<h3>In den Papierkorb legen?</h3><p><b>${esc(DW.rel.split("/").pop())}</b></p><p class="mute small">„Zurücknehmen“ im Papierkorb legt die Datei wieder an ihren Platz.</p><div class="bb"><button class="hbtn" data-act="dlgClose">Abbrechen</button><button class="bigbtn" data-act="dwTrashGo">In den Papierkorb</button></div>`) },
@@ -5840,6 +5845,11 @@ let QD = null, qTab = QTABS.some(t => t[0] === store.get("qtab", "")) ? store.ge
 /* Import-Assistent für vorhandene Notizen: web/vault-import.js, geladen beim ersten Öffnen */
 let viReady = null;
 const viInit = () => viReady = viReady || new Promise((ok, no) => { const s = document.createElement("script"); s.src = "/vault-import.js"; s.onload = ok; s.onerror = () => { s.remove(); viReady = null; no(Error("Die Seite ließ sich nicht laden. Bitte noch einmal versuchen.")) }; document.head.appendChild(s) });
+/* Gespräche aufnehmen und auswerten: web/conversation.js, geladen beim ersten Gebrauch oder wenn eine Aufnahme läuft */
+let tkReady = null;
+const tkInit = () => tkReady = tkReady || new Promise((ok, no) => { const s = document.createElement("script"); s.src = "/conversation.js"; s.onload = ok; s.onerror = () => { s.remove(); tkReady = null; no(Error("Die Seite ließ sich nicht laden. Bitte noch einmal versuchen.")) }; document.head.appendChild(s) });
+const tkStatus = a => { if(a && a.talk && (a.talk.on || a.talk.busy)){ if(!tkReady) tkInit().catch(() => {}); else if(typeof tkPoll === "function") tkPoll() } };
+const talkStart = ctx => tkInit().then(() => tkStart(ctx)).catch(fail);
 function viBox(wizard, redraw){ if(!window.VI){ viInit().then(redraw, fail); return `<p class="mute">Einen Moment …</p>` } viUse(wizard, redraw); return viHTML() }
 /* Themenkatalog, Karte und Auswahl liegen in web/topics.js und werden erst hier oder im Assistenten geladen */
 let tpReady = null;
@@ -6221,6 +6231,11 @@ R.einstellungen = async () => {
  if(stTab === "claude") b = kiCard(cl) + fr("Spracherkennung", "läuft auf deinem Rechner", SET.rec_ok ? `<span class="okb">bereit</span>` : `<span class="badb">${esc(SET.rec_msg)}</span>`)
   + fr("Sprachmodell", "wird beim ersten Diktat einmal geladen", `<select id="s_wm">${[["base", "klein und schnell (150 MB)"], ["small", "ausgewogen (500 MB, empfohlen)"], ["medium", "genauer, langsamer (1,5 GB)"], ["large-v3-turbo", "sehr genau und noch flott (1,6 GB, empfohlen bei gutem Rechner)"], ["large-v3", "am genauesten, sehr langsam (3 GB)"]].map(([v, l]) => `<option value="${v}" ${A.whisper_model === v ? "selected" : ""}>${l}</option>`).join("")}</select>`)
   + fr("Namen aus dem Vault vorsagen", "Kunden, Personen und Projekte werden der Spracherkennung als Hilfe mitgegeben, damit sie Namen richtig schreibt", tg("s_wv", A.whisper_vocab !== false))
+  + (() => { const G = Object.assign({}, SET.talks, (PEND.app || {}).talks), sel = (id, L, cur) => `<select id="${id}">${L.map(([v, l]) => `<option value="${v}" ${String(v) === String(cur) ? "selected" : ""}>${l}</option>`).join("")}</select>`; return `<h3 class="sth" id="sttalk">Gespräche aufnehmen</h3>`
+   + fr("Ton aufbewahren", "Frist ab dem fertigen Transkript. Der Ton liegt nur auf diesem Rechner, rund 30 MB je Stunde. Das Transkript bleibt immer.", sel("s_tkd", [[0, "gar nicht, sofort löschen"], [7, "1 Woche"], [30, "1 Monat"], [90, "3 Monate"], [-1, "dauerhaft"]], G.keep_days))
+   + fr("Länge der Zusammenfassung", "als Vorgabe, bei jedem Gespräch änderbar", sel("s_tkl", [["short", "kurz"], ["medium", "mittel"], ["long", "ausführlich"]], G.length))
+   + fr("Sprecher trennen", "work/place erkennt, wer wann spricht, auch bei mehr als zwei Personen. Stimmen werden nicht gespeichert. Beim ersten Gespräch lädt es dafür rund 60 MB.", tg("s_tks", G.speakers !== false))
+   + fr("Spracherkennung für Gespräche", "Parakeet ist deutlich schneller, kennt aber deine Namensliste nicht. Beim ersten Mal lädt work/place dafür 490 MB.", sel("s_tke", [["whisper", "Whisper, Sprachmodell von oben"], ["parakeet", "Parakeet, schnell"]], G.engine)) })()
   + fr("Dokumente erstellen", "Vorlagen, Firmendesign und PDF stehen jetzt im eigenen Bereich", `<button class="hbtn" data-act="stTab" data-arg="vorl">${ic("doc")}Zu „Vorlagen“</button>`);
  if(stTab === "vorl"){ const T = TPLS; if(!T) tplLoad();
   const row = f => `<div class="tplr"><span class="wkx ${f.kind === "ppt" ? "pptx" : "docx"}">${f.kind === "ppt" ? "PPT" : f.kind === "word" ? "DOC" : "XLS"}</span><a class="lnk" data-act="wkOpen" data-arg="${esc(f.rel)}" title="Original öffnen. Die KI arbeitet immer auf einer Kopie.">${esc(f.name)}</a><small>${f.kb} KB</small><select data-tplrole="${esc(f.rel)}" title="Wofür ist diese Vorlage? Die Werkstatt schlägt sie dann passend vor.">${Object.entries(TPL_ROLES).map(([v, l]) => `<option value="${v}" ${(TROLE[f.rel] !== undefined ? TROLE[f.rel] : f.role) === v ? "selected" : ""}>${v ? l : "wofür?"}</option>`).join("")}</select></div>`;
@@ -6355,6 +6370,7 @@ function stCollect(){ const v = id => { const e = document.getElementById(id); r
  PEND.app = PEND.app || {}; smKeep();
  for(const [id, k] of Object.entries(map)){ const x = v(id); if(x !== undefined) PEND.app[k] = x }
  ctsCollect(); if(v("s_ivf") !== undefined){ PEND.app.invoice_format = v("s_ivf"); PEND.app.invoice_start = +v("s_ivs") || 1; const n = {}; document.querySelectorAll("[id^=s_iv_]").forEach(e => n[e.id.slice(5)] = v(e.id)); const o = (SET && SET.app.invoice_sender) || {}; if(Object.keys(n).some(f => String(n[f] || "") !== String(o[f] || ""))) PEND.app.invoice_sender = n; else delete PEND.app.invoice_sender }
+ if(v("s_tkd") !== undefined){ const G = (SET && SET.talks) || {}, n = {keep_days: +v("s_tkd"), length: v("s_tkl"), speakers: v("s_tks"), engine: v("s_tke")}; if(Object.keys(n).some(k => n[k] !== G[k])) PEND.app.talks = n; else delete PEND.app.talks }
  if(v("s_fo") !== undefined) PEND.app.float_opacity = v("s_fo") / 100;
  if(v("s_pc") !== undefined) PEND.paths = {cockpit: v("s_pc"), daily: v("s_pd"), inbox: v("s_pi"), projects: v("s_pp")};
  if(v("s_vault") !== undefined) PEND.vault_path = v("s_vault");
@@ -6458,6 +6474,7 @@ const ACT = {
  dlgClose,
  spick: () => appAct("show_float"),
  diktat: () => recStart(),
+ talkEv: a => talkStart({key: a}), talkDay: () => talkStart({daily: true}), talkProject: () => talkStart({project: WP.v.name}),
  termRec: a => { const e = (S.todays || []).find(x => x.key === a); if(e) return ACT.meetRec(e) }, followRec: a => { const x = findTodo(a); if(x && x.m) return ACT.meetRec(x.m, x.f.date) },
  meetRec: async (e, day) => { let path = e.followup && e.followup.path; if(!e.start) return;
   if(!path){ try { const r = await API("/api/followup", {project: e.project || "", title: e.title, start: e.start, date: day || e.start.slice(0, 10), persons: e.persons || [], meta: "Termin am " + dm(e.start), open: false}); path = r.path } catch(x){ return fail(x) } }
@@ -7489,6 +7506,8 @@ function nav(a){ a = String(a || "");
  if(a === "update"){ dlgClose(); stTab = "ueber"; store.set("sttab", "ueber"); go("einstellungen"); let n = 0; const t = setInterval(() => { if($("#upres")){ clearInterval(t); ACT.stUp() } else if(++n > 60) clearInterval(t) }, 250); return }
  if(a === "tasks" || a.startsWith("tasks") || a.startsWith("task:")){ return go("heute") }
  if(a.startsWith("wp:")) return ACT.wpGo(a.slice(3));
+ if(a.startsWith("talk:")) return dokOpen("gespraech:" + a.slice(5));
+ if(a === "talk") return talkStart();
  if(a.startsWith("note:")) return noteView(a.slice(5));
  if(a.startsWith("event:") || a.startsWith("doc:")){ const k = a.slice(a.indexOf(":") + 1); if(k.slice(0, 10) === TODAY){ SEL = k; SELPIN = true; return go("heute") } go("woche"); return ACT.weekEv(k) }
  if(a.startsWith("day:")) return go("woche");
@@ -7917,7 +7936,8 @@ function ktFaden(v){ const sn = String(v.name || "").trim().split(/\s+/).pop().t
 load(); setTimeout(aktLoad, 1500);
 setInterval(() => { if(S && PAGE === "heute" && !$("#ovl").classList.contains("on")) R.heute() }, 60000);
 setInterval(() => { if(S && PAGE !== "einstellungen" && !$("#ovl").classList.contains("on") && document.visibilityState === "visible") load() }, 180000);   // Einstellungen: ungespeicherte Eingaben nicht überschreiben
-setInterval(async () => { try { const a = await API("/api/status"); if(S){ S.ampel = a; head() } } catch(e){} }, 30000);
+setInterval(async () => { try { const a = await API("/api/status"); if(S){ S.ampel = a; head() } tkStatus(a) } catch(e){} }, 30000);
+setTimeout(() => API("/api/status").then(tkStatus).catch(() => {}), 2500);
 </script>
 </body>
 </html>

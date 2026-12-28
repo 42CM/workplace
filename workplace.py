@@ -1741,7 +1741,7 @@ def _kern_read(vault, fn):
 # ======================================================================= Löschen = in den Papierkorb verschieben
 def _trash_allowed(vault: Path, cfg, p: Path):
     roots = [vault / c.PATHS[k] for k in ("projects", "daily", "inbox")] + \
-        ([vault / d for d in ("Personen", "Organisationen", "Termine")] if c.WORKPLACE else [])
+        ([vault / d for d in ("Personen", "Organisationen", "Termine")] if c.WORKPLACE else []) + [vault / "Gespräche"]
     if not any(c.inside(r, p) and p.resolve() != r.resolve() for r in roots):
         raise c.Conflict("Löschen geht nur in Projekten, Daily Notes, der Inbox und (im work/place) bei Personen, Organisationen und Terminen")
     if c.inside(vault / neu.trash_rel(cfg), p):

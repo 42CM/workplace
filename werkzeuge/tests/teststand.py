@@ -130,6 +130,18 @@ if "mit QUELLEN: beginnt" in auftrag:     # Quellensuche: feste Antwort mit gute
         "event": [e("Verband Beispiel", "termine"), e("Verein ohne Termine", "leer.ics")],
         "thema": [{"name": "Datenkultur", "begriffe": ["Datenkultur", "Datenkompetenz"], "grund": "Kommt in Projekten vor."}]}, ensure_ascii=False))
     sys.exit(0)
+if "GESPRAECH:" in auftrag:      # Gespräch auswerten: Aufgaben mit bekannter, unbekannter und eigener Person, ein Termin, zwei Notizen
+    if "TESTABBRUCH" in auftrag:
+        print("Testabbruch"); sys.exit(1)
+    import datetime as dt
+    tag = lambda n: (dt.date.today() + dt.timedelta(days=n)).isoformat()
+    G = {"summary": "## Ergebnis" + chr(10) * 2 + "Die Runde stimmt dem Pilot zu." + chr(10) + "- [ ] Kein echtes Kästchen" + (" Ausführlich beschrieben." if "ausführlich, das heißt" in auftrag else "")}
+    if "- tasks:" in auftrag:
+        G.update(tasks=[{"text": "Liste der Fachbereiche schicken", "due": tag(4), "person": "Anna Weber", "at": "0:14"}, {"text": "Raum für den Auftakt buchen", "at": "0:21"},
+                        {"text": "Zahlen für den Pilot liefern", "due": "bald", "person": "Paul Unbekannt"}],
+                 meetings=[{"title": "Auftakt Pilot", "date": tag(9), "start": "10:00", "end": "11:30", "place": "Raum 2", "people": ["Anna Weber"], "at": "0:21"}],
+                 notes=[{"kind": "decision", "text": "Der Pilot startet mit drei Fachbereichen", "at": "0:07"}, {"kind": "note", "text": "Die Kantine bleibt bis Januar geschlossen"}])
+    print("Ich habe das Gespräch gelesen."); print("GESPRAECH:"); print(json.dumps(G, ensure_ascii=False)); sys.exit(0)
 if "Antworte nur mit dem Wort OK" in " ".join(a):      # Prüfung der Verbindung: Ohne diese Antwort gilt die KI als gestört und ihre Knöpfe sind gesperrt
     print("OK"); sys.exit(0)
 print("Testlauf ohne KI: nichts geändert.")
@@ -290,6 +302,20 @@ def diktat_attrappe(ziel: Path):
         sys.modules[name] = m
 
 
+SAETZE = [(0, "Guten Morgen zusammen, wir sprechen heute über den Pilot."), (1, "Der Pilot startet mit drei Fachbereichen."), (2, "Die Liste der Fachbereiche schicke ich bis Freitag."),
+          (0, "Den Auftakt machen wir in Raum zwei."), (3, "Dafür brauche ich noch Zahlen."), (1, "Die liefere ich."), (0, "Dann danke ich euch.")]
+
+
+def gespraech_attrappe(conversation):
+    """Spracherkennung und Sprechertrennung für Gespräche: vier Stimmen in sieben Beiträgen, unabhängig vom Ton."""
+    def words(*a):
+        return [w for i, (_, t) in enumerate(SAETZE) for w in conversation.spread(t, i * 7, i * 7 + 6)]
+    conversation.whisper_words = words
+    conversation.install_sherpa = lambda: None
+    conversation.fetch = lambda *a: None
+    conversation.speakers = lambda x, models, count=0, *a: [(i * 7, i * 7 + 6, min(w, (count or 4) - 1)) for i, (w, _) in enumerate(SAETZE)]
+
+
 def quellen_attrappe(quellenvorschlag):
     """Antworten für die Quellensuche: Das Netz ist im Teststand aus, die Prüfung der Quellen soll trotzdem laufen."""
     tag = lambda n: dt.date.today() + dt.timedelta(days=n)
@@ -334,6 +360,7 @@ def main():
     import quellenvorschlag
     import server
     quellen_attrappe(quellenvorschlag)
+    gespraech_attrappe(server.conversation)
 
     def merken(art):
         def f(ziel_, *a, **k):
