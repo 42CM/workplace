@@ -30,6 +30,14 @@ Eng begrenzt und mit Sicherungskopie: Aufgaben abhaken, verschieben oder ins Arc
 
 work/place ist kostenlos und wird ohne Gewähr bereitgestellt. Es gibt keinen Support. Die Nutzung geschieht auf eigene Verantwortung. Soweit gesetzlich zulässig, haftet der Herausgeber nicht für Schäden oder Datenverluste. Bitte sichere deine Daten selbst. Mehr unter „Rechtliche Hinweise“. Lizenz: EUPL-1.2 (Datei LICENSE). Die ausführliche Version steht in der README und im Handbuch.
 
+## Neu in 2.9.1
+
+Auf „Heute“ ist der Knopf zum Einsprechen jetzt immer zu sehen.
+
+- **Einsprechen auf „Heute“:** Passt „Heute einsprechen“ nicht ins Fenster, steht der Knopf „Einsprechen“ auch dort oben. In hohen Fenstern bleibt die Seite wie bisher.
+- **Daran hast du noch nicht gedacht:** Der Hinweis des Tages steht auf „Heute“ wieder rechts oben über den Aufgaben. Unter den Aufgaben war er meist nicht zu sehen.
+- **Rechnungsentwürfe:** Ein Entwurf lässt sich auch dann öffnen, wenn der Preis eines Pakets danach so klein wird, dass für den Anteil kein Betrag bleibt.
+
 ## Neu in 2.9.0
 
 „Heute“ zeigt jetzt Ausschnitte aus allen Seiten und erledigt Kleines sofort. Alle Aufgaben haben mit „Board“ eine eigene Seite.

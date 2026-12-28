@@ -600,6 +600,20 @@ def one_amount():
     w.good()
 
 
+def draft_opens_with_tiny_price():
+    """The price becomes so small that nothing is left for the billed share: the draft still opens, says so and can take the amount over."""
+    w = Case()
+    k, c = w.k, w.main(kind="fixed")
+    a = w.set("work_package", {"name": "Konzept", "price_cents": 500000, "status": "done"})
+    i = I.create(k, w.p, c, "packages", keys=[a], shares={a: 20})
+    w.set("work_package", {"price_cents": 1}, a)
+    assert [cents for _, cents in I.moved(k, w.view(), P._row(k, "invoice", {"id": i}))] == [0]
+    assert I.show(k, w.p, i, SENDER, NUMBERS)["gaps"]
+    I.take_over(k, w.p, i)
+    assert I._lines(k, i)[0]["price_cents"] == 0
+    raises(k, "bleibt kein Betrag", I.create, k, w.p, c, "packages", keys=[a], shares={a: 20})
+
+
 def one_amount_changed():
     """After all payments are billed the client agrees to one more package: exactly this one is offered, the others only instead of it."""
     w = Case()
@@ -637,7 +651,7 @@ def one_amount_changed():
     w.good()
 
 
-STORIES = (one_amount, one_amount_changed, words, numbers, by_hours, fixed_price, by_packages, framework, proofs, final_by_hours, final_by_packages, final_fixed_price, final_call_off, cancel_interim, draft_follows, crash)
+STORIES = (one_amount, one_amount_changed, draft_opens_with_tiny_price, words, numbers, by_hours, fixed_price, by_packages, framework, proofs, final_by_hours, final_by_packages, final_fixed_price, final_call_off, cancel_interim, draft_follows, crash)
 
 if __name__ == "__main__":
     a = argparse.ArgumentParser()
