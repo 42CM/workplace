@@ -85,14 +85,21 @@ def folder(root, tid):
     return root / tid
 
 
+_meta_lock = threading.RLock()        # one at a time, for reading too: Windows does not replace a file somebody has open
+
+
 def meta_read(d):
-    try:
-        return json.loads((d / "meta.json").read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return None
-
-
-_meta_lock = threading.Lock()
+    """None if there is no such recording. A file another program holds for a moment is asked for again, never taken for a missing one."""
+    with _meta_lock:
+        for i in range(40):
+            try:
+                return json.loads((d / "meta.json").read_text(encoding="utf-8"))
+            except PermissionError:
+                if i == 39:
+                    raise
+                time.sleep(0.05)
+            except (OSError, ValueError):
+                return None
 
 
 def meta_write(d, **change):
@@ -101,8 +108,22 @@ def meta_write(d, **change):
         m = dict(meta_read(d) or {}, **change)
         t = d / "meta.tmp"
         t.write_text(json.dumps(m, ensure_ascii=False, indent=1), encoding="utf-8")
-        os.replace(t, d / "meta.json")
+        c.safe_replace(t, d / "meta.json")
         return m
+
+
+def remove(d):
+    """The sound goes first. While it is being played, Windows does not delete it: then everything stays, so that no sound is left behind unseen."""
+    for p in sorted(d.glob("ton.*")):
+        for i in range(20):
+            try:
+                p.unlink(missing_ok=True)
+                break
+            except PermissionError:
+                if i == 19:
+                    raise c.Conflict("Der Ton wird gerade abgespielt. Bitte anhalten und noch einmal löschen.")
+                time.sleep(0.05)
+    shutil.rmtree(d, ignore_errors=True)
 
 
 def sound(d):
@@ -149,8 +170,11 @@ def clear_old(root, keep_days, now=None):
         return gone
     for m in all_meta(root):
         if m.get("state") == "ready" and now - m.get("ready_at", now) >= keep_days * 86400:
-            shutil.rmtree(root / m["id"], ignore_errors=True)
-            gone.append(m["id"])
+            try:
+                remove(root / m["id"])
+                gone.append(m["id"])
+            except c.Conflict:
+                pass                    # it is being played, the next round takes it
     return gone
 
 
@@ -285,7 +309,11 @@ class Recorder:
             self.state, self.id = "idle", ""
             d = self.root / tid
             if discard:
-                shutil.rmtree(d, ignore_errors=True)
+                try:
+                    remove(d)
+                except c.Conflict:
+                    meta_write(d, state="saved", seconds=round(self.frames / RATE))
+                    raise
                 tid = ""
             else:
                 meta_write(d, state="saved", seconds=round(self.frames / RATE))
@@ -346,7 +374,7 @@ def to_mp3(d, x):
             secs = float((box.duration or 0) / 1e6)
         if abs(secs - len(x) / RATE) > max(2, len(x) / RATE * 0.02):
             raise ValueError("MP3 unvollständig")
-        os.replace(tmp, d / "ton.mp3")
+        c.safe_replace(tmp, d / "ton.mp3")
         for p in d.glob("ton.*"):
             if p.name != "ton.mp3":
                 p.unlink()

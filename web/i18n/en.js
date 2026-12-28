@@ -165,6 +165,7 @@ window.I18N.en = {
 "Dieses Gespräch ist für die KI gesperrt.": "This conversation is blocked for the AI.",
 "Die KI arbeitet schon an diesem Gespräch.": "The AI is already working on this conversation.",
 "Die Tonaufnahme ist schon gelöscht, die Sprecher lassen sich nicht mehr neu trennen.": "The sound recording is already deleted, so the speakers can't be separated again.",
+"Der Ton wird gerade abgespielt. Bitte anhalten und noch einmal löschen.": "The sound is being played right now. Please stop it and delete it again.",
 "Diese Aufnahme wird gerade benutzt.": "This recording is in use right now.",
 "Diesen Termin gibt es nicht mehr.": "This meeting no longer exists.",
 "Unbekannte Länge": "Unknown length",

@@ -8057,7 +8057,7 @@ def talk_do(cfg, op, req):
         d = talk_dir(tid)
         if _talk["id"] == tid or TALK.id == tid:
             raise c.Conflict("Diese Aufnahme wird gerade benutzt.")
-        shutil.rmtree(d)
+        conversation.remove(d)
         log_protocol("Tonaufnahme gelöscht: " + tid)
     elif op == "rename":
         only = req.get("line")

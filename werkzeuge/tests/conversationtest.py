@@ -14,6 +14,7 @@ import sqlite3
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import traceback
 import urllib.error
@@ -70,6 +71,61 @@ def retention():
         assert sorted(m["name"] for m in C.all_meta(root)) == left, (keep, left)
     assert C.settings({}) == C.DEFAULTS and C.DEFAULTS["keep_days"] == 7
     raises("Unbekannte", C.clean_settings, {"keep_days": 5})
+
+
+def locked():
+    """Windows refuses to replace or delete a file somebody has open. Nothing may get lost or stay behind unseen."""
+    d, replace, unlink, read = Path(tempfile.mkdtemp()) / "g-20261201-100000", os.replace, Path.unlink, Path.read_text
+    d.mkdir()
+    C.meta_write(d, id=d.name, state="ready", ready_at=0, consent="ja")
+    (d / "ton.mp3").write_bytes(b"x")
+    left = {"replace": 3, "read": 3}
+
+    def stubborn(kind, real):
+        def run(*a, **k):
+            if left[kind]:
+                left[kind] -= 1
+                raise PermissionError(13, "in use")
+            return real(*a, **k)
+        return run
+
+    def playing(p, *a, **k):
+        if p.name.startswith("ton."):
+            raise PermissionError(13, "in use")
+        return unlink(p, *a, **k)
+    try:
+        os.replace, Path.read_text = stubborn("replace", replace), stubborn("read", read)
+        m = C.meta_write(d, note="a.md")
+        assert m["consent"] == "ja" and C.meta_read(d) == m and not any(left.values())
+        Path.unlink = playing
+        raises("wird gerade abgespielt", C.remove, d)
+        assert C.clear_old(d.parent, 7) == [] and C.meta_read(d) == m and C.sound(d)
+    finally:
+        os.replace, Path.unlink, Path.read_text = replace, unlink, read
+    assert C.clear_old(d.parent, 7) == [d.name] and not d.exists()
+
+    # reading and writing at the same time, as the window does while a transcript is written
+    d.mkdir()
+    C.meta_write(d, id=d.name, n=0)
+    end, bad = time.time() + 2, []
+
+    def ask():
+        while time.time() < end:
+            try:
+                if not C.meta_read(d):
+                    bad.append("empty")
+            except Exception as ex:
+                bad.append(repr(ex))
+    T = [threading.Thread(target=ask) for _ in range(4)]
+    for x in T:
+        x.start()
+    n = 0
+    while time.time() < end:
+        n += 1
+        C.meta_write(d, n=n)
+    for x in T:
+        x.join()
+    assert not bad and C.meta_read(d) == {"id": d.name, "n": n}, bad[:3]
 
 
 def turns():
@@ -313,7 +369,7 @@ def steps(A):
     A.wait(lambda: A.talk("view", id=r).get("rel"))
 
 
-CASES = [consent, crash, retention, turns, note, answer, cut, closed, app]
+CASES = [consent, crash, retention, locked, turns, note, answer, cut, closed, app]
 
 if __name__ == "__main__":
     bad = 0
