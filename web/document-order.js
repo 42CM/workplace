@@ -25,7 +25,7 @@ const AUF_RE = /\b(erstell|mach(e|t)? mir|bau(e)? mir|entwirf|entwickl|schreib(e
 const AUF = {of: {}};
 const AUF_TASK = /\b(präsentation|powerpoint|folien|angebot|konzept|arbeitsplan|bericht|kurzpapier|memo|handout|steckbrief|protokoll)\w*\b[\s\S]*\b(erstell|schreib|entwirf|entwerf|entwickl|bau|mach|vorbereit|ausarbeit)\w*|\b(erstell|schreib|entwirf|entwerf|entwickl|bau|mach|vorbereit|ausarbeit)\w*\b[\s\S]*\b(präsentation|powerpoint|folien|angebot|konzept|arbeitsplan|bericht|kurzpapier|memo|handout|steckbrief)/i;
 /* „Ich brauche eine Präsentation“ is an order, „der Kunde zeigt eine Präsentation“ is not */
-const AUF_ORDER = /(^|[^a-zäöüß])(brauch|benötig|erstell|entw[eiu]rf|schreib|mach|bau|bereite|ausarbeit|vorbereit|soll|möchte)/i;
+const AUF_ORDER = /(^|[^a-zäöüß])(brauch|benötig|erstell|entw[eiu]rf|schreib|mach|bau|bereite|ausarbeit|vorbereit|soll|möchte|need|create|write|make|draft|prepare)/i;
 /* names: what the project and the client are called. These words do not count as an order („Konzept Musterstadt“ is a name). */
 function aufGuess(t, names){ const g = {}; t = String(t || "");
  const v = WP.v || {}; (names || [v.name, v.title, v.kunde]).filter(Boolean).forEach(n => { t = t.split(n).join(" ") });

@@ -38,7 +38,7 @@ const B = {
     for(let n = 0; n < 40 && !document.querySelector(".gapr .vor"); n++){ await new Promise(r => setTimeout(r, 1000)); ACT.gapReload() } }],
   bilanz: ["bilanz"],
   /* Termin vorbereiten: der Text steht nur im Fenster, beauftragt wird nichts */
-  meetingprep: ["woche", async t => { const e = [...(S.todays || []), ...Object.values(S.weekev).flat()].find(x => x.kind === "prep" && x.project === "Datenplattform") || Object.values(S.weekev).flat().find(x => x.kind === "prep"); await mpOpen(e.key); const f = $("#aufT"); f.value = t; f.dispatchEvent(new Event("input", {bubbles: true})); await new Promise(r => setTimeout(r, 1500)) },
+  meetingprep: ["woche", async t => { const e = [...(S.todays || []), ...Object.values(S.weekev).flat()].find(x => x.kind === "prep" && x.project === "Datenplattform") || Object.values(S.weekev).flat().find(x => x.kind === "prep"); await mpOpen(e.key); const f = $("#aufT"); f.value = t; f.dispatchEvent(new Event("input", {bubbles: true})); if(/slides/.test(t)) AUF.set.scope = "at most 8 slides"; await new Promise(r => setTimeout(r, 1500)) },
     L === "de" ? "Wir stellen den Zwischenstand der Datenplattform vor. Ich brauche eine Präsentation mit höchstens acht Folien, in der Kundenvorlage." : "We present the interim status of the Datenplattform. I need a PowerPoint with at most 8 slides (Kundenvorlage)."],
   updates: ["heute", () => relShow(false)],   // Fenster mit den Neuerungen der laufenden Version
   handbuch: ["handbuch", () => ACT.hbSel("heute")], status: ["heute", () => ACT.status()],

@@ -19,7 +19,7 @@ const tplChip = (on, act, arg, label, tip) => `<button class="aufc${on ? " on" :
 /* st: result of tplChoice, act: click handler for „src|…“, id: id of the select, add: offer „+ Vorlage“ for the client */
 function tplRowHTML(st, fmt, client, act, id, add){ const more = add && client ? tplUpBtn(client) : "";
  if(!st.k.length && !st.o.length) return `<span class="mute small">Keine Vorlagen für ${fmt === "pptx" ? "Präsentationen" : "Textdokumente"} gefunden. Die KI baut ein schlichtes Layout.</span>${more}`;
- return `${st.o.length ? tplChip(st.src === "eigene", act, "src|eigene", esc(TPL_OWN())) : ""}${st.k.length ? tplChip(st.src === "kunde", act, "src|kunde", "Vorlage " + esc(kShort(client || "Kunde"))) : ""}${tplChip(st.src === "ohne", act, "src|ohne", "Ohne Vorlage")}
+ return `${st.o.length ? tplChip(st.src === "eigene", act, "src|eigene", esc(TPL_OWN())) : ""}${st.k.length ? tplChip(st.src === "kunde", act, "src|kunde", `<span>Vorlage</span> <span data-noi18n>${esc(kShort(client || "Kunde"))}</span>`) : ""}${tplChip(st.src === "ohne", act, "src|ohne", "Ohne Vorlage")}
   ${st.L.length > 1 ? `<select id="${id}" aria-label="Vorlage">${st.L.map(f => `<option value="${esc(f.rel)}"${f.rel === st.tpl ? " selected" : ""}>${esc(f.name)}</option>`).join("")}</select>` : st.tpl ? `<span class="mute small" data-noi18n>${esc(st.tpl.split("/").pop())}</span>` : ""}
   ${st.src === "" ? '<span class="aufwarn">Bitte wählen: Kundenvorlage oder eigene?</span>' : ""}${more}` }
 
