@@ -282,6 +282,8 @@ window.I18N.en = {
 "Diese Datei gehört zu einer Rechnung, einem Angebot oder einem Bericht und bleibt an ihrem Ort.": "This file belongs to an invoice, an offer or a report and stays where it is.",
 "Die KI arbeitet noch an der Datei. Bitte danach verschieben.": "The AI is still working on the file. Please move it afterwards.",
 "Hier suchen": "Search here",
+"Eine Korrektur für Gespräche ohne KI.": "A fix for conversations without AI.",
+"**Gespräche ohne KI:** Hält ein anderes Programm eine Notiz gerade fest, bekommt die KI sie nicht. Vorher konnte die Sperre in diesem Moment ausfallen.": "**Conversations without AI:** If another program is holding a note right now, the AI does not get it. Before, the block could fail at that moment.",
 "**Papierkorb:** Dateien mit sehr langem Pfad kommen jetzt zuverlässig in den Papierkorb. Vorher konnten dort leere Einträge entstehen.": "**Bin:** Files with a very long path now reliably reach the bin. Before, empty entries could appear there.",
 "**Lücken finden:** Die KI prüft bei Notizen nur noch den Inhalt, keine Eigenschaften, Tags oder Ordner.": "**Find gaps:** For notes the AI now checks the content only, not properties, tags or folders.",
 "**Oben rechts:** „Einsprechen“ und „Gespräch aufnehmen“ stehen immer dort, auch auf „Heute“. Ein Gespräch mit mehreren zeigt überall dasselbe Zeichen mit mindestens zwei Personen.": "**Top right:** “Speak” and “Record conversation” are always there, on “Today” too. A conversation with several people has the same symbol everywhere, with at least two people.",

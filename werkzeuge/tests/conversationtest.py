@@ -264,6 +264,29 @@ def closed():
     for n, t in (("a", "---\naufnahme: g-1\nki: nein\n---\n"), ("b", "---\naufnahme: g-1\n---\nki: nein\n"), ("c", "---\nki: nein\n---\n")):
         (d / "Gespräche" / (n + ".md")).write_text(t, encoding="utf-8")
     assert C.closed_to_ai(d) == ["Gespräche/a.md"]
+    # another program holds a note: it counts as closed until it can be read again, and it is no conversation in the list
+    real, held = open, set()
+
+    def busy(f, *a, **k):
+        if Path(f).name in held:
+            raise PermissionError(13, "in use", str(f))
+        return real(f, *a, **k)
+    C.open = busy
+    try:
+        C._heads.clear()
+        held |= {"a.md", "c.md"}
+        assert sorted(C.closed_to_ai(d)) == ["Gespräche/a.md", "Gespräche/c.md"] and C.is_closed(d / "Gespräche/a.md") and [x["rel"] for x in C.listing(d)] == ["Gespräche/b.md"]
+        held.clear()
+        assert C.closed_to_ai(d) == ["Gespräche/a.md"] and not C.is_closed(d / "Gespräche/c.md")
+        (d / "Gespräche/b.md").write_text("---\naufnahme: g-1\nki: nein\n---\n", encoding="utf-8")       # closed just now, and held at once
+        held.add("b.md")
+        assert sorted(C.closed_to_ai(d)) == ["Gespräche/a.md", "Gespräche/b.md"] and len(C.listing(d)) == 2
+        held.clear()
+        assert sorted(C.closed_to_ai(d)) == ["Gespräche/a.md", "Gespräche/b.md"]
+        (d / "Gespräche/a.md").unlink()
+        assert C.closed_to_ai(d) == ["Gespräche/b.md"] and not C.is_closed(d / "Gespräche/a.md")
+    finally:
+        del C.open
 
 
 # ------------------------------------------------------------------ through the running app
@@ -311,7 +334,8 @@ class App:
         assert r.get("id"), r
         time.sleep(secs)
         assert self.talk("stop")["id"] == r["id"]
-        return self.wait(lambda: (lambda v: v.get("rel") and not (v.get("job") or {}).get("state") == "waiting" and v)(self.talk("view", id=r["id"])))
+        # the note is there before the order to the AI, so the recording has to leave the queue as well
+        return self.wait(lambda: (lambda v: v.get("rel") and v["work"]["work"]["id"] != r["id"] and not (v.get("job") or {}).get("state") == "waiting" and v)(self.talk("view", id=r["id"])))
 
     def end(self):
         self.p.kill()
@@ -402,7 +426,7 @@ def steps(A):
     assert A.talk("ai", length="short", **q) == {"ask": "summary"} and "Von mir ergänzt" in f.read_text(encoding="utf-8")
     # speakers once more, now with a number
     ok(A.talk("again", speakers=2, **q))
-    v = A.wait(lambda: (lambda v: v["state"] == "ready" and v["names"] == ["Sprecher 1", "Sprecher 2"] and v)(A.talk("view", rel=v["rel"])))
+    v = A.wait(lambda: (lambda v: v["state"] == "ready" and v["names"] == ["Sprecher 1", "Sprecher 2"] and not v["work"]["work"]["id"] and v)(A.talk("view", rel=v["rel"])))
     assert "Von mir ergänzt" in v["summary"] and len(list(f.parent.glob("*Pilot*"))) == 1
     ok(A.talk("ics", sid=one("Auftakt Pilot"), **q))
     assert "Termin.ics" in (A.dir / "geoeffnet.log").read_text(encoding="utf-8")
