@@ -30,6 +30,7 @@ from pathlib import Path
 
 import cockpit as c
 import neu
+import board
 import note_steps
 import beispiel
 import einrichtung
@@ -856,9 +857,22 @@ def build_ui():
             t.update(task_split.view(t["text"]))
         for t in data["boardT"] + zus:
             t["kb"] = place.get(t["tid"], "")
+        data["packT"] = open_packages(Path(cfg["vault_path"]), cols, today)
     except Exception:
         traceback.print_exc()
     return data
+
+
+def open_packages(vault, cols, today):
+    """Arbeitspakete ohne offene Aufgabe als Karten für das Board. Die Spalte folgt wie bei Aufgaben aus Stand und Enddatum."""
+    if not workplace.kern_on(vault):
+        return []
+    done = {p["name"] for p in (c.LAST or {}).get("projects") or [] if p.get("group") in ("done", "paused")}
+    L = [x for x in workplace.kern_read(vault, lambda k: board.cards(k, c.SELF_NAMES)) if x["project"] not in done]
+    for x in L:
+        state = "wartet" if x["wait"] else "in Arbeit" if x["status"] == "active" else "offen"
+        x["kb"] = tasks.column({"status": state, "spalte": "", "geplant": "", "frist": x["due"]}, cols, today)
+    return L
 
 
 def ui_get(force=False, wait=True):
@@ -2607,6 +2621,7 @@ PLAN_DRAFTS = {
     "packages_draft": ("concept", "Entwurf der KI vom ", "Schlag für dieses Projekt drei bis sieben Arbeitspakete vor, die noch fehlen, jedes mit name, description, result, done_when und zwei bis fünf Aufgaben in tasks. Abweichend von den Regeln darfst du hier aus Ziel, Ausgangslage und Notizen ableiten, was zu tun ist. Tage, Termine, Preise und Personen lässt du weg. Keine anderen Teile ausfüllen."),
     "tasks_draft": ("notes", "Aus Notizen vom ", "Such in den folgenden Notizen Aufgaben, die noch offen sind und unter „Bisheriger Plan“ fehlen. Ordne jede dem Arbeitspaket zu, zu dem sie gehört: in „packages“ nur name (genau wie unter „Bisheriger Plan“) und tasks mit text und, wenn genannt, due. Passt eine Aufgabe zu keinem Paket, gehört sie in „tasks“ ganz außen. Keine anderen Teile ausfüllen."),
     "bottlenecks_draft": ("packages", "Prüfung der KI vom ", "Prüf den folgenden Zeitplan auf höchstens fünf Engpässe: Pakete, die sich bei derselben Person überschneiden, zu wenig Zeit für die geplanten Tage, Übergänge ohne Puffer, Termine ohne Vorlauf. Schreib jeden als Eintrag in „log“ mit kind risk, einem Satz mit Paket und Datum und einem Vorschlag in action. Nichts nennen, was im Logbuch schon steht. Keine anderen Teile ausfüllen."),
+    "measures_draft": ("measures", "Messwerte aus dem Text vom ", "Mach die Ziele dieses Projekts messbar. Leite aus Auftrag, Zielsetzung und Arbeitspaketen in „goals“ zwei bis fünf Ziele ab, jedes mit text, level und einem „indicator“ mit name, unit, source und rhythm. Abweichend von den Regeln darfst du Ziel, Messgröße, Quelle und Rhythmus aus dem Text ableiten. Zahlen darfst du nicht ableiten: baseline und target nur, wenn der Text sie nennt, sonst weglassen. Steht ein Ziel schon unter „Bisheriger Plan“, nimm genau denselben Wortlaut. Nennt der Text zu einer schon vorhandenen Messgröße einen gemessenen Wert mit Datum, gehört er in „values“. Keine anderen Teile ausfüllen."),
     "hours_draft": ("meetings", "Aus dem Kalender vom ", "Für die folgenden Termine sind noch keine Stunden gebucht. Schreib für jeden einen Eintrag in „time“ mit date, from, to, person, activity (Titel des Termins) und package. Steht kein Paket dabei, nimm das Paket oder die Kategorie, zu der der Titel passt. Passt keins, lass den Termin weg. Keine anderen Teile ausfüllen."),
 }
 
@@ -2619,6 +2634,18 @@ def project_notes(vault, name, limit=8):
         out.append((n["date"], n["title"], body[:3000]))
     out += [(x["date"], "Daily Note: " + x["h"].lstrip("! "), "\n".join(x["p"])) for x in workplace.daily_sections(p, limit)]
     return ["### %s, %s\n%s" % (d, t, b) for d, t, b in sorted(out, key=lambda x: x[0], reverse=True)[:limit + 4] if b]
+
+
+def measure_lines(v):
+    """What the project says about its goals: order, packages, goals and indicators as they are. Material for "measures_draft"."""
+    P, num = v["plan"], project_plan._num
+    L = ["- %s: %s" % (t, P[f]) for t, f in (("Ziel des Projekts", "objective"), ("Ausgangslage", "background"), ("Gehört nicht dazu", "out_of_scope"), ("Annahmen", "assumptions")) if P.get(f)]
+    L += ["- Vereinbart im Vertrag: " + x["note"] for x in v["contracts"] if x.get("note")]
+    for g in v["goals"]:
+        L.append("- Vorhandenes Ziel: " + g["text"] + "".join(". Messgröße: %s%s%s" % (i["name"] or "ohne Namen", ", Ausgangswert " + num(i["baseline"]) if i["baseline"] is not None else "", ", Zielwert " + num(i["target"]) if i["target"] is not None else "") for i in g["indicators"]))
+    for a in v["packages"]:
+        L.append("- Arbeitspaket „%s“%s" % (a["name"], "".join(". %s: %s" % (t, a[f]) for t, f in (("Inhalt", "description"), ("Ergebnis", "result"), ("Fertig, wenn", "done_when")) if a.get(f))))
+    return L
 
 
 def plan_draft(cfg, vault, name, op):
@@ -2641,6 +2668,10 @@ def plan_draft(cfg, vault, name, op):
         lines = ["- %s: %s" % (t, x) for t, x in (("Ziel", P.get("objective")), ("Ausgangslage", P.get("background")), ("Gehört nicht dazu", P.get("out_of_scope")), ("Beitrag des Kunden", P.get("client_input"))) if x] + ["- Ziel: " + g["text"] for g in v["goals"]] + notes
         if not lines:
             raise c.Conflict("Dafür braucht es zuerst ein Ziel oder eine Notiz zum Projekt.")
+    elif op == "measures_draft":
+        lines = measure_lines(v) or project_notes(vault, name)          # without an order yet: what the notes say
+        if not lines:
+            raise c.Conflict("Dafür braucht es zuerst ein Ziel, ein Arbeitspaket oder eine Notiz zum Projekt.")
     elif op == "tasks_draft":
         lines = notes
         if not lines:
@@ -2855,13 +2886,13 @@ def plan_act(cfg, req):
                 if int(req.get("nr") or 0) != last(k):
                     raise c.Conflict("Seitdem gab es im Projekt eine neuere Änderung. Ältere Schritte nimmst du unter Einstellungen › Datenbank zurück.")
                 return k.undo(int(req.get("nr") or 0))
-            return project_plan.accept(k, name, ids) if op == "accept" else project_plan.reject(k, name, ids)
+            return project_plan.accept(k, name, ids, data) if op == "accept" else project_plan.reject(k, name, ids)
         new = workplace.kern_read(vault, write)
     else:
         raise c.Conflict("Unbekannte Aktion")
     workplace.kern_read(vault, lambda k: tasks_note.catch_up(vault, cfg, k, seen))
     plan_export_soon(cfg)
-    if notes or op in ("task_toggle", "task_new", "task_add", "board"):
+    if notes or op in ("task_toggle", "task_new", "task_add", "board", "task_set", "link", "merge_strands", "change_package") or op in ("save", "remove") and s("table") in ("work_package", "log_entry", "strand"):
         ui_refresh_soon()
     v = plan_view(cfg, vault, name, req.get("look"))
     return dict(v, new=new, step=bool(v["last"]) and v["last"]["nr"] != was)          # step: „Rückgängig“ gehört zu genau dieser Eingabe
