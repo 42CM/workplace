@@ -185,7 +185,7 @@ window.I18N.en = {
 "**Alle laufenden Projekte auf einmal:** „Alle Projekte“ nennt, welche laufenden Projekte noch keinen Plan haben. Ein Klick bereitet sie nacheinander vor, danach stehen dort die Projekte mit wartenden Vorschlägen.": "**All running projects at once:** “All projects” says which running projects have no plan yet. One click prepares them one after the other, and then the projects with waiting suggestions are listed there.",
 "**Aufgaben ohne Paket:** „Aufgaben aus Notizen holen“ geht jetzt auch, bevor es Arbeitspakete gibt. Das Board zeigt dann gleich die Aufgaben.": "**Tasks without a package:** “Get tasks from notes” now also works before there are work packages. The board then shows the tasks right away.",
 "Die KI überträgt, was schon in deinen Notizen und Dokumenten steht, in die Felder der Projekte.": "The AI transfers what is already in your notes and documents into the fields of your projects.",
-"Zu einem Projekt gibt es schon Notizen, aber noch keinen Plan? „Aus Notizen füllen“ auf der Seite „Auftrag“ oder im Überblick lässt die KI Projektnotiz, Gespräche, Tagesnotizen und Dokumente lesen. Sie schlägt Vertragsdaten, Stränge, Pakete, Aufgaben, Meilensteine, Beteiligte, Entscheidungen und den Stand vor. Unter „Alle Projekte“ bereitet ein Knopf alle laufenden Projekte ohne Plan nacheinander vor.": "A project already has notes but no plan yet? “Fill from notes” on the “Order” page or in the overview lets the AI read the project note, conversations, daily notes and documents. It suggests contract data, strands, packages, tasks, milestones, people, decisions and the current state. Under “All projects” one button prepares all running projects without a plan, one after the other.",
+"Zu einem Projekt gibt es schon Notizen, aber noch keinen Plan? „Aus Notizen füllen“ auf der Seite „Auftrag“ oder im Überblick lässt die KI Projektnotiz, Gespräche, Tagesnotizen und Dokumente lesen. Sie schlägt Vertragsdaten, Stränge, Pakete, Aufgaben, Meilensteine, Beteiligte, Entscheidungen und den Stand vor. Lies jeden Vorschlag vor dem Übernehmen, die KI kann sich irren, vor allem bei Datum und Zuständigkeit. Unter „Alle Projekte“ bereitet ein Knopf alle laufenden Projekte ohne Plan nacheinander vor.": "A project already has notes but no plan yet? “Fill from notes” on the “Order” page or in the overview lets the AI read the project note, conversations, daily notes and documents. It suggests contract data, strands, packages, tasks, milestones, people, decisions and the current state. Read every suggestion before you accept it, the AI can be wrong, especially about dates and responsibilities. Under “All projects” one button prepares all running projects without a plan, one after the other.",
 "Vier Wege führen in denselben Plan: das Projekt einsprechen, es aus Notizen und Dokumenten füllen lassen, eine Unterlage auswerten oder das erste Paket selbst anlegen. Alle Felder sind freiwillig, ein Name genügt für den Anfang.": "Four ways lead to the same plan: dictate the project, have it filled from notes and documents, evaluate a document or create the first work package yourself. All fields are optional, a name is enough to start.",
 "Viele Vorschläge stehen nach Art zusammen, zum Beispiel „Arbeitspakete“ oder „Aufgaben“. Ein Klick auf die Zeile zeigt sie einzeln mit ihrer Quelle, „Alle übernehmen“ gilt für eine Art oder für die ganze Liste. Eine Aufgabe, die es schon gibt, kommt in das Paket und wird nicht noch einmal angelegt.": "Many suggestions are grouped by kind, for example “Work packages” or “Tasks”. A click on the row shows them one by one with their source, “Accept all” applies to one kind or to the whole list. A task that already exists goes into the package and is not created again.",
 "Aus Notizen füllen": "Fill from notes",
@@ -197,8 +197,11 @@ window.I18N.en = {
 "Die KI liest Projektnotiz, Gespräche, Tagesnotizen und Dokumente und schlägt vor, was in die Felder gehört": "The AI reads the project note, conversations, daily notes and documents and suggests what belongs in the fields",
 "Die KI liest Projektnotiz, Gespräche, Tagesnotizen und Unterlagen und schlägt vor, was in die Felder gehört. Die Notizen ändern sich dabei nicht.": "The AI reads the project note, conversations, daily notes and documents and suggests what belongs in the fields. The notes do not change.",
 "Noch steht nichts im Plan. Diese vier Wege führen zu derselben Liste.": "There is nothing in the plan yet. These four ways lead to the same list.",
+"Notiz zu dieser Aufgabe einsprechen oder schreiben": "Dictate or write a note on this task",
+"Eine Zeile in einzelne Aufgaben teilen": "Split one line into separate tasks",
+"Notiz, in der die Aufgabe steht": "Note that contains the task",
 "Zu diesem Projekt gibt es noch keine Arbeitspakete.": "There are no work packages for this project yet.",
-"Übernommen wird nur, was du bestätigst. Ein Klick auf eine Zeile zeigt die Vorschläge mit ihrer Quelle.": "Only what you confirm is taken over. A click on a row shows the suggestions with their source.",
+"Übernommen wird nur, was du bestätigst. Die KI kann sich irren, vor allem bei Datum und Zuständigkeit. Ein Klick auf eine Zeile zeigt die Vorschläge mit ihrer Quelle.": "Only what you confirm is taken over. The AI can be wrong, especially about dates and responsibilities. A click on a row shows the suggestions with their source.",
 "1 laufendes Projekt hat noch keinen Plan.": "1 running project has no plan yet.",
 "Die KI kann Notizen und Dokumente lesen und Vorschläge für die Felder vorbereiten.": "The AI can read notes and documents and prepare suggestions for the fields.",
 "Die KI kann Notizen und Dokumente lesen und Vorschläge für die Felder vorbereiten, ein Projekt nach dem anderen.": "The AI can read notes and documents and prepare suggestions for the fields, one project after the other.",
@@ -9397,6 +9400,7 @@ window.I18N.en = {
 ["Die Word-Datei ließ sich nicht schreiben: (.+)", "The Word file could not be written: $1"],
 ["gültig bis (\\d\\d\\.\\d\\d\\.\\d{4}|\\d+\\..*)", "valid until $1"],
 ["(Verschickt|Angenommen|Abgelehnt|Festgehalten)\\. Die Phase des Projekts ist jetzt „(.+)“\\.", "{{$1}}. The project phase is now “{{$2}}”."],
+["(.+) · ohne Datum in der Quelle, eingetragen wird der Tag der Übernahme", "$1 · no date in the source, the day you accept it is entered"],
 ["(.+) \\(ersetzt die bisherige Antwort\\)", "$1 (replaces the previous answer)"],
 ["Paket: (.+) · mit (.+)", "Package: $1 · with $2"],
 ["am (\\d{1,2}\\.\\d{1,2}\\.)", "on $1"],
@@ -11558,6 +11562,10 @@ window.I18N.en = {
 [
 "^(\\d+) weitere anzeigen$",
 "Show {{$1}} more"
+],
+[
+"^([▸▾]) (\\d+) Projekt läuft ruhig$",
+"{{$1}} {{$2}} project running quietly"
 ],
 [
 "^▸ (\\d+) Projekte laufen ruhig$",

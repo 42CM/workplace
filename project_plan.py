@@ -1405,17 +1405,22 @@ def _proposed_contract(k, pid, given):
 
 
 def _proposed_people(k, pid, L):
-    """People the AI found in the material. Only contacts that exist and are not in the project yet."""
-    out, have = [], set(k.beteiligte(pid))
+    """People the AI found in the material. Only contacts that exist. Whoever is in the project already only gets what is still empty there."""
+    out, have = [], {}
+    for x in k.beteiligte(pid):
+        have[x] = _row(k, "team_member", {"projekt_id": pid, "person_id": x})
     for x in (L if isinstance(L, list) else [])[:40]:
         try:
             person = _check(k, pid, "team_member", {"person_id": x.get("name")})["person_id"] if isinstance(x, dict) and x.get("name") else None
         except k.Error:
             continue
-        if person and person not in have:
-            have.add(person)
+        if person and (person not in have or have[person]):
+            now = have.get(person) or {"role": "", "side": None}
+            have[person] = None             # named twice in the same answer: once is enough
             d = {"person_id": k.name_of("person", person), "role": _line(x.get("role"), 120) if isinstance(x.get("role"), str) else "", "side": x["side"] if x.get("side") in SIDES else "", "origin": x.get("origin")}
-            out.append({f: v for f, v in d.items() if v})
+            d = {f: v for f, v in d.items() if v and (f == "person_id" or not now.get(f))}
+            if "role" in d or "side" in d or not now.get("person_id"):
+                out.append(d)
     return out
 
 
@@ -1497,8 +1502,10 @@ def _proposed_state(k, pid, given, fill):
     try:
         day = min(dt.date.fromisoformat(str(given.get("date") or "")[:10]).isoformat(), _today())
     except ValueError:
-        day = _today()
+        day = ""
     last = next(iter(_rows(k, "SELECT text, stated_on FROM current_state WHERE projekt_id = ? AND deleted IS NULL ORDER BY stated_on DESC, created DESC, rowid DESC LIMIT 1", pid)), None)
+    if not day and not (fill and last):         # a run over old notes that names no day says nothing about today
+        day = _today()
     if len(text) < 6 or last and (fold(last["text"]) == fold(text) or day < last["stated_on"] or fill and day == last["stated_on"]):
         return []
     return [{"text": text, "stated_on": day}]
@@ -1514,6 +1521,10 @@ def suggest(k, project, proposal, source="", place="", origins=(), me=(), fill=F
     origins: titles of the sources an entry may name. me: names of the user. fill: the AI went over what already exists, so a „no“ from before still counts."""
     pid = project_id(k, project)
     titles, out = {_line(x).casefold(): _line(x) for x in origins}, []
+    short = [(re.sub(r"^\d{4}-\d{2}-\d{2}[,:]?\s*", "", x), titles[x]) for x in titles]          # the AI may leave out the day in front of the title
+    for x, title in short:
+        if [y for y, _ in short].count(x) == 1:
+            titles.setdefault(x, title)
     where = lambda x: " · ".join(y for y in (place, titles.get(_line(x.pop("origin", "")).casefold())) if y)
     known = {t: {_title(t, r).casefold(): r for r in _rows(k, "SELECT * FROM %s WHERE projekt_id = ? AND deleted IS NULL" % t, pid)} for t in ("milestone", "work_package", "goal", "log_entry", "strand")}
     asked = _rows(k, "SELECT target_table, target_id, status, payload, text FROM suggestion WHERE projekt_id = ? AND status IN ('open', 'rejected') AND deleted IS NULL AND NOT %s" % tasks.ABOUT_EXISTING, pid)
@@ -1603,6 +1614,8 @@ def suggest(k, project, proposal, source="", place="", origins=(), me=(), fill=F
             elif len(title) < 2 or title == LABELS[t]:
                 continue
             text = "%s ändern · %s" % (title, text) if target else _suggestion_text(t, d)
+            if fill and t == "log_entry" and not target and not d.get("recorded_on") and d["kind"] in ("decision", "frame") and d.get("status") != "open":
+                text += " · ohne Datum in der Quelle, eingetragen wird der Tag der Übernahme"
             if (t, text) in waiting:
                 continue
             if t in known and not target:
@@ -1678,6 +1691,8 @@ def accept(k, project, ids):
             if t == "team_member":
                 if not k.find(d["person_id"], "person")[1]:
                     raise k.Error("„%s“: Den Kontakt gibt es nicht mehr. Bitte den Vorschlag verwerfen." % _line(d["person_id"], 80))
+                now = _row(k, t, {"projekt_id": pid, "person_id": k.find(d["person_id"], "person")[1]["id"]}) or {}
+                d = {f: v for f, v in d.items() if f == "person_id" or not now.get(f)}         # what somebody entered since stays
                 e.put("suggestion", {"id": r["id"]}, {"status": "accepted", "target_id": _put(k, e, pid, t, d)})
                 continue
             if t == "contract":
