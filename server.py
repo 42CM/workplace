@@ -6044,7 +6044,7 @@ def mobil_status(cfg):
 
 # ---------------------------------------------------------------- Unterwegs: Handy-App über die eigene Webadresse (ab 2.0.70)
 _uw = {"spiegel_at": 0.0, "kern": "", "eingang_at": 0.0, "fehler": "", "geholt": "", "hochgeladen": "", "geraete": [], "geprueft": "",
-       "koppeln": {}, "lock": threading.Lock()}
+       "koppeln": {}, "no_vault": set(), "lock": threading.Lock()}
 UW_ABLAGE = unterwegs.Ablage(DATA_DIR)
 _uw_ton = threading.Lock()
 
@@ -6107,6 +6107,9 @@ def uw_sync(url, token):
             mobil_log("Handy „%s“ gekoppelt" % (v.get("name") or "Handy"))
         elif v.get("gekoppelt") and k not in am_server:
             UW_ABLAGE.geraet_setzen(k, gekoppelt=False)
+    no_vault = {k for k, g in am_server.items() if g.get("tresor") is False}
+    if no_vault != _uw["no_vault"]:
+        _uw["no_vault"], _uw["kern"] = no_vault, ""      # gleich neu schicken: mit Schlüssel, solange der Tresor fehlt, danach ohne
     _uw["sync_at"] = time.time()
     _uw["geprueft"] = dt.datetime.now().isoformat(timespec="seconds")
     return am_server
@@ -6152,10 +6155,11 @@ def uw_spiegel(cfg, url, token, geraete, force=False):
     _uw["spiegel_at"] = time.time()
     if not force and kern == _uw["kern"] and time.time() - (_uw.get("spiegel_voll") or 0) < 600:
         return
-    roh = json.dumps(sp, ensure_ascii=False).encode("utf-8")
     for gid in geraete:
         key = UW_ABLAGE.schluessel(gid)
         if key:
+            # Ohne Tresor bekommt das Handy seinen eigenen Schlüssel im verschlüsselten Paket und legt den Tresor beim Entsperren selbst an
+            roh = json.dumps(dict(sp, device_key=unterwegs.b64u(key)) if gid in _uw["no_vault"] else sp, ensure_ascii=False).encode("utf-8")
             try:
                 unterwegs.aufruf(url, "pc_spiegel", {"geraet": gid, "paket": unterwegs.verschluesseln(key, "spiegel", gid, roh)}, token)
             except unterwegs.Fehler as ex:
@@ -6454,7 +6458,7 @@ def uw_status(cfg, pruefen=False):
             am_server = uw_sync(A["unterwegs_url"], UW_ABLAGE.token())
             out["server"] = {"ok": True}
             _uw["fehler"] = ""
-            out["geraete"] = [dict(g, gekoppelt=g["id"] in am_server, wartet=(am_server.get(g["id"]) or {}).get("wartet", 0)) for g in out["geraete"]]
+            out["geraete"] = [dict(g, gekoppelt=g["id"] in am_server, wartet=(am_server.get(g["id"]) or {}).get("wartet", 0), tresor=(am_server.get(g["id"]) or {}).get("tresor")) for g in out["geraete"]]
         except unterwegs.Fehler as ex:
             out["server"] = {"ok": False, "fehler": str(ex)}
     return out

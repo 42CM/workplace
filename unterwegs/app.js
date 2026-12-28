@@ -142,7 +142,7 @@ async function start() {
     return zeigeKoppeln(m ? m[1] : "");
   }
   S.ausgang = ((await kv("ausgang").catch(() => null)) || []).length;
-  if (m) toast("Dieses Handy ist schon gekoppelt.");
+  if (m) return zeigeKoppeln(m[1], "", true);      // Code gescannt, obwohl schon gekoppelt: Kopplung erneuern statt den Code still zu übergehen
   start2();
   await laden(true);
 }
@@ -162,11 +162,13 @@ async function laden(erst) {
     if (sperren !== S.sperren) return;
     S.wartet = j.wartet || 0; S.offline = false;
     if (j.paket) {
-      const sp = JSON.parse(dec.decode(await auf(S.key, "spiegel", S.geraet.id, j.paket)));
+      const sp = JSON.parse(dec.decode(await auf(S.key, "spiegel", S.geraet.id, j.paket))), deviceKey = sp.device_key;
+      delete sp.device_key;
       if (sperren !== S.sperren) return;
       S.sp = sp;
       await kv("spiegel", j.paket); await kv("entsperrt", Date.now());
       if (sperren !== S.sperren) return;
+      backfillVault(deviceKey).catch(() => {});
     } else S.sp = S.sp || {leer: true};
     if (!S.sendet) ausgangSenden().then(r => { if (!r.n) return; toast("Ausgang gesendet (" + r.n + ")."); if (S.sp) zeigeHaupt(); });
     zeigeHaupt();
@@ -177,7 +179,7 @@ async function laden(erst) {
       S.offline = true;
       const zuletzt = await kv("entsperrt").catch(() => 0);
       const blob = await kv("spiegel").catch(() => null);
-      if (!S.sp && blob && Date.now() - (zuletzt || 0) < 12 * 3600e3) { try { S.sp = JSON.parse(dec.decode(await auf(S.key, "spiegel", S.geraet.id, blob))); } catch (x) {} }
+      if (!S.sp && blob && Date.now() - (zuletzt || 0) < 12 * 3600e3) { try { S.sp = JSON.parse(dec.decode(await auf(S.key, "spiegel", S.geraet.id, blob))); delete S.sp.device_key; } catch (x) {} }
       if (S.sp) return zeigeHaupt();
       return zeigeSperre("Keine Verbindung. Bitte Netz prüfen.");
     }
@@ -187,28 +189,30 @@ async function laden(erst) {
 }
 
 /* ---------------------------------------------------------- Kopplung */
-function zeigeKoppeln(code, hinweis) {
+function zeigeKoppeln(code, hinweis, renew) {
+  S.renew = !!renew;
   const imBrowser = ios() && !standalone();
   APP.innerHTML = `<section class="karte mitte">
     <img class="marke" src="icon-192.png" alt="">
     <h1>work/place unterwegs</h1>
-    ${imBrowser ? "" : `<p><b>Schon gekoppelt?</b> Auch nach neu angelegter Verknüpfung oder geleertem Speicher reicht die Gesichtserkennung.</p>
+    ${renew ? `<p><b>Dieses Handy ist schon gekoppelt.</b> „Koppeln“ erneuert die Kopplung. Was noch im Ausgang liegt, bleibt erhalten.</p>
+    <button class="link" data-act="keepPairing">Kopplung lassen, wie sie ist</button>` : imBrowser ? "" : `<p><b>Schon gekoppelt?</b> Auch nach neu angelegter Verknüpfung oder geleertem Speicher reicht die Gesichtserkennung.</p>
     <button class="gross" data-act="anmelden">Mit Gesichtserkennung entsperren</button>
     <p class="trenn mute">Neues Handy</p>`}
     <p>Koppel dieses Handy einmalig mit work/place auf deinem PC. Den Code zeigt work/place unter <b>Einstellungen › Handy › Handy koppeln</b>.</p>
     ${imBrowser ? `<div class="tipp"><b>Tipp fürs iPhone:</b> Erst über <b>Teilen › Zum Home-Bildschirm</b> ablegen, dann die App dort öffnen und koppeln. Im Browser gekoppelt, gilt die Kopplung nur im Browser.${code ? `<div class="code-gross">${esc(code)}</div>Diesen Code dann in der App eingeben.` : ""}</div>` : ""}
     <label for="code">Code vom PC</label>
     <input id="code" inputmode="text" autocapitalize="characters" autocomplete="one-time-code" spellcheck="false" placeholder="ABCD-EFGH-JKLM-NPQR" value="${esc(code)}">
-    <button class="${imBrowser ? "gross" : "gross zweit"}" data-act="koppeln">Koppeln</button>
+    <button class="${imBrowser || renew ? "gross" : "gross zweit"}" data-act="koppeln">Koppeln</button>
     <p class="klein mute">Danach bestätigst du mit Gesichtserkennung, Fingerabdruck oder Gerätecode. Ein Passwort gibt es nicht.</p>
     ${hinweis ? `<p class="fehler">${esc(hinweis)}</p>` : ""}
-    ${imBrowser ? `<button class="link" data-act="anmelden">Schon gekoppelt? Mit Gesichtserkennung entsperren</button>` : ""}
+    ${imBrowser && !renew ? `<button class="link" data-act="anmelden">Schon gekoppelt? Mit Gesichtserkennung entsperren</button>` : ""}
   </section>`;
 }
 
 async function koppeln() {
   const btn = $("[data-act=koppeln]");
-  const code = $("#code").value;
+  const code = $("#code").value, renew = S.renew;
   btn.disabled = true; btn.textContent = "Kopple …";
   try {
     const d = await ableiten(code);
@@ -237,13 +241,13 @@ async function koppeln() {
     }
     const tresorOk = prf ? await tresorSetzen(prf, S.geraet.id, roh).then(() => true).catch(() => false) : false;
     roh.fill(0);
-    S.tresorFehlt = !tresorOk;
+    S.tresorFehlt = !tresorOk; S.prf = tresorOk ? null : prf; S.noPrf = false;
     toast(tresorOk ? "Gekoppelt. Ab jetzt reicht die Gesichtserkennung, auch nach neuer Verknüpfung." :
-      "Gekoppelt, aber ohne Tresor: Nach neu angelegter Verknüpfung braucht dieses Handy wieder einen Code vom PC.", true);
+      "Gekoppelt. Die Sicherung der Kopplung folgt bei einem der nächsten Entsperrvorgänge von selbst.", true);
     start2();
     await laden(true);
   } catch (e) {
-    zeigeKoppeln(code, e.name === "NotAllowedError" ? "Abgebrochen. Bitte erneut und mit Gesichtserkennung, Fingerabdruck oder Gerätecode bestätigen." : e.message);
+    zeigeKoppeln(code, e.name === "NotAllowedError" ? "Abgebrochen. Bitte erneut und mit Gesichtserkennung, Fingerabdruck oder Gerätecode bestätigen." : e.message, renew);
   }
 }
 
@@ -269,6 +273,16 @@ async function tresorSetzen(prf, geraet, roh) {
   await api("tresor", {tresor: await zu(k, "tresor", geraet, roh)});
 }
 
+/* Kopplung ohne Tresor (vor 2.0.78 oder beim Koppeln nicht gelungen): Der Schlüssel im Handy ist nicht auslesbar. Deshalb legt der PC
+   ihn verschlüsselt in den Spiegel, bis der Tresor steht. Zusammen mit dem Wert aus der Gesichtserkennung entsteht der Tresor von selbst. */
+async function backfillVault(rohText) {
+  if (!rohText || !S.prf) return;
+  const roh = b64uDec(rohText), prf = S.prf; S.prf = null;
+  try { await tresorSetzen(prf, S.geraet.id, roh); S.tresorFehlt = false; if (S.sp) { S.halteScroll = true; zeigeHaupt(); } toast("Kopplung gesichert. Ab jetzt holt die Gesichtserkennung den Schlüssel zurück.", true); }
+  catch (e) { S.prf = prf; }         // beim nächsten Abgleich noch einmal
+  finally { roh.fill(0); }
+}
+
 /* Face ID: ohne Gerät (Speicher leer) wählt das Handy den Passkey selbst, der Webspace erkennt daran das Gerät */
 async function anmeldenPasskey(geraetId) {
   const j = await api("anmelden_start", {geraet: geraetId || ""});
@@ -284,17 +298,23 @@ async function anmelden() {
   try {
     await S.abmelden;                // läuft das Abmelden noch, würde es sonst die neue Anmeldung beenden
     const {r, prf, passkey} = await anmeldenPasskey(S.geraet && S.geraet.id);
+    let unreadable = false;
+    if (!S.key && (!S.geraet || S.geraet.id === r.geraet)) {      // beim Start nicht lesbar heißt nicht verloren: zuerst noch einmal im Handy nachsehen
+      const g = await kv("geraet").catch(() => { unreadable = true; return null; });
+      const k = await kv("schluessel").catch(() => { unreadable = true; return null; });
+      if (k && g && g.id === r.geraet) { S.key = k; S.geraet = g; S.ausgang = ((await kv("ausgang").catch(() => null)) || []).length; }
+    }
     if (!S.key) {                    // Schlüssel verloren: aus dem Tresor zurückholen
+      if (unreadable && (!r.tresor || !prf)) return zeigeSperre("Der Speicher des Handys antwortet gerade nicht. Schließe die App ganz und öffne sie neu. Die Kopplung ist noch da, ein Code ist nicht nötig.");
       if (!r.tresor || !prf) return zeigeKoppeln("", r.tresor ? "Dieses Handy kann den Schlüssel nicht zurückholen. Bitte am PC einmal neu koppeln." : "Für dieses Handy liegt noch kein Tresor. Bitte am PC einmal neu koppeln, danach bleibt die Kopplung.");
       const roh = await auf(await tresorKey(prf, r.geraet), "tresor", r.geraet, r.tresor);
       S.key = await aesKey(roh, ["encrypt", "decrypt"]); roh.fill(0);
       S.geraet = {id: r.geraet, name: r.name, passkey};
       await kv("schluessel", S.key).catch(() => {}); await kv("geraet", S.geraet).catch(() => {}); merk.setz(S.geraet);
       toast("Schlüssel zurückgeholt. Die Kopplung bleibt.");
-    } else if (!r.tresor && prf && S.geraet && S.geraet.id === r.geraet) {
-      S.tresorFehlt = true;          // ältere Kopplung ohne Tresor: Schlüssel ist nicht auslesbar, Hinweis in der Ansicht
     }
     if (S.geraet && r.geraet && S.geraet.id !== r.geraet) return zeigeSperre("Dieser Passkey gehört zu einem anderen Gerät.");
+    S.tresorFehlt = !r.tresor; S.prf = r.tresor ? null : prf; S.noPrf = !r.tresor && !prf;      // Tresor fehlt: backfillVault holt ihn nach
     start2();
     await laden(true);
   } catch (e) {
@@ -746,7 +766,7 @@ function zeigeHaupt() {
   ${S.aufnahme && (S.blatt || S.person || S.detail || tab !== "heute") ? sprechKnopf() : ""}
   ${inhalt}
   <footer class="fuss"><button class="link" data-act="neu">Aktualisieren</button> · <button class="link" data-act="abmelden">Sperren</button> · <button class="link" data-act="neuKoppeln">Neu koppeln</button>
-    ${S.tresorFehlt ? `<div class="klein">Tipp: Einmal „Neu koppeln“, dann bleibt die Kopplung auch, wenn das Handy seinen Speicher leert.</div>` : ""}
+    ${S.tresorFehlt ? `<div class="klein">${S.noPrf ? "Dieses Handy liefert den Wert für die Sicherung der Kopplung nicht. Nötig sind ein aktuelles System und ein Passkey in der Passwort-App des Handys." : "Die Kopplung ist noch nicht gesichert. Das geschieht beim Entsperren von selbst, sobald dein PC läuft."}</div>` : ""}
     <div class="klein mute">Ende-zu-Ende verschlüsselt. Der Webspace sieht nur unlesbare Daten.</div></footer>
   <nav class="reiter" aria-label="Bereiche">${REITER.map(([k, l, ic]) => `<button class="${!S.blatt && !S.detail && !S.person && tab === k ? "an" : ""}" data-act="reiter" data-tab="${k}" aria-label="${l}"><svg viewBox="0 0 24 24" aria-hidden="true">${ic}</svg><span>${l}</span></button>`).join("")}</nav>`;
   if ($("#text")) $("#text").value = getippt;
@@ -771,6 +791,7 @@ APP.addEventListener("click", async e => {
   if (act === "koppeln") return koppeln();
   if (act === "anmelden") return anmelden();
   if (act === "neuKoppeln") return neuKoppeln();
+  if (act === "keepPairing") { start2(); return laden(true); }
   if (act === "aufnahme") return aufnahme();
   if (act === "abbrechen") return stopp(true);
   if (act === "neu") { toast("Aktualisiere …"); return laden(); }
