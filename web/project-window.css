@@ -103,3 +103,6 @@ dialog{border:0;border-radius:18px;padding:22px 26px;width:min(640px,calc(100vw 
 input:disabled,select:disabled,textarea:disabled{background:#f1f4f8;color:var(--mut);border-style:dashed}.lockn{margin:0 0 14px}.lockn .lk{padding:0;min-height:0;text-decoration:underline}.nxt{margin-left:8px}.sh{width:72px;text-align:right}.pel{list-style:none;padding:4px 0 0;margin:0}.pel li{padding:3px 0}
 /* Beträge und Mengen im Dokument brechen nicht vor dem Zeichen um */
 .paper td.r{white-space:nowrap}.paper th.r{overflow-wrap:normal;hyphens:auto}.paper th:first-child{white-space:nowrap}
+/* Vorschläge nach Art, Hinweis im leeren Board */
+.note.sug>p{margin:0 0 6px}.sugt{all:unset;box-sizing:border-box;cursor:pointer;flex:1 1 340px;padding:5px 0}.sugt:focus-visible{outline:2px solid var(--ui);outline-offset:2px;border-radius:6px}.sugt em{font-style:normal;color:var(--mut)}.sugt::before{content:"›";display:inline-block;width:16px;color:var(--ui);font-weight:700;transition:transform .15s}.sugt[aria-expanded=true]::before{transform:rotate(90deg);transform-origin:5px 55%}.sugh~li:not(.sugh){padding-left:16px}
+.fillbar{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;background:var(--uis);border-radius:12px;padding:10px 16px;margin-bottom:14px}
