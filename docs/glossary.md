@@ -32,6 +32,8 @@ The rule covers names only. Interface texts are still needed in German and Engli
 | `einsortieren.py` | file away | sorts uploaded inbox files into projects |
 | `github_update.py` | update (UI: „Nach Update suchen“) | finds, downloads and checks the latest release on GitHub |
 | `update_every`, `tick_update` | update interval (UI: „Automatisch nach Updates suchen“) | `daily`, `weekly`, `monthly` or `off`; looks and reports, never installs |
+| `calendar_feed.py` | calendar in ICS format | reads calendar subscriptions, exported calendar files and event feeds; series and time zones are calculated by `icalendar` and `recurring-ical-events` |
+| `mail_file.py` | saved email | reads `.eml` and `.msg` from the inbox: subject, people, date, text, names of attachments |
 | `release_notes.py`, `release_seen` | what’s new (UI: „Neuerungen ansehen“) | shows the changes once after an update, taken from `LIESMICH.md`; `release_seen` in the state file is the last version shown |
 | `hinweis.py` | hint | hint of the day |
 | `kern.py` | core | SQLite database for organisations, people, projects and meetings |

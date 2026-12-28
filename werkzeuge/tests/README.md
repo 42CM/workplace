@@ -28,6 +28,8 @@ python werkzeuge/tests/flowtest.py
 python werkzeuge/tests/storagetest.py
 python werkzeuge/tests/upgradetest.py
 python werkzeuge/tests/importtest.py
+python werkzeuge/tests/calendartest.py
+python werkzeuge/tests/mailtest.py
 python werkzeuge/catalog_check.py
 python werkzeuge/tests/catalogtest.py
 python werkzeuge/tests/teststand.py <arbeitsordner> --port 8801
@@ -88,6 +90,8 @@ node werkzeuge/tests/inboxtest.js http://127.0.0.1:8801 <arbeitsordner> <ergebni
 | `projectbillingtest.js` | Dasselbe über die Oberfläche: Angaben für Rechnungen, Stunden einsprechen und buchen, Änderung mit Zustimmung, Rechnung mit Dateien, Zahlung, Storno, Nachweis, verglichen mit Datenbank und Dateien (unter zwei Minuten) |
 | `projectboardtest.js` | Board mit Maus und Tastatur, Karte mit Kriterien, Stränge, Team mit Nachfrage bei ähnlichen Namen, Auftrag mit Ordner, Dateien und Fristen (unter einer Minute) |
 | `importtest.py` | Vorhandene Notizen übernehmen, ohne Oberfläche: fremder Notizordner, Quellen, Rückfragen, zweiter Lauf ohne Doppelte, Abgelehntes, gelöschte Einträge, abgebrochene Übernahme (wenige Sekunden) |
+| `calendartest.py` | Kalender lesen, ohne Oberfläche: Serientermine, verlegte und abgesagte Einzeltermine, Zeitzonen, beschädigte Dateien, Veranstaltungs-Feeds, fehlender Baustein (unter einer Sekunde) |
+| `mailtest.py` | Mails aus der Inbox lesen, ohne Oberfläche: Kodierungen, HTML, Anhänge, Outlook-Dateien, Beschädigtes, fehlender Baustein (unter einer Sekunde) |
 | `vaultimporttest.js` | Dasselbe über die Oberfläche: neuer Rechner mit fremdem Notizordner, Schritt im Einrichtungsassistenten, Sicherung, Bericht und Wiederholung unter Einstellungen › Datenbank. Der Teststand startet mit `--neu` (unter einer Minute) |
 | `projectfilltest.js` | Bestand aus dem Vault: Projekt aus Notizen und Dokumenten füllen, Vorschläge nach Art mit Quelle, keine doppelten Aufgaben, alle laufenden Projekte auf einmal, zwei Ebenen im Kopf (unter einer Minute) |
 | `projectdesktest.js` | Projektseite: Lage, Stränge und offene Punkte, Auftrag, Ordneransicht, Reiter mit dem Projektmanagement, Projektwahl, Menüpunkt mit allen Aufträgen, Prüfseite mit gestörten Verweisen (unter zwei Minuten) |

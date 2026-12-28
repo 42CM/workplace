@@ -30,6 +30,17 @@ Eng begrenzt und mit Sicherungskopie: Aufgaben abhaken, verschieben oder ins Arc
 
 work/place ist kostenlos und wird ohne Gewähr bereitgestellt. Es gibt keinen Support. Die Nutzung geschieht auf eigene Verantwortung. Soweit gesetzlich zulässig, haftet der Herausgeber nicht für Schäden oder Datenverluste. Bitte sichere deine Daten selbst. Mehr unter „Rechtliche Hinweise“. Lizenz: EUPL-1.2 (Datei LICENSE). Die ausführliche Version steht in der README und im Handbuch.
 
+## Neu in 2.14.0
+
+Kalender rechnen Serientermine und fremde Zeitzonen jetzt richtig, und die Inbox liest gespeicherte Mails.
+
+- **Serientermine:** „Letzter Werktag im Monat“, „letzter Tag im Monat“ und „jeden Werktag“ stehen jetzt an den richtigen Tagen. Bisher fehlten solche Termine oder erschienen mehrfach.
+- **Abgesagte Einzeltermine:** Ist nur ein einzelner Termin einer Serie abgesagt, verschwindet er auch in work/place.
+- **Zeitzonen:** Einladungen aus anderen Ländern stehen zur richtigen deutschen Uhrzeit im Kalender. Das gilt für Kalender-Abos und exportierte Kalenderdateien.
+- **Veranstaltungen:** Wiederkehrende Veranstaltungen aus Event-Kalendern stehen mit ihrem nächsten Termin in der Liste.
+- **Mails in der Inbox:** work/place liest gespeicherte Mails mit den Endungen .eml und .msg: Betreff, Absender, Empfänger, Datum und Text. Von Anhängen kennt die KI nur die Namen.
+- **Einmal mit Internet aktualisieren:** Diese Version lädt drei kleine Bausteine nach. Fehlt danach einer, sagt work/place es im Kalender oder an der Datei.
+
 ## Neu in 2.11.0
 
 Die KI hält beim Füllen aus Notizen jetzt auseinander, was fertig ist und was noch offen ist.

@@ -29,6 +29,9 @@ These packages are not bundled. The installer downloads them from PyPI into a se
 | segno | BSD-3-Clause |
 | truststore | MIT |
 | certifi | MPL-2.0 |
+| icalendar | BSD-2-Clause |
+| recurring-ical-events (lädt x-wr-timezone mit) | LGPL-3.0-or-later |
+| olefile | BSD-2-Clause |
 
 Das Sprachmodell für die Spracherkennung wird beim ersten Diktat geladen und steht unter seiner eigenen Lizenz. Programme und Dienste anderer Anbieter, die Workplace aufruft (zum Beispiel für die KI oder den Kalender), sind nicht Teil des Pakets; es gelten deren Bedingungen.
 
@@ -36,6 +39,6 @@ The speech model is downloaded on first dictation under its own licence. Program
 
 ## Verträglichkeit mit der EUPL-1.2 / Compatibility
 
-Workplace steht unter der EUPL-1.2. Die mitgelieferten Bestandteile (CC-BY-4.0, MIT) und die nachgeladenen Pakete (BSD, MIT, MIT-CMU, Apache-2.0, LGPL-3.0) sind damit verträglich: Sie werden unter ihren eigenen Lizenzen genutzt; Änderungen stehen oben in der Tabelle. pystray (LGPL-3.0) wird nicht mitgeliefert, sondern beim Installieren als eigenes Paket geladen.
+Workplace steht unter der EUPL-1.2. Die mitgelieferten Bestandteile (CC-BY-4.0, MIT) und die nachgeladenen Pakete (BSD, MIT, MIT-CMU, Apache-2.0, LGPL-3.0) sind damit verträglich: Sie werden unter ihren eigenen Lizenzen genutzt; Änderungen stehen oben in der Tabelle. pystray, recurring-ical-events und x-wr-timezone (LGPL-3.0) werden nicht mitgeliefert, sondern beim Installieren als eigene, unveränderte Pakete geladen.
 
 Workplace is licensed under the EUPL-1.2. The bundled components and the installed packages listed above are used under their own licences (changes are noted in the table) and are compatible with it.
