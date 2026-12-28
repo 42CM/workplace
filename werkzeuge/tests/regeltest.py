@@ -1826,6 +1826,36 @@ class ProjectPlan(Basis):
         self.undo()
         self.assertEqual((self.view()["states"][0]["text"], self.view()["facts_now"]), ("Von Hand geschrieben.", []))
 
+    def test_filling_completes_roles_but_changes_none(self):
+        found = {"people": [{"name": "Erika Musterfrau", "role": "Auftraggeberin", "side": "client"}]}
+        self.do(lambda k: pp.save(k, "Strategie", "team_member", {"person_id": "Erika Musterfrau", "available_days": 5}))
+        self.fill(found)
+        S = self.view()["suggestions"]
+        self.assertEqual([(x["target_table"], x["payload"]) for x in S], [("team_member", {"person_id": "Erika Musterfrau", "role": "Auftraggeberin", "side": "client"})])
+        self.do(lambda k: pp.save(k, "Strategie", "team_member", {"person_id": "Erika Musterfrau", "role": "Projektleitung"}))        # entered meanwhile
+        self.do(lambda k: pp.accept(k, "Strategie", [S[0]["id"]]))
+        row = lambda: next({f: x[f] for f in ("role", "side", "available_days")} for x in self.view()["people"] if x["name"] == "Erika Musterfrau")
+        self.assertEqual(row(), {"role": "Projektleitung", "side": "client", "available_days": 5})
+        self.assertEqual(self.fill(found), [])
+
+    def test_filling_says_what_has_no_date(self):
+        titles = ("2026-11-16, Auftakt", "2026-11-20, Nachlese", "2026-12-01, Nachlese")
+        found = {"log": [{"kind": "decision", "status": "closed", "text": "Pilot mit drei Fachbereichen", "origin": "Auftakt"}, {"kind": "decision", "status": "closed", "text": "Bericht im Februar", "date": "2026-11-20", "origin": "Nachlese"}],
+                 "state": {"text": "Der Pilot läuft seit Montag."}}
+        self.do(lambda k: pp.set_state(k, pp.project_id(k, "Strategie"), "Von Hand geschrieben.", "2026-11-02"))
+        self.do(lambda k: pp.suggest(k, "Strategie", plan_ai.parse("PROJEKTPLAN: " + json.dumps(found)), "", "Aus Notizen", titles, (), True))
+        S = self.view()["suggestions"]
+        self.assertEqual([x["target_table"] for x in S], ["log_entry", "log_entry"])                    # a state without a day does not replace the one with a day
+        self.assertEqual(["ohne Datum" in x["text"] for x in S], [True, False])
+        self.assertEqual([x["source_place"] for x in S], ["Aus Notizen · 2026-11-16, Auftakt", "Aus Notizen"])          # two sources of that name: none is named
+
+    def test_a_note_without_a_day_gets_none(self):
+        d = self.v / "Notizen"
+        d.mkdir()
+        for name, text in (("2026-11-16 Auftakt.md", "Text"), ("Rolle.md", "---\ntyp: notiz\ndatum: 2026-08-26\n---\nText"), ("Offen.md", "---\ntyp: notiz\n---\ndatum: 2026-08-26\n"), ("Leer.md", "")):
+            (d / name).write_text(text, encoding="utf-8")
+        self.assertEqual([server.project_fill._day_of(self.v, "Notizen/" + x) for x in ("2026-11-16 Auftakt.md", "Rolle.md", "Offen.md", "Leer.md")], ["2026-11-16", "2026-08-26", "", ""])
+
     def test_facts_for_documents_and_overview(self):
         self.assertEqual(self.do(lambda k: pp.report(k, "Strategie")), "")
         yesterday = (dt.date.today() - dt.timedelta(days=1)).isoformat()

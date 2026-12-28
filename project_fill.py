@@ -22,9 +22,13 @@ ORDER = """Übertrage den Bestand dieses Projekts in die Felder der App. Das Mat
 - packages: drei bis zehn Pakete für die eigene Arbeit in diesem Projekt, mit dem vereinbarten Umfang als Maßstab. Name und Zuschnitt darfst du aus den beschriebenen Leistungen ableiten, Tage, Termine und Personen nicht. Arbeit anderer Beteiligter gehört in milestones oder log, nicht in packages. Reichen die Quellen nicht für Pakete, lass sie weg.
 - tasks: Jede Aufgabe aus der Quelle „Offene Aufgaben“ gehört mit genau demselben Wortlaut in das passende Paket. Passt keins, lass sie weg, sie steht schon auf dem Board. Weitere Aufgaben nur, wenn eine Quelle sie klar als offen nennt, mit person, wenn laut Quelle jemand anderes sie macht.
 - contract: was im Auftrag, Vertrag oder Bescheid steht. people: wer laut den Quellen am Projekt beteiligt ist, nur Namen aus der Liste „Personen“.
-- log: höchstens zehn Entscheidungen (decision, status closed) und Vorgaben (frame), die heute noch gelten, dazu höchstens acht offene Fragen, Risiken und anstehende Entscheidungen (status open). date ist der Tag der Quelle.
-- state: der heutige Stand. date ist der Tag der jüngsten Quelle, aus der er stammt.
-- Gib bei jedem Eintrag in milestones, packages, tasks, goals, log, strands und people zusätzlich "origin" an: den Titel der Quelle nach ###, genau so geschrieben.
+- contract nur, wenn es einen Auftrag, Vertrag oder Bescheid gibt, also nicht bei Ehrenamt, Anbahnung oder ohne Mandat. note ist, was schon vereinbart ist, nicht was geplant oder ausgeschrieben werden soll. order_number nur, wenn die Quelle sie als Auftrags- oder Bestellnummer bezeichnet. billing_type nur, wenn die Abrechnung ausdrücklich genannt ist.
+- log: höchstens zehn Entscheidungen (decision, status closed) und Vorgaben (frame), die heute noch gelten, dazu höchstens acht offene Fragen, Risiken und anstehende Entscheidungen (status open). decision mit status closed nur, wenn die Quelle sagt, dass es entschieden oder vereinbart ist. Vorschläge, nächste Schritte, Empfehlungen und ein Go für eine Weiterarbeit sind keine Entscheidung in der Sache. probability und impact nur, wenn die Quelle sie nennt.
+- date ist der Tag, an dem es laut Quelle entschieden oder festgehalten wurde. Nennt der Text keinen, gilt der Tag vor dem Titel der Quelle. Steht auch dort keiner, lass date weg.
+- Unsicheres bleibt als unsicher erkennbar: Steht dort „wahrscheinlich“, „geplant“ oder „Schreibweise unklar“, gehört das in den Text. Ein unsicherer Termin kommt nicht in ein Datumsfeld, sondern als question in log. status eines Strangs oder Pakets nur, wenn die Quelle ihn nennt.
+- Nenne jeden Sachverhalt nur einmal, an der Stelle, an der er am besten passt. Beträge, Fristen, Folgeaufträge und Abgrenzungen der eigenen Verantwortung dürfen nicht fehlen, wenn sie in den Quellen stehen. Wer etwas prüft oder entscheidet, steht so da wie in der Quelle.
+- state: der heutige Stand. date ist der Tag der jüngsten Quelle mit Datum, aus der er stammt.
+- Gib bei jedem Eintrag in milestones, packages, tasks, goals, log, strands und people zusätzlich "origin" an: den ganzen Titel der Quelle nach ###, genau so geschrieben, mit dem Datum davor.
 - time, values und evaluation bleiben leer."""
 
 
@@ -59,6 +63,12 @@ def _read(vault, rel, limit):
     if not c.inside(vault, p) or not p.is_file():
         return ""
     return _text(c.read(p))[:limit] if rel.lower().endswith(".md") else einsortieren.lesen(p, limit)["text"].strip()[:limit]
+
+
+def _day_of(vault, rel):
+    """The day a note itself names, in its file name or in its head. The day the file was changed says nothing about its content."""
+    m = c.DATE_IN_NAME.match(Path(rel).name) or re.search(r"\A---\n(?:.*\n)*?(?:datum|date):[ \t]*[\"']?(\d{4}-\d{2}-\d{2})", c.read(vault / rel).replace("\r\n", "\n").split("\n---")[0], re.I)
+    return m.group(1) if m else ""
 
 
 def _changed(vault, rel):
@@ -100,7 +110,8 @@ def sources(vault, name, waiting=()):
     take(p.get("path"), NOTE, "Projektnotiz")
     add("Offene Aufgaben", "\n".join("- " + t + (" (%s)" % about if about else "") for t, about in waiting))
     for n in (workplace.notes_of(vault, p["dir"]) if p.get("is_dir") else [])[:TALKS]:
-        take(n["rel"], TALK, "%s, %s" % (n["date"], n["title"]))
+        day = _day_of(vault, n["rel"])
+        take(n["rel"], TALK, "%s, %s" % (day, n["title"]) if day else n["title"])
     for day, head, text in _days(p):
         add("%s, Tagesnotiz: %s" % (day, head.lstrip("! ")), text[:DAY])
     around = _files(vault, c.PATHS["projects"], hidden) + _files(vault, c.PATHS["cockpit"] + "/Briefings")
