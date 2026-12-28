@@ -76,7 +76,7 @@ Object.assign(ACT, {
  viAns: (a, el) => { const at = a.lastIndexOf("|"); viSet(a.slice(0, at), a.slice(at + 1), el.value); VI.redraw() },
  viPick: (a, el) => { const at = a.lastIndexOf("|"); viSet(a.slice(0, at), a.slice(at + 1), el.dataset.v); VI.redraw() },
  viBulk: (what, el) => { if(!el.value) return; VI.d.items.filter(i => !VI.out.has(i.key) && viOpenAsk(i).some(a => a.what === what)).forEach(i => viSet(i.key, what, el.value)); VI.redraw() },
- viGo: async () => { const T = viTaken().map(i => i.key); VI.st = "busy"; VI.err = ""; VI.redraw(); try { VI.res = await API("/api/v3/import/apply", {take: T, no: [...VI.out], answers: VI.ans}); VI.st = "done"; DB.st = null; if(!VI.wizard){ DB.view = "import"; store.set("db.view", "import") } KT.d = null; await load(true) } catch(e){ VI.st = "review"; VI.err = e.message } VI.redraw() },
+ viGo: async () => { const T = viTaken().map(i => i.key); VI.st = "busy"; VI.err = ""; VI.redraw(); try { VI.res = await API("/api/v3/import/apply", {take: T, no: [...VI.out], answers: VI.ans}); VI.st = "done"; DB.st = null; W.sum = null; if(!VI.wizard){ DB.view = "import"; store.set("db.view", "import") } KT.d = null; await load(true) } catch(e){ VI.st = "review"; VI.err = e.message } VI.redraw() },
  viFill: async () => { try { await API("/api/v2/wp/act", {op: "fill_all"}); VI.res.filled = true; VI.err = "" } catch(e){ VI.err = e.message } VI.redraw() }
 });
 document.addEventListener("input", e => { const t = e.target; if(!t.dataset || !t.dataset.vikey) return; const at = t.dataset.vikey.lastIndexOf("|"); viSet(t.dataset.vikey.slice(0, at), t.dataset.vikey.slice(at + 1), t.value) });
