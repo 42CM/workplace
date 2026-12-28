@@ -30,6 +30,17 @@ Eng begrenzt und mit Sicherungskopie: Aufgaben abhaken, verschieben oder ins Arc
 
 work/place ist kostenlos und wird ohne Gewähr bereitgestellt. Es gibt keinen Support. Die Nutzung geschieht auf eigene Verantwortung. Soweit gesetzlich zulässig, haftet der Herausgeber nicht für Schäden oder Datenverluste. Bitte sichere deine Daten selbst. Mehr unter „Rechtliche Hinweise“. Lizenz: EUPL-1.2 (Datei LICENSE). Die ausführliche Version steht in der README und im Handbuch.
 
+## Neu in 2.15.0
+
+Besprechungen aufnehmen, mitschreiben lassen und gemeinsam mit der KI auswerten, in der Daily Note, am Termin und im Projekt.
+
+- **Gespräch aufnehmen:** Der Knopf steht bei den Daily Notes, am Termin auf „Heute“, im Projekt und im Editor. Vor jeder Aufnahme bestätigst du, dass alle Beteiligten einverstanden sind.
+- **Wer hat was gesagt:** Das Transkript entsteht auf deinem Rechner und trennt die Stimmen, auch bei mehr als zwei Personen. Namen trägst du ein oder sprichst sie ein.
+- **Zusammenfassung:** kurz, mittel oder ausführlich, bei jedem Gespräch umschaltbar.
+- **Vorschläge:** Die KI schlägt Aufgaben, Termine und Notizen vor. Du änderst, übernimmst oder lehnst ab, vorher wird nichts davon gespeichert.
+- **Ton und Datenschutz:** Der Ton bleibt auf deinem Rechner und wird nach einer Woche gelöscht. Die Frist stellst du unter Einstellungen › KI & Aufnahme ein. Auf Wunsch bleibt ein Gespräch ganz ohne KI.
+- **Einmal mit Internet:** Beim ersten Gespräch lädt work/place rund 60 MB für die Trennung der Stimmen.
+
 ## Neu in 2.14.0
 
 Kalender rechnen Serientermine und fremde Zeitzonen jetzt richtig, und die Inbox liest gespeicherte Mails.

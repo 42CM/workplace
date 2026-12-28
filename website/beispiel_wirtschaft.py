@@ -347,6 +347,27 @@ def beitraege(root, lang):
     (d / "Workplace Beiträge.md").write_text(txt, encoding="utf-8")
 
 
+TALK = {  # aufgenommenes Gespräch: Titel, eigene Notiz, Zusammenfassung, Beiträge (Sekunde, wer, Text)
+    "de": ("Abstimmung Pilotstart", "Raum für den Auftakt klären", "### Ergebnis\n\nDer Pilot startet im Januar mit drei Abteilungen. Der Vorstand bekommt vorher eine Vorlage mit Budget und Zeitplan.\n\n- Das Datenmodell ist abgestimmt\n- Offen ist, wer die Schulung übernimmt", (
+        (4, "Alex Beispiel", "Guten Morgen zusammen. Heute klären wir den Start des Piloten."), (13, "Anna Weber", "Wir beginnen im Januar mit drei Abteilungen. Das Datenmodell ist abgestimmt."),
+        (27, "Jan Hofmann", "Für den Vorstand brauche ich bis Freitag eine Vorlage mit Budget und Zeitplan."), (39, "Alex Beispiel", "Die schreibe ich. Den Auftakt würde ich auf den 14. Januar legen."), (51, "Clara Ahrens", "Passt mir. Wer übernimmt die Schulung?"), (58, "Anna Weber", "Das ist noch offen, ich frage im Team nach."))),
+    "en": ("Pilot start", "Find a room for the kick-off", "### Result\n\nThe pilot starts in January with three departments. Before that the board receives a paper with budget and schedule.\n\n- The data model is agreed\n- Open: who runs the training", (
+        (4, "Alex Beispiel", "Good morning everybody. Today we settle the start of the pilot."), (13, "Anna Weber", "We begin in January with three departments. The data model is agreed."),
+        (27, "Jan Hofmann", "For the board I need a paper with budget and schedule by Friday."), (39, "Alex Beispiel", "I will write it. I would put the kick-off on 14 January."), (51, "Clara Ahrens", "Fine with me. Who runs the training?"), (58, "Anna Weber", "Still open, I will ask in my team.")))}
+
+
+def talk(root, lang):
+    """Ein aufgenommenes Gespräch im Projekt „Datenplattform“. Die Vorschläge daneben ergänzt bilder_aufnehmen.js nur in der Seite."""
+    hub = next(p for p in (root / "Projekte").rglob("Datenplattform.md") if p.parent.name == "Datenplattform")
+    day, (title, own, summary, turns) = dt.date.today().isoformat(), TALK[lang]
+    d = hub.parent / "Gespräche"
+    d.mkdir(exist_ok=True)
+    text = "\n\n".join("**%s** (%d:%02d): %s" % (who, s // 60, s % 60, t) for s, who, t in turns)
+    (d / ("%s – %s.md" % (day, title))).write_text(
+        "---\ntyp: gespraech\ndatum: %s\ndate: %s\nkontakte: [\"[[Anna Weber]]\", \"[[Jan Hofmann]]\", \"[[Clara Ahrens]]\"]\naufnahme: g-%s-090000\nzustimmung: %s 09:01\n---\n\n# %s\n\n## Zusammenfassung\n\n%s\n\n## Notizen\n\n%s\n\n## Transkript\n\n%s\n"
+        % (day, day, day.replace("-", ""), day, title, summary, own, text), encoding="utf-8")
+
+
 def swap(s):
     for a, b in SWAP:
         s = s.replace(a, b)
@@ -379,6 +400,7 @@ def main():
             k.mirror(trash=lambda rel, label: None)
             k.write_project_heads(cockpit.frontmatter)
     docs(root, lang)
+    talk(root, lang)
     beitraege(root, lang)
     today = dt.date.today()
     mon = today - dt.timedelta(days=today.weekday())

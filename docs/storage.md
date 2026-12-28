@@ -87,6 +87,8 @@ Der Entwurf einer Rechnung ist kein festgehaltener Stand. Bezeichnung und Umsatz
 | Rechnung, E-Rechnung, PDF | Ordner des Auftrags oder „Dokumente“ im Projekt | `invoice.file_path`, `xml_path`, `pdf_path`, `sheet_path` |
 | Nachweis | dort, wo die Datei abgelegt wurde | `evidence.file_path` |
 | AGB, Vorlagen und Nachweise für alle Projekte | eigener Ordner „Controlling“ im Vault mit Unterordnern | keine Angabe in der Datenbank, der Ordner ist die Quelle |
+| Transkript, Zusammenfassung und Notizen eines Gesprächs | Gesprächsnotiz im Ordner „Gespräche“ des Projekts, ohne Projekt im Ordner „Gespräche“ des Vaults | keine Angabe in der Datenbank, die Notiz ist die Quelle. Die Daily Note verweist nur darauf |
+| Ton eines Gesprächs | Datenordner, `aufnahmen/<Kennung>`, bis die eingestellte Frist endet | Kopf der Gesprächsnotiz, `aufnahme:` |
 
 ## Einstellungen
 
@@ -96,6 +98,7 @@ Der Entwurf einer Rechnung ist kein festgehaltener Stand. Bezeichnung und Umsatz
 | Anschrift, Steuernummer, Bankverbindung | `config.json`, Einstellungen › Controlling › Rechnungen | Absender auf der Rechnung |
 | Sätze, Zahlungsziel, Rundung und weitere Startwerte | `config.json`, Einstellungen › Controlling | Startwert beim Anlegen, danach gilt der Wert im Projekt |
 | Gemeinsamer Ordner für AGB, Vorlagen und Nachweise | `config.json`, Einstellungen › Controlling › Ordner | leer heißt: der Ordner „Controlling“ neben den Projekten |
+| Frist für den Ton, Länge der Zusammenfassung, Spracherkennung und Sprechertrennung bei Gesprächen | `config.json`, Eintrag `talks`, Einstellungen › KI & Aufnahme | Startwert für neue Gespräche, die Frist gilt für alle |
 
 ## Angaben zu Kontakten
 

@@ -1970,6 +1970,22 @@ class NotesChangeNothing(ProjectPlan):
         self.assertTrue((self.v / "Personen" / "Erika Musterfrau.md").is_file() and not (self.v / "Personen" / "Erika Beispiel.md").exists())
         self.assertIn("In work/place gilt weiter Erika Musterfrau", self.hints())
 
+    def test_note_of_a_recorded_conversation(self):
+        """Names, date, project and head of the note of a conversation are text. Only a click on a suggestion saves something."""
+        C = server.conversation
+        m = {"id": "g-20261201-100000", "title": "Runde", "created": "2026-12-01T10:00:00", "consent": "2026-12-01T10:00:00", "project": "Strategie", "people": ["Anna Weber"]}
+        rel = C.write_note(self.v, m, [(0, 1, "Guten Morgen."), (5, 2, "Die Liste kommt bis Freitag.")], 10, True)
+        self.do(lambda k: None)
+        old = self.facts()
+        f = self.v / rel
+        t = f.read_text(encoding="utf-8")
+        self.assertIn("Sprecher 1", t)
+        f.write_text(t.replace("Sprecher 1", "Paul Unbekannt").replace("Anna Weber", "Ganz Anders").replace("2026-12-01", "2027-02-02").replace("Strategie", "Anderes Projekt"), encoding="utf-8")
+        f.rename(f.with_name("2027-03-03 – Umbenannt.md"))
+        self.do(lambda k: None)
+        self.read()
+        self.assertEqual(self.facts(), old)
+
     def test_new_line_is_a_question(self):
         old = self.facts()
         p = self.v / self.MAIN

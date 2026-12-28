@@ -60,6 +60,9 @@ The rule covers names only. Interface texts are still needed in German and Engli
 | `tasks_note.py` | tasks in notes (UI: „Aufgabe: Notiz sagt etwas anderes“) | takes over new tasks once, writes the line of a task, finds differences |
 | `note_steps.py` | numbering while a note is open | keeps the numbers work/place adds to a note when the open editor saves its older text |
 | `note_findings.py` | from notes (UI: „Aus Notizen“) | suggestions from lines that were not entered in work/place; stores only the answer |
+| `conversation.py`, `web/conversation.js`, `talks`, `talk_…` | conversation (UI: „Gespräch“, „Gespräche aufnehmen“) | records a meeting, writes the transcript, tells speakers apart and turns the answers of the user into tasks, meetings and notes |
+| `Note`, `turns`, `consent`, `keep_days` in `conversation.py` | note of a conversation, contributions (UI: „Beiträge“), consent („Zustimmung“), period („Ton aufbewahren“) | the note in the vault is the only place of the text; the sound waits in the data folder until the period ends |
+| `install_sherpa`, `fetch` | component for telling speakers apart | loaded once when the first conversation is transcribed |
 | `task_match.py`, `suggestion` | sort tasks (UI: „Aufgaben ordnen“) | suggests projects and tasks to merge; stores only what was rejected |
 | `events_posts.py`, `event`, `post` | events (UI: „Veranstaltungen“), posts („Beiträge“) | events and social media posts in the database, and the notes written from them |
 | `take_over.py`, `upgrade_tasks.py` | take over, upgrade | one-time move of tasks, promises, events and posts to 2.7.0 |

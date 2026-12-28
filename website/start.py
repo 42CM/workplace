@@ -11,7 +11,7 @@ Hat sie ein eigenes Bild, kommt es zusätzlich in PICTURES.
 # „spick“ und „handy-…“ sind Hochformate und bekommen in bauen.py einen eigenen Hintergrund. „anpassen“ zeigt die Design-Sets (DESIGNS).
 PICTURES = {
  "vorbereitet": [("heute", "Heute", "Today"), ("spick", "Spickzettel", "Cheat sheet"), ("st-vorb", "Vorbereitung planen", "Schedule preparation")],
- "einsprechen": [("eingang", "Inbox", "Inbox"), ("vorschlag", "Vorschläge bestätigen", "Confirm suggestions"), ("tage", "Daily Notes", "Daily notes")],
+ "einsprechen": [("eingang", "Inbox", "Inbox"), ("talks", "Gespräch aufnehmen", "Record a conversation"), ("vorschlag", "Vorschläge bestätigen", "Confirm suggestions"), ("tage", "Daily Notes", "Daily notes")],
  "unterwegs": [("handy-heute", "Heute", "Today"), ("handy-projekte", "Projekte", "Projects"), ("handy-kunden", "Kunden", "Clients"), ("handy-personen", "Personen", "People")],
  "fristen": [("board", "Aufgaben", "Tasks"), ("woche", "Kalender", "Calendar"), ("aufm", "Aufmerksamkeit", "Attention")],
  "schreibtisch": [("wp", "Projektseite", "Project page"), ("projektplan", "Projektmanagement", "Project management"), ("projektangebot", "Angebot", "Offer"), ("projektbild", "Ansichten", "Views"), ("contracts", "Controlling", "Controlling"), ("documents", "Angebote und Rechnungen nach Jahr und Kunde", "Offers and invoices by year and client"), ("reporting", "Reporting", "Reporting"), ("billing", "Rechnungen", "Invoices"),
@@ -45,6 +45,7 @@ S = {
         p="Nach einem Gespräch genügen drei Sätze. Daraus werden Mitschrift, Aufgaben und Zusagen im richtigen Projekt.",
         fx=[("Einsprechen auf jeder Seite", "Die Spracherkennung läuft auf deinem Rechner.", "eingang"),
             ("Inbox aufräumen", "Ein Knopf liest Sprachnotizen, Gedanken und Dateien und legt sie im passenden Projekt ab. Bei Unklarheit fragt er nach.", "eingang"),
+            ("Gespräche aufnehmen", "Mit Zustimmung aller: Transkript mit getrennten Stimmen, Zusammenfassung und Vorschläge für Aufgaben, Termine und Notizen. Der Ton bleibt auf deinem Rechner.", "talks"),
             ("Merk dir", "Eine gesprochene Regel gilt ab dann für jeden Auftrag an die KI.", "lernen"),
             ("Zustimmen per Satz", "„Alles übernehmen außer Probe Handel“ genügt als Antwort auf Vorschläge.", "automatik")]),
    dict(id="unterwegs", i="unterwegs", k="Unterwegs alles dabei",
@@ -171,6 +172,7 @@ S = {
         p="Three sentences after a conversation are enough. They become minutes, tasks and commitments in the right project.",
         fx=[("Dictate on every page", "Speech recognition runs on your computer.", "eingang"),
             ("Tidy up the inbox", "One button reads voice notes, thoughts and files and files them in the matching project. If something is unclear, it asks.", "eingang"),
+            ("Record conversations", "With everybody's consent: a transcript with separate voices, a summary and suggestions for tasks, meetings and notes. The sound stays on your computer.", "talks"),
             ("Remember this", "A spoken rule applies to every AI task from then on.", "lernen"),
             ("Agree with a sentence", "“Accept all except Probe Handel” is enough to answer suggestions.", "automatik")]),
    dict(id="unterwegs", i="unterwegs", k="Everything with you on the go",
