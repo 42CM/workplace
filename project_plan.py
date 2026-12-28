@@ -429,8 +429,8 @@ def _put(k, e, pid, table, data, rid=None):
         raise k.Error("Bitte die Tage eintragen, zum Beispiel 0,5.")
     if table == "measurement" and not old:
         v["measured_on"] = v.get("measured_on") or _today()
-        if v.get("value") is None:
-            raise k.Error("Bitte einen Wert eintragen.")
+    if table == "measurement" and ("value" in v or not old) and v.get("value") is None:
+        raise k.Error("Bitte einen Wert eintragen.")
     e.put(table, {"id": rid}, v)
     if table == "contract" or (table == "work_package" and old and {"contract_id", "parent_id"} & set(v)):
         _same_day_length(k, pid, long)

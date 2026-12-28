@@ -32,6 +32,7 @@ These packages are not bundled. The installer downloads them from PyPI into a se
 | icalendar | BSD-2-Clause |
 | recurring-ical-events (lädt x-wr-timezone mit) | LGPL-3.0-or-later |
 | olefile | BSD-2-Clause |
+| keyring (lädt jaraco.classes, jaraco.context, jaraco.functools, more-itertools und unter Windows pywin32-ctypes mit) | MIT (pywin32-ctypes: BSD-3-Clause) |
 
 ## Beim ersten Gebrauch nachgeladen / Downloaded on first use
 
