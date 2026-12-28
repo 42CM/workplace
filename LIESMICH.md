@@ -30,6 +30,15 @@ Eng begrenzt und mit Sicherungskopie: Aufgaben abhaken, verschieben oder ins Arc
 
 work/place ist kostenlos und wird ohne Gewähr bereitgestellt. Es gibt keinen Support. Die Nutzung geschieht auf eigene Verantwortung. Soweit gesetzlich zulässig, haftet der Herausgeber nicht für Schäden oder Datenverluste. Bitte sichere deine Daten selbst. Mehr unter „Rechtliche Hinweise“. Lizenz: EUPL-1.2 (Datei LICENSE). Die ausführliche Version steht in der README und im Handbuch.
 
+## Neu in 2.16.0
+
+Kontakte aus dem Adressbuch von iPhone oder Outlook kommen jetzt über eine Datei in work/place.
+
+- **Importieren:** Der neue Knopf steht unter Kontakte bei „Personen“ und „Organisationen“. Er liest vCard-Dateien (.vcf) vom iPhone und CSV-Dateien aus Outlook. Wie du die Datei bekommst, steht auf der Seite.
+- **Keine Doppelten:** work/place erkennt vorhandene Kontakte und zeigt nur, was neu ist oder abweicht. Bei ähnlichen Namen fragt es nach.
+- **Du entscheidest:** Gespeichert wird nur, was ausgewählt ist. Personen ohne Organisation sind nie vorausgewählt, weil dort oft private Kontakte stehen.
+- **Mit einem Klick zurück:** „Import zurücknehmen“ macht die ganze Übernahme rückgängig.
+
 ## Neu in 2.11.0
 
 Die KI hält beim Füllen aus Notizen jetzt auseinander, was fertig ist und was noch offen ist.

@@ -1146,6 +1146,24 @@ def _():
     ist("Lesen ändert nichts", len([x for x in rows("person") if x["name"] == "Nele Neuland"]), 1)
 
 
+@fall("Kontakte aus dem Adressbuch: nur Bestätigtes, überall sichtbar, ganz zurücknehmbar")
+def _():
+    import base64
+    karte = lambda name, org, mail: "BEGIN:VCARD\r\nVERSION:3.0\r\nFN:%s\r\nN:%s;%s;;;\r\nORG:%s\r\nEMAIL:%s\r\nEND:VCARD\r\n" % (name, name.split()[1], name.split()[0], org, mail)
+    datei = karte("Imke Import", "Stadt Musterstadt", "imke@example.org") + karte("Paul Privat", "", "paul@example.org")
+    gelesen = post("/api/v3/contacts/read", name="adressbuch.vcf", data=base64.b64encode(datei.encode()).decode())
+    ist("Lesen speichert nichts", [x for x in rows("person") if x["name"] in ("Imke Import", "Paul Privat")], [])
+    ist("Gruppen", {i["name"]: i["group"] for i in gelesen["items"]}, {"Imke Import": "new", "Paul Privat": "private"})
+    key = next(i["key"] for i in gelesen["items"] if i["name"] == "Imke Import")
+    fertig = post("/api/v3/contacts/apply", token=gelesen["token"], take={key: {"same": "no", "organisation": "Stadt Musterstadt", "fields": {"email": "imke@example.org"}}}, no=[])
+    ist("übernommen", (fertig["new"], fertig["left"]), (["Imke Import"], []))
+    r = zeile("person", "Imke Import")
+    ist("in der Datenbank", (r["organisation"], r["email"]), ("Stadt Musterstadt", "imke@example.org"))
+    ist("auf der Kontaktseite", [p["name"] for p in post("/api/v3/kontakte")["people"] if p["name"] in ("Imke Import", "Paul Privat")], ["Imke Import"])
+    ist("zurückgenommen", post("/api/v3/contacts/undo", log=fertig["log"])["left"], 0)
+    ist("wieder weg", [x for x in rows("person") if x["name"] == "Imke Import" and not x.get("geloescht")], [])
+
+
 @fall("Sicherung enthält die Datenbank mit allen Einträgen und die Einstellungen")
 def _():
     vor = {t: len(rows(t)) for t in ("organisation", "person", "projekt", "termin")}
@@ -1264,7 +1282,7 @@ OHNE_EINTRAG = {
 @fall("Vollständig: jeder Aufruf der Oberfläche ist geprüft oder begründet")
 def _():
     web = Path(__file__).resolve().parents[2] / "web"
-    q = "".join((web / f).read_text(encoding="utf-8") for f in ("cockpit.html", "float.html", "zeitreise.js", "spiel.js", "project-window.js", "project-picture.js", "project-desk.js", "project-actions.js", "project-board.js", "billing.js", "reporting.js", "contracts.js"))
+    q = "".join((web / f).read_text(encoding="utf-8") for f in ("cockpit.html", "float.html", "zeitreise.js", "spiel.js", "project-window.js", "project-picture.js", "project-desk.js", "project-actions.js", "project-board.js", "billing.js", "reporting.js", "contracts.js", "contacts-import.js"))
     frei = [x for s in OHNE_EINTRAG.values() for x in s.split()]
     teil = tuple(benutzt)      # im Quelltext steht manchmal nur der Anfang eines Wegs, der Rest wird angehängt
     wege = {p.rstrip("/") for p in re.findall(r"[\"'`](/api/[A-Za-z0-9/_-]+)", q)}

@@ -67,6 +67,7 @@ import project_fill
 import project_picture
 import release_notes
 import consistency
+import contacts_import
 import contracts
 import controlling
 import project_finance
@@ -6724,6 +6725,66 @@ def import_apply(cfg, req):
         _import_lock.release()
 
 
+# ---------------------------------------------------------------- Kontakte aus dem Adressbuch (contacts_import.py): Datei lesen, vergleichen, Bestätigtes speichern
+_contacts = {"token": "", "cards": [], "name": "", "at": 0.0}      # die gelesene Datei, nur im Arbeitsspeicher
+CONTACTS_KEEP = 3600
+
+
+def _contacts_me(cfg):
+    return list(c.SELF_NAMES) + [cfg["app"].get("user_name") or ""]
+
+
+def _contacts_db(cfg):
+    vault = Path(cfg.get("vault_path") or "")
+    if not cfg.get("vault_path") or not workplace.kern_on(vault):
+        raise c.Conflict("Für den Import braucht work/place eine Datenbank. Du legst sie unter Einstellungen › Datenbank › Übernahme an.")
+    return vault
+
+
+def _contacts_cards(req):
+    if not _contacts["token"] or req.get("token") != _contacts["token"] or time.time() - _contacts["at"] > CONTACTS_KEEP:
+        _contacts.update(token="", cards=[], name="")
+        raise c.Conflict("Die gelesene Datei liegt nicht mehr vor. Bitte noch einmal auswählen.")
+    _contacts["at"] = time.time()
+    return _contacts["cards"]
+
+
+def contacts_read(cfg, req):
+    """Liest eine Datei und vergleicht sie mit der Datenbank. Gespeichert wird nichts, auch nicht die Datei."""
+    vault = _contacts_db(cfg)
+    try:
+        data = base64.b64decode(str(req.get("data") or ""), validate=True)
+    except ValueError:
+        raise c.Conflict("Die Datei ist nicht vollständig angekommen. Bitte noch einmal auswählen.")
+    try:
+        cards = contacts_import.parse(data)
+    except contacts_import.Unreadable as ex:
+        raise c.Conflict(str(ex))
+    res = workplace.kern_read(vault, lambda k: contacts_import.look(k, cards, _contacts_me(cfg)))
+    _contacts.update(token=secrets.token_hex(12), cards=cards, name=str(req.get("name") or "")[:200], at=time.time())
+    return dict(res, token=_contacts["token"], file=_contacts["name"])
+
+
+def contacts_apply(cfg, req):
+    """Schreibt nur, was bestätigt ist. Danach ist die gelesene Datei vergessen."""
+    vault, cards = _contacts_db(cfg), _contacts_cards(req)
+    take = req.get("take") if isinstance(req.get("take"), dict) else {}
+    no = [str(x) for x in req.get("no") or []][:contacts_import.MAX_CARDS]
+    res = workplace.kern_write(vault, cfg, lambda k: contacts_import.apply(k, cards, take, no, _contacts_me(cfg)), "Kontakte aus dem Adressbuch")
+    _contacts.update(token="", cards=[], name="")
+    if res["new"] or res["more"]:
+        log_protocol("Cockpit: Kontakte aus dem Adressbuch übernommen (%d neu, %d ergänzt)" % (len(res["new"]), len(res["more"])))
+    ui_get(force=True)                          # Kontakte, Suche und Projekte zeigen den neuen Stand sofort
+    return res
+
+
+def contacts_undo(cfg, req):
+    log = [int(x) for x in req.get("log") or [] if isinstance(x, int)][:100000]
+    res = workplace.kern_write(_contacts_db(cfg), cfg, lambda k: {"ok": True, "left": contacts_import.undo(k, log)}, "Kontakte-Import zurückgenommen")
+    ui_get(force=True)
+    return res
+
+
 def kern_status(cfg):
     vault = Path(cfg["vault_path"])
     st = {"workplace": c.WORKPLACE, "exists": workplace.kern_on(vault), "fields": K.FIELDS, "arten": K.ARTEN, "phasen": K.PHASES, "labels": K.LABELS, "art_labels": K.ART_LABELS, "typ_labels": K.TYPE_LABELS,
@@ -8699,7 +8760,7 @@ class Handler(c.Handler):
                 if re.fullmatch(r"[a-z0-9_-]+\.js", name) and f.exists():
                     return self.send(200, f.read_bytes(), "application/javascript; charset=utf-8")
                 return self.send(404, json.dumps({"error": "nicht gefunden"}))
-            if path in ("/topics.js", "/vault-import.js", "/zeitreise.js", "/spiel.js", "/landmarks.js", "/game-objects.js", "/goal-view.js"):   # Zeitreise mit Projektweg und das Spiel darin, erst beim ersten Öffnen geladen
+            if path in ("/topics.js", "/vault-import.js", "/contacts-import.js", "/zeitreise.js", "/spiel.js", "/landmarks.js", "/game-objects.js", "/goal-view.js"):   # Zeitreise mit Projektweg und das Spiel darin, erst beim ersten Öffnen geladen
                 return self.send(200, (c.WEB_DIR / path[1:]).read_bytes(), "application/javascript; charset=utf-8")
             if path in ("/fields.json", "/places.json"):   # Themenkatalog und Orte, erst bei Bedarf geladen
                 return self.send(200, (c.WEB_DIR / path[1:]).read_bytes(), "application/json; charset=utf-8")
@@ -9024,6 +9085,12 @@ class Handler(c.Handler):
                 return ok(import_look(load_cfg()))
             if path == "/api/v3/import/apply":
                 return ok(import_apply(load_cfg(), req))
+            if path == "/api/v3/contacts/read":
+                return ok(contacts_read(load_cfg(), req))
+            if path == "/api/v3/contacts/apply":
+                return ok(contacts_apply(load_cfg(), req))
+            if path == "/api/v3/contacts/undo":
+                return ok(contacts_undo(load_cfg(), req))
             if path == "/api/v3/kern/adopt":
                 if not workplace.kern_on(vault):
                     raise c.Conflict("Keine Datenbank in diesem Arbeitsbereich")
