@@ -10,7 +10,7 @@
 4. **Festgehaltene Stände sind erlaubt, wenn sie ein Datum tragen und sich nicht mehr ändern.** Es gibt vier: eine festgehaltene Version eines Angebots oder Berichts, die Sätze eines Vertrags ab der Zusage, eine gestellte Rechnung und der vereinbarte Plan.
 5. **Sicherungen, Papierkorb, Protokoll und die Markdown-Dateien aus der Datenbank sind Ausgaben.** work/place liest sie nicht als Quelle.
 
-Wer eine neue Spalte anlegt, trägt sie in `werkzeuge/tests/storagetest.py` ein: als Quelle mit allen Ausgaben (dann auch in die Tabelle hier) oder mit dem Grund, warum sie keine ist. Ohne Eintrag schlägt der Test fehl.
+Wer eine neue Spalte oder Tabelle anlegt, trägt sie in `werkzeuge/tests/storagetest.py` ein: als Quelle mit allen Ausgaben (dann auch in die Tabelle hier) oder mit dem Grund, warum sie keine ist. Ohne Eintrag schlägt der Test fehl.
 
 Der Datenkatalog `werkzeuge/data_catalog.json` führt alle Felder der Datenbank, auch Kontakte, Termine und Aufgaben, dazu die Einträge in `state.json`, die Einstellungen und die Dateien im Datenordner. Je Eintrag nennt er die Bedeutung und was damit geplant ist: bleibt (`keep`), zieht um (`move`) oder entfällt (`drop`). `werkzeuge/catalog_check.py` vergleicht ihn mit dem Programm und weist jede Abweichung zurück. Änderungen am Datenkatalog gibt der Inhaber frei.
 
@@ -99,20 +99,36 @@ Der Entwurf einer Rechnung ist kein festgehaltener Stand. Bezeichnung und Umsatz
 
 ## Angaben zu Kontakten
 
+Auch diese Quellen ändert der Test einmal und vergleicht alle Ausgaben. „Datei“ meint die Dateien unter `Personen/`, `Organisationen/` und `Termine/`, „Kopf der Projektnotiz“ die Angaben am Anfang der Notiz.
+
 | Angabe | Quelle | Ausgaben |
 |---|---|---|
-| Name einer Person oder Organisation | `person.name`, `organisation.name` | Kontakte, Projektseite, Dateien unter `Personen/` und `Organisationen/` |
-| Weitere Schreibweise eines Namens | `alias.name` mit `alias.kind` = `name` | Erkennung in Terminen, Notizen und Diktaten |
+| Name eines Kontakts | `person.name` | Kontakte, Termine, Datei, Kopf der Projektnotiz, Projektseite, Heute und Board, Zeile in der Notiz, `Zusagen.md` |
+| Telefon einer Person | `person.telefon` | Kontakte, Datei |
+| E-Mail einer Person | `person.email` | Kontakte, Datei |
+| Notiz zu einer Person | `person.notiz` | Kontakte, Datei |
+| Funktion bei einer Organisation | `zugehoerig.funktion` | Kontakte, Datei |
+| Name einer Organisation | `organisation.name` | Kontakte, Datei, Kopf der Projektnotiz, Projektseite |
+| Kürzel einer Organisation | `organisation.kurz` | Kontakte, Datei |
+| Ort einer Organisation | `organisation.ort` | Kontakte, Datei |
+| Adresse einer Organisation | `organisation.adresse` | Kontakte, Datei. Die Anschrift für Rechnungen steht im Auftrag (`contract.bill_street`) |
+| Notiz zu einer Organisation | `organisation.notiz` | Kontakte, Datei |
+| Wiedervorlage eines Kunden | `organisation.wiedervorlage` | Kontakte |
+
+Diese Angaben verbinden Einträge miteinander:
+
+| Angabe | Quelle | Ausgaben |
+|---|---|---|
+| Weitere Schreibweise eines Namens | `alias.name` mit `alias.kind` = `name` | Erkennung in Terminen, Notizen und Diktaten. Nach einer Umbenennung bleibt der frühere Name hier stehen, damit alte Verweise stimmen |
 | Stichwort, an dem ein Termin zu einem Projekt erkannt wird | `alias.name` mit `alias.kind` = `keyword` | Zuordnung von Terminen |
 | Arbeitgeber mit Zeitraum | `zugehoerig.organisation_id`, `starts_on`, `ends_on`, der aktuelle mit `main` | Kontakte, Projektseite, Personendatei |
-| Funktion bei einer Organisation | `zugehoerig.funktion` | Kontakte, Projektseite, Personendatei |
 | Wer am Projekt beteiligt ist | `team_member` mit Rolle und Zeitraum | Projektseite, Kontakte, Kopf der Projektnotiz |
 
 Wechselt eine Person den Arbeitgeber, bekommt der bisherige Eintrag ein Ende und ein neuer kommt hinzu. Frühere Arbeitgeber bleiben sichtbar.
 
 ## Notizen: was Ausgabe ist und was gelesen wird
 
-Der Kopf einer Projektnotiz, die Abschnitte „Ziel“ und „Stand“ sowie die Dateien unter `Personen/` und `Organisationen/` entstehen aus der Datenbank. work/place liest sie nicht zurück. Geändert werden diese Angaben in work/place. Einzige Ausnahme: Text, den jemand in der Datei einer Person oder Organisation unter dem Hinweis ergänzt, übernimmt work/place in das Feld „Notiz“ (`person.notiz`, `organisation.notiz`). `Institutionen.md` liest nur noch ein Ordner ohne Datenbank.
+Der Kopf einer Projektnotiz, die Abschnitte „Ziel“ und „Stand“ sowie die Dateien unter `Personen/` und `Organisationen/` entstehen aus der Datenbank. work/place liest sie nicht zurück. Geändert werden diese Angaben in work/place. Es gibt zwei Ausnahmen. Text, den jemand in der Datei einer Person, einer Organisation oder eines Termins unter dem Hinweis ergänzt, übernimmt work/place in das Feld „Notiz“ (`person.notiz`, `organisation.notiz`, `termin.notiz`). Wird die Datei einer Person oder Organisation umbenannt, heißt danach auch der Eintrag so. `Institutionen.md` liest nur noch ein Ordner ohne Datenbank.
 
 | Angabe | Quelle | Zweite Stelle |
 |---|---|---|
@@ -121,9 +137,46 @@ Der Kopf einer Projektnotiz, die Abschnitte „Ziel“ und „Stand“ sowie die
 | Eigene Veranstaltungen und ihr Status | `event` | `Veranstaltungen.md`, darin ist nur der Abschnitt „Feeds“ eine Quelle |
 | Beiträge und Ideen für Social Media | `post`, Bilder in `post_image` | `Workplace Beiträge.md` |
 
+Der Test ändert Namen, Texte, Haken und Fristen in diesen Dateien von Hand und prüft, dass die Datenbank gleich bleibt.
+
 Eine neue Aufgabe in einer Notiz kommt einmal in die Datenbank. Danach gilt die Datenbank. Sagt die Zeile in der Notiz später etwas anderes, zeigt work/place die Abweichung und fragt nach.
 
-## Aufgaben, Termine und Verweise auf Dateien
+## Termine
+
+| Angabe | Quelle | Ausgaben |
+|---|---|---|
+| Name des Projekts an Terminen und Aufgaben | `projekt.name` | Termine, Datei, Projektseite, Heute und Board |
+| Titel eines Termins | `termin.titel` | Termine, Datei |
+| Beginn eines Termins | `termin.beginn` | Termine, Datei |
+| Ort eines Termins | `termin.ort` | Termine, Datei |
+| Notiz zu einem Termin | `termin.notiz` | Termine, Datei |
+| Ich bringe ein | `termin.mitbringen` | Termine |
+| Ich erwarte | `termin.erwarten` | Termine |
+
+Titel, Zeit und Ort eines Termins aus dem Kalender gibt der Kalender vor. work/place übernimmt sie und lässt sie dort ändern, nicht hier. Projekt, Teilnehmende und Notiz gehören zu work/place und bleiben auch, wenn der Termin verschoben wird. Eine Datei unter `Termine/` bekommen nur Termine, die in work/place angelegt sind.
+
+## Aufgaben
+
+| Angabe | Quelle | Ausgaben |
+|---|---|---|
+| Text einer Aufgabe | `aufgabe.text` | Heute und Board, Board im Projekt, Zeile in der Notiz, `Zusagen.md` |
+| Frist einer Aufgabe | `aufgabe.frist` | Heute und Board, Board im Projekt, Zeile in der Notiz, `Zusagen.md` |
+| Geplanter Tag einer Aufgabe | `aufgabe.geplant` | Heute und Board, Zeile in der Notiz |
+| Ort der Notiz einer Aufgabe | `document.path` | Heute und Board, Board im Projekt, `Zusagen.md` |
+
+## Veranstaltungen und Beiträge
+
+| Angabe | Quelle | Ausgaben |
+|---|---|---|
+| Titel einer Veranstaltung | `event.title` | Events, `Veranstaltungen.md` |
+| Ort einer Veranstaltung | `event.place` | Events, `Veranstaltungen.md` |
+| Veranstalter | `event.organizer` | Events, `Veranstaltungen.md` |
+| Notiz zu einer Veranstaltung | `event.note` | Events, `Veranstaltungen.md` |
+| Titel eines Beitrags | `post.title` | Social Media, `Workplace Beiträge.md` |
+| Text eines Beitrags | `post.text` | Social Media, `Workplace Beiträge.md` |
+| Bildbeschreibung | `post_image.alt` | Social Media, `Workplace Beiträge.md` |
+
+## Stand, Personen und Verweise auf Dateien
 
 | Angabe | Quelle | Bedeutung |
 |---|---|---|

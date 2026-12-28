@@ -3,10 +3,11 @@
     python werkzeuge/tests/storagetest.py            all cases
     python werkzeuge/tests/storagetest.py outputs    one case
 
-outputs     changes every source once and compares all outputs: the new value arrives everywhere, the old one is gone everywhere
+outputs     changes every source once (projects, contacts, meetings, tasks, events, posts) and compares all outputs: the new value arrives everywhere, the old one is gone everywhere
 one_field   looks for the new value in the whole database: it stands in one cell (the log keeps old states and does not count)
 decided     every column of the project tables is either a source in SOURCES or listed below with its reason
-documented  every source stands in docs/storage.md
+documented  every source stands in docs/storage.md, every table is either a source there or listed here with its reason
+one_way     what is written into a note or file never comes back into the database: people, meetings and tasks keep their values
 frozen      a sent offer, agreed rates and an issued invoice keep what they said when the source changes
 
 Duplicate files are searched by controllingtest.js, because files only appear with the app running. All names are invented.
@@ -14,21 +15,29 @@ Duplicate files are searched by controllingtest.js, because files only appear wi
 import datetime as dt
 import json
 import sys
+import tempfile
 import traceback
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import aufgaben  # noqa: E402
+import board  # noqa: E402
 import contracts  # noqa: E402
 import controlling  # noqa: E402
 import evidence as N  # noqa: E402
 import invoices as I  # noqa: E402
 import offer  # noqa: E402
+import events_posts  # noqa: E402
 import project_plan as P  # noqa: E402
+import tasks  # noqa: E402
+import tasks_note  # noqa: E402
 from billingtest import SENDER, Case, day  # noqa: E402
 
 PAGE, OFFER, PLAN, REPORT, CONTROL, INVOICE, SHEET = "page", "offer", "plan", "report", "controlling", "invoice", "timesheet"
+CONTACTS, MEETINGS, FILE, HEAD, TODAY, LINE, PROMISES, BOARD = "contacts", "meetings", "file", "note head", "today", "note line", "promises", "board"
+EVENTS, EVENT_NOTE, POSTS, POST_NOTE = "events", "event note", "posts", "post note"
 PROJECT_TABLES = ("project_plan", "work_package", "milestone", "goal", "indicator", "measurement", "log_entry", "evaluation", "strand", "contract", "rate", "contract_deadline", "criterion", "current_state",
                   "time_entry", "team_member", "evidence", "invoice", "invoice_line", "change_request", "baseline", "baseline_package", "document_version")
 
@@ -92,6 +101,49 @@ class World:
         return self.w.set(table, {field: value}, None if table == "project_plan" else rid)
 
 
+class Everyday(World):
+    """The same project with contacts, meetings, tasks, events and posts, and the pages, notes and files that show them."""
+    def __init__(self):
+        super().__init__()
+        k, i = self.w.k, self.id
+        k.save("organisation", {"kurz": "MUS", "ort": "Nordstadt", "adresse": "Marktplatz 7, 12345 Musterstadt"}, i["organisation"])
+        i["kim"] = k.find("Kim Muster", "person")[1]["id"]
+        i["employer"] = k.save("organisation", {"name": "Beispiel Verein", "art": "partner"})
+        k.save("person", {"organisation": "Beispiel Verein", "funktion": "Vorstand", "telefon": "0100 100"}, i["kim"])
+        k.save("projekt", {"beteiligte": ["Alex Beispiel", "Erika Musterfrau", "Kim Muster"], "notiz_pfad": "03 Projekte/Stadt Musterstadt/Datenplattform/! Datenplattform.md"}, i["projekt"])
+        i["termin"] = k.save("termin", {"titel": "Abstimmung", "beginn": day(2) + "T10:00", "projekt": self.w.p, "teilnehmende": ["Kim Muster"]})
+        i["aufgabe"] = tasks.save(k, {"text": "Unterlage schicken", "projekt_id": i["projekt"], "frist": day(3), "pfad": "01 Daily Notes/Notiz.md", "people": {"gets": [i["kim"]]}})
+        i["event"] = events_posts.save(k, "event", {"title": "Fachtag", "starts_on": day(9), "status": "geplant"})
+        i["post"] = events_posts.save(k, "post", {"title": "Rückblick", "text": "Entwurf", "images": [{"path": "Bilder/a.png", "alt": "Bild"}]})
+
+    def outputs(self):
+        k, i = self.w.k, self.id
+        js = lambda x: json.dumps(x, ensure_ascii=False)
+        now = lambda v: {f: x for f, x in v.items() if f != "alias"}          # a former name stays as another spelling, so that links in old notes still work
+        every = lambda *types: js([now(k.view(t, r)) for t in types for r in k.rows(t)])
+        files = {rel: k._text(fm and [l for l in fm if not l.startswith("aliases: ")], title, body) for rel, (_, fm, title, body) in k._want().items()}
+        v, task = P.view(k, k.name_of("projekt", i["projekt"])), tasks.get(k, i["aufgabe"])
+        return {CONTACTS: every("person", "organisation"), MEETINGS: every("termin"), FILE: js(files).replace("\\n", "\n"), HEAD: "\n".join(x for f, x in k.project_frontmatter(i["projekt"]).items() if f != "aliases"), PAGE: js(v), BOARD: js(board.view(k, v)["tasks"]),
+                TODAY: js(tasks_note.cards(k, dt.date.today())), LINE: tasks_note.line_of(task), PROMISES: events_posts.promises_note(k),
+                EVENTS: js(events_posts.rows(k, "event")), EVENT_NOTE: events_posts.events_note(k, ""), POSTS: js(events_posts.rows(k, "post")), POST_NOTE: events_posts.posts_note(k)}
+
+    def put(self, table, field, value):
+        k, i = self.w.k, self.id
+        if table == "person":
+            return k.save("person", {field: value}, i["kim"])
+        if table in ("organisation", "projekt", "termin"):
+            return k.save(table, {field: value}, i[table])
+        if table == "zugehoerig":
+            return k.save("person", {"funktion": value}, i["kim"])
+        if table == "aufgabe":
+            return tasks.save(k, {field: value}, i["aufgabe"])
+        if table == "document":
+            return k.moved("01 Daily Notes/Notiz.md", value)
+        if table == "post_image":
+            return events_posts.save(k, "post", {"images": [{"path": "Bilder/a.png", field: value}]}, i["post"])
+        return events_posts.save(k, table, {field: value}, i[table])
+
+
 def d(n):
     """A date as a source, and how pages and documents write it."""
     return day(n), offer.day(day(n))
@@ -145,10 +197,43 @@ SOURCES = [
     ("Nachweis", "evidence", "name", (PAGE, CONTROL)),
     ("Hinweis auf der Rechnung", "invoice", "note", (PAGE, INVOICE)),
 ]
+# The same for everything beside the projects, see Everyday.
+EVERYDAY = [
+    ("Name eines Kontakts", "person", "name", (CONTACTS, MEETINGS, FILE, HEAD, PAGE, TODAY, LINE, PROMISES)),
+    ("Telefon einer Person", "person", "telefon", (CONTACTS, FILE)),
+    ("E-Mail einer Person", "person", "email", {None: "kennwort@example.org", CONTACTS: "kennwort@example.org", FILE: "kennwort@example.org"}),
+    ("Notiz zu einer Person", "person", "notiz", (CONTACTS, FILE)),
+    ("Funktion bei einer Organisation", "zugehoerig", "funktion", (CONTACTS, FILE)),
+    ("Name einer Organisation", "organisation", "name", (CONTACTS, FILE, HEAD, PAGE)),
+    ("Kürzel einer Organisation", "organisation", "kurz", (CONTACTS, FILE)),
+    ("Ort einer Organisation", "organisation", "ort", (CONTACTS, FILE)),
+    ("Adresse einer Organisation", "organisation", "adresse", (CONTACTS, FILE)),
+    ("Notiz zu einer Organisation", "organisation", "notiz", (CONTACTS, FILE)),
+    ("Wiedervorlage eines Kunden", "organisation", "wiedervorlage", {None: d(51)[0], CONTACTS: d(51)[0]}),
+    ("Name des Projekts an Terminen und Aufgaben", "projekt", "name", (MEETINGS, FILE, PAGE, TODAY)),
+    ("Titel eines Termins", "termin", "titel", (MEETINGS, FILE)),
+    ("Beginn eines Termins", "termin", "beginn", {None: d(5)[0] + "T14:35", MEETINGS: d(5)[0] + "T14:35", FILE: d(5)[0] + "T14:35"}),
+    ("Ort eines Termins", "termin", "ort", (MEETINGS, FILE)),
+    ("Notiz zu einem Termin", "termin", "notiz", (MEETINGS, FILE)),
+    ("Ich bringe ein", "termin", "mitbringen", (MEETINGS,)),
+    ("Ich erwarte", "termin", "erwarten", (MEETINGS,)),
+    ("Text einer Aufgabe", "aufgabe", "text", (TODAY, BOARD, LINE, PROMISES)),
+    ("Frist einer Aufgabe", "aufgabe", "frist", {None: d(6)[0], TODAY: d(6)[0], BOARD: d(6)[0], LINE: "📅 " + d(6)[0], PROMISES: d(6)[1]}),
+    ("Geplanter Tag einer Aufgabe", "aufgabe", "geplant", {None: d(4)[0], TODAY: d(4)[0], LINE: "⏳ " + d(4)[0]}),
+    ("Ort der Notiz einer Aufgabe", "document", "path", (TODAY, BOARD, PROMISES)),
+    ("Titel einer Veranstaltung", "event", "title", (EVENTS, EVENT_NOTE)),
+    ("Ort einer Veranstaltung", "event", "place", (EVENTS, EVENT_NOTE)),
+    ("Veranstalter", "event", "organizer", (EVENTS, EVENT_NOTE)),
+    ("Notiz zu einer Veranstaltung", "event", "note", (EVENTS, EVENT_NOTE)),
+    ("Titel eines Beitrags", "post", "title", (POSTS, POST_NOTE)),
+    ("Text eines Beitrags", "post", "text", (POSTS, POST_NOTE)),
+    ("Bildbeschreibung", "post_image", "alt", (POSTS, POST_NOTE)),
+]
 # Columns that are no source of a value of their own, with the reason
-LINKS = "id document_id projekt_id package_id contract_id milestone_id strand_id goal_id indicator_id person_id termin_id rate_id parent_id invoice_id invoice_line_id change_id baseline_id organisation_id responsible_id approved_by_id accepted_by_id " \
-        "collected_by owner_id decided_by_id recipient_id contact_id client_id cancels_id".split()
-TECH = "created changed deleted position board_position".split()
+LINKS = "id document_id projekt_id package_id contract_id milestone_id strand_id goal_id indicator_id evidence_id person_id termin_id rate_id parent_id invoice_id invoice_line_id change_id baseline_id organisation_id responsible_id approved_by_id accepted_by_id " \
+        "collected_by owner_id decided_by_id recipient_id contact_id client_id cancels_id " \
+        "kunde_id ref_id post_id termin_id predecessor_id aufgabe_nr parent_nr log_id target_id".split()
+TECH = "created changed deleted position board_position erstellt geaendert geloescht nr".split()
 OWN = {     # shown on the project page only, or chosen from a list: one field, checked by the click tests of the pages
     "project_plan": "client_budget_cents", "work_package": "planned_is_estimate remaining_days expenses_cents optional status done_on approved_on kind billing price_cents priority progress_percent waiting_for",
     "milestone": "original_due_on reached_on payment_percent", "goal": "level target_group due_on accepted_on", "indicator": "unit baseline target source rhythm", "measurement": "measured_on source note",
@@ -158,7 +243,13 @@ OWN = {     # shown on the project page only, or chosen from a list: one field, 
                 "bill_email bill_vat_id vat_note tender_kind tender_url tender_note", "rate": "label unit valid_from valid_until fixed_on", "contract_deadline": "due_on due_time done_on note", "criterion": "aufgabe_nr done_on",
     "current_state": "stated_on source", "time_entry": "worked_on billable signed_on started_at ended_at", "team_member": "available_days internal_rate_cents level side starts_on ends_on",
     "evidence": "kind issued_on valid_until amount_cents note", "invoice": "number status issued_on due_on paid_on paid_cents period_from period_to file_path xml_path pdf_path sheet_path sent_on kind",
-    "invoice_line": "text quantity unit price_cents vat_percent source share_percent own_text", "change_request": "number title reason status sent_on decided_on"}
+    "invoice_line": "text quantity unit price_cents vat_percent source share_percent own_text", "change_request": "number title reason status sent_on decided_on",
+    "person": "status", "organisation": "art region website telefon email kundenstatus", "zugehoerig": "main starts_on ends_on", "alias": "name typ kind", "projekt": "phase paused",
+    "termin": "ende kalender_id quelle entfallen kal_key frueher hinweise fuer", "meeting_project": "main", "teilnahme": "", "aufgabe": "status spalte priority erledigt", "task_person": "role",
+    "event": "starts_on ends_on relation kind status link", "post": "status occasion topic format reason check_first", "post_image": "by_ai", "absence": "starts_on ends_on",
+    "suggestion": "target_table payload text source_path source_place status", "change_item": "target_table field old_value new_value", "evidence_use": "required", "package_dependency": "kind lag_days",
+    "goal_package": "", "package_meeting": "", "package_member": "", "picture_entry": "entry hidden", "landmark": "key kind title weight checked mark other reason"}
+NO_FACTS = {"meta": "Zähler und Versionsnummer der Datenbank", "protokoll": "frühere Stände für Rückgängig, wird nie als Quelle gelesen", "spiegel": "Prüfsummen der geschriebenen Dateien"}
 FROZEN = {  # dated states that never change again
     "document_version": "kind number version issued_on valid_until total_cents content file_path status", "invoice": "snapshot xml", "baseline": "version reason fixed_on", "baseline_package": "name starts_on ends_on days cents optional"}
 
@@ -168,23 +259,23 @@ def _case(entry):
     what, table, field, where = entry
     if isinstance(where, dict):
         return where[None], {o: t for o, t in where.items() if o}
-    word = M % (table[:3] + field).replace("_", "").title() if table != "person" else "Kim Kennwort"
+    word = "Kim Kennwort" if (table, field) == ("person", "name") else M % (table[:3] + field).replace("_", "").title()
     return word, {o: word for o in where}
 
 
 def outputs(also_one_field=False):
     found = []
-    for entry in SOURCES:
+    for entry, world in [(x, World) for x in SOURCES] + [(x, Everyday) for x in EVERYDAY]:
         try:
-            _one(entry, also_one_field)
+            _one(entry, world, also_one_field)
         except Exception as ex:
             found.append(str(ex) if isinstance(ex, AssertionError) else "%s: %r" % (entry[0], ex))
     assert not found, "\n" + "\n".join(found)
 
 
-def _one(entry, also_one_field):
+def _one(entry, world, also_one_field):
     what, table, field, _ = entry
-    w = World()
+    w = world()
     new, want = _case(entry)
     before = w.outputs()
     for o, t in want.items():
@@ -193,7 +284,7 @@ def _one(entry, also_one_field):
     after = w.outputs()
     for o, t in want.items():
         assert t in after[o], "%s (%s.%s) kommt in %s nicht an: %s" % (what, table, field, o, t)
-    old, k = OLD.get((table, field)), w.w.k
+    old, k = (OLD if world is World else OLD_EVERYDAY).get((table, field)), w.w.k
     for o, text in after.items():
         assert not old or old not in text, "%s: der alte Wert „%s“ steht noch in %s" % (what, old, o)
     if also_one_field and isinstance(new, str) and not new[:4].isdigit():
@@ -204,6 +295,11 @@ def _one(entry, also_one_field):
 OLD = {("projekt", "name"): "Datenplattform", ("organisation", "name"): None, ("person", "name"): "Erika Musterfrau", ("work_package", "name"): "Analyse", ("milestone", "name"): "Übergabe", ("strand", "name"): "Aufbau",
        ("goal", "text"): "Alle nutzen dieselben Daten", ("log_entry", "text"): "Beschluss", ("criterion", "text"): "Liste liegt vor", ("contract_deadline", "name"): "Abgabe",
        ("time_entry", "activity"): "Termin vorbereitet", ("evidence", "name"): "Haftpflicht", ("contract", "bill_street"): "Rathausplatz 1"}
+
+
+OLD_EVERYDAY = {("person", "name"): "Kim Muster", ("person", "telefon"): "0100 100", ("zugehoerig", "funktion"): "Vorstand", ("organisation", "kurz"): "MUS", ("organisation", "ort"): "Nordstadt", ("organisation", "adresse"): "Marktplatz 7",
+                ("termin", "titel"): "Abstimmung", ("termin", "beginn"): day(2) + "T10:00", ("aufgabe", "text"): "Unterlage schicken", ("document", "path"): "Notiz.md", ("event", "title"): "Fachtag",
+                ("post", "title"): "Rückblick", ("post", "text"): "Entwurf"}
 
 
 def cells_with(k, text):
@@ -224,14 +320,18 @@ def one_field():
 
 def decided():
     k, known = Case().k, {}
-    for _, t, f, _ in SOURCES:
+    for _, t, f, _ in SOURCES + EVERYDAY:
         known.setdefault(t, set()).add(f)
     for more in (OWN, FROZEN):
         for t, f in more.items():
             double = known.setdefault(t, set()) & set(f.split())
+            assert t not in NO_FACTS, "Zweimal eingeordnet: %s" % t
             assert not double, "Zweimal eingeordnet: %s %s" % (t, double)
             known[t] |= set(f.split())
-    for t in PROJECT_TABLES:
+    every = {r[0] for r in k.db.execute("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite%'")}
+    assert not set(PROJECT_TABLES) - every and not set(NO_FACTS) - every, "Tabelle gibt es nicht"
+    assert not every - set(known) - set(NO_FACTS), "Neue Tabelle ohne Eintrag: %s" % ", ".join(sorted(every - set(known) - set(NO_FACTS)))
+    for t in sorted(every - set(NO_FACTS)):
         have = {r[1] for r in k.db.execute("PRAGMA table_info(%s)" % t)}
         new = have - known.get(t, set()) - set(LINKS) - set(TECH)
         assert not new, "Neue Spalte in %s: %s. Ist es eine eigene Angabe? Dann gehört sie mit allen Ausgaben in SOURCES und docs/storage.md." % (t, ", ".join(sorted(new)))
@@ -240,8 +340,46 @@ def decided():
 
 def documented():
     text = (ROOT / "docs" / "storage.md").read_text(encoding="utf-8")
-    missing = [what for what, t, f, _ in SOURCES if "| %s | `%s.%s` |" % (what, t, f) not in text]
+    missing = [what for what, t, f, _ in SOURCES + EVERYDAY if "| %s | `%s.%s` |" % (what, t, f) not in text]
     assert not missing, "Fehlt in docs/storage.md: %s" % ", ".join(missing)
+
+
+def one_way():
+    """Everything written out is changed by hand. The database keeps its values, except for the one free text a person may add below the hint."""
+    w = Everyday()
+    k, i = w.w.k, w.id
+    with tempfile.TemporaryDirectory() as folder:
+        vault = Path(folder)
+        k.root = vault
+        note = vault / "01 Daily Notes" / "Notiz.md"
+        note.parent.mkdir(parents=True)
+        note.write_text("# Notiz\n\n" + w.outputs()[LINE] + "\n", encoding="utf-8")
+        k.mirror()
+        before = {t: [dict(r) for r in k.db.execute("SELECT * FROM %s ORDER BY 1" % t)] for t in ("person", "organisation", "termin", "aufgabe", "task_person", "zugehoerig", "event", "post")}
+        swap = (("Kim Muster", M % "Hand"), ("0100 100", "0999 999"), ("Vorstand", M % "Hand"), ("Abstimmung", M % "Hand"), ("Unterlage schicken", M % "Hand"), ("- [ ]", "- [x]"), (day(3), day(8)))
+        files, changed = [note] + [p for d in ("Personen", "Organisationen", "Termine") for p in sorted((vault / d).rglob("*.md"))], 0
+        for p in files:
+            old = new = p.read_text(encoding="utf-8")
+            for a, b in swap:
+                new = new.replace(a, b)
+            p.write_text(new, encoding="utf-8")
+            changed += old != new
+        assert len(files) >= 6 and changed >= 3, "Zu wenige Dateien zum Prüfen: %d, geändert %d" % (len(files), changed)
+        said = [t["text"] for t in aufgaben.scan(vault, {"vault_path": folder})]
+        assert len(said) == 1 and M % "Hand" in said[0], "Die geänderte Zeile wird nicht gelesen, der Vergleich sagt nichts: %s" % said
+        aside = []
+        k.mirror(lambda rel, label: aside.append(rel))          # the edited files go to the trash and are written again
+        assert len(aside) == 2, "Geänderte Dateien nicht aufgehoben: %s" % aside
+        tasks_note.read(vault, {"vault_path": folder}, k, quiet=0)
+        for t, L in before.items():
+            now = [dict(r) for r in k.db.execute("SELECT * FROM %s ORDER BY 1" % t)]
+            assert now == L, "%s wurde aus einer Datei geändert: %s" % (t, [(a, b) for a, b in zip(L, now) if a != b][:2] or (len(L), len(now)))
+        # the one exception: text below the hint in an otherwise unchanged file
+        for d, t, rid in (("Personen", "person", i["kim"]), ("Termine", "termin", i["termin"])):
+            p = next(p for p in (vault / d).rglob("*.md") if rid in p.read_text(encoding="utf-8"))
+            p.write_text(p.read_text(encoding="utf-8").rstrip("\n") + "\n\n" + M % "Zusatz" + "\n", encoding="utf-8")
+            k.adopt()
+            assert k.get(t, rid)["notiz"] == M % "Zusatz", "Ergänzter Text aus %s kommt nicht an" % d
 
 
 def frozen():
@@ -267,7 +405,7 @@ def frozen():
             raise AssertionError("Ließ sich ändern: " + sql)
 
 
-CASES = (outputs, one_field, decided, documented, frozen)
+CASES = (outputs, one_field, decided, documented, one_way, frozen)
 if __name__ == "__main__":
     bad = 0
     for f in CASES:
