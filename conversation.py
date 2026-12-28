@@ -810,28 +810,54 @@ def made_from(vault, rel):
     return sorted(p.relative_to(vault).as_posix() for p in f.parent.iterdir() if p.is_file() and p.name.startswith(f.stem + " (") and MADE_FROM.fullmatch(p.stem[len(f.stem):]))
 
 
+_heads, _heads_lock = {}, threading.Lock()
+
+
+def recorded(vault):
+    """[(path in the vault, may the AI read it)] of all recorded conversations, wherever they lie. Only the first lines of new and changed notes are read."""
+    with _heads_lock:
+        old, now = _heads.get(str(vault), {}), {}
+        for base, dirs, files in os.walk(vault):
+            dirs[:] = [d for d in dirs if not d.startswith(".") and d != "node_modules"]
+            for name in files:
+                if not name.endswith(".md"):
+                    continue
+                f = Path(base) / name
+                try:
+                    st = f.stat()
+                    key = (st.st_mtime_ns, st.st_size)
+                    was = old.get(str(f))
+                    if not was or was[0] != key:
+                        with open(f, encoding="utf-8-sig", errors="ignore") as fh:
+                            t = fh.read(1500)
+                        head = t.split("\n---", 1)[0] if t.startswith("---") else ""
+                        was = (key, bool(re.search(r"(?m)^aufnahme: g-", head)), bool(re.search(r"(?m)^ki: nein\s*$", head)) and "\naufnahme:" in head)
+                    now[str(f)] = was
+                except OSError:
+                    continue
+        _heads[str(vault)] = now
+        return [(Path(f).relative_to(vault).as_posix(), not closed) for f, (_, talk, closed) in now.items() if talk or closed]
+
+
 def listing(vault):
-    """All recorded conversations: [{rel, day, title, project folder or ""}], the newest first."""
-    out, base = [], vault / c.PATHS["projects"]
-    for d in [vault / "Gespräche"] + ([d for d in base.rglob("Gespräche") if d.is_dir()] if base.is_dir() else []):
-        for f in d.glob("*.md") if d.is_dir() else []:
-            try:
-                with open(f, encoding="utf-8-sig", errors="ignore") as fh:
-                    t = fh.read(1500)
-            except OSError:
-                continue
-            if t.startswith("---") and re.search(r"(?m)^aufnahme: g-", t.split("\n---", 1)[0]):
-                out.append({"rel": f.relative_to(vault).as_posix(), "day": f.name[:10], "title": f.stem[13:] or f.stem})
+    """All recorded conversations: [{rel, day, title}], the newest first. Copies in the bin do not count."""
+    out = [{"rel": r, "day": Path(r).name[:10], "title": Path(r).stem[13:] or Path(r).stem} for r, _ in recorded(vault) if not in_bin(r)]
     return sorted(out, key=lambda x: (x["day"], x["rel"]), reverse=True)
 
 
-def assign(vault, rel, project, day, daily):
-    """Put a conversation into another project, or into none: the file moves to its folder „Gespräche“, the line with the project follows, and so
+def in_bin(rel):
+    return "Papierkorb" in rel.split("/")[:-1]
+
+
+def assign(vault, rel, project, day, daily, folder=""):
+    """Put a conversation into another project, or into none: the file moves to its folder „Gespräche“ or to the one given (folder), the line with the project follows, and so
     does the link in the daily note (daily: its path, or None). Translations and presentations made from it go along. Returns (new path, {old: new})."""
     old = c.safe_path(vault, rel)
     if not old.is_file():
         raise c.Conflict("Die Gesprächsnotiz gibt es nicht mehr.")
     d, _, link = place(vault, project, day, "")
+    if folder:
+        d = vault / folder
     more = made_from(vault, rel)
     with c._write_lock:
         new = old if d.resolve() == old.parent.resolve() else einsortieren.verschieben(old, d)
@@ -871,13 +897,7 @@ def assign(vault, rel, project, day, daily):
 
 def closed_to_ai(vault):
     """Notes that say „ki: nein“. Every order for the AI gets them as files it may not open."""
-    out = []
-    dirs = [vault / "Gespräche"] + [d for d in (vault / c.PATHS["projects"]).rglob("Gespräche") if d.is_dir()] if (vault / c.PATHS["projects"]).is_dir() else [vault / "Gespräche"]
-    for d in dirs:
-        for f in d.glob("*.md") if d.is_dir() else []:
-            if is_closed(f):
-                out.append(f.relative_to(vault).as_posix())
-    return out
+    return [r for r, may in recorded(vault) if not may]
 
 
 def is_closed(f):
@@ -894,10 +914,13 @@ def is_closed(f):
 SHAPE = """{"summary": "Zusammenfassung als Markdown",
  "tasks": [{"text": "Aufgabe als kurzer Satz", "due": "JJJJ-MM-TT", "person": "wer sie übernimmt", "at": "0:12"}],
  "meetings": [{"title": "…", "date": "JJJJ-MM-TT", "start": "HH:MM", "end": "HH:MM", "place": "…", "people": ["…"], "at": "0:12"}],
- "notes": [{"kind": "decision, question, risk oder note", "text": "…", "at": "0:12"}]}"""
+ "notes": [{"kind": "decision, question, risk oder note", "text": "…", "at": "0:12"}]%s}"""
+SHAPE_PLACE = """,
+ "place": {"project": "Name des Projekts oder leer", "folder": "sonst ein Ordner aus der Liste", "why": "ein kurzer Satz"}"""
 
 
-def prompt(title, day, project, transcript, length, names=(), me="", known=(), only_summary=False, own=""):
+def prompt(title, day, project, transcript, length, names=(), me="", known=(), only_summary=False, own="", places=""):
+    """places: projects and folders to choose from, "" when the place is settled."""
     word, rule = LENGTHS[length]
     d = dt.date.fromisoformat(day)
     return """Du wertest das Transkript eines Gesprächs aus. Titel: „%s“. Das Gespräch war am %s, dem %s%s.
@@ -911,7 +934,7 @@ def prompt(title, day, project, transcript, length, names=(), me="", known=(), o
 ## Personen
 %s
 %s
-%s## Transkript
+%s%s## Transkript
 <<<TEXT
 %s
 TEXT>>>
@@ -924,8 +947,9 @@ Antworte am Ende mit genau einem JSON-Objekt nach der Zeile %s
 - meetings: nur verabredete Termine mit einem Tag. Relative Angaben wie „nächsten Dienstag“ rechnest du vom Tag des Gesprächs aus um. Ohne Uhrzeit bleibt start weg.
 - notes: decision = etwas wurde entschieden, question = eine Frage blieb offen, risk = jemand sieht eine Gefahr, note = sonst wichtig zu merken. Höchstens zwölf, nichts, was schon als Aufgabe oder Termin dasteht.
 - at: Zeitangabe des Beitrags, in dem es gesagt wurde.
-""" % ("; sagt „%s“ etwas zu, steht dort auch dieser Name" % me if me else ""), ", ".join(dict.fromkeys(n for n in names if n)) or "(keine)",
-       "\n## Schon eingetragen, nicht noch einmal nennen\n%s\n" % "\n".join("- " + one_line(x) for x in known) if known else "", "## Eigene Notizen zum Gespräch\n<<<TEXT\n%s\nTEXT>>>\n\n" % own.replace("TEXT>>>", "TEXT>") if own else "", transcript.replace("TEXT>>>", "TEXT>"), MARK, '{"summary": "Zusammenfassung als Markdown"}' if only_summary else SHAPE)
+%s""" % ("; sagt „%s“ etwas zu, steht dort auch dieser Name" % me if me else "",
+        "- place: wo das Gespräch abgelegt werden sollte. Nenne das Projekt aus der Liste, um das es geht. Gehört es zu keinem, nenne einen passenden Ordner. Passt nichts klar, lass place weg.\n" if places else ""), ", ".join(dict.fromkeys(n for n in names if n)) or "(keine)",
+       "\n## Schon eingetragen, nicht noch einmal nennen\n%s\n" % "\n".join("- " + one_line(x) for x in known) if known else "", "## Eigene Notizen zum Gespräch\n<<<TEXT\n%s\nTEXT>>>\n\n" % own.replace("TEXT>>>", "TEXT>") if own else "", "## Projekte und Ordner\n%s\n\n" % places if places and not only_summary else "", transcript.replace("TEXT>>>", "TEXT>"), MARK, '{"summary": "Zusammenfassung als Markdown"}' if only_summary else SHAPE % (SHAPE_PLACE if places else ""))
 
 
 def _day(v):
@@ -977,14 +1001,17 @@ def parse(text):
     s = p.get("summary") if isinstance(p.get("summary"), str) else ""
     s = re.sub(r"(?m)^#{1,2} ", "### ", no_box(s)).strip()
     items = [(k, clean_item(k, x)) for k, f in (("task", "tasks"), ("meeting", "meetings"), ("note", "notes")) for x in (p.get(f) if isinstance(p.get(f), list) else [])[:40]]
-    return {"summary": s, "items": [(k, x) for k, x in items if x]}
+    w = p.get("place") if isinstance(p.get("place"), dict) else {}
+    return {"summary": s, "items": [(k, x) for k, x in items if x], "place": {f: one_line(w.get(f)) for f in ("project", "folder", "why")}}
 
 
 # ------------------------------------------------------------------ suggestions
-TABLE = {"task": "aufgabe", "meeting": "termin", "note": "log_entry"}
+TABLE = {"task": "aufgabe", "meeting": "termin", "note": "log_entry", "place": "document"}        # place: the folder the note could move to, data = {"folder", "why"}
 
 
 def _words(kind, x):
+    if kind == "place":
+        return x["folder"]
     if kind == "meeting":
         return "%s, %s%s" % (x["title"], dt.date.fromisoformat(x["date"]).strftime("%d.%m.%Y"), " " + x["start"] if x["start"] else "")
     return x["text"]
@@ -1017,17 +1044,30 @@ def _alike(a, b):
 
 def store(k, tid, rel, project, items):
     """New suggestions. What was answered before, or is still open in other words, does not come again."""
+    if any(kind == "place" for kind, _ in items):      # there is one place at most that is still to be answered
+        settle(k, tid, "")
     now, old, n = tasks.now(), [(r["kind"], w) for r in rows(k, tid) for w in (_words(r["kind"], r["data"]), r["first"]) if w], 0
     with k.lock, k._tx():
         for kind, x in items:
             w = _words(kind, x)
-            if any(a == kind and _alike(b, w) for a, b in old):
+            if any(a == kind and (b == w if kind == "place" else _alike(b, w)) for a, b in old):
                 continue
             old.append((kind, w))
             n += 1
             k.db.execute("INSERT INTO suggestion (id, projekt_id, target_table, target_id, payload, text, source_path, source_place, status, created, changed) VALUES (?,NULL,?,NULL,?,?,?,?,'open',?,?)",
                          ("sug-" + uuid.uuid4().hex[:8], TABLE[kind], json.dumps({"talk": kind, "data": dict(x, project=project)}, ensure_ascii=False), w, rel, "aufnahme:" + tid, now, now))
     return n
+
+
+def settle(k, tid, folder):
+    """The conversation lies in this folder now: a suggested place is answered. "" means: another suggestion follows."""
+    with k.lock, k._tx():
+        for r in rows(k, tid, "open"):
+            if r["kind"] == "place":
+                if folder:
+                    _set(k, r["id"], "accepted" if r["data"]["folder"] == folder else "rejected")
+                else:
+                    k.db.execute("DELETE FROM suggestion WHERE id = ?", (r["id"],))
 
 
 def _set(k, sid, status, target=None, data=None):
@@ -1049,7 +1089,7 @@ def answer(k, tid, ids, status):
 
 
 def edit(k, tid, sid, data):
-    r = next((r for r in rows(k, tid, "open") if r["id"] == sid), None)
+    r = next((r for r in rows(k, tid, "open") if r["id"] == sid and r["kind"] != "place"), None)
     if not r:
         raise c.Conflict("Dieser Vorschlag ist schon beantwortet. Bitte neu laden.")
     new = clean_item(r["kind"], dict(r["data"], **data))
@@ -1072,7 +1112,7 @@ def unknown_people(k, tid, ids, me=()):
 def accept(vault, cfg, k, tid, sid, daily, me=()):
     """One suggestion becomes a task, a meeting or an entry in the log. The answer is written in the same step, so that a second click finds nothing.
     Returns (kind, id of the new entry, text for the note)."""
-    r = next((r for r in rows(k, tid, "open") if r["id"] == sid), None)
+    r = next((r for r in rows(k, tid, "open") if r["id"] == sid and r["kind"] != "place"), None)
     if not r:
         raise c.Conflict("Dieser Vorschlag ist schon beantwortet. Bitte neu laden.")
     x, kind = r["data"], r["kind"]

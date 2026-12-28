@@ -458,20 +458,60 @@ def steps(A):
     assert off("version", path=back, id=L2[0]["id"])["text"] == changed, L2
     raises("nicht mehr", lambda: off("back", path=en, id=L2[0]["id"]))
     # a presentation asks for its layout, says where it lies and moves along with the conversation
-    raises("Vorlage", lambda: off("umwandeln", path=back, ziel="pptx", vorlage="Projekte/fremd.pptx"))
-    pp = off("umwandeln", path=back, ziel="pptx", vorlage="")["rel"]
+    # the one window for documents: the file is where it was asked for, the note is only linked
+    way = lambda op, **k: ok(A.call("/api/v2/place/" + op, k))
+    home = to.split("/Gespräche/")[0]
+    make = lambda **k: ok(A.call("/api/v2/werk/start", {"kind": "praesentation", "mode": "bg", "title": "Pilot", "brief": "Erstelle daraus eine Präsentation.", "sources": [back], **k}))["out"]
+    raises("legt work/place selbst ab", lambda: make(place="System"))
+    raises("Ordner", lambda: make(place="../fremd"))
+    pp = make(place=home + "/Dokumente")
+    assert pp.startswith(home + "/Dokumente/"), pp
     raises("KI arbeitet", lambda: ok(A.talk("project", rel=back, project=project)))
+    raises("KI arbeitet", lambda: off("move", path=back, dir=home))
     A.wait(lambda: ok(A.call("/api/v2/werk/stand", {"out": [pp]}))[pp] == "fertig")
-    assert {f["rel"] for f in off("liste", path=back)["docs"]} >= {back, en, pp}
+    line = "Dokument erstellt: [[%s|%s]]" % (pp, Path(pp).name)
+    A.wait(lambda: line in day.read_text(encoding="utf-8"))
+    assert day.read_text(encoding="utf-8").count(line) == 1 and "Übersetzung angelegt: [[%s|" % en in day.read_text(encoding="utf-8")
+    assert {f["rel"] for f in off("liste", path=back)["docs"]} >= {back, en}
     r2 = ok(A.talk("project", rel=back, project=project))
     there = r2["rel"].rsplit("/", 1)[0]
-    assert not r2["left"] and all((A.vault / there / Path(x).name).is_file() and not (A.vault / x).exists() for x in (back, en, pp))
+    assert not r2["left"] and all((A.vault / there / Path(x).name).is_file() and not (A.vault / x).exists() for x in (back, en))
     assert off("versions", path=r2["rel"])["items"] and off("ki/status", path=r2["rel"])["verlauf"], "Verlauf nach dem Umzug weg"
     items = A.talk("list")["items"]
     assert next(x for x in items if x["rel"] == r2["rel"])["project"] == project and next(x for x in items if x["rel"] == v["rel"])["project"] == "" and not any(x["rel"].endswith("(EN).md") for x in items)
-    raises("gesperrt", lambda: off("umwandeln", path=v["rel"], ziel="pptx"))
+    raises("gesperrt", lambda: make(place=home + "/Dokumente", sources=[v["rel"]]))
+    # any folder: a closed conversation stays closed there, every link follows, nothing is overwritten, nothing lies twice
+    (A.vault / "Ablage" / "Alt").mkdir(parents=True)
+    far = off("move", path=v["rel"], dir="Ablage/Alt")["rel"]
+    assert far.startswith("Ablage/Alt/") and not (A.vault / v["rel"]).exists() and any(x["rel"] == far for x in A.talk("list")["items"])
+    A.record(title="Danach", ai=True)
+    assert any("Ablage/Alt/" in x for x in deny()), "gesperrtes Gespräch außerhalb von „Gespräche“ ist für die KI offen"
+    note = day.read_text(encoding="utf-8")
+    assert "[[%s|" % far[:-3] in note and "[[%s|" % v["rel"][:-3] not in note
+    v["rel"] = far
+    (A.vault / "Ablage" / Path(pp).name).write_bytes(b"anders")
+    moved = off("move", path=pp, dir="Ablage")["rel"]
+    assert moved != pp and Path(moved).name != Path(pp).name and (A.vault / "Ablage" / Path(pp).name).read_bytes() == b"anders" and not (A.vault / pp).exists()
+    assert "[[%s|" % moved in day.read_text(encoding="utf-8") and "[[%s|" % pp not in day.read_text(encoding="utf-8")
+    raises("Projektnotiz", lambda: off("move", path=next(f for f in (A.vault / home).glob("*.md") if f.stem.lstrip("! ") == Path(home).name).relative_to(A.vault).as_posix(), dir="Ablage"))
+    raises("Daily Note", lambda: off("move", path=day.relative_to(A.vault).as_posix(), dir="Ablage"))
+    L = way("level", dir="Ablage", files=True)
+    assert [d["name"] for d in L["dirs"]] == ["Alt"] and {f["rel"] for f in L["files"]} == {"Ablage/" + Path(pp).name, moved} and next(d for d in way("level")["dirs"] if d["name"] == "System")["no"], L
+    raises("gibt es nicht", lambda: way("level", dir="../"))
+    # the AI suggests a place, „Hier lassen“ holds, and the suggestion is not one of the cards
+    w = A.record(title="Ohne Ort")
+    p = A.talk("view", rel=w["rel"])["place"]
+    assert p["folder"].endswith("/Gespräche") and p["why"] and all(x["kind"] != "place" for x in w["suggestions"]), p
+    g = way("guess", path=w["rel"], text="Erstelle daraus eine Präsentation")
+    assert g["project"] and g["dir"].endswith("/Dokumente") and g["why"] == "Es geht um den Pilot." and g["pdir"] and g["dir"].startswith(g["pdir"]), g
+    there2 = off("move", path=w["rel"], dir=p["folder"])
+    assert there2["project"] and A.talk("view", rel=there2["rel"])["place"] is None and A.talk("view", rel=there2["rel"])["project"] == there2["project"]
+    w = A.record(title="Bleibt hier")
+    ok(A.talk("reject", id=w["id"], rel=w["rel"], ids=[A.talk("view", rel=w["rel"])["place"]["id"]]))
+    ok(A.talk("ai", id=w["id"], rel=w["rel"], length="long"))
+    assert A.wait(lambda: (lambda x: not x["job"] and x["length"] == "long" and x)(A.talk("view", rel=w["rel"])))["place"] is None
     raises("gesperrt", lambda: off("uebersetzen", path=v["rel"], sprache="en"))
-    assert not list((A.vault / "Gespräche").glob("*Vertraulich*(EN)*"))
+    assert not list(A.vault.rglob("*Vertraulich*(EN)*"))
     # discarded: nothing stays
     r = A.talk("start", title="Weg", consent=True)["id"]
     time.sleep(0.5)

@@ -53,12 +53,14 @@ if m and ("TESTÄNDERUNG" in auftrag or "Übersetze den gesamten Text" in auftra
     f = Path(m.group(1))
     f.write_text(f.read_text(encoding="utf-8").replace("Guten Morgen", "Good morning") + "Geändert." + chr(10), encoding="utf-8")
     print("GEÄNDERT: Testtext eingesetzt."); sys.exit(0)
-m = re.search("eine neue Präsentation und speichere sie genau unter „([^“]+)“", auftrag)
-if m:
+m = re.search("Speichere unter `([^`]+[.]pptx)`", auftrag)
+if m and "Erstelle daraus" in auftrag:      # Präsentation aus einer Notiz wirklich anlegen
+    import os
+    os.makedirs(os.path.dirname(m.group(1)), exist_ok=True)
     try:
         from pptx import Presentation
         p = Presentation()
-        p.slides.add_slide(p.slide_layouts[0]).shapes.title.text = "Mit Vorlage" if "Baue auf der Vorlage" in auftrag else "Ohne Vorlage"
+        p.slides.add_slide(p.slide_layouts[0]).shapes.title.text = "Mit Vorlage" if "Nimm die Vorlage" in auftrag else "Ohne Vorlage"
         p.save(m.group(1))
     except ImportError:
         open(m.group(1), "wb").close()
@@ -161,6 +163,8 @@ if "GESPRAECH:" in auftrag:      # Gespräch auswerten: Aufgaben mit bekannter, 
                         {"text": "Zahlen für den Pilot liefern", "due": "bald", "person": "Paul Unbekannt"}],
                  meetings=[{"title": "Auftakt Pilot", "date": tag(9), "start": "10:00", "end": "11:30", "place": "Raum 2", "people": ["Anna Weber"], "at": "0:21"}],
                  notes=[{"kind": "decision", "text": "Der Pilot startet mit drei Fachbereichen", "at": "0:07"}, {"kind": "note", "text": "Die Kantine bleibt bis Januar geschlossen"}])
+    if "- place:" in auftrag:
+        G["place"] = {"project": re.findall("(?m)^- Projekt: (.+?)(?: [(][^)]*[)])?$", auftrag)[0], "why": "Es geht um den Pilot."}
     print("Ich habe das Gespräch gelesen."); print("GESPRAECH:"); print(json.dumps(G, ensure_ascii=False)); sys.exit(0)
 if "Antworte nur mit dem Wort OK" in " ".join(a):      # Prüfung der Verbindung: Ohne diese Antwort gilt die KI als gestört und ihre Knöpfe sind gesperrt
     print("OK"); sys.exit(0)

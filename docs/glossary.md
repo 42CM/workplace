@@ -65,7 +65,12 @@ The rule covers names only. Interface texts are still needed in German and Engli
 | `Note`, `turns`, `consent`, `keep_days` in `conversation.py` | note of a conversation, contributions (UI: „Beiträge“), consent („Zustimmung“), period („Ton aufbewahren“) | the note in the vault is the only place of the text; the sound waits in the data folder until the period ends |
 | `speech_worker.py`, `worker` | own process for speech work | tells speakers apart and runs Parakeet beside the app, so that the pages stay usable |
 | `file_versions`, `versions`, `file_back` | earlier states of a file (UI: „Frühere Stände“) | lists the copies made before each change and puts one back; stores nothing of its own |
-| `made_from`, `listing` | files made from a conversation; all conversations | translation and presentation move along with their conversation |
+| `made_from`, `listing` | files made from a conversation; all conversations | a translation moves along with its conversation |
+| `filing.py`, `place`, `guess`, `relink`, `hold` | where a file lies (UI: „Speichern in“, „Verschieben …“) | suggests a folder, moves a file and lets the links follow; some files stay where they are |
+| `web/folders.js`, `folMount` | folders of the vault as a tree (UI: „Alle Ordner“, „Anderer Ort …“) | the same tree for choosing, moving and browsing |
+| `web/document-order.js`, `docOrder`, `docOrderSet` | order for a document (UI: „Dokument erstellen“) | the one window for every document made by the AI |
+| `web/templates.js`, `tplChoice`, `tplRowHTML` | choice of a template (UI: „Vorlage“) | the same choice wherever a document is ordered |
+| `docs_open` | documents still being made | a file is not moved while the AI makes a document from it |
 | `assign`, `talk_assign`, `revise` | put a conversation into a project (UI: „Projekt“ im Gespräch) | moves the note, its link in the daily note and the open suggestions |
 | `meet`, `group` | symbol for a conversation with several people | at least two people in every design set; the microphone means speaking alone |
 | `install_sherpa`, `fetch` | component for telling speakers apart | loaded once when the first conversation is transcribed |

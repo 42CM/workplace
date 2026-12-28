@@ -30,6 +30,17 @@ Eng begrenzt und mit Sicherungskopie: Aufgaben abhaken, verschieben oder ins Arc
 
 work/place ist kostenlos und wird ohne Gewähr bereitgestellt. Es gibt keinen Support. Die Nutzung geschieht auf eigene Verantwortung. Soweit gesetzlich zulässig, haftet der Herausgeber nicht für Schäden oder Datenverluste. Bitte sichere deine Daten selbst. Mehr unter „Rechtliche Hinweise“. Lizenz: EUPL-1.2 (Datei LICENSE). Die ausführliche Version steht in der README und im Handbuch.
 
+## Neu in 2.16.2
+
+Ein Fenster für jedes Dokument, ein klarer Speicherort und alle Ordner im Editor.
+
+- **Dokument erstellen, überall gleich:** Aus Projekt, Aufgabe, Editor und Gespräch öffnet sich dasselbe Fenster, mit Einsprechen, Format, Umfang, Vorlage und Wissen.
+- **Speichern in:** work/place schlägt den Ordner vor und sagt, warum. Mit „Anderer Ort …“ wählst du jeden anderen Ordner im Vault.
+- **Alle Ordner im Editor:** Links wechselst du zwischen dem Projekt und dem ganzen Vault. Dateien verschiebst du mit „Verschieben …“ oder durch Ziehen.
+- **Ort für Gespräche:** Gehört ein Gespräch noch zu keinem Projekt, schlägt die KI nach dem Inhalt einen Ort vor. Verschoben wird erst, wenn du zustimmst.
+- **Eine Datei, ein Ort:** Jede Datei liegt genau einmal. Die Daily Note bekommt einen Verweis auf jedes Gespräch, jede Übersetzung und jedes erstellte Dokument, und der Verweis zieht beim Verschieben mit.
+- **Schutz für Gespräche ohne KI:** Die Sperre gilt jetzt in jedem Ordner, auch nach dem Verschieben.
+
 ## Neu in 2.16.1
 
 Gespräche aufnehmen nach der ersten Probe überarbeitet: Die App bleibt bedienbar, Stimmen lassen sich anhören, und du siehst, wo das Gespräch liegt.
