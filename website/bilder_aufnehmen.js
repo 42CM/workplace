@@ -5,6 +5,7 @@
    Vorher den Beispiel-Workplace mit --daten anlegen und server.py darauf starten (BRIEFING_DATA). Die Uhr des Servers steht
    dabei über libfaketime auf Freitag, 18.12.2026, 10:25 Uhr (FAKETIME="@2026-12-18 10:25:30"), damit Termin und Vorbereitung passen. FAKETIME_DONT_FAKE_MONOTONIC=1 gehört dazu,
    sonst bleiben Anfragen im Server stehen.
+   Für das Bild „dateien“ danach einmal beispiel_wirtschaft.py <ordner> --zeiten aufrufen, sonst gelten alle Notizen als gerade geändert.
    Die Handy-Bilder kommen aus handy_bilder.js, Zeitreise, Projektweg und Spiel samt Schleifen aus record_loops.js. */
 const {chromium} = require("playwright"), path = require("path"), fs = require("fs");
 const [URL_, L, ZIEL, NUR] = process.argv.slice(2);
@@ -37,6 +38,8 @@ const B = {
   vorschlag: ["", async () => { KT.tab = "l"; GAP.f = "alle"; go("kontakte"); await new Promise(r => setTimeout(r, 2500)); const i = [...document.querySelectorAll('.gapr[data-typ="person"]')].slice(0, 2).map(z => z.dataset.id); await API("/api/v2/stamm", {nur: i});
     for(let n = 0; n < 40 && !document.querySelector(".gapr .vor"); n++){ await new Promise(r => setTimeout(r, 1000)); ACT.gapReload() } }],
   bilanz: ["bilanz"],
+  /* Dateien: Verlauf seit gestern, die Präsentation ist gewählt und zeigt Vorschau, Ort und Verlauf */
+  dateien: ["dateien", async rel => { const until = async f => { for(let n = 0; n < 60 && !f(); n++) await new Promise(r => setTimeout(r, 500)) }; await until(() => FP.data && FP.data.ready); folWay(folUp(rel)).slice(0, 2).forEach(d => { FOL.fpfol.open[d] = true; folLoad("fpfol", d) }); await fpPick(rel); await until(() => { const i = document.querySelector("#fpr .fpp img"); return i && i.complete && i.naturalWidth }) }, DOK],
   /* Termin vorbereiten: der Text steht nur im Fenster, beauftragt wird nichts */
   meetingprep: ["woche", async t => { const e = [...(S.todays || []), ...Object.values(S.weekev).flat()].find(x => x.kind === "prep" && x.project === "Datenplattform") || Object.values(S.weekev).flat().find(x => x.kind === "prep"); await mpOpen(e.key); const f = $("#aufT"); f.value = t; f.dispatchEvent(new Event("input", {bubbles: true})); if(/slides/.test(t)) AUF.set.scope = "at most 8 slides"; await new Promise(r => setTimeout(r, 1500)) },
     L === "de" ? "Wir stellen den Zwischenstand der Datenplattform vor. Ich brauche eine Präsentation mit höchstens acht Folien, in der Kundenvorlage." : "We present the interim status of the Datenplattform. I need a PowerPoint with at most 8 slides (Kundenvorlage)."],

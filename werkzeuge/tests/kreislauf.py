@@ -1295,7 +1295,7 @@ OHNE_EINTRAG = {
     "Einstellungen, Einrichtung und Technik": """/api/app /api/settings /api/status /api/update /api/update/apply /api/dnd /api/open /api/float /api/claude/*
         /api/routine/run /api/v2/aktiv /api/v2/analyse /api/v2/stand /api/v2/avatar /api/v2/face /api/v2/firmenlogo /api/v2/release_notes /api/v2/release_notes/seen /api/v2/pick_folder /api/v2/setup/* /api/v2/struct/*
         /api/v2/ws/* /api/v2/backup/clean /api/v2/backup/plan /api/v2/quellen/* /api/v2/tpl/status /api/prep/info /api/v2/inbox/desktop /api/rec/start /api/rec/stop""",
-    "Zeigt nur an oder sucht": "/api/v2/place/* /api/v2/talk/list /api/v3/daily/suche /api/v3/daily/today /api/v2/trash /api/v2/aufgaben/plan /api/v2/hinweis /api/v3/ids",
+    "Zeigt nur an oder sucht": "/api/v2/files/* /api/v2/place/* /api/v2/talk/list /api/v3/daily/suche /api/v3/daily/today /api/v2/trash /api/v2/aufgaben/plan /api/v2/hinweis /api/v3/ids",
     "Dateien und Dokumente, keine Einträge": "/api/v2/office/* /api/v2/file /api/v2/export /api/v2/pdf /api/v2/werk/* /api/v2/inbox/upload /api/v2/eingang/* /api/v2/trash/archive",
     "Handy: Kopplung und Übertragung (Inhalt oben im Fall „Handy“ geprüft)": "/api/v2/mobil/* /api/v2/unterwegs/*",
     "Texte ohne eigenen Eintrag: abgehakte Vorbereitung, Beiträge, News, Veranstaltungen, Tageshinweis": """/api/v2/focus /api/v2/beitraege* /api/v2/social/* /api/news/refresh
@@ -1307,7 +1307,7 @@ OHNE_EINTRAG = {
 @fall("Vollständig: jeder Aufruf der Oberfläche ist geprüft oder begründet")
 def _():
     web = Path(__file__).resolve().parents[2] / "web"
-    q = "".join((web / f).read_text(encoding="utf-8") for f in ("cockpit.html", "float.html", "zeitreise.js", "spiel.js", "project-window.js", "project-picture.js", "project-desk.js", "project-actions.js", "project-board.js", "document-order.js", "folders.js", "meeting-prep.js", "templates.js", "billing.js", "reporting.js", "contracts.js", "contacts-import.js"))
+    q = "".join((web / f).read_text(encoding="utf-8") for f in ("cockpit.html", "float.html", "zeitreise.js", "spiel.js", "project-window.js", "project-picture.js", "project-desk.js", "project-actions.js", "project-board.js", "document-order.js", "folders.js", "files-page.js", "meeting-prep.js", "templates.js", "billing.js", "reporting.js", "contracts.js", "contacts-import.js"))
     frei = [x for s in OHNE_EINTRAG.values() for x in s.split()]
     teil = tuple(benutzt)      # im Quelltext steht manchmal nur der Anfang eines Wegs, der Rest wird angehängt
     wege = {p.rstrip("/") for p in re.findall(r"[\"'`](/api/[A-Za-z0-9/_-]+)", q)}

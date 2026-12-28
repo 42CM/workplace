@@ -42,6 +42,7 @@ import vorlagen
 import daten
 import kern as K
 import bilanz
+import file_history
 import file_versions
 import filing
 import github_update
@@ -926,6 +927,7 @@ def _ui_build():
 
 
 def ui_refresh_soon():
+    file_history.FILES.stale()          # die Seite „Dateien“ liest den Vault beim nächsten Blick neu
     with _ui_lock:
         _ui["built"] = 0
         _ui["dirty"] = True
@@ -1996,7 +1998,7 @@ def _watch(j, q):
                                                                        "text": "Dokument nicht erstellt: " + Path(q["payload"]["out"]).name}))
             else:
                 log_protocol("Dokument fertig: %s" % q["payload"]["out"])
-                push_msg("Dokument fertig", Path(q["payload"]["out"]).name + " liegt unter „%s“." % (Path(q["payload"]["out"]).parent.as_posix().replace("/", " › ")), "note:" + q["payload"]["out"])
+                push_msg("Dokument fertig", Path(q["payload"]["out"]).name + " liegt unter „%s“." % (Path(q["payload"]["out"]).parent.as_posix().replace("/", " › ")), "file:" + q["payload"]["out"])
                 try:
                     note_made(Path(load_cfg()["vault_path"]), q["payload"]["out"], "Dokument erstellt")
                 except Exception:           # das Dokument ist da, nur der Verweis fehlt
@@ -2013,7 +2015,7 @@ def _watch(j, q):
         if j["status"] == "failed":
             akt_log("%s: nicht geklappt (%s)" % (lab, (j.get("message") or "")[:90]), "fehler")
         elif q["kind"] not in ("regionen", "stamm", "quellen", "dateien", "landmarks", "otherpath", "plan"):          # melden ihr Ergebnis selbst
-            akt_log("%s: fertig" % lab, "ok", "note:" + q["payload"]["out"] if q["kind"] == "doc" and q["payload"].get("out") else "werk" if q["kind"] == "doc" else "page:eingang" if q["kind"] == "routine" and q["payload"] in AUFR_NAMEN else "")
+            akt_log("%s: fertig" % lab, "ok", "file:" + q["payload"]["out"] if q["kind"] == "doc" and q["payload"].get("out") else "werk" if q["kind"] == "doc" else "page:eingang" if q["kind"] == "routine" and q["payload"] in AUFR_NAMEN else "")
     except Exception:
         traceback.print_exc()
     ui_refresh_soon()
@@ -5463,6 +5465,9 @@ def office_ki_start(vault, cfg, rel, auftrag, seiten, modus="aendern", quellen=(
         raise c.Conflict("Das KI-Programm ist nicht installiert.")
     if not frage and office.locked(f):
         raise c.Conflict("Die Datei ist gerade in einem anderen Programm geöffnet. Bitte dort schließen und noch einmal versuchen.")
+    why = "" if frage else file_frozen(vault, rel)
+    if why:
+        raise c.Conflict(why)
     cur = _oki.get(rel) or {}
     if cur.get("status") in ("wartet", "läuft"):
         raise c.Conflict("Für diese Datei läuft schon ein Auftrag. Bitte kurz warten.")
@@ -5655,7 +5660,7 @@ def office_ki_done(j, p):
     _chat_put(rel, {k: v for k, v in o.items() if k != "before"})
     log_protocol("KI-Änderung %s: %s%s" % (o["status"], rel, (" (" + o["msg"] + ")") if o["msg"] else ""))
     if o["status"] == "fertig":
-        push_msg("Dokument geändert", Path(rel).name + (": " + o["msg"] if o["msg"] else ""), "note:" + rel)
+        push_msg("Dokument geändert", "%s liegt unter „%s“.%s" % (Path(rel).name, Path(rel).parent.as_posix().replace("/", " › "), " " + o["msg"] if o["msg"] else ""), "file:" + rel)
     ui_refresh_soon()
 
 
@@ -5739,6 +5744,8 @@ def office_folie(vault, cfg, rel, op, nr, to=0):
         raise c.Conflict("Die Datei ist gerade in einem anderen Programm geöffnet. Bitte dort schließen und noch einmal versuchen.")
     if (_oki.get(rel) or {}).get("status") in ("wartet", "läuft"):
         raise c.Conflict("Die KI arbeitet gerade an der Datei. Bitte kurz warten.")
+    if file_frozen(vault, rel):
+        raise c.Conflict(file_frozen(vault, rel))
     nr, to = int(nr), int(to or 0)
     text = {"hoch": "Folie %d eine Stelle nach vorn" % nr, "runter": "Folie %d eine Stelle nach hinten" % nr, "an": "Folie %d an Platz %d gelegt" % (nr, to),
             "aus": "Folie %d ausgeblendet" % nr, "ein": "Folie %d wieder eingeblendet" % nr}.get(op)
@@ -8323,6 +8330,43 @@ def file_moved(vault, moved):
     ui_refresh_soon()
 
 
+def file_frozen(vault, rel):
+    """Warum der Inhalt dieser Datei feststeht (gestellte Rechnung, verschicktes Angebot), sonst leer."""
+    return workplace.kern_read(vault, lambda k: filing.frozen(k, rel)) if workplace.kern_on(vault) else ""
+
+
+def file_hold(vault, rel):
+    return workplace.kern_read(vault, lambda k: filing.hold(vault, rel, k)) if workplace.kern_on(vault) else filing.hold(vault, rel)
+
+
+def files_known(vault):
+    """Was work/place über Änderungen an Dateien weiß: aus dem Protokoll und den Aufträgen an die KI, gelesen und nicht gespeichert."""
+    return file_history.events(file_history.log_tail(vault), state_get().get("office_chat") or {})
+
+
+def files_recent(cfg, vault, req):
+    """Seite „Dateien“: der Verlauf in der Mitte und die Zahlen an den Ordnern. Wartet nie auf die Platte."""
+    files, busy, at = file_history.FILES.get(vault, cfg)
+    if files is None:
+        return {"ready": False}
+    days = int(req.get("days", 1))
+    r = file_history.recent(files, files_known(vault), days if days in (0, 1, 7, 30) else 1, str(req.get("dir") or ""), str(req.get("q") or "")[:300], group=str(req.get("group") or ""))
+    return dict(r, ready=True, busy=busy, read_at=dt.datetime.fromtimestamp(at).isoformat(timespec="seconds"), files=len(files))
+
+
+def file_one(cfg, vault, rel):
+    """Seite „Dateien“ rechts: was mit dieser Datei geschah und was mit ihr geht."""
+    f = office._file(vault, rel)
+    rel = f.resolve().relative_to(vault.resolve()).as_posix()
+    frozen, ext = file_frozen(vault, rel), f.suffix.lower()
+    run = _oki.get(rel) or {}
+    p = filing.project_of(workplace.projects(), rel)
+    return {"rel": rel, "name": f.name, "ext": ext[1:], "dir": rel.rsplit("/", 1)[0] if "/" in rel else "", "mtime": dt.datetime.fromtimestamp(f.stat().st_mtime).isoformat(timespec="minutes"),
+            "project": (p or {}).get("name") or "", "client": (p or {}).get("kunde") or "", "pdir": (p or {}).get("dir") or "",
+            "change": ext in office.EDIT and not frozen, "frozen": frozen, "plan": workplace.kern_on(vault) and workplace.kern_read(vault, lambda k: filing.written(k, rel)) == "plan", "hold": file_hold(vault, rel), "run": run.get("status") in ("wartet", "läuft"),
+            "story": file_history.story(rel, f.stat().st_mtime, files_known(vault), file_versions.versions(vault, cfg, rel)["items"])}
+
+
 def file_move(cfg, vault, rel, folder):
     """Eine Datei in einen anderen Ordner legen. Es gibt sie danach nur dort."""
     f = office._file(vault, rel)
@@ -8330,14 +8374,14 @@ def file_move(cfg, vault, rel, folder):
         return talk_assign(cfg, vault, rel, "", folder)
     if (_oki.get(rel) or {}).get("status") in ("wartet", "läuft") or docs_open(rel):
         raise c.Conflict("Die KI arbeitet noch an der Datei. Bitte danach verschieben.")
-    why = workplace.kern_read(vault, lambda k: filing.hold(vault, rel, k)) if workplace.kern_on(vault) else filing.hold(vault, rel)
+    why = file_hold(vault, rel)
     if why:
         raise c.Conflict(why)
     new = filing.move(vault, rel, folder)
     if new != rel:
         file_moved(vault, {rel: new})
         log_protocol("Verschoben: %s → %s" % (rel, new))
-    return {"rel": new, "project": (filing.project_of(workplace.projects(), new) or {}).get("name") or "", "left": []}
+    return {"rel": new, "project": (filing.project_of(workplace.projects(), new) or {}).get("name") or "", "left": [], "back": new != rel and "/" in rel and not filing.shut(rel.rsplit("/", 1)[0])}
 
 
 def place_guess(vault, req):
@@ -9591,7 +9635,7 @@ class Handler(c.Handler):
                 page = lang_page("project-window.html" if path == "/project" else "project-picture.html").decode("utf-8").replace("<html ", '<html data-theme="%s"%s ' % (
                     re.sub(r"[^a-z]", "", str(A_.get("theme") or "klassisch")), " data-dark" if A_.get("theme_dark") else ""), 1)
                 return self.send(200, page.encode("utf-8"), "text/html; charset=utf-8")
-            if path in ("/project-window.js", "/project-window.css", "/project-board.js", "/project-desk.js", "/project-actions.js", "/templates.js", "/folders.js", "/document-order.js", "/meeting-prep.js", "/project-desk.css", "/contracts.js", "/reporting.js", "/billing.js", "/project-picture.js", "/project-picture.css"):
+            if path in ("/project-window.js", "/project-window.css", "/project-board.js", "/project-desk.js", "/project-actions.js", "/templates.js", "/folders.js", "/document-order.js", "/files-page.js", "/files-page.css", "/meeting-prep.js", "/project-desk.css", "/contracts.js", "/reporting.js", "/billing.js", "/project-picture.js", "/project-picture.css"):
                 return self.send(200, (c.WEB_DIR / path[1:]).read_bytes(), ("text/css" if path.endswith("css") else "application/javascript") + "; charset=utf-8")
             if path == "/contract-name.js":
                 return self.send(200, ("window.CONTRACT_NAME = %s; window.STATES = %s; window.PAUSED = %s;" % tuple(json.dumps(x, ensure_ascii=False) for x in (contracts.PAGE_NAMES_EN if ui_lang() == "en" else contracts.PAGE_NAMES, project_status.STATES, project_status.PAUSED))).encode("utf-8"), "application/javascript; charset=utf-8")
@@ -10226,6 +10270,10 @@ class Handler(c.Handler):
                 return ok(file_move(cfg, vault, str(req.get("path") or ""), str(req.get("dir") or "")))
             if path == "/api/v2/place/level":
                 return ok(filing.level(vault, str(req.get("dir") or ""), bool(req.get("files"))))
+            if path == "/api/v2/files/recent":     # Seite „Dateien“
+                return ok(files_recent(cfg, vault, req))
+            if path == "/api/v2/files/one":
+                return ok(file_one(cfg, vault, str(req.get("path") or "")))
             if path == "/api/v2/place/guess":
                 return ok(place_guess(vault, req))
             if path == "/api/v2/office/versions":

@@ -8,10 +8,12 @@ one_field   looks for the new value in the whole database: it stands in one cell
 decided     every column of the project tables is either a source in SOURCES or listed below with its reason
 documented  every source stands in docs/storage.md, every table is either a source there or listed here with its reason
 one_way     what is written into a note or file never comes back into the database: people, meetings and tasks keep their values
+one_way_out every place in the program that moves, renames or removes a file stands in MOVERS with its reason; a new one fails, and one that is gone has to leave the list
 frozen      a sent offer, agreed rates and an issued invoice keep what they said when the source changes
 
 Duplicate files are searched by controllingtest.js, because files only appear with the app running. All names are invented.
 """
+import ast
 import datetime as dt
 import json
 import sys
@@ -421,7 +423,69 @@ def frozen():
             raise AssertionError("Ließ sich ändern: " + sql)
 
 
-CASES = (outputs, one_field, decided, documented, one_way, frozen)
+# A file of the vault changes its place only through filing.move (one file, links follow with file_moved) or workplace.trash_move (into the bin, can be undone).
+# Whoever needs another place asks these two. This list may only get shorter: (file, function): how many calls and why it is none of the two.
+VAULT_FILES = {
+    ("einsortieren.py", "verschieben"): (3, "the one move itself: never overwrites, takes a copy back if the source is locked"),
+    ("workplace.py", "_into_bin"): (3, "the way into the bin, behind trash_move"),
+    ("workplace.py", "undo_moved"): (2, "the way back out of the bin"),
+    ("workplace.py", "_drop_empty"): (1, "removes folders that are empty after a move"),
+    ("workplace.py", "project_new"): (1, "takes back the folder it has just made when the database refuses the project"),
+    ("neu.py", "trash_archive"): (1, "old entries of the bin go into its archive"),
+    ("neu.py", "_trash_undo"): (1, "undo writes the earlier state through a temporary file, the place stays"),
+    ("neu.py", "bulk"): (1, "writes changed notes through a temporary file, the place stays"),
+    ("file_versions.py", "replace"): (2, "an earlier state comes back under the same name"),
+    ("office.py", "_rewrite"): (1, "saves a changed document under the same name"),
+    ("word_file.py", "write"): (2, "writes a document through a temporary file"),
+    ("vorlagen.py", "pdf_export"): (2, "a new PDF gets its name"),
+    ("server.py", "offer_act"): (1, "takes back the file it has just made when the database refuses the version"),
+    ("server.py", "inbox_leere_ordner"): (1, "empty folders of the inbox go into the bin"),
+    ("server.py", "person_forget"): (1, "a person is deleted for good: the page the database made goes as well"),
+    ("server.py", "notes_from_db"): (1, "a file of ideas goes into the bin after it was taken over"),
+    ("mobil.py", "move_done"): (1, "a parcel of the phone app is put aside after it was read"),
+    ("kern.py", "_write"): (3, "pages made from the database, through a temporary file"),
+    ("cockpit.py", "safe_replace"): (1, "writes a note through a temporary file, the place stays"),
+}
+OWN_FILES = {        # files of the program and its data folder, never a file of the vault
+    ("app.py", "(module)"): 1, ("app.py", "set_autostart"): 2, ("app_mac.py", "set_autostart"): 1, ("cockpit.py", "backup"): 1, ("conversation.py", "meta_write"): 1, ("conversation.py", "remove"): 2,
+    ("conversation.py", "to_mp3"): 3, ("conversation.py", "fetch"): 2, ("github_update.py", "cleanup"): 1, ("github_update.py", "download"): 1, ("mobil.py", "write_status"): 1, ("office.py", "_soffice_pdf"): 3,
+    ("office.py", "preview_pdf"): 1, ("office.py", "_prune"): 1, ("office.py", "page_png"): 1, ("server.py", "save_cfg_patch"): 1, ("server.py", "state_update"): 1, ("server.py", "ki_token_remove"): 2,
+    ("server.py", "dateien_fertig"): 1, ("server.py", "_backup_run"): 7, ("server.py", "backup_clean"): 1, ("server.py", "backup_aussortieren"): 1, ("server.py", "firmenlogo_set"): 1, ("server.py", "uw_verschriften"): 1,
+    ("server.py", "uw_beiseite"): 2, ("server.py", "Handler"): 2, ("server.py", "Recorder"): 1, ("server.py", "talk_ai_done"): 1, ("social.py", "speichern"): 1, ("unterwegs.py", "Ablage"): 1, ("upgrade.py", "backup"): 1,
+    ("vault_import.py", "apply"): 3, ("workplace.py", "kern_build"): 3,
+}
+NO_FILES = {("server.py", "talk_do"): 1}         # calls of the same name that touch no file
+
+
+def movers():
+    """{(file, function): how many calls} of everything that can move, rename, replace or remove a file."""
+    out = {}
+
+    def walk(node, name, at):
+        for x in ast.iter_child_nodes(node):
+            inner = at or (x.name if isinstance(x, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)) else "")
+            if isinstance(x, ast.Call) and isinstance(x.func, ast.Attribute):
+                what, base = x.func.attr, getattr(x.func.value, "id", "")
+                system = base in ("os", "shutil") and what in ("move", "rename", "renames", "replace", "remove", "unlink", "rmdir", "removedirs", "rmtree")
+                path = base not in ("os", "shutil") and (what in ("unlink", "rename", "rmdir") or what == "replace" and len(x.args) == 1 and not x.keywords)
+                if system or path or what == "safe_replace":
+                    out[name, inner or "(module)"] = out.get((name, inner or "(module)"), 0) + 1
+            walk(x, name, inner)
+    for f in sorted(ROOT.glob("*.py")):
+        walk(ast.parse(f.read_text(encoding="utf-8")), f.name, "")
+    return out
+
+
+def one_way_out():
+    known = {**{x: n for x, (n, _) in VAULT_FILES.items()}, **OWN_FILES, **NO_FILES}
+    found = movers()
+    more = {x: n for x, n in found.items() if n > known.get(x, 0)}
+    less = {x: n for x, n in known.items() if n > found.get(x, 0)}
+    assert not more, "Neue Stelle, die Dateien verschiebt oder entfernt. Bitte filing.move oder workplace.trash_move benutzen: %s" % more
+    assert not less, "Diese Stelle gibt es so nicht mehr, bitte die Liste kürzen: %s" % less
+
+
+CASES = (outputs, one_field, decided, documented, one_way, one_way_out, frozen)
 if __name__ == "__main__":
     bad = 0
     for f in CASES:

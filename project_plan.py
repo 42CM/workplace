@@ -1513,6 +1513,11 @@ def _latest_evaluation(k, pid):
     return next(iter(_rows(k, "SELECT * FROM evaluation WHERE projekt_id = ? AND deleted IS NULL AND kind <> 'interim' ORDER BY evaluated_on DESC, created DESC LIMIT 1", pid)), None)
 
 
+def source_moved(k, old, new):
+    """A file or folder lies somewhere else now: suggestions read from it name the new place. Called by kern.moved, inside its transaction."""
+    k.db.execute("UPDATE suggestion SET source_path = ? || substr(source_path, ?) WHERE source_path = ? OR substr(source_path, 1, ?) = ?", (new, len(old) + 1, old, len(old) + 1, old + "/"))
+
+
 def _store(k, pid, table, target, payload, text, source, place):
     rid = "sug-" + uuid.uuid4().hex[:8]
     k.db.execute("INSERT INTO suggestion (id, projekt_id, target_table, target_id, payload, text, source_path, source_place, created, changed) VALUES (?,?,?,?,?,?,?,?,?,?)",

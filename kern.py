@@ -259,6 +259,7 @@ class Kern:
                     self.db.execute("DELETE FROM document WHERE id = ?", (r["id"],))
                 else:
                     self.db.execute("UPDATE document SET path = ? WHERE id = ?", (path, r["id"]))
+            project_plan.source_moved(self, old, new)
 
     # ------------------------------------------------------------------ Kalender
     # Jeder Termin aus dem Kalender bekommt eine Zeile mit fester Nummer (T-…). Zeit, Titel und Ort gibt der Kalender vor,

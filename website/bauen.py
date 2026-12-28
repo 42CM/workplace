@@ -233,7 +233,7 @@ def chapters(lang):
     return [byid[i] for i in order]
 
 
-ICON_ID = {"start": "entscheidung", "arbeitsweise": "schloss", "updates": "update", "vorbereitung": "termin", "einsprechen": "diktat", "talks": "personen", "suche": "suche", "netz": "wissensnetz",
+ICON_ID = {"dateien": "projekte", "start": "entscheidung", "arbeitsweise": "schloss", "updates": "update", "vorbereitung": "termin", "einsprechen": "diktat", "talks": "personen", "suche": "suche", "netz": "wissensnetz",
            "st-allg": "einstellungen", "st-profil": "personen", "st-look": "look", "st-energie": "frist", "st-ordner": "projekte", "st-vorl": "dokumente", "st-sicher": "schloss",
            "st-handy": "unterwegs", "st-quellen": "news", "st-kanaele": "stift", "st-kal": "woche", "st-vorb": "briefing", "st-erin": "warnung", "st-spick": "spick",
            "st-claude": "claude", "st-leser": "personen", "st-ueber": "update", "st-dev": "tasten",
