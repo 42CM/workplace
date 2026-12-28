@@ -1781,6 +1781,24 @@ class ProjectPlan(Basis):
         self.assertEqual((v["packages"], v["strands"], len(v["suggestions"])), ([], [], 5))
         self.assertIsNone(workplace.kern_read(self.v, lambda k: server.tasks.get(k, old["nr"]))["package_id"])
 
+    def test_filling_keeps_what_is_finished_apart(self):
+        self.numbers()
+        found = {"strands": [{"name": "Vorstudie", "status": "done"}, {"name": "Technik", "status": "active"}],
+                 "packages": [{"name": "Bericht zur Vorstudie", "status": "done", "strand": "Vorstudie"}, {"name": "Pilot", "strand": "Technik"}],
+                 "log": [{"kind": "question", "text": "Leitfaden entwerfen", "status": "open"}, {"kind": "question", "text": "Wer betreibt den Pilot?", "status": "open"},
+                         {"kind": "decision", "text": "Leitfaden entwerfen", "status": "closed", "date": "2026-11-16"}]}
+        self.fill(found)
+        S = self.view()["suggestions"]
+        of = lambda t: [x["payload"] for x in S if x["target_table"] == t]
+        self.assertEqual([x["name"] for x in of("strand")], ["Technik"])                                                                # an ended strand is not started again
+        self.assertEqual([(x["name"], x.get("status"), x.get("strand")) for x in of("work_package")], [("Bericht zur Vorstudie", "done", None), ("Pilot", None, "Technik")])
+        self.assertEqual([(x["kind"], x["text"]) for x in of("log_entry")], [("question", "Wer betreibt den Pilot?"), ("decision", "Leitfaden entwerfen")])     # the first question is a task already
+        self.do(lambda k: pp.accept(k, "Strategie", [x["id"] for x in S]))
+        v = self.view()
+        self.assertEqual(([x["name"] for x in v["strands"]], [x["status"] for x in v["packages"]]), (["Technik"], ["done", "open"]))
+        self.do(lambda k: pp.suggest(k, "Strategie", {"strands": [{"name": "Rückblick", "status": "done"}]}))                           # spoken: the user names it on purpose
+        self.assertEqual([x["payload"]["name"] for x in self.view()["suggestions"]], ["Rückblick"])
+
     def test_filling_respects_a_no(self):
         found = {"packages": [{"name": "Interviews", "tasks": ["Personen einladen"]}], "milestones": [{"name": "Bericht", "due_on": "2027-02-26"}]}
         self.do(lambda k: pp.reject(k, "Strategie", self.fill(found)))

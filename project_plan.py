@@ -1559,6 +1559,11 @@ def suggest(k, project, proposal, source="", place="", origins=(), me=(), fill=F
     given, last = proposal.get("evaluation"), _latest_evaluation(k, pid) or {}
     items += [("evaluation", {f: str(given[f]).strip()[:5000]}) for f in ANSWERS if isinstance(given.get(f), str) and given[f].strip() and given[f].strip() != last.get(f)] if isinstance(given, dict) else []
     items += [("current_state", x) for x in _proposed_state(k, pid, proposal.get("state"), fill)]
+    if fill:                        # going over what exists: a strand that has ended is no strand to start, and an open question that is a task already stands there
+        over = {_line(x.get("name")).casefold() for t, x in items if t == "strand" and x.get("status") == "done"} - set(known["strand"])
+        items = [(t, {f: v for f, v in x.items() if f != "strand" or _line(v).casefold() not in over} if t in ("work_package", "aufgabe") else x) for t, x in items
+                 if not (t == "strand" and _line(x.get("name")).casefold() in over)
+                 and not (t == "log_entry" and x.get("kind") in ("question", "decision") and x.get("status") != "closed" and _same_task(_line(x.get("text")), have))]
     with k.lock, k._tx():
         now_ = contracts.overlay(k, pid, _row(k, "project_plan", {"projekt_id": pid}))
         for t, x in items:
