@@ -30,6 +30,16 @@ Eng begrenzt und mit Sicherungskopie: Aufgaben abhaken, verschieben oder ins Arc
 
 work/place ist kostenlos und wird ohne Gewähr bereitgestellt. Es gibt keinen Support. Die Nutzung geschieht auf eigene Verantwortung. Soweit gesetzlich zulässig, haftet der Herausgeber nicht für Schäden oder Datenverluste. Bitte sichere deine Daten selbst. Mehr unter „Rechtliche Hinweise“. Lizenz: EUPL-1.2 (Datei LICENSE). Die ausführliche Version steht in der README und im Handbuch.
 
+## Neu in 2.17.0
+
+work/place gleicht dein Adressbuch in der Nextcloud ab und schlägt neue und geänderte Kontakte vor.
+
+- **Einmal verbinden:** Unter Kontakte › Importieren trägst du die Adresse deiner Nextcloud ein und bestätigst den Zugriff im Browser. Danach liest work/place stündlich nach.
+- **Du entscheidest:** Neues und Geändertes erscheint als Vorschlag, auch oben rechts unter „Braucht dich“. Gespeichert wird nur, was du auswählst.
+- **Nur lesen:** In deinem Adressbuch ändert work/place nichts. Privatanschrift, Geburtstag, Notizen und Fotos liest es nicht.
+- **Sicher abgelegt:** Das App-Passwort liegt im Schlüsselspeicher von Windows oder macOS. „Trennen“ löscht es dort und in der Nextcloud.
+- **iPhone:** Trägst du die Nextcloud auf dem iPhone als Account für Kontakte ein, kommen neue Kontakte von dort dazu. Die Schritte stehen auf der Seite.
+
 ## Neu in 2.15.0
 
 Kontakte aus dem Adressbuch von iPhone oder Outlook kommen jetzt über eine Datei in work/place.

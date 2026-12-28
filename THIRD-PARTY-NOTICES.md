@@ -32,6 +32,7 @@ These packages are not bundled. The installer downloads them from PyPI into a se
 | icalendar | BSD-2-Clause |
 | recurring-ical-events (lädt x-wr-timezone mit) | LGPL-3.0-or-later |
 | olefile | BSD-2-Clause |
+| keyring (lädt jaraco.classes, jaraco.context, jaraco.functools, more-itertools und unter Windows pywin32-ctypes mit) | MIT (pywin32-ctypes: BSD-3-Clause) |
 
 Das Sprachmodell für die Spracherkennung wird beim ersten Diktat geladen und steht unter seiner eigenen Lizenz. Programme und Dienste anderer Anbieter, die Workplace aufruft (zum Beispiel für die KI oder den Kalender), sind nicht Teil des Pakets; es gelten deren Bedingungen.
 
