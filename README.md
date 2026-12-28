@@ -26,6 +26,7 @@ A desktop app for Windows and macOS (preview) that reads your Obsidian vault and
 
 - **Prepares meetings:** goal, people, open points and the last conversation are ready before the meeting. A small window (the cheat sheet) shows them while you talk.
 - **Takes dictation:** you speak after a conversation, and speech recognition runs on your computer. Claude files minutes, tasks and commitments under the right project.
+- **Records conversations:** with the consent of everybody involved, a transcript with separate voices is created on your computer. Claude summarises and suggests tasks, meetings and notes, and only what you accept is saved. If you like, a conversation stays entirely without AI.
 - **Tracks tasks and commitments:** the open items of all projects on one page. Ticks made in Obsidian, on the phone and in the app are kept in sync.
 - **Gathers projects:** situation, open items, documents, meetings and people of a project on one page, plus planning with work packages, board, team and evaluation.
 - **Controlling:** offers, order backlog, revenue, open invoices and utilisation of all projects, plus all offers and invoices by year and client.
@@ -45,7 +46,7 @@ What runs automatically, when, and from which source is listed in [docs/automati
 
 - Notes, database and settings stay on your computer. work/place has no account, no server and no usage statistics.
 - **AI tasks send content to Anthropic in the USA.** That includes the task and the notes Claude reads for it, personal data among them. It also applies to automatic routines, which you can switch off one by one. Your contract and account settings determine what Anthropic may do with the data.
-- You set up the other connections yourself: calendar link, news sources, connected social media channels, phone app. work/place queries OpenStreetMap for the locations of organisations. By default it asks GitHub for the latest version once a day (adjustable, or off, under Settings › About & update). It downloads a speech model once, at the first dictation.
+- You set up the other connections yourself: calendar link, news sources, connected social media channels, phone app. work/place queries OpenStreetMap for the locations of organisations. By default it asks GitHub for the latest version once a day (adjustable, or off, under Settings › About & update). It downloads a speech model once, at the first dictation, and at the first recorded conversation the parts that tell voices apart (from PyPI and GitHub).
 
 ## Requirements
 

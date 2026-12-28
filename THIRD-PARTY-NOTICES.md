@@ -34,6 +34,19 @@ These packages are not bundled. The installer downloads them from PyPI into a se
 | olefile | BSD-2-Clause |
 | keyring (lädt jaraco.classes, jaraco.context, jaraco.functools, more-itertools und unter Windows pywin32-ctypes mit) | MIT (pywin32-ctypes: BSD-3-Clause) |
 
+## Beim ersten Gebrauch nachgeladen / Downloaded on first use
+
+Erst wenn ein Gespräch aufgenommen wird, lädt work/place diese Teile einmal auf den Rechner. Modelle werden vor dem Gebrauch mit einer festen Prüfsumme verglichen.
+
+These parts are only downloaded when a conversation is recorded for the first time. Models are compared with a fixed checksum before use.
+
+| Bestandteil | Quelle | Lizenz |
+|---|---|---|
+| sherpa-onnx und sherpa-onnx-core 2.0.4 (k2-fsa), führt die Modelle aus | PyPI | Apache-2.0 |
+| pyannote segmentation 3.0 (CNRS), erkennt Sprecherwechsel | GitHub-Releases von sherpa-onnx | MIT |
+| WeSpeaker ResNet34-LM (WeSpeaker, trainiert mit VoxCeleb), unterscheidet Stimmen | GitHub-Releases von sherpa-onnx | CC-BY-4.0 |
+| Parakeet TDT 0.6b v3 (NVIDIA), in ONNX int8 umgewandelt, nur wenn in den Einstellungen gewählt | GitHub-Releases von sherpa-onnx | CC-BY-4.0 |
+
 Das Sprachmodell für die Spracherkennung wird beim ersten Diktat geladen und steht unter seiner eigenen Lizenz. Programme und Dienste anderer Anbieter, die Workplace aufruft (zum Beispiel für die KI oder den Kalender), sind nicht Teil des Pakets; es gelten deren Bedingungen.
 
 The speech model is downloaded on first dictation under its own licence. Programs and services of other providers that Workplace calls (for example for the AI or the calendar) are not part of the package; their own terms apply.

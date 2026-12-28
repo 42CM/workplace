@@ -412,6 +412,10 @@ def _wo(seiten, art):
     return "Betroffen ist nur %s %s.\n" % (wort if len(seiten) == 1 else wort + "n", ", ".join(str(s) for s in seiten))
 
 
+INHALT = ("Es geht nur um den Inhalt des Textes. Die Eigenschaften im Kopf der Notiz (zwischen den ---), Dateiname, Ordner, Tags, Zuordnung und Regeln für die Ablage "
+          "im Notizordner gehören nicht dazu: Merke dazu nichts an und ändere daran nichts, außer der Auftrag verlangt es ausdrücklich.")
+
+
 def frage_prompt(rel, ext, frage, seiten, art, hist=(), quellen=(), ort=""):
     """Nur lesen: die KI beantwortet eine Frage zur Datei und ändert nichts."""
     lesen = {".pptx": "python-pptx", ".docx": "python-docx"}.get(ext)
@@ -421,7 +425,7 @@ def frage_prompt(rel, ext, frage, seiten, art, hist=(), quellen=(), ort=""):
     return ("Beantworte eine Frage zur Datei „%s“. Ändere dabei NICHTS: keine Datei schreiben, nichts verschieben, nichts löschen. %s\n\n"
             "%sFrage:\n%s\n\n%s"
             "Antworte auf Deutsch, kurz und konkret, mit Bezug auf Seiten bzw. Folien, wo es hilft. Keine Einleitung, keine Rückfragen."
-            % (rel, how, _hist_text(hist) + quellen_text(quellen), frage.strip(), _wo(seiten, art).replace("Betroffen ist nur", "Es geht um") + ort))
+            % (rel, how, _hist_text(hist) + quellen_text(quellen), frage.strip(), _wo(seiten, art).replace("Betroffen ist nur", "Es geht um") + ort)) + (" " + INHALT if ext == ".md" else "")
 
 
 def ki_prompt(rel, ext, auftrag, seiten, art, hist=(), quellen=(), ort=""):
@@ -433,7 +437,7 @@ def ki_prompt(rel, ext, auftrag, seiten, art, hist=(), quellen=(), ort=""):
         ".pptx": "Nutze Python mit python-pptx (falls nötig vorher `pip install python-pptx`). Folien zählen in der Reihenfolge der Präsentation ab 1. "
                  "Ändere Text in den vorhandenen Platzhaltern und Formen, damit Design, Layout, Farben und Bilder erhalten bleiben. "
                  "Neue Folien nur, wenn der Auftrag es verlangt, dann mit dem Layout einer vorhandenen ähnlichen Folie.",
-        ".md": "Bearbeite die Datei mit dem Edit-Werkzeug, gezielt an den betroffenen Stellen.",
+        ".md": "Bearbeite die Datei mit dem Edit-Werkzeug, gezielt an den betroffenen Stellen. " + INHALT,
         ".txt": "Bearbeite die Datei mit dem Edit-Werkzeug, gezielt an den betroffenen Stellen.",
     }[ext]
     return _hist_text(hist) + quellen_text(quellen) + ("Ändere die bestehende Datei „%s“ inhaltlich nach diesem Auftrag:\n\n%s\n\n%s\n"

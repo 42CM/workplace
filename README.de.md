@@ -26,6 +26,7 @@ Eine Desktop-App für Windows und macOS (Vorschau), die deinen Obsidian-Vault un
 
 - **Termine vorbereiten:** Ziel, Personen, offene Punkte und das letzte Gespräch liegen vor dem Termin bereit. Ein kleines Fenster (Spickzettel) zeigt sie während des Gesprächs.
 - **Einsprechen:** Du diktierst nach einem Gespräch, die Spracherkennung läuft auf deinem Rechner. Claude ordnet Mitschrift, Aufgaben und Zusagen dem Projekt zu.
+- **Gespräche aufnehmen:** Mit Zustimmung aller Beteiligten entsteht auf deinem Rechner ein Transkript mit getrennten Stimmen. Claude fasst zusammen und schlägt Aufgaben, Termine und Notizen vor, gespeichert wird nur, was du übernimmst. Auf Wunsch bleibt ein Gespräch ganz ohne KI.
 - **Aufgaben und Zusagen:** die offenen Punkte aller Projekte auf einer Seite. Haken aus Obsidian, vom Handy und aus der App werden abgeglichen.
 - **Projekte:** Lage, offene Punkte, Dokumente, Termine und Personen eines Projekts auf einer Seite. Dazu Planung mit Arbeitspaketen, Board, Team und Auswertung.
 - **Controlling:** Angebote, Auftragsbestand, Umsatz, offene Rechnungen und Auslastung aller Projekte, dazu alle Angebote und Rechnungen nach Jahr und Kunde.
@@ -45,7 +46,7 @@ Was automatisch läuft, wann und aus welcher Quelle, steht in [docs/automatik.md
 
 - Notizen, Datenbank und Einstellungen liegen auf deinem Rechner. Es gibt kein Konto und keinen Server von work/place und keine Nutzungsstatistik.
 - **Bei KI-Aufträgen gehen Inhalte an Anthropic in den USA.** Dazu gehören der Auftrag und die Notizen, die Claude dafür liest, auch personenbezogene Angaben. Das gilt auch für automatische Routinen, die sich einzeln abschalten lassen. Was Anthropic mit den Daten tun darf, regeln dein Vertrag und deine Kontoeinstellungen.
-- Weitere Verbindungen richtest du selbst ein: Kalender-Link, News-Quellen, verbundene Social-Media-Kanäle, Handy-App. Für Ortsnamen von Organisationen fragt work/place OpenStreetMap ab. Ab Werk fragt es einmal am Tag GitHub nach der neuesten Version (einstellbar oder abschaltbar unter Einstellungen › Über & Update). Beim ersten Diktat lädt es einmalig ein Sprachmodell.
+- Weitere Verbindungen richtest du selbst ein: Kalender-Link, News-Quellen, verbundene Social-Media-Kanäle, Handy-App. Für Ortsnamen von Organisationen fragt work/place OpenStreetMap ab. Ab Werk fragt es einmal am Tag GitHub nach der neuesten Version (einstellbar oder abschaltbar unter Einstellungen › Über & Update). Beim ersten Diktat lädt es einmalig ein Sprachmodell, beim ersten aufgenommenen Gespräch die Teile für die Trennung der Stimmen (von PyPI und GitHub).
 
 ## Sprache
 

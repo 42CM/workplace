@@ -7,6 +7,7 @@ import re
 from pathlib import Path
 
 import cockpit as c
+import conversation
 import einsortieren
 import tasks
 import workplace
@@ -61,7 +62,7 @@ def _files(vault, folder, skip=()):
 
 def _read(vault, rel, limit):
     p = vault / rel
-    if not c.inside(vault, p) or not p.is_file():
+    if not c.inside(vault, p) or not p.is_file() or conversation.is_closed(p):
         return ""
     return _text(c.read(p))[:limit] if rel.lower().endswith(".md") else einsortieren.lesen(p, limit)["text"].strip()[:limit]
 

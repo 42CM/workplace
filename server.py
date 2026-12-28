@@ -42,6 +42,8 @@ import vorlagen
 import daten
 import kern as K
 import bilanz
+import file_versions
+import filing
 import github_update
 import landmarks
 import word_file
@@ -72,6 +74,7 @@ import contacts_import
 import contacts_sync
 import contracts
 import controlling
+import conversation
 import project_finance
 import project_log
 import project_plan
@@ -154,6 +157,7 @@ APP_DEFAULTS = {
     "style_file": "", "daily_subfolders": True,
     # Vorlagen und Werkstatt
     # Rechnungen (ab 2.3.0): eigene Angaben, Steuernummer und Bankverbindung stehen nur hier in der lokalen config.json
+    "talks": {},                # Gespräche aufnehmen: Aufbewahrung, Länge, Spracherkennung, Sprechertrennung. Felder und Startwerte in conversation.py
     "controlling": {},          # Einstellungen › Controlling, Felder und Startwerte in controlling.py
     "invoice_sender": {}, "invoice_format": "JJJJ-NNN", "invoice_start": 1, "invoice_start_year": 0,
     "company": "", "tpl_dir": "", "tpl_roles": {}, "doc_model": "sonnet",
@@ -1579,6 +1583,16 @@ def job_running():
     return any(j["status"] == "running" for j in c.JOBS.values())
 
 
+_active = []     # der Auftrag, der die Warteschlange verlassen hat, vom Start bis zum Ende seines KI-Laufs
+
+
+def docs_open(source=""):
+    """Pfade der Dokumente, die bestellt und noch nicht fertig sind: wartend, gerade startend oder in Arbeit. source: nur die, die aus dieser Datei entstehen."""
+    with _q_lock:
+        L = [q["payload"] for q in _queue + _active if q["kind"] == "doc" and (not q.get("job") or q["job"]["status"] == "running")]
+    return [p["out"] for p in L if not source or source in (p.get("sources") or [])]
+
+
 def enqueue(kind, payload, front=False):
     with _q_lock:
         if any(q["kind"] == kind and q["payload"] == payload for q in _queue):
@@ -1699,8 +1713,9 @@ def _pump():
                 log_protocol("FEHLER: Das KI-Programm wurde nicht gefunden, %d Aufträge nicht gestartet." % n)
             return
         q = _queue.pop(0)
-    vault = Path(load_cfg()["vault_path"])
+        _active.append(q)
     try:
+        vault = Path(load_cfg()["vault_path"])
         if input_job(q) and workplace.kern_on(vault):
             _job_lines[id(q)] = numberless(load_cfg())
         if q["kind"] == "routine" and routine_leer(vault, q["payload"]):
@@ -1775,13 +1790,15 @@ def _pump():
             if q["payload"].get("fill"):            # gelesen wird erst, wenn der Auftrag an der Reihe ist
                 q["payload"].update(fill_order(vault, q["payload"]["fill"]))
             j = c.start_claude_job(vault, "plan:" + dt.datetime.now().strftime("%H%M%S"), PLAN_LABELS[bool(q["payload"].get("fill"))], q["payload"]["prompt"], plan_ai.TOOLS)
+        elif q["kind"] == "talk":
+            j = c.start_claude_job(vault, "talk:" + q["payload"]["id"], "Gespräch auswerten", q["payload"]["prompt"], conversation.TOOLS)
         elif q["kind"] == "otherpath":
             j = c.start_claude_job(vault, "otherpath:" + q["payload"]["key"], "Der andere Weg: Gedankenspiel", landmarks.path_prompt(**q["payload"]["ask"]), landmarks.TOOLS)
         elif q["kind"] == "landmarks":
             j = c.start_claude_job(vault, "landmarks:" + dt.datetime.now().strftime("%H%M%S"), LANDMARK_LABEL, landmarks.prompt(q["payload"]), landmarks.TOOLS)
         else:
             return
-        q["watched"] = True
+        q.update(watched=True, job=j)
         threading.Thread(target=_watch, args=(j, q), daemon=True).start()
     except Exception as ex:
         if q["kind"] == "quellen":
@@ -1791,6 +1808,8 @@ def _pump():
             threading.Thread(target=pump, daemon=True).start()          # das nächste Projekt wartet nicht darauf
         if q["kind"] == "landmarks":
             _lm["running"] = False
+        if q["kind"] == "talk":
+            _talk_ai[q["payload"]["id"]] = {"state": "error", "error": "Der Auftrag an die KI ließ sich nicht starten."}
         if q["kind"] == "otherpath":
             _paths[q["payload"]["key"]] = {"error": "Das Gedankenspiel ließ sich nicht starten."}
         log_protocol("FEHLER beim Start (%s): %s" % (q["kind"], ex))
@@ -1801,6 +1820,8 @@ def _pump():
         threading.Thread(target=pump, daemon=True).start()
     finally:
         if not q.get("watched"):          # nichts gestartet
+            with _q_lock:
+                _active.remove(q)
             _job_lines.pop(id(q), None)
 
 
@@ -1817,6 +1838,8 @@ def job_lines_end(q):
 def _watch(j, q):
     while j["status"] == "running":
         time.sleep(3)
+    with _q_lock:
+        _active.remove(q)
     if q["kind"] != "dateien":              # dort schreibt work/place die Notizen erst nach dem Lauf
         job_lines_end(q)
     try:
@@ -1835,6 +1858,8 @@ def _watch(j, q):
         threading.Thread(target=quellen_ki_fertig, args=(j,), daemon=True).start()
     if q["kind"] == "plan":
         plan_job_done(j, q["payload"])
+    if q["kind"] == "talk":
+        talk_ai_done(j, q["payload"])
     if q["kind"] == "landmarks":
         landmarks_done(j, q["payload"])
     if q["kind"] == "otherpath":
@@ -1904,7 +1929,11 @@ def _watch(j, q):
                                                                        "text": "Dokument nicht erstellt: " + Path(q["payload"]["out"]).name}))
             else:
                 log_protocol("Dokument fertig: %s" % q["payload"]["out"])
-                push_msg("Dokument fertig", Path(q["payload"]["out"]).name + " liegt im Projektordner.", "note:" + q["payload"]["out"])
+                push_msg("Dokument fertig", Path(q["payload"]["out"]).name + " liegt unter „%s“." % (Path(q["payload"]["out"]).parent.as_posix().replace("/", " › ")), "note:" + q["payload"]["out"])
+                try:
+                    note_made(Path(load_cfg()["vault_path"]), q["payload"]["out"], "Dokument erstellt")
+                except Exception:           # das Dokument ist da, nur der Verweis fehlt
+                    traceback.print_exc()
             if made and q["payload"].get("pdf"):
                 try:
                     vault = Path(load_cfg()["vault_path"])
@@ -2634,6 +2663,8 @@ def project_notes(vault, name, limit=8):
     """The latest conversations, daily notes and free notes of a project as material for the AI."""
     p, out = workplace.project(name), []
     for n in (workplace.notes_of(vault, p["dir"]) if p.get("is_dir") else [])[:limit]:
+        if conversation.is_closed(vault / n["rel"]):
+            continue
         body = re.sub(r"\A---\n.*?\n---\n", "", c.read(vault / n["rel"]) or "", flags=re.S).strip()
         out.append((n["date"], n["title"], body[:3000]))
     out += [(x["date"], "Daily Note: " + x["h"].lstrip("! "), "\n".join(x["p"])) for x in workplace.daily_sections(p, limit)]
@@ -3102,6 +3133,10 @@ def ampel():
     st = state_get()
     if st.get("last_fail") and st["last_fail"].get("at", "") >= (now - dt.timedelta(hours=24)).isoformat():
         red.append({"text": "Routine gescheitert: " + st["last_fail"].get("text", "")[:120], "action": "", "label": ""})
+    talk = talk_state(cfg) if cfg.get("vault_path") else {"rec": {"state": "idle"}, "work": {"id": "", "queue": 0}, "waiting": []}
+    if talk["waiting"]:
+        n = len(talk["waiting"])
+        yellow.append({"text": "Eine Gesprächsaufnahme ist noch nicht verschriftet." if n == 1 else "%d Gesprächsaufnahmen sind noch nicht verschriftet." % n, "action": "talk:" + talk["waiting"][0]["id"], "label": "Ansehen"})
     level = "ro" if red else "gr"   # ab 1.3.0: kein Gelb mehr, Hinweise des Tages sind grün (Nutzerwunsch)
     title = red[0]["text"].split(".")[0] if red else ("%d Dinge brauchen dich heute" % len(yellow) if len(yellow) > 1 else
                                                     "Eine Sache braucht dich heute" if yellow else "Alles im Griff")
@@ -3112,7 +3147,7 @@ def ampel():
         title = "%d %s heute" % (len(yellow), "Hinweis" if len(yellow) == 1 else "Hinweise")
     return {"level": level, "title": title, "items": (red + yellow)[:6], "red": red, "yellow": yellow, "claude": dict(_claude),
             "dnd_until": st.get("dnd_until"), "jobs": [j for j in c.JOBS.values() if j["status"] == "running"],
-            "queue": len(_queue)}
+            "queue": len(_queue), "talk": {"on": talk["rec"]["state"] != "idle", "busy": bool(talk["work"]["id"] or talk["work"]["queue"])}}
 
 
 # ======================================================================= Schwebefenster
@@ -5269,7 +5304,7 @@ def werk_sources(cfg, kunde="", project_dir=""):
     vault = Path(cfg["vault_path"])
     out = []
     def add(rel, t, typ, on=True):
-        if rel and not any(o["rel"] == rel for o in out):
+        if rel and not any(o["rel"] == rel for o in out) and not conversation.is_closed(vault / rel):
             out.append({"rel": rel, "t": t, "typ": typ, "on": on})
     pd = vault / project_dir if project_dir else None
     if pd and pd.is_dir():
@@ -5298,6 +5333,8 @@ def werk_sources(cfg, kunde="", project_dir=""):
 
 def werk_prompt(cfg, req):
     kontext = ""
+    if req.get("place"):
+        req = dict(req, place=filing.check(Path(cfg["vault_path"]), req["place"]))
     if req.get("kunde"):
         kontext = kunden_kontext({"kunde": req["kunde"]}).strip()
     srcs = [s for s in (req.get("sources") or []) if isinstance(s, str)]
@@ -5308,6 +5345,8 @@ def werk_prompt(cfg, req):
             f.relative_to(vault.resolve())
         except ValueError:
             raise c.Conflict("Quelle liegt nicht im Vault: " + s)
+        if conversation.is_closed(f):
+            raise c.Conflict("Dieses Gespräch ist für die KI gesperrt.")
     facts = offered = ""
     if req.get("project") and workplace.kern_on(vault):
         try:
@@ -5343,6 +5382,8 @@ def office_ki_start(vault, cfg, rel, auftrag, seiten, modus="aendern", quellen=(
     f = office._file(vault, rel)
     ext = f.suffix.lower()
     frage = modus == "frage"
+    if conversation.is_closed(f):
+        raise c.Conflict("Dieses Gespräch ist für die KI gesperrt.")
     if not frage and ext not in office.EDIT:
         raise c.Conflict("Ändern mit KI gibt es für .docx, .pptx und Notizen. Ältere Formate (.doc, .ppt) bitte einmal im Programm "
                          "als .docx bzw. .pptx speichern. Fragen zur Datei gehen trotzdem.")
@@ -5585,7 +5626,7 @@ def office_quellen(vault, cfg, rel):
     if parts[:len(pr)] == pr and len(parts) > len(pr) + 1:
         kunde = parts[len(pr)]
         pdir = "/".join(parts[:len(pr) + 2]) if len(parts) > len(pr) + 2 else "/".join(parts[:len(pr) + 1])
-    out = [dict(x, on=False) for x in werk_sources(cfg, kunde, pdir)]
+    out, tpl = [dict(x, on=False) for x in werk_sources(cfg, kunde, pdir)], []
     seen = {x["rel"] for x in out} | {rel}
     if pdir and (vault / pdir).is_dir():
         fs = []
@@ -5596,16 +5637,17 @@ def office_quellen(vault, cfg, rel):
                     p = Path(root) / nm
                     fs.append((p.stat().st_mtime, p.relative_to(vault).as_posix()))
         for _, r in sorted(fs, reverse=True)[:30]:
-            if r not in seen:
+            if r not in seen and not conversation.is_closed(vault / r):
                 out.append({"rel": r, "t": Path(r).name, "typ": "Datei", "on": False})
                 seen.add(r)
     st = vorlagen.status(vault, cfg, kunde)
     for key, typ in (("kunde", "Kundenvorlage"), ("own", "Vorlage")):
         for f in (st.get(key) or {}).get("files") or []:
             if f["rel"] not in seen:
+                tpl.append({"rel": f["rel"], "t": f["name"], "typ": typ, "kind": f.get("kind", "")})
                 out.append({"rel": f["rel"], "t": f["name"], "typ": typ, "kind": f.get("kind", ""), "on": False})
                 seen.add(f["rel"])
-    return {"quellen": out[:60], "kunde": kunde, "leser": leser_rollen(cfg)}
+    return {"quellen": out[:60], "vorlagen": tpl, "kunde": kunde, "leser": leser_rollen(cfg)}
 
 
 def _merk_umzug(rel, von, nach):
@@ -5674,40 +5716,39 @@ def office_uebersetzen(vault, cfg, rel, sprache):
     code, name = SPRACHEN.get(str(sprache), (None, None))
     if not code:
         raise c.Conflict("Unbekannte Sprache")
+    if conversation.is_closed(f):
+        raise c.Conflict("Dieses Gespräch ist für die KI gesperrt.")
+    if not c.find_claude():
+        raise c.Conflict("Das KI-Programm ist nicht installiert.")
     ziel = office.uebersetzt_name(f, code)
     shutil.copy2(f, ziel)
+    if f.suffix.lower() == ".md" and conversation.read_note(vault, rel).head("aufnahme"):        # die Kopie ist ein eigener Text, das Gespräch mit Ton und Vorschlägen bleibt das Original
+        def own(n):
+            n.set_head("aufnahme", "")
+            n.set_head("zusammenfassung", "")
+        conversation.change_note(vault, ziel.relative_to(vault).as_posix(), own)
     zrel = ziel.relative_to(vault).as_posix()
     log_protocol("Übersetzung angelegt: %s (Kopie von %s)" % (zrel, rel))
+    note_made(vault, zrel, "Übersetzung angelegt")
     prompt = office.ki_prompt(zrel, f.suffix.lower(), "Übersetze den gesamten Text dieser Datei ins %s. Fachbegriffe, Eigennamen, Zahlen und "
                               "Formatierung bleiben. Kürze nichts. Auch Tabellen, Notizen und Kopf- und Fußzeilen übersetzen." % name, [], "seite")
     office_ki_start(vault, cfg, zrel, "Übersetzen ins %s (Kopie von %s)" % (name, f.name), [], "aendern", [], prompt)
     return {"rel": zrel}
 
 
-def office_umwandeln(vault, cfg, rel, ziel, quellen=()):
-    """Textdokument → Präsentation oder umgekehrt, immer als NEUE Datei neben dem Original (Auftrag wie „Dokument erstellen“)."""
+def file_back(vault, cfg, rel, vid):
+    """Früheren Stand wiederherstellen. Der jetzige bleibt als Kopie erhalten, so geht es auch wieder vorwärts."""
     f = office._file(vault, rel)
-    if ziel not in ("pptx", "docx"):
-        raise c.Conflict("Unbekanntes Ziel")
-    if not c.find_claude():
-        raise c.Conflict("Das KI-Programm ist nicht installiert.")
-    if f.suffix.lower() == "." + ziel:
-        raise c.Conflict("Die Datei hat schon dieses Format.")
-    out = office.uebersetzt_name(f.with_suffix("." + ziel), "Präsentation" if ziel == "pptx" else "Text")
-    orel = out.relative_to(vault).as_posix()
-    qs = [q for q in dict.fromkeys(str(x) for x in (quellen or [])) if c.inside(vault, vault / q) and (vault / q).is_file()][:8]
-    vorl = [q for q in qs if re.search(r"\.(potx|pptx|dotx|docx)$", q, re.I) and re.search(r"/(Angebotsv|V)orlagen/", "/" + q)]
-    tech = ("python-pptx (falls nötig `pip install python-pptx`). Eine Kernaussage je Folie, höchstens fünf Stichpunkte, Sprechernotizen mit den Details."
-            if ziel == "pptx" else "python-docx (falls nötig `pip install python-docx`). Gegliedert mit Überschriften, ganze Sätze, Tabellen wo sinnvoll.")
-    prompt = ("Erstelle aus der Datei „%s“ eine neue %s und speichere sie genau unter „%s“. Die Ausgangsdatei bleibt unverändert. %s"
-              "Nutze %s\n%s%s"
-              "Inhalt vollständig und sachlich übernehmen, nichts erfinden. Hilfsdateien nur im System-Temp-Ordner."
-              % (rel, "Präsentation" if ziel == "pptx" else "Textdatei", orel,
-                 ("Baue auf der Vorlage „%s“ auf (Kopie davon, Design und Layouts übernehmen). " % vorl[0]) if vorl else "", tech,
-                 office.quellen_text([q for q in qs if q not in vorl]), ""))
-    enqueue("doc", {"out": orel, "prompt": prompt, "model": cfg["app"].get("doc_model") or "sonnet", "pdf": False}, front=True)
-    log_protocol("Umwandeln beauftragt: %s → %s" % (rel, orel))
-    return {"rel": orel}
+    if (_oki.get(rel) or {}).get("status") in ("wartet", "läuft"):
+        raise c.Conflict("Die KI arbeitet noch an der Datei.")
+    if f.suffix.lower() == ".md":
+        note_save(vault, cfg, rel, file_versions.text(vault, cfg, rel, vid), f.stat().st_mtime)
+    else:
+        if office.locked(f):
+            raise c.Conflict("Die Datei ist gerade in einem anderen Programm geöffnet. Bitte dort schließen und noch einmal versuchen.")
+        file_versions.replace(vault, cfg, rel, vid)
+    log_protocol("Früherer Stand wiederhergestellt: " + rel)
+    return {"rel": rel}
 
 
 def office_merk(rel, nr, text):
@@ -5750,11 +5791,10 @@ def office_ki_undo(vault, cfg, rel, eid=""):
 def werk_stand(vault, outs):
     """Stand bestellter Dokumente: {Pfad: "wartet" | "fertig" | "fehler"}. Eine Datei, die da ist und an der niemand mehr arbeitet, ist fertig."""
     res = {}
-    with _q_lock:
-        warten = {(q.get("payload") or {}).get("out") for q in _queue if q.get("kind") == "doc"}
+    warten = set(docs_open())
     for out in outs:
         j = c.JOBS.get("doc:" + out)
-        if out in warten or (j and j.get("status") == "running"):
+        if out in warten:
             res[out] = "wartet"
         else:
             res[out] = "fertig" if c.inside(vault, vault / out) and (vault / out).is_file() else "fehler" if j else "unbekannt"
@@ -5772,18 +5812,16 @@ def werk_start(cfg, req):
 def _werk_start(cfg, req):
     bg = req.get("mode") != "app"
     # Wartende und laufende Aufträge haben ihren Dateinamen schon vergeben: zwei gleiche Aufträge dürfen sich nicht überschreiben
-    with _q_lock:
-        belegt = [q["payload"].get("out") for q in _queue if q["kind"] == "doc"]
+    belegt = docs_open()
     for o in [o for o, t in _werk_namen.items() if time.time() - t > 120]:
         del _werk_namen[o]
-    belegt += list(_werk_namen)         # zwischen Warteschlange und Start ist ein Auftrag kurz in keiner der beiden Listen
-    belegt += [str(j.get("key") or "")[4:] for j in list(c.JOBS.values()) if j["status"] == "running" and str(j.get("key") or "").startswith("doc:")]
+    belegt += list(_werk_namen)
     prompt, out = werk_prompt(cfg, dict(req, belegt=[b for b in belegt if b], **({"pdf": False} if bg else {})))
     if not bg:
         return dict(claude_open(prompt, cfg["app"].get("claude_target") or "cowork"), out=out)
     if not c.find_claude():
         raise c.Conflict("Das KI-Programm ist nicht installiert. Nimm „In der KI-App ansehen“.")
-    pl = {"out": out, "prompt": prompt, "model": cfg["app"].get("doc_model") or "sonnet", "pdf": bool(req.get("pdf"))}
+    pl = {"out": out, "prompt": prompt, "model": cfg["app"].get("doc_model") or "sonnet", "pdf": bool(req.get("pdf")), "sources": [s for s in req.get("sources") or [] if isinstance(s, str)]}
     if req.get("handy"):
         pl["handy"] = True
     _werk_namen[out] = time.time()
@@ -7762,6 +7800,7 @@ def scheduler():
                          lambda: tick_contacts(cfg),
                          lambda: tick_vorschlaege(cfg, now),
                          lambda: tick_update(cfg, data, now),
+                         lambda: tick_talk(cfg),
                          lambda: HOOKS["status_changed"](ampel())):
                 try:
                     step()
@@ -7777,7 +7816,7 @@ class Recorder:
     def __init__(self):
         self.state, self.target, self.meta = "idle", None, {}
         self.chunks, self.levels, self.text, self.error, self.started, self.result = [], [], "", "", 0, None
-        self.stream, self.model, self.model_name, self.lock = None, None, None, threading.Lock()
+        self.stream, self.model, self.model_name, self.lock, self.loading = None, None, None, threading.Lock(), threading.Lock()
 
     def available(self):
         # Nur nachsehen, ob die Pakete da sind (find_spec), nicht laden: das Laden von faster_whisper dauert unter Windows
@@ -7796,6 +7835,8 @@ class Recorder:
                 return self.status()
             if self.state in ("transcribing", "loading"):
                 raise c.Conflict("Die vorige Aufnahme wird noch verschriftet. Bitte einen Moment warten.")
+            if TALK.active:
+                raise c.Conflict("Gerade läuft eine Gesprächsaufnahme. Das Diktat geht wieder, sobald sie beendet ist.")
             ok, msg = self.available()
             if not ok:
                 self.state, self.error = "error", msg
@@ -7853,6 +7894,16 @@ class Recorder:
             w.writeframes(pcm)
         return p
 
+    def load(self):
+        """Das eingestellte Sprachmodell, einmal geladen für Diktat und Gespräche."""
+        with self.loading:
+            name = load_cfg()["app"]["whisper_model"]
+            if self.model is None or self.model_name != name:
+                from faster_whisper import WhisperModel
+                self.model = WhisperModel(name, device="cpu", compute_type="int8", download_root=str(DATA_DIR / "models"))
+                self.model_name = name
+            return self.model
+
     def _transcribe(self, chunks=None):
         wav = None
         try:
@@ -7865,14 +7916,11 @@ class Recorder:
                 wav = self._save_wav(audio)
             except Exception as ex:
                 print("Aufnahme sichern:", ex)
-            name = load_cfg()["app"]["whisper_model"]
-            if self.model is None or self.model_name != name:
-                from faster_whisper import WhisperModel
-                self.state = "loading"
-                self.model = WhisperModel(name, device="cpu", compute_type="int8", download_root=str(DATA_DIR / "models"))
-                self.model_name = name
-                self.state = "transcribing"
             cfg = load_cfg()
+            if self.model is None or self.model_name != cfg["app"]["whisper_model"]:
+                self.state = "loading"
+                self.load()
+                self.state = "transcribing"
             voc = whisper_vocab(cfg) if cfg["app"].get("whisper_vocab", True) else ""
             segs, _ = self.model.transcribe(audio, language=ui_lang(), vad_filter=True, beam_size=5,
                                             initial_prompt=("Notiz auf Deutsch. Namen: " + voc + ".") if voc else None)
@@ -7902,6 +7950,550 @@ class Recorder:
 
 
 REC = Recorder()
+
+
+# ======================================================================= Gespräche aufnehmen und auswerten (conversation.py)
+TALK = conversation.Recorder(DATA_DIR / "aufnahmen", lambda: HOOKS["status_changed"](ampel()))
+_talk = {"queue": [], "id": "", "step": "", "share": 0.0, "stop": False}       # Verschriften, immer eines nach dem anderen
+_talk_ai = {}           # Aufnahme-ID → {"state": waiting|error, "error"}
+_talk_lock, _talk_jot = threading.Lock(), threading.Lock()
+c.CLOSED_HOOK = conversation.closed_to_ai
+
+
+def talk_dir(tid):
+    d = conversation.folder(TALK.root, tid)
+    if not d.is_dir():
+        raise c.Conflict("Die Tonaufnahme gibt es nicht mehr.")
+    return d
+
+
+def talk_start(cfg, req):
+    s = lambda f, n=200: conversation.one_line(req.get(f), n)
+    if REC.state in ("recording", "loading", "transcribing"):
+        raise c.Conflict("Gerade läuft ein Diktat. Bitte einen Moment warten.")
+    ok_, msg = REC.available()
+    if not ok_:
+        raise c.Conflict(msg)
+    return TALK.start(talk_meta(cfg, req, s))
+
+
+def talk_meta(cfg, req, s):
+    """Was vor der Aufnahme feststeht. Die Zustimmung bekommt den Zeitpunkt, an dem sie bestätigt wurde."""
+    if req.get("consent") is not True:
+        raise c.Conflict("Bitte zuerst bestätigen, dass alle Beteiligten der Aufnahme zugestimmt haben.")
+    vault, project, note = Path(cfg["vault_path"]), s("project"), s("note", 600)
+    if project:
+        project = workplace.project(project)["name"]
+    if note and not c.safe_path(vault, note).is_file():
+        note = ""
+    try:
+        count = max(0, min(12, int(req.get("speakers") or 0)))
+    except (TypeError, ValueError):
+        count = 0
+    people = [conversation.plain_name(x) for x in req.get("people") or [] if conversation.plain_name(x)][:30] if isinstance(req.get("people"), list) else []
+    length = req.get("length") if req.get("length") in conversation.LENGTHS else conversation.settings(cfg["app"])["length"]
+    return {"consent": dt.datetime.now().isoformat(timespec="seconds"), "title": s("title", 90) or "Gespräch", "project": project, "note": note, "people": people, "speakers": count,
+            "ai": req.get("ai") is not False, "length": length, "vault": str(vault)}
+
+
+def talk_import(cfg, req, name, body):
+    """Eine vorhandene Tondatei, zum Beispiel vom Handy, geht denselben Weg wie eine Aufnahme."""
+    ext = Path(name).suffix.lower()
+    if ext not in (".wav", ".mp3", ".m4a", ".aac", ".ogg", ".opus", ".webm", ".flac", ".mp4", ".wma"):
+        raise c.Conflict("Diese Datei ist keine Tondatei, die work/place lesen kann.")
+    m = talk_meta(cfg, req, lambda f, n=200: conversation.one_line(req.get(f), n))
+    TALK.root.mkdir(parents=True, exist_ok=True)
+    with _talk_lock:
+        tid = conversation.new_id(TALK.root)
+        d = TALK.root / tid
+        d.mkdir()
+    (d / ("import" + ext)).write_bytes(body)
+    day = c.valid_iso(str(req.get("day") or "")) or dt.date.today().isoformat()
+    conversation.meta_write(d, id=tid, state="saved", created=day + dt.datetime.now().strftime("T%H:%M:%S"), **m)
+    talk_queue(tid)
+    return tid
+
+
+def talk_queue(tid, count=None):
+    """Aufnahme verschriften lassen. count: neue Zahl der Sprecher, dann bleibt der Text und nur die Zuordnung entsteht neu."""
+    d = talk_dir(tid)
+    with _talk_lock:
+        if _talk["id"] == tid or any(x[0] == tid for x in _talk["queue"]):
+            return
+        _talk["queue"].append((tid, count))
+        conversation.meta_write(d, state="queued", error="", **({} if count is None else {"speakers": count}))
+        if len(_talk["queue"]) == 1 and not _talk["id"]:
+            threading.Thread(target=talk_work, daemon=True).start()
+
+
+def talk_work():
+    while True:
+        with _talk_lock:
+            if not _talk["queue"]:
+                _talk.update(id="", step="", share=0.0)
+                return
+            tid, count = _talk["queue"].pop(0)
+            _talk.update(id=tid, step="", share=0.0, stop=False)
+        d = TALK.root / tid
+        bg_start("talk", "Gespräch verschriften")
+        text, art = "", "ok"
+        try:
+            rel = talk_transcribe(d, count is not None)
+            text = "Gespräch verschriftet: " + Path(rel).stem
+        except conversation.Cancelled:
+            conversation.meta_write(d, state="saved", error="Angehalten.")
+        except Exception as ex:
+            traceback.print_exc()
+            msg = str(ex) if isinstance(ex, (c.Conflict, ValueError)) else "Das Verschriften ist fehlgeschlagen (%s)." % str(ex)[:160]
+            if d.is_dir():
+                conversation.meta_write(d, state="saved", error=msg)
+            text, art = "Gespräch nicht verschriftet: " + msg, "fehler"
+        bg_end("talk", text, art)
+        ui_refresh_soon()
+
+
+BAUSTEIN = "Baustein für die Sprechertrennung wird geladen, nur beim ersten Mal"
+
+
+def talk_transcribe(d, again=False):
+    """Ton → Text mit Sprechern → Notiz im Vault. again: nur die Sprecher neu zuordnen."""
+    cfg, m, models = load_cfg(), conversation.meta_read(d), DATA_DIR / "models"
+    S, vault, left = conversation.settings(cfg["app"]), Path(cfg["vault_path"]), ""
+    if m.get("vault") != str(vault):
+        raise c.Conflict("Das Gespräch gehört zu einem anderen Arbeitsbereich. Bitte dorthin wechseln und noch einmal starten.")
+
+    def step(name, a=0.0, b=1.0):
+        def f(share):
+            if _talk["stop"]:
+                raise conversation.Cancelled()
+            _talk.update(step=name, share=round(a + (b - a) * min(1, share), 3))
+        f(0)
+        return f
+    stop = lambda: _talk["stop"]
+    conversation.meta_write(d, state="transcribing", error="")
+    step("Ton wird gelesen")
+    src = conversation.sound(d) or next(iter(sorted(d.glob("import.*"))), None)
+    if not src:
+        raise c.Conflict("Die Tonaufnahme gibt es nicht mehr.")
+    if src.name == "ton.wav":
+        conversation.repair(src)
+    x = conversation.load(src)
+    secs = len(x) / conversation.RATE
+    if secs < 1:
+        raise c.Conflict("Die Aufnahme war zu kurz.")
+    try:
+        words = [tuple(w) for w in json.loads((d / "worte.json").read_text(encoding="utf-8"))]
+    except (OSError, ValueError):
+        words = None
+    if words is None:
+        if S["engine"] == "parakeet":
+            try:
+                step(BAUSTEIN)
+                conversation.install_sherpa()
+                conversation.fetch("parakeet", models, step("Sprachmodell wird geladen, nur beim ersten Mal"), stop)
+                words = conversation.parakeet_words(x, models, step("Text entsteht"), stop)
+            except (c.Conflict, RuntimeError, OSError) as ex:
+                left = "Parakeet ließ sich nicht nutzen, der Text kommt von Whisper. "
+                print("Parakeet:", ex)
+        if words is None:
+            step("Text entsteht")
+            voc = whisper_vocab(cfg) if cfg["app"].get("whisper_vocab", True) else ""
+            voc = ", ".join((m.get("people") or []) + ([voc] if voc else []))[:600]
+            words = conversation.whisper_words(x, REC.load(), ui_lang(), "Gespräch auf Deutsch. Namen: %s." % voc if voc and ui_lang() == "de" else "", step("Text entsteht"), stop)
+        (d / "worte.json").write_text(json.dumps(words, ensure_ascii=False), encoding="utf-8")
+    segs = []
+    if m.get("speakers") == 1 or not S["speakers"]:
+        pass
+    else:
+        try:
+            step(BAUSTEIN)
+            conversation.install_sherpa()
+            for name in ("segmentation", "voices"):
+                conversation.fetch(name, models, step("Modell für die Sprechertrennung wird geladen, nur beim ersten Mal"), stop)
+            segs = conversation.speakers(x, models, m.get("speakers") or 0, step("Sprecher werden getrennt"), stop)
+        except conversation.Cancelled:
+            raise
+        except Exception as ex:
+            traceback.print_exc()
+            left += "Die Sprecher ließen sich nicht trennen. %s Später geht es mit „Neu trennen“ noch einmal." % (ex if isinstance(ex, c.Conflict) else "(%s)" % str(ex)[:120])
+    step("Notiz wird geschrieben")
+    T = conversation.turns(words, segs)
+    with _talk_jot:
+        m = conversation.meta_read(d)               # Notizen, die während des Verschriftens dazukamen
+        rel = conversation.write_note(vault, m, T, secs, bool(segs) or m.get("speakers") == 1)
+        conversation.meta_write(d, state="finishing", note=rel, notes="")
+    first = not m.get("ready_at")
+    if src.name != "ton.mp3":
+        conversation.to_mp3(d, x)
+    conversation.meta_write(d, state="ready", ready_at=time.time(), note=rel, seconds=round(secs), error=left)
+    if first:           # jedes Gespräch steht als Verweis in der Daily Note seines Tages, die Notiz selbst liegt nur einmal
+        project = "\n\nProjekt: [[%s|%s]]" % (workplace.project(m["project"])["path"][:-3], m["project"]) if m.get("project") else ""
+        append_daily(conversation.LINKED + "[[%s|%s]]%s" % (rel[:-3], Path(rel).stem, project), "## Gespräch: " + m["title"], past_day(m["created"][:10]))
+    if first and m.get("ai", True) and T:
+        try:
+            talk_ai(cfg, rel, m["length"])
+        except c.Conflict as ex:
+            _talk_ai[m["id"]] = {"state": "error", "error": str(ex)}
+    talk_clear(cfg)
+    return rel
+
+
+def talk_clear(cfg):
+    n = len(conversation.clear_old(TALK.root, conversation.settings(cfg["app"])["keep_days"]))
+    if n:
+        akt_log("%s gelöscht, die Transkripte bleiben" % ("1 Tonaufnahme" if n == 1 else "%d Tonaufnahmen" % n))
+
+
+def talk_me(cfg):
+    return [x for x in [(cfg["app"].get("user_name") or "").strip()] + list(cfg.get("self_names") or []) if x]
+
+
+def talk_project(vault, rel, n):
+    """Zu welchem Projekt die Notiz gehört: nach ihrem Ordner, sonst nach der Zeile „Projekt: [[…]]“."""
+    hit = filing.project_of(workplace.projects(), rel)
+    if not hit:
+        line = next((l for l in n.lines[:40] if l.startswith("Projekt: [[")), "")
+        hit = next((p for p in workplace.projects() if line and "[[%s|" % p["path"][:-3] in line), None)
+    return hit["name"] if hit else ""
+
+
+def talk_ai(cfg, rel, length, only_summary=False):
+    """Zusammenfassung und Vorschläge bestellen. Gespräche „ohne KI“ gehen nie hinaus."""
+    vault = Path(cfg["vault_path"])
+    n = conversation.read_note(vault, rel)
+    tid = n.head("aufnahme")
+    if not conversation.ID.fullmatch(tid):
+        raise c.Conflict("In dieser Notiz steht kein aufgenommenes Gespräch.")
+    if n.head("ki") == "nein":
+        raise c.Conflict("Dieses Gespräch ist für die KI gesperrt.")
+    if length not in conversation.LENGTHS:
+        raise c.Conflict("Unbekannte Länge")
+    ai_ready()
+    if (_talk_ai.get(tid) or {}).get("state") == "waiting":
+        raise c.Conflict("Die KI arbeitet schon an diesem Gespräch.")
+    project = talk_project(vault, rel, n)
+    known = workplace.kern_read(vault, lambda k: [conversation._words(r["kind"], r["data"]) for r in conversation.rows(k, tid)]) if workplace.kern_on(vault) and not only_summary else []
+    names = [x for x in n.names() if not x.startswith(conversation.SPEAKER + " ")] + [re.sub(r"[\"\[\]]", "", x).strip() for x in n.head("kontakte").strip("[]").split(",")]
+    if project:
+        names += [str(x) for x in workplace.project(project).get("kontakte") or []]
+    places = talk_places(vault) if not project and not only_summary else ""       # liegt es im Projekt, ist der Ort entschieden
+    me = (talk_me(cfg) or [""])[0]
+    day = c.valid_iso(n.head("date") or n.head("datum")) or dt.date.today().isoformat()
+    _talk_ai[tid] = {"state": "waiting"}
+    enqueue("talk", {"id": tid, "rel": rel, "vault": str(vault), "project": project, "length": length, "only": only_summary,
+                     "prompt": conversation.prompt(Path(rel).stem[13:] or "Gespräch", day, project, n.section(conversation.TRANSCRIPT), length, names, me, known, only_summary, n.section(conversation.NOTES), places)}, front=True)
+
+
+def talk_places(vault):
+    """Projekte und Ordner, aus denen die KI einen Ablageort vorschlagen kann."""
+    P = sorted((p for p in workplace.projects() if p.get("is_dir") and p.get("group") != "done"), key=lambda p: p["name"].lower())
+    return "\n".join(["- Projekt: %s%s" % (p["name"], " (%s)" % p["kunde"] if p.get("kunde") else "") for p in P[:200]] + ["- Ordner: " + o for o in einsortieren.ordnerliste(vault, P) if not filing.shut(o)])
+
+
+def talk_place(vault, w):
+    """Aus der Antwort der KI: der Ordner im Vault, wenn es ihn gibt."""
+    z = einsortieren.ziel(vault, workplace.projects(), w.get("project"), w.get("folder")) if w.get("project") or w.get("folder") else None
+    if not z:
+        return None
+    p = filing.project_of(workplace.projects(), z["ordner"])
+    folder = p["dir"] + "/Gespräche" if p else z["ordner"]
+    return None if filing.shut(folder) else {"folder": folder, "why": w.get("why") or ""}
+
+
+def talk_ai_done(j, p):
+    res = {"state": "error", "error": "Die KI hat keine lesbare Antwort geliefert. Bitte noch einmal versuchen."}
+    try:
+        if j["status"] == "failed":
+            res["error"] = (j.get("message") or "Die KI hat nicht geantwortet.")[:200]
+        else:
+            found = conversation.parse(Path(j["log"]).read_text(encoding="utf-8", errors="ignore"))
+            vault = Path(p["vault"])
+            if found and found["summary"]:
+                body = found["summary"]
+                conversation.change_note(vault, p["rel"], lambda n: (n.set_section(conversation.SUMMARY, body, ("Aufnahme", conversation.NOTES, conversation.TRANSCRIPT)),
+                                                                    n.set_head("zusammenfassung", p["length"] + " " + conversation.sign_of(body))))
+            if found and not p["only"] and workplace.kern_on(vault):
+                n = conversation.read_note(vault, p["rel"])
+                w = talk_place(vault, found["place"]) if not talk_project(vault, p["rel"], n) else None
+                items = found["items"] + ([("place", w)] if w and w["folder"] != p["rel"].rsplit("/", 1)[0] else [])
+                workplace.kern_read(vault, lambda k: conversation.store(k, p["id"], p["rel"], p["project"], items))
+            if found:
+                res = None
+        try:            # die Antwort enthält Teile des Gesprächs und bleibt nicht im Protokollordner liegen
+            Path(j["log"]).unlink()
+        except OSError:
+            pass
+    except Exception as ex:
+        traceback.print_exc()
+        if isinstance(ex, c.Conflict):
+            res["error"] = str(ex)
+    if res:
+        _talk_ai[p["id"]] = res
+    else:
+        _talk_ai.pop(p["id"], None)
+        push_msg("Gespräch ausgewertet", Path(p["rel"]).stem, "note:" + p["rel"], art="talk")
+    ui_refresh_soon()
+
+
+def talk_state(cfg):
+    """Für die Anzeige auf jeder Seite: Was läuft, was wartet auf eine Antwort?"""
+    vault = str(cfg.get("vault_path") or "")
+    L = [m for m in conversation.all_meta(TALK.root) if m.get("vault") == vault]
+    wait = [{f: m.get(f) for f in ("id", "title", "project", "created", "state", "error")} | {"secs": m.get("seconds") or round(conversation.seconds(TALK.root / m["id"]))}
+            for m in L if m["state"] in ("saved", "interrupted")]
+    return {"rec": TALK.status(), "work": {f: _talk[f] for f in ("id", "step", "share")} | {"queue": len(_talk["queue"])}, "waiting": wait}
+
+
+def talk_view(cfg, req):
+    """Ein Gespräch: über die ID der Aufnahme, solange es noch keine Notiz gibt, sonst über die Notiz."""
+    vault, rel, tid = Path(cfg["vault_path"]), str(req.get("rel") or ""), str(req.get("id") or "")
+    m = conversation.meta_read(talk_dir(tid)) if tid and not rel else None
+    if m and m.get("state") == "ready":
+        rel = m.get("note") or ""
+    if not rel:
+        if not m:
+            raise c.Conflict("Die Tonaufnahme gibt es nicht mehr.")
+        return {"id": tid, "rel": "", "state": m["state"], "title": m["title"], "project": m.get("project", ""), "error": m.get("error", ""), "secs": m.get("seconds") or round(conversation.seconds(TALK.root / tid)),
+                "ai": m.get("ai", True), "day": m["created"][:10], "jot": m.get("notes", ""), "work": talk_state(cfg)}
+    n = conversation.read_note(vault, rel)
+    tid = n.head("aufnahme")
+    if not conversation.ID.fullmatch(tid):
+        raise c.Conflict("In dieser Notiz steht kein aufgenommenes Gespräch.")
+    d = TALK.root / tid
+    m = conversation.meta_read(d) or {}
+    S, sound = conversation.settings(cfg["app"]), conversation.sound(d) if d.is_dir() else None
+    until = dt.date.fromtimestamp(m["ready_at"] + S["keep_days"] * 86400).isoformat() if sound and m.get("ready_at") and S["keep_days"] >= 0 else ""
+    on = workplace.kern_on(vault)
+    sug = workplace.kern_read(vault, lambda k: conversation.rows(k, tid)) if on else []
+    people = [x for x in (re.sub(r"[\"\[\]]", "", y).strip() for y in n.head("kontakte").strip("[]").split(",")) if x]
+    return {"id": tid, "rel": rel, "state": m.get("state") or "ready", "title": Path(rel).stem[13:] or Path(rel).stem, "day": rel.rsplit("/", 1)[-1][:10], "project": talk_project(vault, rel, n), "people": people, "me": (talk_me(cfg) or [""])[0],
+            "turns": n.turns(), "names": n.names(), "summary": n.section(conversation.SUMMARY), "notes": n.section(conversation.NOTES), "length": (n.head("zusammenfassung") or S["length"]).split(" ")[0], "mine": n.summary_mine(),
+            "ai": n.head("ki") != "nein", "consent": n.head("zustimmung"), "sound": bool(sound), "until": until, "words": (d / "worte.json").is_file() and bool(sound), "error": m.get("error", ""),
+            "suggestions": [x for x in sug if x["kind"] != "place"], "place": next(({"id": x["id"]} | x["data"] for x in sug if x["kind"] == "place" and x["status"] == "open"), None), "db": on, "job": _talk_ai.get(tid), "work": talk_state(cfg), "projects": [p["name"] for p in workplace.projects() if p.get("group") != "done"]}
+
+
+def talk_do(cfg, op, req):
+    vault, tid, rel = Path(cfg["vault_path"]), str(req.get("id") or ""), str(req.get("rel") or "")
+    if op == "start":
+        return {"id": talk_start(cfg, req)}
+    if op == "pause":
+        TALK.pause()
+    elif op == "resume":
+        TALK.resume()
+    elif op == "stop":
+        tid = TALK.stop(bool(req.get("discard")))
+        if tid:
+            talk_queue(tid)
+        return {"id": tid}
+    elif op == "state":
+        return talk_state(cfg)
+    elif op == "setup":                 # was das Startfenster braucht
+        ok_, msg = REC.available()
+        S = conversation.settings(cfg["app"])
+        return {"ok": ok_, "error": "" if ok_ else msg, "length": S["length"], "keep_days": S["keep_days"], "separate": S["speakers"], "projects": [p["name"] for p in workplace.projects() if p.get("group") != "done"]}
+    elif op == "jot":                   # eigene Notizen während des Gesprächs, sie ziehen mit dem Transkript in die Gesprächsnotiz um
+        with _talk_jot:
+            d = talk_dir(tid)
+            if (conversation.meta_read(d) or {}).get("state") in ("finishing", "ready"):
+                raise c.Conflict("Das Gespräch ist fertig. Bitte in der Gesprächsnotiz weiterschreiben.")
+            conversation.meta_write(d, notes=re.sub(r"(?m)^#{1,2} ", "### ", str(req.get("text") or "")[:20000]))
+    elif op == "transcribe":
+        talk_queue(tid)
+    elif op == "again":                 # Sprecher neu trennen
+        m = conversation.meta_read(talk_dir(tid)) or {}
+        if not conversation.sound(TALK.root / tid):
+            raise c.Conflict("Die Tonaufnahme ist schon gelöscht, die Sprecher lassen sich nicht mehr neu trennen.")
+        conversation.meta_write(TALK.root / tid, note=rel or m.get("note", ""))
+        talk_queue(tid, max(0, min(12, int(req.get("speakers") or 0))))
+    elif op == "cancel":
+        with _talk_lock:
+            if _talk["id"] == tid:
+                _talk["stop"] = True
+            for x in [x for x in _talk["queue"] if x[0] == tid]:
+                _talk["queue"].remove(x)
+                conversation.meta_write(TALK.root / tid, state="saved")
+    elif op == "drop":                  # nur der Ton, eine Notiz bleibt
+        d = talk_dir(tid)
+        if _talk["id"] == tid or TALK.id == tid:
+            raise c.Conflict("Diese Aufnahme wird gerade benutzt.")
+        conversation.remove(d)
+        log_protocol("Tonaufnahme gelöscht: " + tid)
+    elif op == "rename":
+        only = req.get("line")
+        old, new = str(req.get("old") or ""), str(req.get("new") or "")
+        conversation.change_note(vault, rel, lambda n: n.rename(old, new, only if isinstance(only, int) else None))
+        if not isinstance(only, int) and conversation.NUMBERED.fullmatch(old) and workplace.kern_on(vault):
+            tid = conversation.read_note(vault, rel).head("aufnahme")
+            workplace.kern_read(vault, lambda k: conversation.revise(k, tid, lambda x: conversation.named(x, old, conversation.plain_name(new))))
+    elif op == "list":
+        P = sorted((p for p in workplace.projects() if p.get("is_dir")), key=lambda p: -len(p["dir"]))
+        return {"items": [dict(x, project=next((p["name"] for p in P if x["rel"].startswith(p["dir"] + "/")), "")) for x in conversation.listing(vault)]}
+    elif op == "project":
+        return talk_assign(cfg, vault, rel, str(req.get("project") or ""))
+    elif op == "ai":
+        n = conversation.read_note(vault, rel)
+        if n.summary_mine() and not req.get("sure"):
+            return {"ask": "summary"}
+        talk_ai(cfg, rel, str(req.get("length") or ""), bool(req.get("only")))
+    elif op in ("reject", "reopen"):
+        workplace.kern_read(vault, lambda k: conversation.answer(k, tid, req.get("ids") or [], "rejected" if op == "reject" else "open"))
+    elif op == "edit":
+        workplace.kern_read(vault, lambda k: conversation.edit(k, tid, str(req.get("sid") or ""), req.get("data") if isinstance(req.get("data"), dict) else {}))
+    elif op == "accept":
+        return talk_accept(cfg, vault, tid, rel, [str(x) for x in req.get("ids") or []], bool(req.get("create")))
+    elif op == "ics":
+        return talk_ics(vault, tid, str(req.get("sid") or ""))
+    else:
+        raise c.Conflict("Unbekannte Aktion")
+    return {}
+
+
+_talk_accept = threading.Lock()
+
+
+def talk_assign(cfg, vault, rel, project, folder=""):
+    """Gespräch einem Projekt zuordnen, daraus lösen oder in einen gewählten Ordner legen (folder, dann gilt das Projekt dieses Ordners). Offene Vorschläge gehen mit, übernommene bleiben, wo sie sind."""
+    if folder:
+        folder = filing.check(vault, folder)
+        project = (filing.project_of(workplace.projects(), folder) or {}).get("name") or ""
+    with _talk_accept:
+        n = conversation.read_note(vault, rel)
+        tid = n.head("aufnahme")
+        if not conversation.ID.fullmatch(tid):
+            raise c.Conflict("In dieser Notiz steht kein aufgenommenes Gespräch.")
+        with _talk_lock:
+            if _talk["id"] == tid or any(x[0] == tid for x in _talk["queue"]):
+                raise c.Conflict("Das Gespräch wird gerade verschriftet. Bitte danach zuordnen.")
+        if (_talk_ai.get(tid) or {}).get("state") == "waiting":
+            raise c.Conflict("Die KI liest das Gespräch gerade. Bitte danach zuordnen.")
+        left = conversation.made_from(vault, rel)
+        if any((_oki.get(r) or {}).get("status") in ("wartet", "läuft") for r in [rel] + left) or docs_open(rel):
+            raise c.Conflict("Die KI arbeitet gerade an diesem Gespräch. Bitte danach zuordnen.")
+        was, day = talk_project(vault, rel, n), Path(rel).name[:10]
+        if not c.valid_iso(day):
+            day = c.valid_iso(n.head("date") or n.head("datum")) or dt.date.today().isoformat()
+        new, moved = conversation.assign(vault, rel, project, day, daily_path(vault, dt.date.fromisoformat(day)).relative_to(vault).as_posix(), folder)
+        d = TALK.root / tid
+        if d.is_dir() and conversation.meta_read(d):
+            conversation.meta_write(d, note=new, project=project)
+        if workplace.kern_on(vault):
+            workplace.kern_read(vault, lambda k: conversation.revise(k, tid, lambda x: dict(x, project=project) if (x.get("project") or "") == was else x, new))
+            workplace.kern_read(vault, lambda k: conversation.settle(k, tid, new.rsplit("/", 1)[0]))
+    file_moved(vault, moved)
+    return {"rel": new, "project": project, "left": [r for r in left if r not in moved]}
+
+
+def file_moved(vault, moved):
+    """Nach dem Verschieben: Verweise, Verzeichnis und Verlauf zeigen auf den neuen Ort."""
+    filing.relink(vault, moved, workplace.projects())
+    if workplace.kern_on(vault):
+        for a, b in moved.items():
+            if a != b:
+                workplace.kern_read(vault, lambda k: k.moved(a, b))
+
+    def follow(st):                     # was die KI an der Datei getan hat, bleibt unter dem neuen Ort sichtbar
+        for key in ("office_chat", "office_merk"):
+            for a, b in moved.items():
+                if a != b and a in (st.get(key) or {}):
+                    st[key][b] = st[key].pop(a)
+    state_update(follow)
+    ui_refresh_soon()
+
+
+def file_move(cfg, vault, rel, folder):
+    """Eine Datei in einen anderen Ordner legen. Es gibt sie danach nur dort."""
+    f = office._file(vault, rel)
+    if f.suffix.lower() == ".md" and conversation.ID.fullmatch(conversation.read_note(vault, rel).head("aufnahme")):
+        return talk_assign(cfg, vault, rel, "", folder)
+    if (_oki.get(rel) or {}).get("status") in ("wartet", "läuft") or docs_open(rel):
+        raise c.Conflict("Die KI arbeitet noch an der Datei. Bitte danach verschieben.")
+    why = workplace.kern_read(vault, lambda k: filing.hold(vault, rel, k)) if workplace.kern_on(vault) else filing.hold(vault, rel)
+    if why:
+        raise c.Conflict(why)
+    new = filing.move(vault, rel, folder)
+    if new != rel:
+        file_moved(vault, {rel: new})
+        log_protocol("Verschoben: %s → %s" % (rel, new))
+    return {"rel": new, "project": (filing.project_of(workplace.projects(), new) or {}).get("name") or "", "left": []}
+
+
+def place_guess(vault, req):
+    """Vorschlag, wohin ein neues Dokument kommt. Entsteht es aus einem Gespräch, gilt dessen Projekt oder der Ort, den die KI dafür vorgeschlagen hat."""
+    rel, P = str(req.get("path") or ""), workplace.projects()
+
+    def with_client(g):
+        p = next((p for p in P if g["project"] and p["name"] == g["project"]), {})
+        return dict(g, client=p.get("kunde") or "", pdir=p.get("dir") or "")
+    if rel and not req.get("project") and not filing.project_of(P, rel) and rel.endswith(".md") and (vault / rel).is_file() and workplace.kern_on(vault):
+        tid = conversation.read_note(vault, rel).head("aufnahme")
+        w = next((x["data"] for x in workplace.kern_read(vault, lambda k: conversation.rows(k, tid, "open")) if x["kind"] == "place"), None) if tid else None
+        p = filing.project_of(P, w["folder"]) if w else None
+        if w:
+            return with_client({"dir": p["dir"] + "/Dokumente" if p else w["folder"], "project": p["name"] if p else "", "why": w.get("why") or ""})
+    return with_client(filing.guess(vault, P, str(req.get("text") or "")[:20000], str(req.get("project") or ""), str(req.get("kunde") or ""), rel))
+
+
+def note_made(vault, rel, what):
+    """Verweis in der heutigen Daily Note, beim Projekt der Datei. Die Datei selbst liegt nur an ihrem Ort."""
+    p = filing.project_of(workplace.projects(), rel)
+    line = "- %s: [[%s|%s]]" % (what, rel, Path(rel).name)
+
+    def put(n):
+        n.lines[:] = workplace.daily_eintrag(list(n.lines), p["name"], line, workplace.projekt_datei(p)) if p else einsortieren.unter(list(n.lines), "## Dokumente", [line])
+    conversation.change_note(vault, daily_today()["path"], put)
+
+
+def talk_accept(cfg, vault, tid, rel, ids, create):
+    """Vorschläge übernehmen. Unbekannte Personen legt work/place erst an, wenn der Nutzer das bestätigt."""
+    me, done, failed, lines = talk_me(cfg), [], [], []
+    with _talk_accept:
+        new = workplace.kern_read(vault, lambda k: conversation.unknown_people(k, tid, ids, me))
+        if new and not create:
+            return {"ask": "people", "names": new}
+        kinds = workplace.kern_read(vault, lambda k: {r["id"]: r for r in conversation.rows(k, tid, "open")})
+        need_day = any(i in kinds and kinds[i]["kind"] == "task" and not kinds[i]["data"].get("project") for i in ids)
+        daily = daily_today()["path"] if need_day else ""
+
+        def run(k):
+            if new:
+                with k.lock, k._tx():
+                    personen_anlegen(k, new)
+            for i in ids:
+                try:
+                    kind, target, line = conversation.accept(vault, cfg, k, tid, i, daily, me)
+                    done.append({"id": i, "kind": kind, "target": target})
+                    lines.extend([line] if line else [])
+                except (c.Conflict, K.KernFehler) as ex:
+                    failed.append(str(ex))
+            return {}
+        workplace.kern_write(vault, cfg, run)
+        if lines:
+            conversation.change_note(vault, rel, lambda n: n.set_section(conversation.NOTES, (n.section(conversation.NOTES) + "\n" + "\n".join(lines)).strip(), ("Aufnahme", conversation.TRANSCRIPT)))
+    plan_export_soon(cfg)
+    ui_refresh_soon()
+    return {"done": done, "failed": failed, "people": new}
+
+
+def talk_ics(vault, tid, sid):
+    """Angenommener Termin als Kalenderdatei, das Kalenderprogramm öffnet sie. Kommt er mit dem Kalender zurück, erkennt ihn die Datenbank an Beginn und Titel."""
+    def get(k):
+        r = next((r for r in conversation.rows(k, tid, "accepted") if r["id"] == sid and r["kind"] == "meeting"), None)
+        return r and k.get("termin", r["target"])
+    t = workplace.kern_read(vault, get)
+    if not t or t["geloescht"]:
+        raise c.Conflict("Diesen Termin gibt es nicht mehr.")
+    import tempfile
+    f = Path(tempfile.mkdtemp(prefix="workplace-")) / "Termin.ics"
+    f.write_text(conversation.ics(t["id"], t["titel"], t["beginn"], t["ende"] or "", t["ort"] or ""), encoding="utf-8", newline="")
+    os_open(f)
+    return {}
+
+
+def tick_talk(cfg, _day=[""]):
+    today = dt.date.today().isoformat()
+    if _day[0] != today:
+        _day[0] = today
+        talk_clear(cfg)
 
 
 def daily_path(vault, day):
@@ -8510,7 +9102,7 @@ def settings_view():
         "calendar_set": bool(cfg.get("calendar_html_url")), "calendar_file": cfg.get("calendar_file"),
         "calendar_ics_set": bool(cfg.get("calendar_url")),
         "version": VERSION, "program_dir": str(APP_DIR), "data_dir": str(DATA_DIR),
-        "claude": dict(_claude), "rec_ok": ok, "rec_msg": msg, "autostart": HOOKS["autostart_state"](),
+        "claude": dict(_claude), "rec_ok": ok, "rec_msg": msg, "talks": conversation.settings(cfg["app"]), "autostart": HOOKS["autostart_state"](),
         "hotkeys": HOOKS["hotkeys_state"](), "leser_start": LESER_START, "controlling_form": controlling.form(cfg)}
 
 
@@ -8730,6 +9322,11 @@ def settings_save(req):
                 v = controlling.clean(dict((A.get(k) or {}), **(v if isinstance(v, dict) else {})))
             except (ValueError, TypeError) as ex:
                 raise c.Conflict(str(ex))
+        elif k == "talks":
+            try:
+                v = conversation.clean_settings(dict((A.get(k) or {}), **(v if isinstance(v, dict) else {})))
+            except (ValueError, TypeError):
+                raise c.Conflict("Unbekannte Einstellung für Gespräche")
         elif k == "invoice_format":
             try:
                 v = invoices.check_format(v)
@@ -9020,7 +9617,7 @@ class Handler(c.Handler):
                 if re.fullmatch(r"[a-z0-9_-]+\.js", name) and f.exists():
                     return self.send(200, f.read_bytes(), "application/javascript; charset=utf-8")
                 return self.send(404, json.dumps({"error": "nicht gefunden"}))
-            if path in ("/topics.js", "/vault-import.js", "/contacts-import.js", "/zeitreise.js", "/spiel.js", "/landmarks.js", "/game-objects.js", "/goal-view.js"):   # Zeitreise mit Projektweg und das Spiel darin, erst beim ersten Öffnen geladen
+            if path in ("/topics.js", "/vault-import.js", "/contacts-import.js", "/conversation.js", "/zeitreise.js", "/spiel.js", "/landmarks.js", "/game-objects.js", "/goal-view.js"):   # Zeitreise mit Projektweg und das Spiel darin, erst beim ersten Öffnen geladen
                 return self.send(200, (c.WEB_DIR / path[1:]).read_bytes(), "application/javascript; charset=utf-8")
             if path in ("/fields.json", "/places.json"):   # Themenkatalog und Orte, erst bei Bedarf geladen
                 return self.send(200, (c.WEB_DIR / path[1:]).read_bytes(), "application/json; charset=utf-8")
@@ -9049,7 +9646,7 @@ class Handler(c.Handler):
                 page = lang_page("project-window.html" if path == "/project" else "project-picture.html").decode("utf-8").replace("<html ", '<html data-theme="%s"%s ' % (
                     re.sub(r"[^a-z]", "", str(A_.get("theme") or "klassisch")), " data-dark" if A_.get("theme_dark") else ""), 1)
                 return self.send(200, page.encode("utf-8"), "text/html; charset=utf-8")
-            if path in ("/project-window.js", "/project-window.css", "/project-board.js", "/project-desk.js", "/project-actions.js", "/project-desk.css", "/contracts.js", "/reporting.js", "/billing.js", "/project-picture.js", "/project-picture.css"):
+            if path in ("/project-window.js", "/project-window.css", "/project-board.js", "/project-desk.js", "/project-actions.js", "/templates.js", "/folders.js", "/document-order.js", "/project-desk.css", "/contracts.js", "/reporting.js", "/billing.js", "/project-picture.js", "/project-picture.css"):
                 return self.send(200, (c.WEB_DIR / path[1:]).read_bytes(), ("text/css" if path.endswith("css") else "application/javascript") + "; charset=utf-8")
             if path == "/contract-name.js":
                 return self.send(200, ("window.CONTRACT_NAME = %s; window.STATES = %s; window.PAUSED = %s;" % tuple(json.dumps(x, ensure_ascii=False) for x in (contracts.PAGE_NAMES_EN if ui_lang() == "en" else contracts.PAGE_NAMES, project_status.STATES, project_status.PAUSED))).encode("utf-8"), "application/javascript; charset=utf-8")
@@ -9068,6 +9665,8 @@ class Handler(c.Handler):
                 return self.send(200, json.dumps(float_data(), ensure_ascii=False))
             if path == "/api/status":
                 return self.send(200, json.dumps(ampel(), ensure_ascii=False))
+            if path == "/api/v2/talk/sound":
+                return self.talk_sound(q)
             if path == "/api/rec":
                 return self.send(200, json.dumps(REC.status(), ensure_ascii=False))
             if path == "/api/settings":
@@ -9118,6 +9717,40 @@ class Handler(c.Handler):
             return self.send(500, json.dumps({"error": str(ex)}, ensure_ascii=False))
         return super().do_GET()
 
+    def talk_sound(self, q):
+        """Ton eines Gesprächs. Mit Bereichen (Range), damit die Seite zu einer Stelle springen kann."""
+        if (q.get("t") or [""])[0] != FILE_TOKEN:
+            return self.send(403, json.dumps({"error": "nicht erlaubt"}))
+        try:
+            f = conversation.sound(talk_dir((q.get("id") or [""])[0]))
+        except c.Conflict:
+            f = None
+        if not f:
+            return self.send(404, json.dumps({"error": "nicht gefunden"}))
+        size = f.stat().st_size
+        m = re.fullmatch(r"bytes=(\d+)-(\d*)", (self.headers.get("Range") or "").strip())
+        a, b = (int(m.group(1)), min(size - 1, int(m.group(2) or size))) if m else (0, size - 1)
+        if a > b:
+            return self.send(416, "{}")
+        b = min(b, a + 4 * 1024 * 1024 - 1) if m else b
+        self.send_response(206 if m else 200)
+        self.send_header("Content-Type", "audio/mpeg" if f.suffix == ".mp3" else "audio/wav")
+        self.send_header("Accept-Ranges", "bytes")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Content-Length", str(b - a + 1))
+        if m:
+            self.send_header("Content-Range", "bytes %d-%d/%d" % (a, b, size))
+        self.end_headers()
+        with open(f, "rb") as fh:
+            fh.seek(a)
+            left = b - a + 1
+            while left > 0:
+                x = fh.read(min(left, 1 << 18))
+                if not x:
+                    break
+                self.wfile.write(x)
+                left -= len(x)
+
     def do_POST(self):
         origin = self.headers.get("Origin", "")
         if not self.host_ok() or self.headers.get("X-Cockpit") != "1" or \
@@ -9161,6 +9794,9 @@ class Handler(c.Handler):
                     rel = (base / rel).relative_to(Path(cfg0["vault_path"])).as_posix()
                 ui_refresh_soon()
                 return self.send(200, json.dumps({"ok": True, "rel": rel}, ensure_ascii=False))
+            if path == "/api/v2/talk/import":
+                head = json.loads(urllib.parse.unquote(self.headers.get("X-Talk", "") or "{}"))
+                return self.send(200, json.dumps({"ok": True, "id": talk_import(load_cfg(), head if isinstance(head, dict) else {}, urllib.parse.unquote(self.headers.get("X-Rel", "")), body)}, ensure_ascii=False))
             try:
                 req = json.loads(body.decode("utf-8") or "{}")
             except ValueError:
@@ -9171,6 +9807,10 @@ class Handler(c.Handler):
             vault = Path(cfg["vault_path"])
             today = dt.date.today()
             ok = lambda extra=None: self.send(200, json.dumps(dict({"ok": True}, **(extra or {})), ensure_ascii=False))
+            if path == "/api/v2/talk/view":
+                return ok(talk_view(cfg, req))
+            if path.startswith("/api/v2/talk/"):
+                return ok(talk_do(cfg, path.rsplit("/", 1)[-1], req))
             if path == "/api/todo":
                 return ok(task_act(cfg, [req], str(req.get("target") or "")))
             if path == "/api/todo/undo":        # „Rückgängig“ nach einem Knopf an einer Aufgabe
@@ -9643,8 +10283,18 @@ class Handler(c.Handler):
                 return ok({"text": office.stelle(pdf, int(req.get("seite") or 0), float(req.get("x") or 0), float(req.get("y") or 0))})
             if path == "/api/v2/office/uebersetzen":
                 return ok(office_uebersetzen(vault, cfg, str(req.get("path") or ""), str(req.get("sprache") or "en")))
-            if path == "/api/v2/office/umwandeln":
-                return ok(office_umwandeln(vault, cfg, str(req.get("path") or ""), str(req.get("ziel") or ""), req.get("quellen") or []))
+            if path == "/api/v2/office/move":
+                return ok(file_move(cfg, vault, str(req.get("path") or ""), str(req.get("dir") or "")))
+            if path == "/api/v2/place/level":
+                return ok(filing.level(vault, str(req.get("dir") or ""), bool(req.get("files"))))
+            if path == "/api/v2/place/guess":
+                return ok(place_guess(vault, req))
+            if path == "/api/v2/office/versions":
+                return ok(file_versions.versions(vault, cfg, str(req.get("path") or "")))
+            if path == "/api/v2/office/version":
+                return ok({"text": file_versions.text(vault, cfg, str(req.get("path") or ""), str(req.get("id") or ""))})
+            if path == "/api/v2/office/back":
+                return ok(file_back(vault, cfg, str(req.get("path") or ""), str(req.get("id") or "")))
             if path == "/api/v2/office/merk":
                 office._file(vault, str(req.get("path") or ""))
                 return ok({"merk": office_merk(str(req.get("path") or ""), req.get("nr") or 0, req.get("text"))})
@@ -9856,7 +10506,7 @@ class Handler(c.Handler):
                 act = req.get("action")
                 if act in ("doc_window", "doc_window_close"):
                     rel = str(req.get("arg") or "")
-                    if act == "doc_window":
+                    if act == "doc_window" and not re.fullmatch(r"gespraech:g-\d{8}-\d{6}", rel):     # Gespräch, das noch keine Notiz hat
                         office._file(vault, rel)          # nur Dateien im Vault
                     return ok({"opened": bool(HOOKS[act](rel))})
                 if act == "project_window":
@@ -9914,6 +10564,7 @@ def start_server():
     port = int(cfg["port"])
     srv = ThreadingHTTPServer(("127.0.0.1", port), Handler)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
+    conversation.recover(TALK.root)
     threading.Thread(target=scheduler, daemon=True).start()
     threading.Thread(target=uw_loop, daemon=True).start()
     threading.Thread(target=vault_watch, daemon=True).start()
