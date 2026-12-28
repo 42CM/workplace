@@ -34,12 +34,38 @@ work/place ist kostenlos und wird ohne Gewähr bereitgestellt. Es gibt keinen Su
 
 Erklär der KI mit ein paar Sätzen, worum es in einem Termin geht. Danach entstehen Briefing, Präsentation oder Textdokument in der passenden Vorlage.
 
-- **Termin vorbereiten:** „Vorbereitung erstellen“ öffnet ein Fenster. Du sprichst ein, worum es geht und was du brauchst. work/place erkennt Ergebnis, Projekt, Vorlage und Umfang, du kannst alles ändern.
+- **Termin vorbereiten:** „Vorbereitung erstellen“ öffnet das Fenster „Dokument erstellen“, ergänzt um Termin, Projekt und Briefing. Du sprichst ein, worum es geht. work/place erkennt Format, Projekt, Vorlage, Umfang und Speicherort, du kannst alles ändern.
 - **Dein Text bleibt am Termin:** Er steht dort als Hinweis und fließt auch in spätere Fassungen ein.
-- **Vorlagen hochladen:** Den Knopf „+ Vorlage“ gibt es jetzt beim Kunden, bei der Organisation, im Projekt unter Dokumente und beim Vorbereiten eines Termins. Alle Knöpfe legen in denselben Ordner der Organisation.
+- **Vorlagen hochladen:** Den Knopf „+ Vorlage“ gibt es jetzt beim Kunden, bei der Organisation, im Projekt unter Dokumente und beim Erstellen eines Dokuments. Alle Knöpfe legen in denselben Ordner der Organisation.
 - **Ordner „Vorlagen“ im Projekt:** Unter Dokumente siehst du die Vorlagen des Kunden. Es sind dieselben Dateien wie beim Kunden, keine Kopien.
 - **Dokument erstellen:** Wählst du einen Kunden, zeigt die Seite seine Vorlagen und den Ordner dazu. Fehlt eine, lädst du sie dort hoch. Jeder Kundenordner bekommt dafür einen festen Ordner „Vorlagen“.
 - **Behoben:** Vorlagen eines Kunden wurden nicht gefunden, wenn sein Ordner anders hieß als die Organisation. „Vorbereitung erstellen“ tat bei Terminen, die mehr als zwei Wochen entfernt sind, nichts.
+
+## Neu in 2.16.2
+
+Ein Fenster für jedes Dokument, ein klarer Speicherort und alle Ordner im Editor.
+
+- **Dokument erstellen, überall gleich:** Aus Projekt, Aufgabe, Editor und Gespräch öffnet sich dasselbe Fenster, mit Einsprechen, Format, Umfang, Vorlage und Wissen.
+- **Speichern in:** work/place schlägt den Ordner vor und sagt, warum. Mit „Anderer Ort …“ wählst du jeden anderen Ordner im Vault.
+- **Alle Ordner im Editor:** Links wechselst du zwischen dem Projekt und dem ganzen Vault. Dateien verschiebst du mit „Verschieben …“ oder durch Ziehen.
+- **Ort für Gespräche:** Gehört ein Gespräch noch zu keinem Projekt, schlägt die KI nach dem Inhalt einen Ort vor. Verschoben wird erst, wenn du zustimmst.
+- **Eine Datei, ein Ort:** Jede Datei liegt genau einmal. Die Daily Note bekommt einen Verweis auf jedes Gespräch, jede Übersetzung und jedes erstellte Dokument, und der Verweis zieht beim Verschieben mit.
+- **Schutz für Gespräche ohne KI:** Die Sperre gilt jetzt in jedem Ordner, auch nach dem Verschieben.
+
+## Neu in 2.16.1
+
+Gespräche aufnehmen nach der ersten Probe überarbeitet: Die App bleibt bedienbar, Stimmen lassen sich anhören, und du siehst, wo das Gespräch liegt.
+
+- **Kein Stillstand mehr:** Die Sprechertrennung rechnet jetzt neben der App. Vorher ließ sich work/place währenddessen nicht bedienen, bei langen Gesprächen eine Minute oder länger.
+- **Stimmen anhören:** Der Knopf am Sprecher spielt einen Beitrag dieser Stimme und hört danach auf. Für bis zu zwölf Stimmen gibt es eigene Farben.
+- **Gespeichert, und wo:** Oben im Gespräch stehen Ordner und Projekt. Wählst du ein anderes Projekt, zieht die Notiz mit den offenen Vorschlägen dorthin um.
+- **Vorschläge erklärt:** Rechts steht, woher sie kommen und was beim Übernehmen daraus wird. Bekommt ein Sprecher seinen Namen, steht er auch in Zusammenfassung und Vorschlägen.
+- **Oben rechts:** „Einsprechen“ und „Gespräch aufnehmen“ stehen immer dort, auch auf „Heute“. Ein Gespräch mit mehreren zeigt überall dasselbe Zeichen mit mindestens zwei Personen.
+- **Zurück, auch mehrere Schritte:** Im Editor zeigt „Zurück“ alle früheren Stände einer Datei, ob du sie geändert hast oder die KI. Du liest einen Stand und stellst ihn wieder her, der jetzige bleibt erhalten.
+- **Übersetzung daneben:** „Übersetze ins Englische“ legt eine eigene Datei an. Der deutsche Text bleibt, wie er ist.
+- **Ort im Editor:** Links steht, in welchem Ordner die Datei liegt, und darunter alles, was dazugehört, auch ohne Projekt. „Alle Gespräche“ unter „Daily Notes“ listet jedes Gespräch.
+- **Präsentation mit Vorlage:** Vor dem Erstellen wählst du die Vorlage. Solange die Datei entsteht, steht das links im Editor, danach der richtige Ort.
+- **Lücken finden:** Die KI prüft bei Notizen nur noch den Inhalt, keine Eigenschaften, Tags oder Ordner.
 
 ## Neu in 2.16.0
 

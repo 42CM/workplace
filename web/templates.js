@@ -39,7 +39,7 @@ const tplCount = org => ((tplOf(org) || {}).files || []).length;
 /* Box for a page. cls and tag heading fit it to the page around it. */
 const tplBoxHTML = (org, cls, h) => `<section class="${cls}" ${tplDrop(org)}><${h}>${ic("doc")}Vorlagen<small>${tplCount(org)}</small><span class="tplbtns">${tplUpBtn(org)}${tplDirBtn(org)}</span></${h}>${tplListHTML(org)}</section>`;
 /* After an upload: every place that shows templates reads them again */
-function tplChanged(){ TPLC = {}; WK.info = null; if(PAGE === "werk" && WK.kunde) WK.want = "kunde"; if(PAGE === "einstellungen"){ TPLS = null; R.einstellungen() } else tplRedraw(); if($("#mpG")) mpLoad() }
+function tplChanged(){ TPLC = {}; WK.info = null; if(PAGE === "werk" && WK.kunde) WK.want = "kunde"; if(PAGE === "einstellungen"){ TPLS = null; R.einstellungen() } else tplRedraw(); if($("#aufT")){ AUF.info = null; AUF.key = ""; aufRender(); aufLoad() } }
 const TPLACT = {
  tplDir: async a => { try { const r = await API("/api/v2/wp/act", {op: "open_tpl", org: a || ""}); toast(r.opened ? "Vorlagenordner geöffnet." : "Ordner: " + r.abs); if(TPLS && !TPLS.own.exists) tplLoad() } catch(e){ fail(e) } },
  tplUp: a => { const i = document.createElement("input"); i.type = "file"; i.multiple = true; i.accept = ".potx,.pptx,.dotx,.docx,.dotm,.md,.png,.jpg,.svg"; const [kind, dir, label] = JSON.parse(a); i.onchange = () => dropUpload([...i.files].map(f => [f.name, f]), dir, label, kind); i.click() }

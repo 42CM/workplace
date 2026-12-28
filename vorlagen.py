@@ -272,7 +272,7 @@ def build_prompt(vault: Path, cfg, req, kontext=""):
     kunde, proj = (req.get("kunde") or "").strip(), (req.get("project") or "").strip()
     title = safe_name(req.get("title") or label)
     today = dt.date.today()
-    od = out_dir(vault, kunde, req.get("project_dir") or "")
+    od = req.get("place") or out_dir(vault, kunde, req.get("project_dir") or "")
     fname = "%s_%s.%s" % (today.strftime("%y-%m-%d"), title, ext)
     n = 2
     belegt = set(req.get("belegt") or [])  # Namen, die wartende Aufträge schon bekommen haben
@@ -311,6 +311,8 @@ def build_prompt(vault: Path, cfg, req, kontext=""):
     L += ["", "## Quellen aus dem Vault", "Lies diese Dateien, bevor du schreibst. Nutze nur Inhalte daraus und aus meiner Anweisung. Erfinde keine Zahlen, Namen oder Zusagen; markiere Lücken sichtbar als [offen: …]."]
     for p in req.get("sources") or []:
         L.append("- `%s`" % p)
+    if any(str(p).endswith(".md") for p in req.get("sources") or []):
+        L.append("Bei Notizen zählt nur der Inhalt. Frontmatter, Tags, Dateiname und Ordner gehören nicht ins Dokument.")
     if req.get("plan_facts"):
         L += ["", "## Stand aus dem Projektmanagement (%s)" % today.strftime("%d.%m.%Y"),
               "Diese Angaben kommen aus der Datenbank und gelten, wenn eine Notiz etwas anderes sagt. Nenne Zahlen, Termine und Messwerte genau so und nur, wenn sie zum Auftrag passen. "

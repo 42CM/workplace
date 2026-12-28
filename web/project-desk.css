@@ -20,7 +20,7 @@
 @container wpm (max-width:1160px){.acts{gap:6px}.acts button{padding:0 9px;font-size:13px}.acts .actrec{padding:0 12px 0 10px}}
 @container wpm (max-width:960px){.wph2a .wpkd{display:none}.wptabs button{padding:9px 10px 7px}}
 @container wpm (max-width:1240px){.acts .undo span{display:none}}
-@container wpm (max-width:1160px){.acts .actb:not(.ai,.undo)>:is(svg,img){display:none}}
+@container wpm (max-width:1160px){.acts .actb:not(.ai,.group,.undo)>:is(svg,img){display:none}}
 @container wpm (max-width:1020px){.acts{flex-wrap:wrap}}
 /* Alle Projekte */
 .wpallp{height:100%;overflow:auto;box-sizing:border-box;padding:4px 2px 24px}.wpallp h2{font:650 14.5px/1.4 "Inter","Segoe UI",system-ui;margin:16px 0 8px;display:flex;align-items:center;gap:8px}.wpallp h2 em{font-style:normal;font-weight:400;color:var(--mut)}.wpallp h2 .wpfd{all:unset;cursor:pointer;display:flex;gap:6px;align-items:center}

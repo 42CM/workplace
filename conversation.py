@@ -29,6 +29,7 @@ import wave
 from pathlib import Path
 
 import cockpit as c
+import einsortieren
 import project_plan
 import tasks
 import tasks_note
@@ -39,10 +40,12 @@ KEEP = (0, 7, 30, 90, -1)           # days the sound stays after the transcript 
 LENGTHS = {"short": ("kurz", "höchstens fünf Sätze, nur das Ergebnis"), "medium": ("mittel", "je Thema ein kurzer Absatz oder Stichpunkte, zusammen höchstens 300 Wörter"),
            "long": ("ausführlich", "je Thema eine Zwischenüberschrift (###) mit Verlauf, Argumenten und Ergebnis, zusammen höchstens 900 Wörter")}
 MARK = "GESPRAECH:"
+LINKED = "Aufnahme mit Transkript: "      # the line in the daily note
 TOOLS = ("--allowedTools", "", "--disallowedTools", "Write,Edit,NotebookEdit,Bash,Task,WebSearch,WebFetch,Read,Glob,Grep")
 ID = re.compile(r"g-\d{8}-\d{6}")
 SPEAKER = "Sprecher"
 TURN = re.compile(r"^\*\*(.{1,80}?)\*\* \((?:(\d+):)?(\d{1,2}):(\d{2})\): ?(.*)$")
+NUMBERED = re.compile(SPEAKER + r" \d+")
 SUMMARY, NOTES, TRANSCRIPT = "Zusammenfassung", "Notizen", "Transkript"
 
 GH = "https://github.com/k2-fsa/sherpa-onnx/releases/download/"
@@ -393,17 +396,19 @@ def sherpa_missing():
     return importlib.util.find_spec("sherpa_onnx") is None
 
 
+def python_exe():
+    exe = Path(sys.executable)
+    return exe.with_name("python.exe") if exe.name.lower() == "pythonw.exe" else exe
+
+
 def install_sherpa():
     """The program part for telling speakers apart, once, into work/place's own Python environment. It is loaded on demand, because an update
     from an older version does not run the installer. A computer without a fitting build goes on without it."""
     if not sherpa_missing():
         return
     import importlib
-    exe = Path(sys.executable)
-    if exe.name.lower() == "pythonw.exe":
-        exe = exe.with_name("python.exe")
     try:
-        r = subprocess.run([str(exe), "-m", "pip", "install", "-q", "--disable-pip-version-check", "--only-binary", ":all:"] + SHERPA, capture_output=True, text=True, errors="replace", timeout=900,
+        r = subprocess.run([str(python_exe()), "-m", "pip", "install", "-q", "--disable-pip-version-check", "--only-binary", ":all:"] + SHERPA, capture_output=True, text=True, errors="replace", timeout=900,
                            creationflags=0x08000000 if os.name == "nt" else 0)
     except (OSError, subprocess.SubprocessError) as ex:
         raise c.Conflict("Der Baustein für die Sprechertrennung ließ sich nicht laden: %s" % str(ex)[:120])
@@ -497,47 +502,71 @@ def whisper_words(x, model, lang, hint, step, stop):
     return out
 
 
+def worker(job, x, step, stop, **q):
+    """Run speech_worker.py and hand over its answer. In a process of its own, because the library blocks every page of the app while it calculates."""
+    import numpy as np
+    pcm = (np.clip(x, -1, 32767 / 32768) * 32768).round().astype("<i2").tobytes()
+    with tempfile.TemporaryFile() as log:
+        p = subprocess.Popen([str(python_exe()), str(Path(__file__).with_name("speech_worker.py"))], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=log,
+                             creationflags=0x08000000 | 0x00004000 if os.name == "nt" else 0)          # no window, below normal priority
+        lines = queue.Queue()
+
+        def read():
+            for line in p.stdout:
+                lines.put(line)
+            lines.put(None)
+        reader = threading.Thread(target=read, daemon=True)
+        reader.start()
+        try:
+            try:
+                p.stdin.write(json.dumps(dict(q, job=job, threads=threads(), samples=len(pcm) // 2)).encode("ascii") + b"\n")
+                p.stdin.write(pcm)
+                p.stdin.flush()
+            except OSError:
+                pass                                # it ended early, the reason follows below
+            while True:
+                if stop():
+                    raise Cancelled()
+                try:
+                    line = lines.get(timeout=0.3)
+                except queue.Empty:
+                    continue
+                if line is None:
+                    break
+                if line[:1] != b"@":
+                    continue
+                r = json.loads(line[1:])
+                if "result" in r:
+                    return [tuple(v) for v in r["result"]]
+                if "error" in r:
+                    break
+                step(r["share"])
+            p.wait(10)
+            log.seek(0)
+            print("speech_worker", p.returncode, log.read()[-1500:].decode("utf-8", "replace"))
+            raise c.Conflict("Die Berechnung ist abgebrochen.")
+        finally:
+            p.kill()
+            p.wait()
+            reader.join(5)
+            for f in (p.stdin, p.stdout):
+                try:
+                    f.close()
+                except OSError:
+                    pass
+
+
 def parakeet_words(x, models, step, stop):
-    import sherpa_onnx
     d = models / MODELS["parakeet"][3]
-    r = sherpa_onnx.OfflineRecognizer.from_transducer(encoder=str(d / "encoder.int8.onnx"), decoder=str(d / "decoder.int8.onnx"), joiner=str(d / "joiner.int8.onnx"),
-                                                      tokens=str(d / "tokens.txt"), num_threads=threads(), model_type="nemo_transducer")
-    out, C = [], cuts(x, 22, 4)
-    for a, b in zip(C, C[1:]):
-        if stop():
-            raise Cancelled()
-        s = r.create_stream()
-        s.accept_waveform(RATE, x[a:b])
-        r.decode_stream(s)
-        words, t0 = [], a / RATE
-        for tok, t in zip(s.result.tokens, s.result.timestamps):
-            if tok.startswith((" ", "▁")) or not words:
-                words.append([t0 + t, t0 + t + 0.2, tok.strip(" ▁")])
-            else:
-                words[-1][1:] = [t0 + t + 0.1, words[-1][2] + tok]
-        out += [tuple(w) for w in words if w[2]]
-        step(b / len(x))
-    return out
+    return worker("parakeet", x, step, stop, cuts=[int(n) for n in cuts(x, 22, 4)],
+                  paths={"encoder": str(d / "encoder.int8.onnx"), "decoder": str(d / "decoder.int8.onnx"), "joiner": str(d / "joiner.int8.onnx"), "tokens": str(d / "tokens.txt")})
 
 
 # ------------------------------------------------------------------ speakers
 def speakers(x, models, count=0, step=lambda share: None, stop=lambda: False):
     """[(from, to, number)] without any memory of a voice. count: how many people talk, 0 = find out."""
-    import sherpa_onnx as so
-    cfg = so.OfflineSpeakerDiarizationConfig(
-        segmentation=so.OfflineSpeakerSegmentationModelConfig(pyannote=so.OfflineSpeakerSegmentationPyannoteModelConfig(model=str(models / MODELS["segmentation"][3] / "model.onnx")), num_threads=threads()),
-        embedding=so.SpeakerEmbeddingExtractorConfig(model=str(models / MODELS["voices"][3]), num_threads=threads()),
-        clustering=so.FastClusteringConfig(num_clusters=count or -1, threshold=SAME_VOICE), min_duration_on=0.3, min_duration_off=0.5)
-    if not cfg.validate():
-        raise c.Conflict("Die Modelle für die Sprechertrennung sind unvollständig.")
-
-    def progress(done, total):
-        step(done / max(1, total))
-        return 0
-    r = so.OfflineSpeakerDiarization(cfg).process(x, callback=progress).sort_by_start_time()
-    if stop():
-        raise Cancelled()
-    return [(s.start, s.end, s.speaker) for s in r]
+    return worker("speakers", x, step, stop, count=count, same_voice=SAME_VOICE,
+                  paths={"segmentation": str(models / MODELS["segmentation"][3] / "model.onnx"), "voices": str(models / MODELS["voices"][3])})
 
 
 def turns(words, segs):
@@ -674,11 +703,28 @@ class Note:
             raise c.Conflict("Diese Stelle gibt es nicht mehr. Bitte neu laden.")
         for t in hit:
             self.lines[t["line"]] = turn_line(new, t["at"], t["text"])
+        if only is None and NUMBERED.fullmatch(old):        # „laut Sprecher 4“ in the summary and the notes means the same person
+            mine = self.summary_mine()
+            for name in (SUMMARY, NOTES):
+                body = self.section(name)
+                if body and named(body, old, new) != body:
+                    self.set_section(name, named(body, old, new))
+            if self.section(SUMMARY) and not mine:
+                self.set_head("zusammenfassung", self.head("zusammenfassung").split(" ")[0] + " " + sign_of(self.section(SUMMARY)))
 
     def summary_mine(self):
         """Has somebody changed the summary by hand?"""
         body, sign = self.section(SUMMARY), (self.head("zusammenfassung") or " ").split(" ")[-1]
         return bool(body) and sign != sign_of(body)
+
+
+def named(x, old, new):
+    """Replace „Sprecher 4“ in a text or in the values of a suggestion, but not in „Sprecher 41“."""
+    if isinstance(x, str):
+        return re.sub(r"\b%s\b" % re.escape(old), lambda _: new, x)
+    if isinstance(x, list):
+        return [named(y, old, new) for y in x]
+    return {k: named(v, old, new) for k, v in x.items()} if isinstance(x, dict) else x
 
 
 def sign_of(body):
@@ -755,15 +801,103 @@ def write_note(vault, m, T, secs, separated):
     return p.relative_to(vault).as_posix()
 
 
+MADE_FROM = re.compile(r"(?: \((?:[A-Z]{2}|Präsentation|Text)(?: \d+)?\)(?: \d+)?)+$")
+
+
+def made_from(vault, rel):
+    """Files made from a conversation (translation, presentation), next to it. work/place gives them the name of the note with an addition in brackets."""
+    f = vault / rel
+    return sorted(p.relative_to(vault).as_posix() for p in f.parent.iterdir() if p.is_file() and p.name.startswith(f.stem + " (") and MADE_FROM.fullmatch(p.stem[len(f.stem):]))
+
+
+_heads, _heads_lock = {}, threading.Lock()
+
+
+def recorded(vault):
+    """[(path in the vault, may the AI read it)] of all recorded conversations, wherever they lie. Only the first lines of new and changed notes are read."""
+    with _heads_lock:
+        old, now = _heads.get(str(vault), {}), {}
+        for base, dirs, files in os.walk(vault):
+            dirs[:] = [d for d in dirs if not d.startswith(".") and d != "node_modules"]
+            for name in files:
+                if not name.endswith(".md"):
+                    continue
+                f = Path(base) / name
+                try:
+                    st = f.stat()
+                    key = (st.st_mtime_ns, st.st_size)
+                    was = old.get(str(f))
+                    if not was or was[0] != key:
+                        with open(f, encoding="utf-8-sig", errors="ignore") as fh:
+                            t = fh.read(1500)
+                        head = t.split("\n---", 1)[0] if t.startswith("---") else ""
+                        was = (key, bool(re.search(r"(?m)^aufnahme: g-", head)), bool(re.search(r"(?m)^ki: nein\s*$", head)) and "\naufnahme:" in head)
+                    now[str(f)] = was
+                except OSError:
+                    continue
+        _heads[str(vault)] = now
+        return [(Path(f).relative_to(vault).as_posix(), not closed) for f, (_, talk, closed) in now.items() if talk or closed]
+
+
+def listing(vault):
+    """All recorded conversations: [{rel, day, title}], the newest first. Copies in the bin do not count."""
+    out = [{"rel": r, "day": Path(r).name[:10], "title": Path(r).stem[13:] or Path(r).stem} for r, _ in recorded(vault) if not in_bin(r)]
+    return sorted(out, key=lambda x: (x["day"], x["rel"]), reverse=True)
+
+
+def in_bin(rel):
+    return "Papierkorb" in rel.split("/")[:-1]
+
+
+def assign(vault, rel, project, day, daily, folder=""):
+    """Put a conversation into another project, or into none: the file moves to its folder „Gespräche“ or to the one given (folder), the line with the project follows, and so
+    does the link in the daily note (daily: its path, or None). Translations and presentations made from it go along. Returns (new path, {old: new})."""
+    old = c.safe_path(vault, rel)
+    if not old.is_file():
+        raise c.Conflict("Die Gesprächsnotiz gibt es nicht mehr.")
+    d, _, link = place(vault, project, day, "")
+    if folder:
+        d = vault / folder
+    more = made_from(vault, rel)
+    with c._write_lock:
+        new = old if d.resolve() == old.parent.resolve() else einsortieren.verschieben(old, d)
+    to = new.resolve().relative_to(vault.resolve()).as_posix()
+    moved = {rel: to}
+    for r in more if to != rel else ():
+        try:
+            with c._write_lock:
+                moved[r] = einsortieren.verschieben(vault / r, new.parent, new.stem + Path(r).name[len(old.stem):]).resolve().relative_to(vault.resolve()).as_posix()
+        except c.Conflict as ex:                    # open in another program: it stays where it is
+            print("made_from:", ex)
+
+    def line(n):
+        stop = next((i for i, l in enumerate(n.lines) if l.startswith("## ")), len(n.lines))
+        i = next((i for i in range(stop) if n.lines[i].startswith("Projekt: [[")), None)
+        if i is not None:
+            n.lines[i:i + 1] = [link] if link else []
+        elif link:
+            while stop and not n.lines[stop - 1].strip():
+                stop -= 1
+            n.lines[stop:stop] = [link]
+    change_note(vault, to, line)
+    if daily and (vault / daily).is_file():
+        def follow(n):
+            i = next((i for i, l in enumerate(n.lines) if l.startswith(LINKED) and "[[%s|" % rel[:-3] in l), None)
+            if i is None:
+                return
+            n.lines[i] = n.lines[i].replace("[[%s|%s]]" % (rel[:-3], Path(rel).stem), "[[%s|%s]]" % (to[:-3], new.stem)).replace("[[%s|" % rel[:-3], "[[%s|" % to[:-3])
+            j = next((j for j in range(i + 1, min(i + 3, len(n.lines))) if n.lines[j].strip()), None)
+            if j is not None and n.lines[j].startswith("Projekt: [["):
+                n.lines[j:j + 1] = [link] if link else []
+            elif link:
+                n.lines[i + 1:i + 1] = ["", link]
+        change_note(vault, daily, follow)
+    return to, moved
+
+
 def closed_to_ai(vault):
     """Notes that say „ki: nein“. Every order for the AI gets them as files it may not open."""
-    out = []
-    dirs = [vault / "Gespräche"] + [d for d in (vault / c.PATHS["projects"]).rglob("Gespräche") if d.is_dir()] if (vault / c.PATHS["projects"]).is_dir() else [vault / "Gespräche"]
-    for d in dirs:
-        for f in d.glob("*.md") if d.is_dir() else []:
-            if is_closed(f):
-                out.append(f.relative_to(vault).as_posix())
-    return out
+    return [r for r, may in recorded(vault) if not may]
 
 
 def is_closed(f):
@@ -780,10 +914,13 @@ def is_closed(f):
 SHAPE = """{"summary": "Zusammenfassung als Markdown",
  "tasks": [{"text": "Aufgabe als kurzer Satz", "due": "JJJJ-MM-TT", "person": "wer sie übernimmt", "at": "0:12"}],
  "meetings": [{"title": "…", "date": "JJJJ-MM-TT", "start": "HH:MM", "end": "HH:MM", "place": "…", "people": ["…"], "at": "0:12"}],
- "notes": [{"kind": "decision, question, risk oder note", "text": "…", "at": "0:12"}]}"""
+ "notes": [{"kind": "decision, question, risk oder note", "text": "…", "at": "0:12"}]%s}"""
+SHAPE_PLACE = """,
+ "place": {"project": "Name des Projekts oder leer", "folder": "sonst ein Ordner aus der Liste", "why": "ein kurzer Satz"}"""
 
 
-def prompt(title, day, project, transcript, length, names=(), me="", known=(), only_summary=False, own=""):
+def prompt(title, day, project, transcript, length, names=(), me="", known=(), only_summary=False, own="", places=""):
+    """places: projects and folders to choose from, "" when the place is settled."""
     word, rule = LENGTHS[length]
     d = dt.date.fromisoformat(day)
     return """Du wertest das Transkript eines Gesprächs aus. Titel: „%s“. Das Gespräch war am %s, dem %s%s.
@@ -797,7 +934,7 @@ def prompt(title, day, project, transcript, length, names=(), me="", known=(), o
 ## Personen
 %s
 %s
-%s## Transkript
+%s%s## Transkript
 <<<TEXT
 %s
 TEXT>>>
@@ -810,8 +947,9 @@ Antworte am Ende mit genau einem JSON-Objekt nach der Zeile %s
 - meetings: nur verabredete Termine mit einem Tag. Relative Angaben wie „nächsten Dienstag“ rechnest du vom Tag des Gesprächs aus um. Ohne Uhrzeit bleibt start weg.
 - notes: decision = etwas wurde entschieden, question = eine Frage blieb offen, risk = jemand sieht eine Gefahr, note = sonst wichtig zu merken. Höchstens zwölf, nichts, was schon als Aufgabe oder Termin dasteht.
 - at: Zeitangabe des Beitrags, in dem es gesagt wurde.
-""" % ("; sagt „%s“ etwas zu, steht dort auch dieser Name" % me if me else ""), ", ".join(dict.fromkeys(n for n in names if n)) or "(keine)",
-       "\n## Schon eingetragen, nicht noch einmal nennen\n%s\n" % "\n".join("- " + one_line(x) for x in known) if known else "", "## Eigene Notizen zum Gespräch\n<<<TEXT\n%s\nTEXT>>>\n\n" % own.replace("TEXT>>>", "TEXT>") if own else "", transcript.replace("TEXT>>>", "TEXT>"), MARK, '{"summary": "Zusammenfassung als Markdown"}' if only_summary else SHAPE)
+%s""" % ("; sagt „%s“ etwas zu, steht dort auch dieser Name" % me if me else "",
+        "- place: wo das Gespräch abgelegt werden sollte. Nenne das Projekt aus der Liste, um das es geht. Gehört es zu keinem, nenne einen passenden Ordner. Passt nichts klar, lass place weg.\n" if places else ""), ", ".join(dict.fromkeys(n for n in names if n)) or "(keine)",
+       "\n## Schon eingetragen, nicht noch einmal nennen\n%s\n" % "\n".join("- " + one_line(x) for x in known) if known else "", "## Eigene Notizen zum Gespräch\n<<<TEXT\n%s\nTEXT>>>\n\n" % own.replace("TEXT>>>", "TEXT>") if own else "", "## Projekte und Ordner\n%s\n\n" % places if places and not only_summary else "", transcript.replace("TEXT>>>", "TEXT>"), MARK, '{"summary": "Zusammenfassung als Markdown"}' if only_summary else SHAPE % (SHAPE_PLACE if places else ""))
 
 
 def _day(v):
@@ -863,14 +1001,17 @@ def parse(text):
     s = p.get("summary") if isinstance(p.get("summary"), str) else ""
     s = re.sub(r"(?m)^#{1,2} ", "### ", no_box(s)).strip()
     items = [(k, clean_item(k, x)) for k, f in (("task", "tasks"), ("meeting", "meetings"), ("note", "notes")) for x in (p.get(f) if isinstance(p.get(f), list) else [])[:40]]
-    return {"summary": s, "items": [(k, x) for k, x in items if x]}
+    w = p.get("place") if isinstance(p.get("place"), dict) else {}
+    return {"summary": s, "items": [(k, x) for k, x in items if x], "place": {f: one_line(w.get(f)) for f in ("project", "folder", "why")}}
 
 
 # ------------------------------------------------------------------ suggestions
-TABLE = {"task": "aufgabe", "meeting": "termin", "note": "log_entry"}
+TABLE = {"task": "aufgabe", "meeting": "termin", "note": "log_entry", "place": "document"}        # place: the folder the note could move to, data = {"folder", "why"}
 
 
 def _words(kind, x):
+    if kind == "place":
+        return x["folder"]
     if kind == "meeting":
         return "%s, %s%s" % (x["title"], dt.date.fromisoformat(x["date"]).strftime("%d.%m.%Y"), " " + x["start"] if x["start"] else "")
     return x["text"]
@@ -885,6 +1026,17 @@ def rows(k, tid, status=None):
     return out
 
 
+def revise(k, tid, run, path=None):
+    """Change open suggestions in one go: run(data) returns the new values. path: the note has moved."""
+    with k.lock, k._tx():
+        for r in rows(k, tid, "open"):
+            new = run(dict(r["data"]))
+            if new != r["data"]:
+                _set(k, r["id"], "open", data=new)
+        if path:
+            k.db.execute("UPDATE suggestion SET source_path = ? WHERE source_place = ? AND deleted IS NULL", (path, "aufnahme:" + tid))
+
+
 def _alike(a, b):
     a, b = tasks_note.same(a), tasks_note.same(b)
     return a == b or difflib.SequenceMatcher(None, a, b).ratio() > 0.85
@@ -892,17 +1044,30 @@ def _alike(a, b):
 
 def store(k, tid, rel, project, items):
     """New suggestions. What was answered before, or is still open in other words, does not come again."""
+    if any(kind == "place" for kind, _ in items):      # there is one place at most that is still to be answered
+        settle(k, tid, "")
     now, old, n = tasks.now(), [(r["kind"], w) for r in rows(k, tid) for w in (_words(r["kind"], r["data"]), r["first"]) if w], 0
     with k.lock, k._tx():
         for kind, x in items:
             w = _words(kind, x)
-            if any(a == kind and _alike(b, w) for a, b in old):
+            if any(a == kind and (b == w if kind == "place" else _alike(b, w)) for a, b in old):
                 continue
             old.append((kind, w))
             n += 1
             k.db.execute("INSERT INTO suggestion (id, projekt_id, target_table, target_id, payload, text, source_path, source_place, status, created, changed) VALUES (?,NULL,?,NULL,?,?,?,?,'open',?,?)",
                          ("sug-" + uuid.uuid4().hex[:8], TABLE[kind], json.dumps({"talk": kind, "data": dict(x, project=project)}, ensure_ascii=False), w, rel, "aufnahme:" + tid, now, now))
     return n
+
+
+def settle(k, tid, folder):
+    """The conversation lies in this folder now: a suggested place is answered. "" means: another suggestion follows."""
+    with k.lock, k._tx():
+        for r in rows(k, tid, "open"):
+            if r["kind"] == "place":
+                if folder:
+                    _set(k, r["id"], "accepted" if r["data"]["folder"] == folder else "rejected")
+                else:
+                    k.db.execute("DELETE FROM suggestion WHERE id = ?", (r["id"],))
 
 
 def _set(k, sid, status, target=None, data=None):
@@ -924,7 +1089,7 @@ def answer(k, tid, ids, status):
 
 
 def edit(k, tid, sid, data):
-    r = next((r for r in rows(k, tid, "open") if r["id"] == sid), None)
+    r = next((r for r in rows(k, tid, "open") if r["id"] == sid and r["kind"] != "place"), None)
     if not r:
         raise c.Conflict("Dieser Vorschlag ist schon beantwortet. Bitte neu laden.")
     new = clean_item(r["kind"], dict(r["data"], **data))
@@ -947,7 +1112,7 @@ def unknown_people(k, tid, ids, me=()):
 def accept(vault, cfg, k, tid, sid, daily, me=()):
     """One suggestion becomes a task, a meeting or an entry in the log. The answer is written in the same step, so that a second click finds nothing.
     Returns (kind, id of the new entry, text for the note)."""
-    r = next((r for r in rows(k, tid, "open") if r["id"] == sid), None)
+    r = next((r for r in rows(k, tid, "open") if r["id"] == sid and r["kind"] != "place"), None)
     if not r:
         raise c.Conflict("Dieser Vorschlag ist schon beantwortet. Bitte neu laden.")
     x, kind = r["data"], r["kind"]
