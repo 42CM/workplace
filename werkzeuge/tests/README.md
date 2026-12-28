@@ -27,6 +27,7 @@ python werkzeuge/tests/billingtest.py
 python werkzeuge/tests/flowtest.py
 python werkzeuge/tests/storagetest.py
 python werkzeuge/tests/upgradetest.py
+python werkzeuge/tests/importtest.py
 python werkzeuge/catalog_check.py
 python werkzeuge/tests/catalogtest.py
 python werkzeuge/tests/teststand.py <arbeitsordner> --port 8801
@@ -86,6 +87,8 @@ node werkzeuge/tests/inboxtest.js http://127.0.0.1:8801 <arbeitsordner> <ergebni
 | `controllingtest.js` | Der ganze Weg über die Oberfläche: Einstellungen, Angebot, Zusage, drei Zwischenrechnungen, Schlussrechnung, Controlling mit Dokumenten und Ordnern, Zwischenbericht, internes Projekt. Dazu die Suche nach doppelten Dateien (unter zwei Minuten) |
 | `projectbillingtest.js` | Dasselbe über die Oberfläche: Angaben für Rechnungen, Stunden einsprechen und buchen, Änderung mit Zustimmung, Rechnung mit Dateien, Zahlung, Storno, Nachweis, verglichen mit Datenbank und Dateien (unter zwei Minuten) |
 | `projectboardtest.js` | Board mit Maus und Tastatur, Karte mit Kriterien, Stränge, Team mit Nachfrage bei ähnlichen Namen, Auftrag mit Ordner, Dateien und Fristen (unter einer Minute) |
+| `importtest.py` | Vorhandene Notizen übernehmen, ohne Oberfläche: fremder Notizordner, Quellen, Rückfragen, zweiter Lauf ohne Doppelte, Abgelehntes, gelöschte Einträge, abgebrochene Übernahme (wenige Sekunden) |
+| `vaultimporttest.js` | Dasselbe über die Oberfläche: neuer Rechner mit fremdem Notizordner, Schritt im Einrichtungsassistenten, Sicherung, Bericht und Wiederholung unter Einstellungen › Datenbank. Der Teststand startet mit `--neu` (unter einer Minute) |
 | `projectfilltest.js` | Bestand aus dem Vault: Projekt aus Notizen und Dokumenten füllen, Vorschläge nach Art mit Quelle, keine doppelten Aufgaben, alle laufenden Projekte auf einmal, zwei Ebenen im Kopf (unter einer Minute) |
 | `projectdesktest.js` | Projektseite: Lage, Stränge und offene Punkte, Auftrag, Ordneransicht, Reiter mit dem Projektmanagement, Projektwahl, Menüpunkt mit allen Aufträgen, Prüfseite mit gestörten Verweisen (unter zwei Minuten) |
 | `selecttest.js` | Auswahlfelder der ganzen App: wählt in jedem Feld jede Möglichkeit, zeichnet die Seite neu und prüft, ob die Wahl stehen bleibt. Einstellungen und Status werden zusätzlich nach dem Neuladen geprüft (unter acht Minuten) |

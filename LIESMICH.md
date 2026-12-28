@@ -30,6 +30,16 @@ Eng begrenzt und mit Sicherungskopie: Aufgaben abhaken, verschieben oder ins Arc
 
 work/place ist kostenlos und wird ohne Gewähr bereitgestellt. Es gibt keinen Support. Die Nutzung geschieht auf eigene Verantwortung. Soweit gesetzlich zulässig, haftet der Herausgeber nicht für Schäden oder Datenverluste. Bitte sichere deine Daten selbst. Mehr unter „Rechtliche Hinweise“. Lizenz: EUPL-1.2 (Datei LICENSE). Die ausführliche Version steht in der README und im Handbuch.
 
+## Neu in 2.10.0
+
+Vorhandene Notizen kommen jetzt über einen Assistenten in die Datenbank, mit Quelle, Rückfragen und deiner Zustimmung.
+
+- **Vorhandene Notizen übernehmen:** Der Assistent liest einen bestehenden Notizordner einmal und schlägt Organisationen, Projekte und Personen vor. Zu jedem Vorschlag steht die Notiz, aus der er stammt.
+- **Unklares wird gefragt:** Fehlt ein Kunde oder ein Status oder klingen zwei Namen gleich, fragt work/place nach. Den Namen kannst du einsprechen. Übernommen wird nur, was du bestätigst.
+- **Sicherung zuerst:** Vor jeder Übernahme entsteht eine Sicherung aller Notizen und der Datenbank. Ein Bericht im Ordner „System“ nennt danach jeden Eintrag mit Quelle.
+- **Beliebig oft wiederholbar:** Vorhandene Einträge werden erkannt und entstehen kein zweites Mal. Leere Felder werden als Ergänzung vorgeschlagen, Abgelehntes bleibt abgelehnt.
+- **Zu finden** im Einrichtungsassistenten unter „Vorhandene Notizen“ und unter Einstellungen › Datenbank › Übernahme.
+
 ## Neu in 2.9.0
 
 „Heute“ zeigt jetzt Ausschnitte aus allen Seiten und erledigt Kleines sofort. Alle Aufgaben haben mit „Board“ eine eigene Seite.
@@ -1041,7 +1051,7 @@ Ergebnis einer vollständigen Prüfung (Backend, Oberfläche, Arbeitsabläufe):
 ## Neu in 2.0.12
 
 - work/place läuft auch direkt in einem bisherigen Vault mit nummerierten Ordnern (00 Cockpit, 01 Daily Notes, 02 Inbox, 03 Projekte). Die Datenbank liegt dann in `System/`, Organisationen und Personen bekommen eigene Ordner, Projektnotizen heißen weiter „! Projekt.md“, Kundenordner wie „Musterstadt (Stadt)“ bleiben und gelten als weiterer Name der Organisation. Der gewohnte Papierkorb bleibt.
-- Übernahme (`uebernahme.py`): liest Institutionen.md und die Projektordner, Probelauf als Bericht, danach Aufbau der Datenbank mit Papierkorb-Kopie jeder Projektnotiz. Kontakte aus Projektköpfen werden Personen.
+- Übernahme: liest Institutionen.md und die Projektordner, Probelauf als Bericht, danach Aufbau der Datenbank mit Papierkorb-Kopie jeder Projektnotiz. Kontakte aus Projektköpfen werden Personen.
 - Kontakte › Zu ergänzen: fehlende Organisation, Funktion, E-Mail, Beziehung, Kürzel, Ort und Beteiligte auf einer Seite nachtragen (Enter speichert).
 - Im bisherigen Vault zählen Daily Notes, Gespräche und Artefakte ohne `typ` trotzdem richtig; die Datenprüfung meldet dort keine Dateien ohne `typ`.
 

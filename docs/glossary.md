@@ -40,7 +40,7 @@ The rule covers names only. Interface texts are still needed in German and Engli
 | `neu.py` | new | bin, bulk actions and other later additions |
 | `quellen.py` | sources | news sources, event feeds and search terms |
 | `quellenvorschlag.py` | source suggestion | AI suggestions for news and event sources |
-| `uebernahme.py` | take over, migrate | moves an existing vault to the Workplace structure |
+| `vault_import.py`, `web/vault-import.js` | import (UI: „Vorhandene Notizen übernehmen“, „Übernahme“) | reads an existing vault once and suggests organisations, projects and people for the database |
 | `unterwegs.py` | on the go | phone app through the user's own web space, end-to-end encrypted |
 | `vorlagen.py` | templates | Word and PowerPoint templates, document creation, PDF export |
 | `vorschlag.py` | suggestion | suggestions that the user confirms |

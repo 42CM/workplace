@@ -69,6 +69,7 @@ What runs automatically, when, and from which source is listed in [docs/automati
    - It recognises daily notes, projects and inbox, and adds missing folders and templates. It never overwrites existing files.
    - On request it adds a basic `CLAUDE.md` with rules for the AI to your vault.
    - It installs Claude Code if needed, opens the sign-in and runs a short test.
+   - If your folder already holds notes about clients, projects and people, it reads them once on request and suggests entries for the database, each with its source. It makes a backup and takes over only what you confirm.
    - It then covers profile, appearance, energy & rhythm, calendar, news & events and backup. A guide explains where to find the calendar link in Outlook, Google, Apple and Nextcloud.
    - It ends with an overview of preparation, routines, reminders and the cheat sheet. You can skip every step except the notes folder.
 

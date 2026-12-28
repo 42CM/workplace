@@ -30,6 +30,26 @@ def _refused(k):
     return projects, pairs
 
 
+# ---------------------------------------------------------------- import assistant (vault_import.py)
+IMPORT = "import"                       # payload: {"import": key of the proposal}
+
+
+def refused_imports(k):
+    """Keys of the proposals from existing notes that were turned down."""
+    return {json.loads(r[0]).get(IMPORT) for r in k.db.execute("SELECT payload FROM suggestion WHERE projekt_id IS NULL AND target_id IS NULL AND status = 'rejected' AND deleted IS NULL")} - {None}
+
+
+def refuse_imports(k, no, taken=()):
+    """no: [(key, table, name)], they are not proposed again. taken: keys that were turned down once and are wanted after all."""
+    now, have = tasks.now(), refused_imports(k)
+    for key, table, name in no:
+        if key not in have:
+            k.db.execute("INSERT INTO suggestion (id, projekt_id, target_table, target_id, payload, text, status, created, changed) VALUES (?,NULL,?,NULL,?,?,'rejected',?,?)",
+                         ("sug-" + uuid.uuid4().hex[:8], table, json.dumps({IMPORT: key}, ensure_ascii=False), name, now, now))
+    for key in have & set(taken):
+        k.db.execute("UPDATE suggestion SET deleted = ?, changed = ? WHERE projekt_id IS NULL AND target_id IS NULL AND status = 'rejected' AND payload = ?", (now, now, json.dumps({IMPORT: key}, ensure_ascii=False)))
+
+
 def _projects(k):
     """Running projects with everything they can be recognised by."""
     out = []

@@ -1588,9 +1588,10 @@ class Kern:
             p.write_text("---\n" + "\n".join(out) + "\n---\n" + rest, encoding="utf-8")
 
     # ------------------------------------------------------------------ Übernahme aus Dateien
-    def import_files(self, frontmatter_fn, apply=True):
+    def import_files(self, frontmatter_fn, apply=True, types=TYPES, pick=None):
         """Baut den Kern aus vorhandenen Markdown-Dateien (Organisationen/, Personen/, Projekte/, Termine/).
-        Gibt einen Bericht. Mit apply=False nur Probelauf (alles in einer Transaktion, danach zurückgerollt)."""
+        Gibt einen Bericht. Mit apply=False nur Probelauf (alles in einer Transaktion, danach zurückgerollt).
+        pick(typ, pfad): nur diese Dateien."""
         rep = {"angelegt": {t: 0 for t in TYPES}, "fehler": [], "hinweise": []}
         files = {t: [] for t in TYPES}
         for p in sorted(self.root.rglob("*.md")):
@@ -1603,7 +1604,7 @@ class Kern:
                 rep["fehler"].append({"datei": rel, "text": "nicht lesbar: %s" % ex})
                 continue
             t = str(fm.get("typ") or "").strip().lower()
-            if t in TYPES:
+            if t in types and (pick is None or pick(t, rel)):
                 files[t].append((rel, p, fm, body))
         old_q = self.quelle
         self.quelle = "übernahme"
@@ -2010,7 +2011,7 @@ def _task_command(k, root, rest):
         one = tasks.get(k, rest[1]) if len(rest) > 1 and tasks.number(rest[1]) else None
         L = [one] if one else [t for t in tasks.rows(k) if len(rest) < 2 or t["projekt"].casefold() == rest[1].casefold()]
         return print(json.dumps([show(t) for t in L], ensure_ascii=False, indent=1))
-    cockpit.PATHS.update(cockpit.wp_paths(root))
+    cockpit.PATHS.update(cockpit.wp_paths(root, cockpit.chosen_paths(root)))
     cockpit.WORKPLACE = True
     cfg = {"app": {}, "vault_path": str(root)}
     if rest[0] == "neu":

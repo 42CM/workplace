@@ -73,6 +73,7 @@ Die Oberfläche gibt es auf Deutsch und Englisch. Die Sprache wählst du im Einr
    - Er erkennt Daily Notes, Projekte, Inbox und Cockpit-Ordner oder legt fehlende Ordner und Vorlagen an. Bestehende Dateien überschreibt er nie.
    - Auf Wunsch legt er eine Grund-`CLAUDE.md` in deinen Vault (Regeln für die KI).
    - Schritt „KI verbinden“: Fehlt Claude Code, installiert ein Knopf es aus der offiziellen Quelle. „Jetzt anmelden“ öffnet den Browser für die Anmeldung mit deinem Claude-Konto. work/place erkennt beides von selbst und macht einen kurzen Testlauf. Dasselbe steht jederzeit unter **Einstellungen › KI & Aufnahme**.
+   - Enthält dein Ordner schon Notizen zu Kunden, Projekten und Personen, liest er sie auf Wunsch einmal und schlägt Einträge für die Datenbank vor, jeweils mit Quelle. Er legt vorher eine Sicherung an und übernimmt nur, was du bestätigst.
    - Danach geht es durch Profil, Darstellung, Energie & Rhythmus, Kalender, News & Events und Sicherung. Für den Kalender-Link gibt es eine Anleitung zu Outlook, Google, Apple und Nextcloud.
    - Zum Schluss folgt ein Überblick über Vorbereitung, Routinen, Erinnerungen und Spickzettel. Außer dem Notizordner kannst du jeden Schritt überspringen.
 
