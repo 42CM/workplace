@@ -30,6 +30,15 @@ Eng begrenzt und mit Sicherungskopie: Aufgaben abhaken, verschieben oder ins Arc
 
 work/place ist kostenlos und wird ohne Gewähr bereitgestellt. Es gibt keinen Support. Die Nutzung geschieht auf eigene Verantwortung. Soweit gesetzlich zulässig, haftet der Herausgeber nicht für Schäden oder Datenverluste. Bitte sichere deine Daten selbst. Mehr unter „Rechtliche Hinweise“. Lizenz: EUPL-1.2 (Datei LICENSE). Die ausführliche Version steht in der README und im Handbuch.
 
+## Neu in 2.17.1
+
+Eine Reparatur für die Handy-App.
+
+- **Kein Code mehr nach kurzer Pause:** Konnte das iPhone seinen Speicher beim Öffnen kurz nicht lesen, verlangte die Handy-App einen neuen Code vom PC, obwohl die Kopplung noch da war. Jetzt sieht sie beim Entsperren noch einmal nach.
+- **Ältere Kopplungen sichern sich selbst:** Kopplungen ohne Tresor bekommen ihn beim Entsperren, ohne neu zu koppeln. Einstellungen › Handy zeigt, ob das noch aussteht.
+- **QR-Code bei gekoppeltem Handy:** Die Handy-App bietet jetzt an, die Kopplung zu erneuern. Vorher überging sie den Code.
+- **Einmal nötig:** Webspace-Paket unter Einstellungen › Handy neu erstellen und hochladen. Die Kopplung bleibt.
+
 ## Neu in 2.17.0
 
 work/place gleicht dein Adressbuch in der Nextcloud ab und schlägt neue und geänderte Kontakte vor.
