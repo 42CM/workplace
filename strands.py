@@ -1,10 +1,11 @@
 """Strands (from 2.2.0): lines of work inside a project, each with its own role, state and open points.
 
-A package belongs to a strand by id. A task belongs to the strand of its package, or directly to one (task_strand) when it stands in no package.
+A package belongs to a strand by id. A task belongs to the strand of its package, or directly to one when it stands in no package.
 Progress is calculated in project_metrics.py. Contract and invoices are no strand, they stand in contracts.py.
 """
-import project_metrics
 import project_basics as basics
+import project_metrics
+import tasks
 
 ROLES = {"lead": "Verantwortung", "contribute": "Mitarbeit", "advise": "Beratung", "observe": "Beobachtung"}
 STATUS = {"active": "läuft", "waiting": "wartet", "paused": "Pause", "done": "fertig"}
@@ -41,8 +42,8 @@ def release(k, e, sid):
     for r in _rows(k, "SELECT projekt_id, entry, hidden FROM picture_entry WHERE strand_id = ?", sid):
         key = {"projekt_id": r["projekt_id"], "entry": r["entry"]}
         e.put("picture_entry", key, {"strand_id": None} if r["hidden"] else None)
-    for r in _rows(k, "SELECT aufgabe_nr FROM task_strand WHERE strand_id = ?", sid):
-        e.put("task_strand", {"aufgabe_nr": r["aufgabe_nr"]}, None)
+    for r in _rows(k, "SELECT nr FROM aufgabe WHERE strand_id = ?", sid):
+        e.put("aufgabe", {"nr": r["nr"]}, {"strand_id": None})
     for t in ("current_state", "log_entry"):
         for r in _rows(k, "SELECT id FROM %s WHERE strand_id = ?" % t, sid):
             e.put(t, {"id": r["id"]}, {"strand_id": None})
@@ -54,8 +55,8 @@ def move(k, e, old, new):
         e.put("work_package", {"id": r["id"]}, {"strand_id": new})
     for r in _rows(k, "SELECT projekt_id, entry FROM picture_entry WHERE strand_id = ?", old):
         e.put("picture_entry", {"projekt_id": r["projekt_id"], "entry": r["entry"]}, {"strand_id": new})
-    for r in _rows(k, "SELECT aufgabe_nr FROM task_strand WHERE strand_id = ?", old):
-        e.put("task_strand", {"aufgabe_nr": r["aufgabe_nr"]}, {"strand_id": new})
+    for r in _rows(k, "SELECT nr FROM aufgabe WHERE strand_id = ?", old):
+        e.put("aufgabe", {"nr": r["nr"]}, {"strand_id": new})
     for t in ("current_state", "log_entry"):
         for r in _rows(k, "SELECT id FROM %s WHERE strand_id = ?" % t, old):
             e.put(t, {"id": r["id"]}, {"strand_id": new})
@@ -93,21 +94,16 @@ def _near(a, b):
 def view(k, v, today):
     """Strands with their packages, open tasks and progress. v: project_plan.view without strands. "loose" are open tasks in no strand."""
     pid = v["project"]["id"]
-    people = {r["id"]: r["name"] for r in _rows(k, "SELECT id, name FROM person")}
-    direct = {r["aufgabe_nr"]: r["strand_id"] for r in _rows(k, "SELECT t.* FROM task_strand t JOIN strand s ON s.id = t.strand_id WHERE s.projekt_id = ? AND s.deleted IS NULL", pid)}
-    home = {t["tid"]: a for a in v["packages"] for t in a["tasks"]}
-    tasks = []
-    for r in _rows(k, "SELECT * FROM aufgabe WHERE status = 'offen' AND (projekt_id = ? OR nr IN (SELECT t.aufgabe_nr FROM package_task t JOIN work_package w ON w.id = t.package_id WHERE w.projekt_id = ? AND w.deleted IS NULL)) "
-                      "ORDER BY frist = '', frist, nr", pid, pid):
-        tid = "A-%d" % r["nr"]
-        a = home.get(tid)
-        tasks.append({"tid": tid, "text": r["text"], "due": r["frist"], "path": r["pfad"], "person": people.get(r["person_id"], ""), "waiting": r["state"] == "waiting" or r["spalte"] == "hold",
-                      "package": a["id"] if a else "", "strand": (a["strand_id"] if a else direct.get(r["nr"])) or ""})
+    home, lanes, L = {t["tid"]: a for a in v["packages"] for t in a["tasks"]}, names(k, pid), []
+    for r in tasks.rows(k, where="a.projekt_id = ?", args=(pid,)):
+        a = home.get("A-%d" % r["nr"])
+        L.append({"tid": "A-%d" % r["nr"], "text": r["text"], "due": r["frist"], "path": r["pfad"], "person": ", ".join(tasks.names(r, "does")), "waiting": r["status"] == "wartet",
+                  "package": a["id"] if a else "", "strand": (a["strand_id"] if a else r["strand_id"] if r["strand_id"] in lanes else "") or ""})
     out = []
     for s in _rows(k, "SELECT * FROM strand WHERE projekt_id = ? AND deleted IS NULL ORDER BY status = 'done', position, created", pid):
-        P, T = [a for a in v["packages"] if a["strand_id"] == s["id"]], [t for t in tasks if t["strand"] == s["id"]]
+        P, T = [a for a in v["packages"] if a["strand_id"] == s["id"]], [t for t in L if t["strand"] == s["id"]]
         open_ = [a for a in P if a["status"] in ("open", "active", "waiting") and not a["optional"]]
         s.update(packages=[a["id"] for a in P], tasks=T, share=project_metrics.done_share(P), planned=project_metrics.planned_share(P, today), open=len(open_) + len(T),
                  next_due=min([d for d in [a["ends_on"] for a in open_] + [t["due"] for t in T] if d] or [None], key=lambda x: x or ""))
         out.append(s)
-    return out, [t for t in tasks if not t["strand"]]
+    return out, [t for t in L if not t["strand"]]

@@ -488,12 +488,12 @@ def spiegel(data, vorschlaege, ampel, log, jobs, now, vorname="", hint=None, kun
     morgen = [_ev(e) for e in up if (e.get("start") or "")[:10] == tomorrow][:8]
     auf = []
     for t in (data.get("todayT") or [])[:15]:
-        if t.get("path") and t.get("raw") is not None and t.get("line") is not None:
+        if t.get("raw"):
             auf.append({"art": "aufgabe", "text": _kurz(t.get("text"), 120),
                         "projekt": "" if str(t.get("project") or "").startswith("Daily") else _kurz(t.get("project"), 40),
                         "ref": {"path": t["path"], "line": t["line"], "raw": t["raw"]}})
     week_end = (now.date() + dt.timedelta(days=7)).isoformat()
-    fr = [z for z in data.get("zusall") or [] if z.get("mine") and z.get("due") and z["due"] <= week_end and z.get("path")]
+    fr = [z for z in data.get("zusall") or [] if z.get("mine") and z.get("due") and z["due"] <= week_end and z.get("raw") and z["raw"] not in {a["ref"]["raw"] for a in auf}]
     fr.sort(key=lambda z: z["due"])
     fristen = [{"art": "zusage", "text": _kurz(z.get("text"), 120), "faellig": z["due"], "person": _kurz(z.get("person"), 40),
                 "ref": {"path": z["path"], "line": z["line"], "raw": z["raw"]}} for z in fr[:8]]

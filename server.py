@@ -30,6 +30,7 @@ from pathlib import Path
 
 import cockpit as c
 import neu
+import note_steps
 import beispiel
 import einrichtung
 import einsortieren
@@ -54,6 +55,10 @@ import hinweis
 import vorschlag
 import lernen
 import aufgaben
+import events_posts
+import tasks
+import tasks_note
+import take_over
 import office
 import offer
 import plan_ai
@@ -69,6 +74,7 @@ import upgrade
 import project_status
 import privacy
 import project_reports
+import task_match
 import task_split
 import secrets
 import social
@@ -77,7 +83,6 @@ import mimetypes
 APP_DIR = c.APP_DIR
 DATA_DIR = c.DATA_DIR
 STATE_PATH = DATA_DIR / "state.json"
-HINTS_PATH = DATA_DIR / "hints.json"
 VERSION = (APP_DIR / "version.txt").read_text(encoding="utf-8").strip() if (APP_DIR / "version.txt").exists() else "dev"
 IS_WIN = os.name == "nt"
 IS_MAC = sys.platform == "darwin"
@@ -145,6 +150,7 @@ APP_DEFAULTS = {
     "invoice_sender": {}, "invoice_format": "JJJJ-NNN", "invoice_start": 1, "invoice_start_year": 0,
     "company": "", "tpl_dir": "", "tpl_roles": {}, "doc_model": "sonnet",
     "no_client_folders": ["Eigene Projekte", "Intern", "Privat"],
+    "optional_meetings": [], "hidden_tags": c.HIDDEN_TAGS,      # Teile von Termintiteln, die angezeigt, aber nie vorbereitet werden; Tags, die kein Thema sind
     "internal_series": ["wochenplanung", "jour fixe", "weekly", "^abgesagt", "^sie folgen"],
 }
 ROUTINES = [
@@ -255,73 +261,81 @@ def _kb_col(x):
 
 
 def kanban_get():
-    """Eigene Board-Spalten, Zuordnung und Bewegungsprotokoll (nur im Datenordner, der Vault bleibt unverändert)."""
+    """Spalten des Boards (im Datenordner). Welche Aufgabe wo steht, rechnet tasks.column, die Kennzahlen tasks.board_numbers."""
     k = state_get().get("kanban") or {}
     cols = [_kb_col(x) for x in (k.get("cols") or []) if isinstance(x, dict) and x.get("id") and x.get("name")] or [dict(x) for x in KANBAN_COLS]
-    return {"cols": cols, "map": {a: b for a, b in (k.get("map") or {}).items() if isinstance(a, str) and isinstance(b, str)},
-            "log": [x for x in (k.get("log") or []) if isinstance(x, dict)][-600:]}
+    out, vault = {"cols": cols, "week": 0, "before": 0, "days": None}, Path(load_cfg().get("vault_path") or "")
+    if workplace.kern_on(vault):
+        out.update(workplace.kern_read(vault, lambda k: tasks.board_numbers(k, dt.date.today())))
+    return out
 
 
-def kanban_set(req):
-    now = dt.datetime.now().isoformat(timespec="minutes")
-
-    def fn(st):
-        k = st.setdefault("kanban", {})
-        log = k.setdefault("log", [])
-        if isinstance(req.get("cols"), list):
-            cols, seen = [], set()
-            for x in req["cols"][:12]:
-                cid = re.sub(r"[^a-z0-9_-]", "", str((x or {}).get("id") or "").lower())[:24]
-                nm = str((x or {}).get("name") or "").strip()[:40]
-                if cid and nm and cid not in seen:
-                    seen.add(cid); cols.append(_kb_col({"id": cid, "name": nm, "role": (x or {}).get("role"), "wip": (x or {}).get("wip")}))
-            if not cols:
-                raise ValueError("Mindestens eine Spalte nötig")
-            k["cols"] = cols
-            ids = {x["id"] for x in cols}
-            k["map"] = {a: (b if b in ids else cols[0]["id"]) for a, b in (k.get("map") or {}).items()}
-        for m in (req.get("move") or [])[:500]:
-            key, col = str((m or {}).get("key") or "")[:400], str((m or {}).get("col") or "")[:24]
-            if key:
-                mp = k.setdefault("map", {})
-                if col:
-                    mp[key] = col
-                    log.append({"k": key, "c": col, "t": now})
-                else:
-                    mp.pop(key, None)
-        for key in (req.get("done") or [])[:500]:
-            key = str(key or "")[:400]
-            if key:
-                log.append({"k": key, "c": "__done", "t": now})
-        for key in (req.get("undone") or [])[:500]:      # „Rückgängig“: der Haken zählt nicht mehr als erledigt
-            i = next((n for n in range(len(log) - 1, -1, -1) if log[n].get("k") == str(key) and log[n].get("c") == "__done"), None)
-            if i is not None:
-                del log[i]
-        if len(log) > 2000:
-            k["log"] = log[-2000:]
-        if len(k.get("map") or {}) > 3000:     # alte Einträge kappen
-            k["map"] = dict(list(k["map"].items())[-3000:])
-    state_update(fn)
+def kanban_set(cfg, req):
+    """cols: neue Spalten. move: [{tid, col}] Karten in eine Spalte gezogen."""
     if isinstance(req.get("cols"), list):
-        _aufr["sig"] = None         # Spalten umgebaut: Verzeichnis beim nächsten Laden neu abgleichen
-    spalten_in_db(req.get("move") or [])
-    return kanban_get()
+        cols, seen = [], set()
+        for x in req["cols"][:12]:
+            cid = re.sub(r"[^a-z0-9_-]", "", str((x or {}).get("id") or "").lower())[:24]
+            nm = str((x or {}).get("name") or "").strip()[:40]
+            if cid and nm and cid not in seen:
+                seen.add(cid)
+                cols.append(_kb_col({"id": cid, "name": nm, "role": (x or {}).get("role"), "wip": (x or {}).get("wip")}))
+        if not cols:
+            raise c.Conflict("Mindestens eine Spalte nötig")
+        state_update(lambda st: st.__setitem__("kanban", {"cols": cols}))
+    out, moves = {}, [m for m in (req.get("move") or [])[:500] if isinstance(m, dict)]
+    if moves:
+        cols, today = kanban_get()["cols"], dt.date.today()
+
+        def move(k):
+            L = []
+            for m in moves:
+                tid = tasks_note.tid_of(m)
+                t = tasks.get(k, tid)
+                if t and not t["geloescht"]:
+                    L.append((tid, tasks.to_column(t, str(m.get("col") or ""), cols, today)))
+            return tasks_note.change(Path(cfg["vault_path"]), cfg, k, L)
+        out["undo"] = task_db(cfg, move)
+    return dict(kanban_get(), **out)
 
 
-def spalten_in_db(moves):
-    """Board-Spalte auch in der Datenbank führen (Schlüssel „id:A-12“), damit sie mit dem Vault gesichert wird."""
-    L = [(str(m.get("key"))[3:], str(m.get("col") or "")[:24]) for m in moves if isinstance(m, dict) and str(m.get("key") or "").startswith("id:A-")]
-    if not L:
-        return
-    try:
-        v = Path(load_cfg().get("vault_path") or "")
-        if workplace.kern_on(v):
-            with workplace.kern_of(v) as k:
-                for tid, col in L:
-                    if k.aufgabe(tid):
-                        k.aufgabe_setzen(tid, spalte=col)
-    except Exception as ex:
-        print("Board-Spalte in die Datenbank:", ex)
+def task_db(cfg, run):
+    """Alles, was Aufgaben ändert, läuft hier durch: in der Datenbank ausführen, danach Projektplan und Seiten nachführen."""
+    vault = Path(cfg["vault_path"])
+    if not workplace.kern_on(vault):
+        raise c.Conflict("Aufgaben ändern braucht die Datenbank. Einrichten unter Einstellungen › Datenbank.")
+    r = workplace.kern_read(vault, run)
+    plan_export_soon(cfg)
+    ui_refresh_soon()
+    return r
+
+
+def bin_undo(cfg, rid):
+    """„Zurücknehmen“ im Papierkorb. Bringt es die Zeile einer gelöschten Aufgabe zurück, gilt auch die Aufgabe wieder."""
+    vault = Path(cfg["vault_path"])
+    if not workplace.kern_on(vault):
+        return neu.trash_undo(vault, cfg, rid)
+    standing = lambda: workplace.kern_read(vault, lambda k: tasks_note.standing(vault, cfg, k))
+    before = standing()
+    res = neu.trash_undo(vault, cfg, rid)
+    back = standing() - before
+    if back:
+        task_db(cfg, lambda k: tasks_note.restore(vault, cfg, k, sorted(back)))
+    return res
+
+
+def task_act(cfg, items, to, due=False):
+    """Knopf an einer oder mehreren Aufgaben. „undo“ sind die Einträge im Änderungsprotokoll, damit nimmt /api/todo/undo alles zurück."""
+    vault, today = Path(cfg["vault_path"]), dt.date.today()
+    if not workplace.kern_on(vault):        # alter Vault-Modus: die Zeile in der Notiz ist die Aufgabe
+        for x in items:
+            c.modify_line(vault, x["path"], int(x.get("line") or 0), x["raw"], lambda l: c.set_marker(l, to, today))
+        ui_refresh_soon()
+        return {"changed": len(items)}
+    nrs = task_db(cfg, lambda k: tasks_note.act(vault, cfg, k, items, to, today, due))
+    if to in ("done", "cancel", "archiv"):
+        ui_task_gone([x["raw"] for x in items])
+    return {"undo": nrs, "changed": len(items)}
 
 
 # Vorschläge von Claude für das Board: eine Datei, die Claude schreibt; erst ein Klick macht daraus eine Aufgabe
@@ -378,9 +392,8 @@ def board_sug_act(cfg, req):
             task = cur["text"]
         r_ = workplace.task_add(vault, cfg, rel, task, str(req.get("due") or ""))
         res["path"] = rel
-        col = str(req.get("col") or "")
-        if col and isinstance(r_, dict) and r_.get("tid"):
-            kanban_set({"move": [{"key": "id:" + r_["tid"], "col": col}]})
+        if req.get("col") and str(r_.get("tid")).startswith("A-"):
+            kanban_set(cfg, {"move": [{"tid": r_["tid"], "col": str(req["col"])}]})
     elif op != "drop":
         raise c.Conflict("Unbekannte Aktion")
 
@@ -395,89 +408,73 @@ def board_sug_act(cfg, req):
 
 
 # ======================================================================= Hinweise je Termin
-_hints_lock = threading.Lock()
-
-
 def ev_key(e):
     return (e.get("start") or "")[:16] + "|" + (e.get("title") or "")
 
 
-_hints_rw = threading.Lock()    # Lesen + Ändern + Schreiben als ein Schritt (sonst gehen Hinweise bei gleichzeitigen Aufrufen verloren)
+HINT_FIELDS = {"bring": "mitbringen", "expect": "erwarten", "": "hinweise"}
+
+
+def hints_of(row):
+    """Angaben zu einem Termin in der Form der Seiten: „Ich bringe ein“, „Ich erwarte“ und je Zeile ein Hinweis."""
+    return [{"kind": x, "text": row[f].strip()} for x, f in HINT_FIELDS.items() if x and (row[f] or "").strip()] + [{"text": z.strip()} for z in (row["hinweise"] or "").split("\n") if z.strip()]
 
 
 def hints_all():
-    with _hints_lock:
-        return load_json_kept(HINTS_PATH)
+    """{Schlüssel „Beginn|Titel“: Hinweise} aller Termine, die welche haben. Auch frühere Schlüssel eines verschobenen Termins führen hin."""
+    vault, out = Path(load_cfg()["vault_path"]), {}
+    if workplace.kern_on(vault):
+        for _, key, former, v in workplace.kern_read(vault, lambda k: k.termin_schluessel()):
+            L = hints_of(dict(zip(("mitbringen", "erwarten", "hinweise"), v)))
+            if L:
+                out.update({x: L for x in former if x not in out})
+                out[key] = L
+    return out
 
 
-def hints_save(h):
-    with _hints_lock:
-        tmp = HINTS_PATH.with_suffix(".tmp")
-        tmp.write_text(json.dumps(h, ensure_ascii=False, indent=1), encoding="utf-8")
-        c.safe_replace(tmp, HINTS_PATH)
+def hint_save(key, change):
+    """change(row) gibt die geänderten Felder des Termins zurück."""
+    vault = Path(load_cfg()["vault_path"])
+    if not workplace.kern_on(vault):
+        raise c.Conflict("Hinweise zu Terminen brauchen die Datenbank. Einrichten unter Einstellungen › Datenbank.")
+
+    def run(k):
+        T = k.termin_schluessel()
+        rid = next((r[0] for r in T if r[1] == key), None) or next((r[0] for r in T if key in r[2]), None)
+        if not rid:
+            raise c.Conflict("Dieser Termin steht noch nicht in der Datenbank. Bitte den Kalender aktualisieren und noch einmal versuchen.")
+        row = k.get("termin", rid)
+        data = {f: v for f, v in change(row).items() if v != row[f]}
+        if data:
+            k.save("termin", data, rid, "Hinweise: %s" % row["titel"])
+    workplace.kern_read(vault, run)
     try:
-        export_hints(h)
+        export_hints(hints_all())
     except Exception as ex:
         print("Hinweise-Export:", ex)
 
 
-def hint_add(key, text, source="Sprache"):
-    with _hints_rw:
-        return _hint_add(key, text, source)
-
-
-def _hint_add(key, text, source="Sprache"):
-    text = (text or "").strip()
-    if not text or "|" not in key:
+def hint_add(key, text):
+    line = re.sub(r"\s*\n\s*", " · ", (text or "").strip())[:4000]
+    if not line:
         raise c.Conflict("Hinweis leer")
-    h = hints_all()
-    h.setdefault(key, []).append({"at": dt.datetime.now().isoformat(timespec="minutes"), "text": text[:4000], "src": source})
-    hints_save(h)
+    hint_save(key, lambda r: {"hinweise": "\n".join(x for x in ((r["hinweise"] or "").strip(), line) if x)})
 
 
-def hints_umziehen(moves):
-    """Termin im Kalender verschoben oder umbenannt: Die Hinweise ziehen mit um. moves: [(alter, neuer Schlüssel)]."""
-    if not moves:
-        return
-    with _hints_rw:
-        h, n = hints_all(), 0
-        for alt, neu_k in moves:
-            if h.get(alt) and alt != neu_k:
-                h[neu_k] = h.get(neu_k, []) + h.pop(alt)
-                n += 1
-        if n:
-            hints_save(h)
-    ziel = dict(moves)
-    vault = Path(load_cfg()["vault_path"])
-    if workplace.kern_on(vault):
-        with workplace.kern_of(vault) as k:
-            k.fuer_umziehen(moves)
-    elif any(x.get("for_key") in ziel for x in state_get().get("slots") or []):       # geblockte Vorbereitungszeit gehört weiter zum selben Termin
-        state_update(lambda st: [x.__setitem__("for_key", ziel[x["for_key"]]) for x in st.get("slots") or [] if x.get("for_key") in ziel])
+def blocks_follow(vault, moves):
+    """Termin im Kalender verschoben oder umbenannt: Geblockte Vorbereitungszeit gehört weiter zu ihm."""
+    if moves and workplace.kern_on(vault):
+        workplace.kern_read(vault, lambda k: k.fuer_umziehen(moves))
 
 
 FIELD_LBL = {"bring": "Ich bringe ein", "expect": "Ich erwarte"}
 
 
 def hint_set(key, kind, text):
-    with _hints_rw:
-        return _hint_set(key, kind, text)
-
-
-def _hint_set(key, kind, text):
-    """Feld „Ich bringe ein“ / „Ich erwarte“ zu einem Termin: genau ein Eintrag je Feld, leer = entfernen."""
-    if kind not in FIELD_LBL or "|" not in key:
+    """Feld „Ich bringe ein“ oder „Ich erwarte“ zu einem Termin, leer entfernt es."""
+    if kind not in FIELD_LBL:
         raise c.Conflict("Unbekanntes Feld")
-    h = hints_all()
-    L = [x for x in h.get(key, []) if x.get("kind") != kind]
-    text = (text or "").strip()
-    if text:
-        L.append({"at": dt.datetime.now().isoformat(timespec="minutes"), "text": text[:4000], "src": "Feld", "kind": kind})
-    if L:
-        h[key] = L
-    else:
-        h.pop(key, None)
-    hints_save(h)
+    hint_save(key, lambda r: {HINT_FIELDS[kind]: (text or "").strip()[:4000]})
 
 
 def hint_line(x):
@@ -485,17 +482,14 @@ def hint_line(x):
 
 
 def hint_del(key, idx):
-    with _hints_rw:
-        return _hint_del(key, idx)
-
-
-def _hint_del(key, idx):
-    h = hints_all()
-    if key in h and 0 <= idx < len(h[key]):
-        h[key].pop(idx)
-        if not h[key]:
-            del h[key]
-        hints_save(h)
+    """idx: Stelle in hints_of()"""
+    def change(r):
+        L = hints_of(r)
+        if not 0 <= idx < len(L):
+            return {}
+        x = L.pop(idx)
+        return {HINT_FIELDS[x["kind"]]: ""} if x.get("kind") else {"hinweise": "\n".join(y["text"] for y in L if not y.get("kind"))}
+    hint_save(key, change)
 
 
 def export_hints(h):
@@ -503,7 +497,7 @@ def export_hints(h):
     cfg = load_cfg()
     vault = Path(cfg["vault_path"])
     today = dt.date.today().isoformat()
-    rows = sorted((k, v) for k, v in h.items() if k[:10] >= today and v)
+    rows = sorted((k, v) for k, v in h.items() if k[:10] >= today)
     lines = ["---", "typ: hinweise", "stand: " + dt.datetime.now().isoformat(timespec="minutes"), "---", "",
              "# Hinweise für Vorbereitungen", "",
              "Von Workplace erzeugt, nicht von Hand bearbeiten. Hinweise, die zu kommenden Terminen eingesprochen oder notiert wurden.", ""]
@@ -627,25 +621,6 @@ def zugang_schreiben(v_):
         pass
 
 
-def _zusage_name(t):
-    """Zusage in einer Notiz: Wurde die Person inzwischen umbenannt, zeigt die Liste den heutigen Namen. Die Notiz behält ihren Wortlaut."""
-    m = re.search(r"\b(an|von)\s+\[\[([^\]|]+)(?:\|([^\]]*))?\]\]", t.get("raw") or "") if c.WORKPLACE and "#zusage" in (t.get("raw") or "") else None
-    if not m:
-        return t.get("text")
-    neu_ = c.aktueller_name(m.group(2), "person")
-    return t["text"].replace("%s %s" % (m.group(1), m.group(3) or m.group(2)), "%s %s" % (m.group(1), neu_), 1)
-
-
-def _zusage_title(t):
-    """Text ohne „#zusage an Name“: Person und Richtung zeigen die Ansichten in einem eigenen Feld."""
-    text = _zusage_name(t) or ""
-    m = re.search(r"#zusage\s+(an|von)\s+\[\[([^\]|]+)(?:\|([^\]]*))?\]\]", t.get("raw") or "")
-    names = {m.group(3) or "", m.group(2), c.aktueller_name(m.group(2), "person")} - {""} if m else ()
-    for n in sorted(names, key=len, reverse=True):
-        text = re.sub(r"#zusage\s+%s\s+%s(?!\w)" % (m.group(1), re.escape(n)), " ", text, count=1)
-    return re.sub(r"\s{2,}", " ", re.sub(r"#zusage\b", "", text)).strip()
-
-
 def build_ui():
     cfg = load_cfg()
     set_internal(cfg["app"]["internal_series"])
@@ -664,8 +639,9 @@ def build_ui():
     except Exception:
         traceback.print_exc()
     if cfg.get("vault_path") and Path(cfg["vault_path"]).is_dir():
-        aufr_summary(Path(cfg["vault_path"]))
-        c.LAST["task_refs"] = _aufr["refs"]
+        note_tasks(cfg)
+        _notes["match"] = workplace.kern_read(Path(cfg["vault_path"]), lambda k: task_match.count(k, _notes["rows"])) if workplace.kern_on(Path(cfg["vault_path"])) else 0
+        notes_from_db(cfg)
     d = c.build_data(cfg)
     if d.get("error"):
         raise RuntimeError(d["error"])
@@ -719,8 +695,8 @@ def build_ui():
                 preps_by_termin[t] = {"path": b["path"], "mtime": b["mtime"], "sec": prep_sections(b["body"])}
     pmap = {(p["start"], p["title"]): p for p in d["preps"]}
     da = {ev_key(e) for e in d["events"]}
-    neben_jetzt(Path(cfg["vault_path"]))
-    hints_umziehen(list(c.LAST.get("kal_moves") or []) + [(alt, ev_key(e)) for e in d["events"] for alt in e.get("frueher") or [] if alt not in da])
+    db_tidy(Path(cfg["vault_path"]))
+    blocks_follow(Path(cfg["vault_path"]), list(c.LAST.get("kal_moves") or []) + [(alt, ev_key(e)) for e in d["events"] for alt in e.get("frueher") or [] if alt not in da])
     hints = hints_all()
 
     def prep_zu(e):         # auch nach dem Verschieben: Vorbereitung liegt noch unter dem früheren Beginn
@@ -792,32 +768,18 @@ def build_ui():
             belegt.setdefault(x["start"][:10], []).append([x["start"][11:16], x["end"][11:16] if x["end"][:10] == x["start"][:10] else "23:59"])
     # ---------- Aufgaben
     zus = []
-    # Projekt und Institution zur Zusage: aus der Quelle (Projektnotiz) oder über die Person
-    pnames = {}
-    for p in projects:
-        for nm in (p.get("name"), Path(p.get("path") or "").stem):
-            if nm:
-                pnames.setdefault(nm.lower().lstrip("! "), p)
-    for z in d["zusagen"]["items"]:
-        if z["done"]:
-            continue
-        sp = pnames.get(Path(str(z.get("src") or "")).name.lower().lstrip("! ")) if z.get("src") else None
-        zus.append({k: z.get(k) for k in ("id", "person", "text", "since", "mine", "src", "path", "line", "raw", "note")} |
-                   {"due": due_iso(z.get("due"), today), "due_raw": z.get("due"),
-                    "project": sp["name"] if sp else None,
-                    "kunde": (sp.get("kunde") if sp else None) or cinst.get(str(z.get("person") or "").lower())})
-    if c.WORKPLACE and c.LAST.get("ix"):      # im work/place sind Zusagen Aufgaben mit #zusage, in Projekten, Gesprächen und Daily Notes
-        ix_, da = c.LAST["ix"], {(z["path"], z["raw"]) for z in zus}
+    if c.WORKPLACE and c.LAST.get("ix"):      # Zusagen sind Aufgaben, die jemand bekommt oder jemand anderes erledigt
+        ix_ = c.LAST["ix"]
         name = lambda rel: ix_.items[rel]["name"] if rel in ix_.items else None
         for t in ix_.tasks:
-            if t["zusage"] and not t["done"] and (t["path"], t["raw"]) not in da and not re.search(r"(?<!\S)#archiv\b", t["raw"]):
-                zus.append({"id": hashlib.sha1(("z" + t["path"] + t["raw"]).encode("utf-8")).hexdigest()[:12], "person": name(t["person"]) or "", "text": t["text"],
-                            "since": None, "mine": t["mine"], "src": t["path"], "path": t["path"], "line": t["line"], "raw": t["raw"], "due": t["due"], "due_raw": t["due"],
-                            "project": name(t["projekt"]), "kunde": name(t["org"])})
-    tf = lambda t: {k: t.get(k) for k in ("id", "text", "path", "line", "raw", "project", "col", "sched", "due", "source")} | \
-        {"kunde": neu.kunde_of(t, projects) or ("Daily Notes" if t["project"].startswith("Daily") else "Sonstige"), "text": _zusage_name(t)}
+            if t["zusage"] and not t["done"] and not re.search(r"(?<!\S)#archiv\b", t["raw"]):
+                who = ", ".join(t["does"] or t["gets"]) if "does" in t else name(t["person"])
+                zus.append({"id": t["id"], "tid": t.get("tid"), "person": who or "", "text": t["text"], "since": t.get("since"), "mine": t["mine"], "src": t["path"], "path": t["path"], "line": t["line"], "raw": t["raw"],
+                            "due": t["due"], "due_raw": t["due"], "project": name(t["projekt"]), "kunde": name(t["org"]) or cinst.get((who or "").lower())})
     for z in zus:
-        z.update(task_split.view(_zusage_title(z) + (" · Hinweis: " + z["note"] if z.get("note") else "")))
+        z.update(task_split.view(z["text"]))
+    tf = lambda t: {k: t.get(k) for k in ("id", "text", "path", "line", "raw", "project", "col", "sched", "due", "source")} | \
+        {"kunde": neu.kunde_of(t, projects) or ("Daily Notes" if t["project"].startswith("Daily") else "Sonstige")}
     todos = d["todos"]
     follow = []
     for f in d["followups_missing"]:
@@ -884,8 +846,12 @@ def build_ui():
     }
     try:   # Zusatzdaten für das große Cockpit (Board, Vorbereitungsblöcke, Eingang, Papierkorb)
         data.update(neu.extra(d, data, cfg, today, dict(state_get(), slots=slots_lesen(Path(cfg["vault_path"]))), Path(cfg["vault_path"])))
+        cols = kanban_get()["cols"]
+        place = {t["tid"]: tasks.column({"status": t["status"], "spalte": t["column"], "geplant": t["sched"] or "", "frist": t["due"] or ""}, cols, today) for t in todos if t.get("status")}
         for t in data["boardT"]:
-            t.update(task_split.view(_zusage_title(t)))
+            t.update(task_split.view(t["text"]))
+        for t in data["boardT"] + zus:
+            t["kb"] = place.get(t["tid"], "")
     except Exception:
         traceback.print_exc()
     return data
@@ -1026,47 +992,112 @@ def vault_sig(vault: Path):
     return (n, tot, mx, namen, kal)
 
 
-_aufr = {"sig": None, "sum": None, "free": [], "refs": set()}       # free: offene Aufgaben ohne Nummer, wählbar im Projektmanagement; refs: Zeilen, die eine Aufgabe nur wiederholen
+_notes = {"sig": None, "again": 0.0, "diff": [], "rows": [], "match": 0}       # diff: Zeilen, die etwas anderes sagen als ihre Aufgabe, rows: Zeilen mit Nummer, match: Zahl der Vorschläge aus task_match
+_notes_lock = threading.Lock()
 
 
-def aufr_summary(vault):
-    """Wie viele Aufgaben sind doppelt oder ohne ID? Nur neu zählen, wenn sich Notizen geändert haben."""
-    try:
-        sig = (str(vault), vault_sig(vault))
-        if _aufr["sig"] != sig:
-            cfg = load_cfg()
-            rows = aufgaben.scan(vault, cfg)
-            p = aufgaben.plan(vault, cfg, rows)
-            _aufr.update(sig=sig, sum=aufgaben.summary(p), free=[t for t in p["ohne_id"] if not t["tid"]],
-                         refs={(t["path"], t["line"]) for g in p["groups"] if not g["home"]["ruht"] for t in g["refs"]})
-            aufr_sync(vault, rows)
-        return _aufr["sum"]
-    except Exception as ex:
-        print("Aufgaben zählen:", ex)
-        return None
-
-
-def aufr_sync(vault, rows=None):
-    """Aufgaben in der Datenbank auf den Stand der Notizen bringen: Fundort, Text, Frist, Projekt, Person, Spalte, Status.
-    Läuft bei jedem Laden mit geänderten Notizen, so stehen auch Haken aus Obsidian sofort in der Datenbank."""
+def note_tasks(cfg, force=False):
+    """Neue Aufgaben aus geänderten Notizen in die Datenbank übernehmen und nachsehen, wo Notiz und Aufgabe auseinandergehen.
+    Eine Notiz, in der gerade geschrieben wird, kommt nach einer kurzen Pause dran."""
+    vault = Path(cfg.get("vault_path") or "")
     if not workplace.kern_on(vault):
-        return None
+        return
+    with _notes_lock:
+        try:
+            sig = (str(vault), vault_sig(vault))
+            if _notes["sig"] == sig and not force and not (_notes["again"] and time.time() >= _notes["again"]):
+                return
+            old = files_once(cfg, vault)
+            rows = aufgaben.scan(vault, cfg)
+            with workplace.kern_of(vault) as k:
+                r = tasks_note.read(vault, cfg, k, rows, old, tasks_note.QUIET if old is None else 0)
+                if r["changed"]:
+                    rows = aufgaben.scan(vault, cfg)
+                _notes["diff"] = tasks_note.differences(k, rows, vault)
+            if old is not None:
+                state_update(lambda st: st.__setitem__("kanban", {"cols": (st.get("kanban") or {}).get("cols") or []}))
+            _notes["rows"] = [t for t in rows if t["tid"]]
+            waiting = any(t["open"] and not t["tid"] for t in rows)
+            _notes.update(sig=(str(vault), vault_sig(vault)), again=time.time() + tasks_note.QUIET + 2 if waiting else 0.0)
+            if r["new"]:
+                log_protocol("%s aus Notizen übernommen (Papierkorb: %s)" % ("1 Aufgabe" if len(r["new"]) == 1 else "%d Aufgaben" % len(r["new"]), r["trash"]))
+        except Exception as ex:
+            traceback.print_exc()
+            akt_log("Aufgaben aus den Notizen: %s" % str(ex)[:120], "fehler")
+
+
+def task_match_act(cfg, req):
+    """Aufgaben ohne Projekt und doppelte Aufgaben: ansehen, bestätigen oder ablehnen."""
+    vault, op = Path(cfg["vault_path"]), str(req.get("op") or "")
+    out = {}
+    if op == "assign":
+        items = [(str(x.get("tid")), str(x.get("project") or "")) for x in req.get("items") or [] if isinstance(x, dict)][:1000]
+
+        def run(k):
+            for tid, pid in items:
+                if not pid:
+                    task_match.refuse(k, tid)
+            return task_match.assign(vault, cfg, k, [x for x in items if x[1]])
+        out["undo"] = task_db(cfg, run)
+    elif op == "merge":
+        out["undo"] = task_db(cfg, lambda k: task_match.merge(vault, cfg, k, str(req.get("keep")), str(req.get("drop"))))
+    elif op == "different":
+        task_db(cfg, lambda k: task_match.refuse(k, str(req.get("drop")), same_as=str(req.get("keep"))))
+    note_tasks(cfg)
+    return dict(out, **workplace.kern_read(vault, lambda k: task_match.view(k, _notes["rows"])))
+
+
+def notes_from_db(cfg):
+    """Neue Beitrags-Ideen der KI übernehmen, dann die Listen, die nur Ausgabe sind, auf den Stand der Datenbank bringen."""
+    vault = Path(cfg.get("vault_path") or "")
+    if not workplace.kern_on(vault):
+        return
+    new = vault / bt_new_rel()
     try:
-        rows = rows if rows is not None else aufgaben.scan(vault, load_cfg())
-        with workplace.kern_of(vault) as k:
-            prj = [(p["id"], p["notiz_pfad"], [p["name"]] + k.aliases(p["id"])) for p in k.rows("projekt")]
-            per = {}
-            for p in k.rows("person"):
-                for n in [p["name"]] + k.aliases(p["id"]):
-                    per.setdefault(n.casefold(), p["id"])
-            r = k.task_sync(aufgaben.fuer_datenbank(rows, prj, per, kanban_get()["map"]), aufgaben.verbleib(
-                vault, rows, {p["id"] for p in k.rows("projekt", True) if p["geloescht"]}))
-            if k.plans_stale():      # Aufgabe eines Arbeitspakets abgehakt: Projektplan nachführen
-                workplace.kern_sync(vault, load_cfg(), k, "Projektplan nachgeführt")
-            return r
-    except Exception as ex:
-        print("Aufgaben in die Datenbank:", ex)
-        return None
+        if new.is_file() and time.time() - new.stat().st_mtime >= tasks_note.QUIET and (c.JOBS.get("routine:beitraege") or {}).get("status") != "running":
+            n = workplace.kern_read(vault, lambda k: events_posts.take_new(k, c.read(new)))
+            folder = neu._trash_dir(vault, cfg, "Beitrags-Ideen übernommen")
+            shutil.move(str(new), str(folder / "Neue Ideen.txt"))
+            log_protocol("Social Media: %d neue Beitrags-Ideen übernommen" % n)
+        workplace.kern_read(vault, lambda k: events_posts.publish(vault, k, c.PATHS["cockpit"], bt_rel()))
+    except (OSError, c.Conflict) as ex:
+        print("Listen aus der Datenbank:", ex)
+
+
+def files_once(cfg, vault):
+    """Einmal je Datenbank (2.7.0): Zusagen, Veranstaltungen, Vorträge, Beiträge, Hinweise und Stichworte aus ihren früheren Dateien übernehmen (take_over.py).
+    Gibt die gemerkten Board-Spalten der Aufgaben ohne Nummer zurück, None, wenn es schon erledigt ist."""
+    with workplace.kern_of(vault) as k:
+        if k.db.execute("SELECT 1 FROM meta WHERE k = ?", (take_over.DONE,)).fetchone():
+            return None
+        st = state_get()
+        board = st.get("kanban") or {}
+        text = lambda name: K.read_text(vault / c.PATHS["cockpit"] / name) or ""
+        words = load_json_kept(DATA_DIR / "aliases.json")
+        words = words if isinstance(words, dict) else {}
+        rows = aufgaben.scan(vault, cfg)
+        keys = {}
+        for rid, key, former, _ in k.termin_schluessel():
+            for x in former:
+                keys.setdefault(x, rid)
+            keys[key] = rid
+        for x in st.get("slots") or []:         # bis 2.0.90 nur im Datenordner
+            if x.get("status") == "eingeplant" and str(x.get("date")) >= dt.date.today().isoformat() and x.get("start") and x.get("end"):
+                k.block_neu(x["date"], x["start"], x["end"], x.get("title") or "Eingeplant", x.get("for_key") or "")
+        with k.lock, k._tx():
+            rep = take_over.run(k.db, lambda n, t: k.find(n, t)[1], {
+                "promises": text("Briefings/Zusagen.md"), "events": text("Veranstaltungen.md"), "talks": text("Speaking-Tracker.md"), "posts": text("Social Media/Texte/" + BT_DATEI) or text(BT_DATEI),
+                "lines": [{"tid": t["tid"], "open": t["open"], "text": t["text"]} for t in rows], "columns": kanban_get()["cols"], "hints": load_json_kept(DATA_DIR / "hints.json"),
+                "keys": keys, "words": words.get("zuordnung") or [], "me": c.SELF_NAMES,
+                "places": {tasks.number(t[3:]): str(col)[:24] for t, col in (board.get("map") or {}).items() if str(t).startswith("id:A-") and tasks.number(t[3:])}})   # zuletzt galt der Datenordner
+        if rep["left"]:
+            k.hinweise_add([{"art": "umstellung", "text": "Umstellung auf 2.7.0, %s: %s (%s)" % (x["of"], x["what"], str(x["value"])[:200]), "rel": ""} for x in rep["left"]])
+    own = (json.loads(c.CONFIG_PATH.read_text(encoding="utf-8-sig") or "{}") if c.CONFIG_PATH.exists() else {}).get("app") or {}
+    rules = {new: [str(x) for x in words[old] if str(x).strip()] for new, old in (("optional_meetings", "optionale_termine"), ("hidden_tags", "themen_ausblenden")) if isinstance(words.get(old), list) and new not in own}
+    if rules:
+        save_cfg_patch(rules)
+    state_update(lambda s: [s.pop(f, None) for f in ("slots", "db_neben")])
+    return {a: b for a, b in (board.get("map") or {}).items() if "|" in a}
 
 
 def vault_watch():
@@ -1091,7 +1122,8 @@ def vault_watch():
                     _vwatch.update(vault=str(v), sig=sig)
                 elif sig != _vwatch["sig"]:
                     _vwatch["sig"] = sig
-                    aufr_summary(v)         # zuerst die Datenbank, damit Projektplan und Fenster den neuen Stand zeigen
+                    ui_refresh_soon()       # liest neue Aufgaben zuerst in die Datenbank ein (note_tasks)
+                elif _notes["again"] and time.time() >= _notes["again"]:
                     ui_refresh_soon()
                 # langsame Laufwerke nicht dauernd durchsuchen: Pause wächst mit der Dauer
                 time.sleep(max(4.0, took * 20))
@@ -1099,64 +1131,6 @@ def vault_watch():
         except Exception:
             traceback.print_exc()
         time.sleep(10)
-
-
-def _task_dicts(o, out, depth=0):
-    if depth > 8:
-        return out
-    if isinstance(o, dict):
-        if isinstance(o.get("path"), str) and isinstance(o.get("raw"), str) and "line" in o:
-            out.append(o)
-        for v in o.values():
-            if isinstance(v, (dict, list)):
-                _task_dicts(v, out, depth + 1)
-    elif isinstance(o, list):
-        for x in o:
-            if isinstance(x, (dict, list)):
-                _task_dicts(x, out, depth + 1)
-    return out
-
-
-def _proj_dir(rel):
-    parts = rel.split("/")[:-1]
-    if parts and parts[-1] == "Gespräche":
-        parts = parts[:-1]
-    return "/".join(parts)
-
-
-def task_copies(data, rel, raw, line=0, vault=None):
-    """Dieselbe offene Aufgabe an anderer Stelle: Daily Note und Projekt, oder zwei Notizen desselben Projekts.
-    Nur bei gleichem Wortlaut (mindestens 12 Zeichen, damit „Anrufen“ nicht alles trifft), und nur wenn nichts dagegen
-    spricht: Oberpunkt, Frist, Schlagwort, mehrere Projekte (Regeln in aufgaben.gruppen)."""
-    key = aufgaben.norm(raw)
-    if len(key) < 12 or not data:
-        return []
-    dly, prj = c.PATHS["daily"] + "/", c.PATHS["projects"] + "/"
-    if not rel.startswith((dly, prj)):
-        return []
-    da, notizen = {(rel, raw)}, {rel}
-    for t in _task_dicts(data, []):
-        if t["path"].startswith((dly, prj)) and re.match(r"^\s*[-*]\s+\[ \]", t["raw"]) and aufgaben.norm(t["raw"]) == key:
-            da.add((t["path"], t["raw"]))
-            notizen.add(t["path"])
-    if len(notizen) < 2:
-        return []
-    vault, L = vault or Path(load_cfg()["vault_path"]), []
-    for n in sorted(notizen):
-        try:
-            text = c.read(c.safe_path(vault, n))
-        except c.Conflict:
-            continue
-        kind, pdir = aufgaben._kind(n)
-        L += [t for t in aufgaben.zeilen(text, n, kind, pdir or (_proj_dir(n) if n.startswith(prj) else None)) if t["key"] == key and t["open"]]
-    ich = [t for t in L if t["path"] == rel and t["raw"] == raw]
-    ich = [t for t in ich if t["line"] == int(line or 0)] or ich
-    if len(ich) != 1:
-        return []
-    g = next(x for x in aufgaben.gruppen(L) if any(t is ich[0] for t in x))
-    daily = lambda t: t["path"].startswith(dly)
-    return [{"path": t["path"], "line": t["line"], "raw": t["raw"]} for t in g
-            if t["path"] != rel and (t["path"], t["raw"]) in da and not (daily(t) and daily(ich[0]))][:5]
 
 
 def _drop_tasks(o, keys, depth=0):
@@ -1167,7 +1141,7 @@ def _drop_tasks(o, keys, depth=0):
             if isinstance(v, (dict, list)):
                 _drop_tasks(v, keys, depth + 1)
     elif isinstance(o, list):
-        keep = [x for x in o if not (isinstance(x, dict) and (x.get("path"), x.get("raw")) in keys)]
+        keep = [x for x in o if not (isinstance(x, dict) and x.get("raw") in keys)]
         if len(keep) != len(o):
             o[:] = keep
         for x in o:
@@ -1175,10 +1149,10 @@ def _drop_tasks(o, keys, depth=0):
                 _drop_tasks(x, keys, depth + 1)
 
 
-def ui_task_gone(pairs):
+def ui_task_gone(raws):
     """Erledigte Aufgaben sofort aus den zwischengespeicherten Daten nehmen (Projektseite, Spickzettel, Statusanzeige),
     bevor der Neuaufbau fertig ist. Auf einer Kopie, damit eine gerade laufende Antwort nicht gestört wird."""
-    keys = {(p, r) for p, r in pairs if p and r}
+    keys = {r for r in raws if r}
     if not keys:
         return
     import copy
@@ -1549,17 +1523,12 @@ def routine_prompt(name):
     if not tpl:
         raise c.Conflict("Auftrag routinen/%s.md fehlt." % name)
     cfg = load_cfg()
-    if name == "beitraege":           # alte Ablage vorher umziehen, damit die KI die neue Datei findet
-        try:
-            bt_umzug(cfg)
-        except (OSError, c.Conflict):
-            pass
     A = cfg["app"]
     name_ = A.get("user_name") or "die Nutzerin oder den Nutzer"
     vals = {"NAME": name_, "VORNAME": name_.split()[0] if A.get("user_name") else name_,
             "ROLLE": A.get("user_role") or "Wissensarbeit mit Obsidian", "VAULT": cfg["vault_path"],
             "COCKPIT": c.PATHS["cockpit"], "DAILY": c.PATHS["daily"], "INBOX": c.PATHS["inbox"],
-            "SOCIAL": bt_rel(), "SOCIAL_BILDER": bt_bilder_rel(),
+            "SOCIAL": bt_new_rel(), "SOCIAL_LISTE": bt_rel(), "SOCIAL_BILDER": bt_bilder_rel(),
             "PROJEKTE": c.PATHS["projects"], "BRIEFINGS": c.PATHS["cockpit"] + "/Briefings",
             "KONTAKTE": "`Organisationen/` und `Personen/`" if c.WORKPLACE else "`%s`" % workplace.INST_FILE(),
             "SCHREIBSTIL": ("die Schreibregeln in `%s`" % A["style_file"]) if A.get("style_file") else "einen klaren, direkten Stil"}
@@ -1568,7 +1537,9 @@ def routine_prompt(name):
     if c.WORKPLACE:                     # own versions in the data folder may still name the old file
         tpl = tpl.replace("`%s`" % workplace.INST_FILE(), vals["KONTAKTE"])
     if name in task_split.JOBS:         # hier und nicht in der Datei, damit es auch für eigene Versionen im Datenordner gilt
-        tpl = tpl.rstrip() + task_split.RULE + (task_split.RULE_COMMITMENTS if name == "morgenbriefing" else "")
+        tpl = tpl.rstrip() + task_split.RULE + (task_split.RULE_PROMISES % {"dir": vals["BRIEFINGS"]} if name == "morgenbriefing" else task_split.RULE_STATE)
+    if name == "beitraege":
+        tpl = tpl.rstrip() + BT_RULE % {"new": bt_new_rel(), "list": bt_rel()}
     if name in workplace.HEAD_JOBS and c.WORKPLACE:
         tpl = tpl.rstrip() + workplace.HEAD_RULE
     return tpl
@@ -2060,7 +2031,7 @@ def eingang_zurueck(cfg, req):
     """„Rückgängig“ bei einer Ablage: Datei zurück in die Inbox, Zeilen in den Notizen wieder heraus."""
     vault = Path(cfg["vault_path"])
     with _abl_lock:
-        r = neu.trash_undo(vault, cfg, str(req.get("id") or ""))
+        r = bin_undo(cfg, str(req.get("id") or ""))
         ablage_zurueck(vault, r)
     ui_refresh_soon()
     return r | _inbox_antwort(vault)
@@ -2147,17 +2118,10 @@ def plan_view(cfg, vault, name, look=None):
         # Dieselben Termine wie auf dem Schreibtisch: auch solche, die nur an Stichwort oder Kunde erkannt sind
         keys = {e["key"] for x in ("todays", "upcoming", "upcoming_p") for e in ui.get(x) or [] if e.get("project") == v["project"]["name"]}
         v["meetings"] = sorted(v["meetings"] + project_plan.meetings_of_keys(k, keys), key=lambda m: m["start"])
-        v["loose"] = [{"tid": "A-%d" % r["nr"], "text": r["text"], "due": r["frist"], "path": r["pfad"]} for r in k.db.execute(
-            "SELECT * FROM aufgabe WHERE projekt_id = ? AND status = 'offen' AND nr NOT IN (SELECT aufgabe_nr FROM package_task) ORDER BY frist IS NULL, frist, nr LIMIT 200", (pid,))]
-        free = [{"tid": task_key(t), "text": t["text"], "due": t["due"], "path": t["path"], "owed": c.owed_to_me(t["raw"])} for t in free_tasks(k, vault, pid)]
-        v["loose"] += free
-        v["open_tasks"] = v["open_tasks"] + [dict(t, person="", waiting=False, package="", strand="") for t in free]
-        owed = {x.group(1) for x in (c.TID_RE.search(t["raw"]) for t in getattr(c.LAST.get("ix"), "tasks", []) if c.owed_to_me(t["raw"])) if x}      # Zusagen anderer: stehen im Überblick, zählen hier nicht (c.open_tasks)
-        for t in v["loose"]:
-            t["owed"] = t.get("owed") or t["tid"] in owed
+        v["loose"] = [{"tid": "A-%d" % t["nr"], "text": t["text"], "due": t["frist"], "path": t["pfad"], "owed": not tasks.is_mine(t)} for t in tasks.rows(k, where="a.projekt_id = ? AND a.package_id IS NULL", args=(pid,))[:200]]
+        owed = {"A-%d" % t["nr"] for t in tasks.rows(k, where="a.projekt_id = ?", args=(pid,)) if not tasks.is_mine(t)}      # was andere erledigen, steht im Überblick, zählt hier aber nicht
         for L in v["board"]["tasks"].values():
             L[:] = [t for t in L if t["id"] not in owed]
-        v["board"]["tasks"]["open"] += [{"id": t["tid"], "number": 0, "text": t["text"], "person": "", "due": t["due"] or "", "priority": "", "position": None, "strand": "", "package": "", "done_on": "", "path": t["path"]} for t in free if not t["owed"]]
         v["contacts"] = [r["name"] for r in k.rows("person")]
         v["people_near"] = project_plan.people_near(k, pid)
         v["last"] = project_plan.last_change(k, pid)
@@ -2488,77 +2452,6 @@ def shared_folders_make(cfg, vault):
         d.mkdir(parents=True, exist_ok=True)
 
 
-def task_key(t):
-    """Kennung einer Aufgabe ohne Nummer, solange sich ihre Zeile nicht ändert."""
-    return "neu-%08x" % zlib.crc32(("%s|%d|%s" % (t["path"], t["line"], t["raw"])).encode("utf-8", "replace"))
-
-
-def free_tasks(k, vault, pid):
-    """Offene Aufgaben eines Projekts, die noch keine Nummer haben. Die Nummer bekommen sie erst, wenn man sie einem Arbeitspaket zuordnet."""
-    if _aufr["sig"] is None or _aufr["sig"][0] != str(vault):
-        return []
-    L = _aufr["free"]
-    prj = [(p["id"], p["notiz_pfad"], [p["name"]] + k.aliases(p["id"])) for p in k.rows("projekt")]
-    return [dict(L[int(x["tid"])], due=x["frist"]) for x in aufgaben.fuer_datenbank([dict(t, tid=str(i)) for i, t in enumerate(L)], prj, {}) if x["projekt_id"] == pid]
-
-
-def task_numbered(vault, name, tid):
-    """Nummer einer Aufgabe. Eine Aufgabe ohne Nummer bekommt sie hier, am Ende ihrer Zeile in der Notiz."""
-    if not tid.startswith("neu-"):
-        return tid
-    t = next((t for t in workplace.kern_read(vault, lambda k: free_tasks(k, vault, project_plan.project_id(k, name))) if task_key(t) == tid), None)
-    if not t:
-        raise c.Conflict("Die Aufgabe wurde inzwischen geändert. Die Liste ist jetzt neu geladen.")
-    new = workplace.task_ids(vault, [(t["path"], t["text"])])[0]
-    c.modify_line(vault, t["path"], t["line"], t["raw"], lambda raw: aufgaben._add_tid(raw, new))
-    moved = kanban_get()["map"].get(t["path"] + "|" + t["text"])
-    if moved:
-        kanban_set({"move": [{"key": "id:" + new, "col": moved}]})
-    aufr_summary(vault)
-    return new
-
-
-def plan_task_toggle(vault, tid, done):
-    """Aufgabe eines Arbeitspakets abhaken oder wieder öffnen: in der Notiz, dort steht sie genau einmal."""
-    a = workplace.kern_read(vault, lambda k: k.aufgabe(tid))
-    t = aufgaben.finde(vault, load_cfg(), tid, (a or {}).get("pfad") or "")
-    if not t:
-        raise c.Conflict("Die Aufgabe %s steht in keiner Notiz mehr." % tid)
-    if done:
-        copies = task_copies(_ui.get("data"), t["path"], t["raw"], t["line"], vault)
-        for x in [t] + copies:
-            c.modify_line(vault, x["path"], int(x["line"]), x["raw"], lambda l: c.set_marker(l, "done", dt.date.today()))
-        ui_task_gone([(x["path"], x["raw"]) for x in [t] + copies])
-    else:
-        workplace.task_save(vault, load_cfg(), t, status="offen")
-    with workplace.kern_of(vault) as k:
-        k.aufgabe_setzen(tid, status="erledigt" if done else "offen")
-
-
-def plan_tasks_create(vault, cfg, name, ids):
-    """Übernommene Aufgaben zuerst in die Projektnotiz schreiben, dort hat jede Aufgabe ihren Platz. Gibt {Vorschlag: [Nummern]}.
-    Steht eine Aufgabe mit demselben Wortlaut schon offen im Projekt, wird diese genommen."""
-    def read(k):
-        want = project_plan.suggested_tasks(k, name, ids)
-        pid = project_plan.project_id(k, name)
-        have = {r["text"].casefold(): r["nr"] for r in k.db.execute("SELECT nr, text FROM aufgabe WHERE projekt_id = ? AND status = 'offen' AND nr NOT IN (SELECT aufgabe_nr FROM package_task)", (pid,))}
-        return want, have, k.get("projekt", pid)["notiz_pfad"]
-    want, have, rel = workplace.kern_read(vault, read)
-    rows, out = [], {}
-    for x, d in want.items():
-        out[x] = []
-        for text, due in [(d["text"], d["due"])] + [(t, "") for t in d["subtasks"]]:
-            nr = have.pop(text.casefold(), None)
-            if nr is None:
-                rows.append((x, len(out[x]), text, due))
-            out[x].append(nr)
-    if rows:
-        for (x, i, _, _), tid in zip(rows, workplace.tasks_add(vault, cfg, rel, [(t, due) for _, _, t, due in rows])):
-            out[x][i] = int(tid[2:])
-        aufr_sync(vault)
-    return out
-
-
 def plan_voice(cfg, vault, name, text, place="Aufnahme vom "):
     """Gesprochene Beschreibung → Auftrag an die KI. Das Ergebnis sind Vorschläge, siehe plan_job_done."""
     text = str(text or "").strip()
@@ -2697,11 +2590,9 @@ def plan_act(cfg, req):
         req, data = dict(req, **{f: first for f in ("id", "contract") if req.get(f) == contracts.BLANK}), {f: first if f in ("contract_id", "parent_id") and x == contracts.BLANK else x for f, x in data.items()}
         s = lambda key: str(req.get(key) or "")
     if op == "view":
-        if _aufr["sig"] is None:
-            aufr_summary(vault)
         return plan_view(cfg, vault, name, req.get("look"))
     last = lambda k: (project_plan.last_change(k, project_plan.project_id(k, name)) or {}).get("nr")
-    was = workplace.kern_read(vault, last)
+    was, seen = workplace.kern_read(vault, lambda k: (last(k), tasks_note.look(k)))
     if op == "time_parse":                      # a spoken or typed sentence fills the form, booking is another click
         def parse(k):
             v = project_plan.view(k, name)
@@ -2734,33 +2625,26 @@ def plan_act(cfg, req):
         _plan_jobs.pop(workplace.kern_read(vault, lambda k: project_plan.project_id(k, name)), None)
         return plan_view(cfg, vault, name)
     if op == "task_toggle":
-        plan_task_toggle(vault, task_numbered(vault, name, s("tid")), bool(req.get("done")))
-        notes = True
-    elif op == "task_new":
+        workplace.kern_read(vault, lambda k: tasks.save(k, {"status": "erledigt" if req.get("done") else "offen"}, s("tid")))
+    elif op in ("task_new", "task_add"):        # neue Aufgabe in einem Arbeitspaket oder in einem Strang
         rel = workplace.kern_read(vault, lambda k: k.get("projekt", project_plan.project_id(k, name))["notiz_pfad"])
         new = workplace.task_add(vault, cfg, rel, s("text"), s("due"))["tid"]
-        aufr_sync(vault)
-        workplace.kern_read(vault, lambda k: project_plan.link_task(k, name, new, s("package"), s("parent")))
-        notes = True
-    elif op == "board":                         # Karte im Board abgelegt. Bei Aufgaben steht der Haken in der Notiz, deshalb zuerst dort.
-        kind, column, new, ticked = s("kind"), s("column"), s("id"), False
-        if kind == "tasks":
-            new = task_numbered(vault, name, new)
-            a = workplace.kern_read(vault, lambda k: k.aufgabe(new))
-            done = column in ("done", "approved")
-            notes = new != s("id")
-            if a and done != (a["status"] == "erledigt"):
-                plan_task_toggle(vault, new, done)
-                notes = ticked = True
-        before = "" if s("before").startswith("neu-") else s("before")          # Aufgaben ohne Nummer stehen immer unten
-        workplace.kern_read(vault, lambda k: project_plan.put_on_board(k, name, kind, new, column, before, ticked))
-    elif op == "task_add":                      # neue Aufgabe, freiwillig gleich in einem Strang
-        rel = workplace.kern_read(vault, lambda k: k.get("projekt", project_plan.project_id(k, name))["notiz_pfad"])
-        new = workplace.task_add(vault, cfg, rel, s("text") + (" [[%s]]" % s("person") if s("person") else ""), s("due"))["tid"]
-        aufr_sync(vault)
-        if s("strand"):
-            workplace.kern_read(vault, lambda k: project_plan.set_task(k, name, new, s("strand")))
-        notes = True
+
+        def place(k):
+            if s("person"):
+                p = k.find(s("person"), "person")[1]
+                if not p:
+                    raise c.Conflict("Person nicht gefunden: %s. Lege sie zuerst an." % s("person"))
+                own = p["name"] in c.SELF_NAMES
+                tasks.save(k, {"people": {"does": [] if own else [p["id"]]}, "status": "offen" if own else "wartet"}, new)
+            if op == "task_new":
+                project_plan.link_task(k, name, new, s("package"), s("parent"))
+            elif s("strand"):
+                project_plan.set_task(k, name, new, s("strand"))
+        workplace.kern_read(vault, place)
+    elif op == "board":                         # Karte im Board des Projekts abgelegt
+        new = s("id")
+        workplace.kern_read(vault, lambda k: project_plan.put_on_board(k, name, s("kind"), new, s("column"), s("before")))
     elif op == "state":
         workplace.kern_read(vault, lambda k: project_plan.set_state(k, project_plan.project_id(k, name), s("text")))
         notes = True
@@ -2795,13 +2679,7 @@ def plan_act(cfg, req):
         notes = True
     elif op in ("save", "remove", "order", "change_package", "strand", "link", "meeting", "accept", "reject", "undo", "task_set", "merge_strands"):
         tid = {"link": s("tid"), "task_set": s("id")}.get(op, "")
-        if tid:
-            tid = task_numbered(vault, name, tid)
-            notes = tid not in (s("tid"), s("id"))
-        tasks = plan_tasks_create(vault, cfg, name, ids) if op == "accept" else {}
-        if op == "undo":                        # what changed in the notes meanwhile counts as well
-            aufr_summary(vault)
-        notes = notes or op in ("accept", "undo")
+        notes = op in ("accept", "undo")
 
         def write(k):
             if op == "save":
@@ -2840,12 +2718,13 @@ def plan_act(cfg, req):
                 if int(req.get("nr") or 0) != last(k):
                     raise c.Conflict("Seitdem gab es im Projekt eine neuere Änderung. Ältere Schritte nimmst du unter Einstellungen › Datenbank zurück.")
                 return k.undo(int(req.get("nr") or 0))
-            return project_plan.accept(k, name, ids, tasks) if op == "accept" else project_plan.reject(k, name, ids)
+            return project_plan.accept(k, name, ids) if op == "accept" else project_plan.reject(k, name, ids)
         new = workplace.kern_read(vault, write)
     else:
         raise c.Conflict("Unbekannte Aktion")
+    workplace.kern_read(vault, lambda k: tasks_note.catch_up(vault, cfg, k, seen))
     plan_export_soon(cfg)
-    if notes:
+    if notes or op in ("task_toggle", "task_new", "task_add", "board"):
         ui_refresh_soon()
     v = plan_view(cfg, vault, name, req.get("look"))
     return dict(v, new=new, step=bool(v["last"]) and v["last"]["nr"] != was)          # step: „Rückgängig“ gehört zu genau dieser Eingabe
@@ -2905,7 +2784,7 @@ def contract_folder(vault, name, rid, path):
 
 def internal_projects(vault):
     """Names of the projects marked as internal or private. The mark stands in the note of the project."""
-    L = workplace.kern_read(vault, lambda k: [tuple(r) for r in k.db.execute("SELECT name, notiz_pfad FROM projekt WHERE geloescht IS NULL AND notiz_pfad <> ''")])
+    L = workplace.kern_read(vault, lambda k: [tuple(r) for r in k.db.execute("SELECT p.name, d.path FROM projekt p JOIN document d ON d.id = p.document_id WHERE p.geloescht IS NULL AND d.path <> ''")])
     return {name for name, rel in L if workplace.label_of(vault, rel)}
 
 
@@ -2938,21 +2817,9 @@ def check_fix(cfg, req):
     """Ein Fund der Prüfung wird mit einem Klick behoben. Alles steht im Protokoll und lässt sich zurücknehmen."""
     vault, s = Path(cfg["vault_path"]), lambda key: str(req.get(key) or "")
     op = s("op")
-    if op == "task_conflict":
-        row = workplace.kern_read(vault, lambda k: k.aufgabe(s("id")))
-        if not row or not row["conflict"]:
-            raise c.Conflict("Dieser Fall ist schon erledigt.")
-        said = json.loads(row["conflict"])
-        if s("keep") == "note":
-            workplace.kern_read(vault, lambda k: k.aufgabe_setzen(s("id"), conflict=None, **said))
-        else:
-            t = aufgaben.finde(vault, cfg, s("id"), row["pfad"])
-            if not t:
-                raise c.Conflict("Die Aufgabe %s steht in keiner Notiz mehr." % s("id"))
-            names = {"text": "text", "frist": "due", "status": "status"}
-            workplace.task_save(vault, cfg, t, **{names[f]: row[f] for f in said})
-        workplace.kern_read(vault, lambda k: k.aufgabe_protokoll(s("id"), "geändert", "%s %s" % (s("id"), "Notiz übernommen" if s("keep") == "note" else "Notiz an die Datenbank angeglichen")))
-        aufr_sync(vault)
+    if op == "task_line":                       # Notiz und Aufgabe sagen Verschiedenes
+        task_db(cfg, lambda k: tasks_note.settle(vault, cfg, k, s("id"), "note" if s("keep") == "note" else "task"))
+        _notes["sig"] = None
     elif op == "export":
         workplace.kern_sync(vault, cfg)
     else:
@@ -3153,7 +3020,7 @@ def meldung_text(art, data, now):
             return ("Du wartest auf %d %s seit über einer Woche" % (len(ws), "Sache" if len(ws) == 1 else "Dinge"),
                     "\n".join("· %s: %s" % (z["person"], z["text"][:60]) for z in ws[:3]))
     elif art == "abend":
-        nxt = next_workday(now.date()).isoformat()
+        nxt = c.next_workday(now.date()).isoformat()
         evs = [e for e in data["weekev"].get(nxt, []) if e["kind"] == "prep"]
         ok = sum(1 for e in evs if e["prep"])
         cap = next((x for x in data["cap"] if x["date"] == nxt), None)
@@ -3350,16 +3217,12 @@ def tick_reminders(cfg, data, now):
     if A["remind_evening_on"] and wdy and now.time() >= (dt.datetime.combine(now.date(), ev_t) + dt.timedelta(minutes=20)).time() \
             and now.time() < dt.time(22, 0) and once("abend|" + today):
         x = meldung_text("abend", data, now)
-        push_msg(x[0], x[1], "day:" + next_workday(now.date()).isoformat(), art="abend")
+        push_msg(x[0], x[1], "day:" + c.next_workday(now.date()).isoformat(), art="abend")
     if _claude["status"] == "abgemeldet" and once("login|" + today):
         push_msg("Die KI ist abgemeldet", "Deshalb laufen keine Vorbereitungen. Einmal anmelden, dauert eine Minute.", "login", "urgent")
 
 
-def next_workday(d):
-    d += dt.timedelta(days=1)
-    while d.weekday() >= 5:
-        d += dt.timedelta(days=1)
-    return d
+
 
 
 def auto_allowed(cfg):
@@ -3409,7 +3272,7 @@ def tick_preps(cfg, data, now):
         return
     days = [now.date().isoformat()]
     if now.time() >= hm(A["prep_evening"], "17:30") or now.weekday() >= 5:
-        days.append(next_workday(now.date()).isoformat())
+        days.append(c.next_workday(now.date()).isoformat())
     st = state_get()
     days += [d for d in st.get("force_days", []) if d >= now.date().isoformat()]
     fails = st.get("prep_fail", {})
@@ -3500,9 +3363,9 @@ def ohne_geheimes(v):
 
 
 def zustand_kopie():
-    """Board-Spalten, Wiedervorlagen, Hinweise und Einstellungen für die Sicherung, ohne Zugangsdaten und Kalender-Links."""
+    """Board-Spalten und Einstellungen für die Sicherung, ohne Zugangsdaten und Kalender-Links."""
     out = {}
-    for f in (c.CONFIG_PATH, STATE_PATH, HINTS_PATH, DATA_DIR / "aliases.json"):
+    for f in (c.CONFIG_PATH, STATE_PATH):
         try:
             if f.is_file():
                 out["%s/%s" % (ZUSTAND_DIR, f.name)] = json.dumps(ohne_geheimes(json.loads(f.read_text(encoding="utf-8-sig") or "{}")), ensure_ascii=False, indent=1)
@@ -3913,14 +3776,27 @@ def note_save(vault, cfg, rel, text, mtime):
         mtime = float(mtime or 0)
     except (TypeError, ValueError):
         raise c.Conflict("Bitte die Notiz neu laden")
-    def stale():
-        if abs(f.stat().st_mtime - mtime) > 0.01:
+    mine, saved = str(text).replace("\r\n", "\n").split("\n"), []
+
+    def current():
+        """Der Text aus dem Editor mit den Nummern, die work/place inzwischen selbst in die Notiz geschrieben hat. Jede fremde Änderung ist ein Konflikt."""
+        lines = note_steps.carry(f.resolve(), mtime, f.stat().st_mtime, mine)
+        if lines is None:
             raise c.Conflict("Die Notiz wurde inzwischen geändert (z. B. von der KI oder auf einem anderen Gerät). Bitte neu laden und dann noch einmal ändern.")
-    stale()
+        return lines
+    current()
 
     def put(lines):
-        stale()     # noch einmal unter der Schreibsperre: zwei gleichzeitige Speicherungen dürfen sich nicht still überschreiben
-        return str(text).replace("\r\n", "\n").split("\n")
+        saved[:] = current()     # noch einmal unter der Schreibsperre: zwei gleichzeitige Speicherungen dürfen sich nicht still überschreiben
+        return list(saved)
+
+    def done(r):
+        """Stand für das nächste Speichern. Kamen Nummern dazu, kennt der Editor sie nicht: Er bekommt einen eigenen Stand, von dem aus sie wieder ergänzt werden."""
+        now = f.stat().st_mtime
+        if saved == mine:
+            return dict(r, mtime=now)
+        note_steps.remember(f.resolve(), now + 1e9, mine, saved, now)
+        return dict(r, mtime=now + 1e9)
     cur = K.read_text(f) or ""
     if K.MARK in cur.split("\n---", 1)[0] and workplace.kern_on(vault):
         # Spiegel-Datei: nur der Notiztext unter dem Hinweis darf sich ändern (er wird in die Datenbank übernommen)
@@ -3932,11 +3808,11 @@ def note_save(vault, cfg, rel, text, mtime):
                           put, trash=False)
         workplace.kern_sync(vault, cfg)
         ui_refresh_soon()
-        return dict(r, mtime=f.stat().st_mtime)
+        return done(r)
     r = quellen._edit(vault, cfg, f.relative_to(vault.resolve()).as_posix(), "Notiz bearbeitet: " + f.stem,
                       put)
     ui_refresh_soon()
-    return dict(r, mtime=f.stat().st_mtime)
+    return done(r)
 
 
 # ---------------------------------------------------------------- Analyse (Radar, Wissensnetz): im Hintergrund rechnen
@@ -4644,8 +4520,8 @@ def beteiligte_vorschlag(k, P, J):
     genannte Personen und Personen des Kunden. Je Projekt eine Liste {name, grund}, die naheliegendsten zuerst."""
     aktiv = {p["id"]: p for p in P if p.get("status") != "ehemalig"}
     term = {}
-    for pr, pe, n in k.db.execute("SELECT t.projekt_id, x.person_id, count(*) FROM teilnahme x JOIN termin t ON t.id = x.termin_id "
-                                  "WHERE t.geloescht IS NULL AND t.entfallen IS NULL AND t.projekt_id IS NOT NULL GROUP BY 1, 2"):
+    for pr, pe, n in k.db.execute("SELECT m.projekt_id, x.person_id, count(*) FROM teilnahme x JOIN termin t ON t.id = x.termin_id JOIN meeting_project m ON m.termin_id = t.id "
+                                  "WHERE t.geloescht IS NULL AND t.entfallen IS NULL GROUP BY 1, 2"):
         term.setdefault(pr, {})[pe] = n
     org = {}
     for p in aktiv.values():
@@ -4783,7 +4659,7 @@ def luecken_save(cfg, req):
     if fertig or marks:
         state_update(tun)
     if ok_:
-        neben_jetzt(vault)
+        db_tidy(vault)
         _an_stale()
         log_protocol("Workplace: %d %s ergänzt" % (len(ok_), "Eintrag" if len(ok_) == 1 else "Einträge"))
         ui_refresh_soon()
@@ -4802,7 +4678,7 @@ def person_merge(cfg, weg, bleibt):
         return {"ok": True, "id": rid, "name": k.get("person", rid)["name"], "nr": k.db.execute("SELECT max(nr) FROM protokoll").fetchone()[0]}
     gone = workplace.kern_read(vault, lambda k: (k.find(weg, "person")[1] or {}).get("name")) or weg
     r = workplace.kern_write(vault, cfg, act, "Zusammengeführt: %s" % gone)
-    neben_jetzt(vault)
+    db_tidy(vault)
     _an_stale()
     log_protocol("Workplace: Kontakte zusammengeführt")
     ui_refresh_soon()
@@ -6076,24 +5952,15 @@ def uw_verarbeiten(cfg, gid, pid, d):
         _uw["kern"] = ""
         return
     if typ == "erledigt":
-        r = d.get("ref") or {}
-        today = dt.date.today()
-        f = (vault / str(r.get("path") or "")).resolve()
-        if not str(r.get("path") or "").lower().endswith(".md") or not c.inside(vault.resolve(), f) or not f.is_file():
-            mobil_log("Nicht abgehakt, die Notiz gibt es nicht mehr: %s" % mobil._clean(d.get("text"), 60))
-            return
+        r, today = d.get("ref") or {}, dt.date.today()
         try:
-            day = None
-            if d.get("art") == "zusage":
-                zusage_change(vault, {"path": r.get("path"), "line": r.get("line"), "raw": r.get("raw"), "target": "done"}, today)
-            else:
-                new = c.modify_line(vault, r.get("path"), int(r.get("line")), r.get("raw"), lambda l: c.set_marker(l, d.get("ziel") or "done", today))
-                day = dt.date.fromisoformat(new.rsplit("⏳ ", 1)[1][:10]) if d.get("ziel") == "tomorrow" else None
+            ziel = d.get("ziel") or "done"
+            task_act(cfg, [r], ziel, d.get("art") == "zusage")
+            day = c.next_workday(today) if ziel == "tomorrow" else None
             mobil_log({"tomorrow": day and "Geplant für %s %s: " % (DAYNAMES[day.weekday()], day.strftime("%d.%m.")), "next": "Auf nächste Woche verschoben: "}.get(d.get("ziel"), "Abgehakt vom Handy: ")
                       + mobil._clean(d.get("text"), 70))
-            ui_refresh_soon()
         except c.Conflict:
-            mobil_log("Nicht abgehakt, die Zeile hat sich inzwischen geändert: %s" % mobil._clean(d.get("text"), 60))
+            mobil_log("Nicht abgehakt, die Aufgabe hat sich inzwischen geändert: %s" % mobil._clean(d.get("text"), 60))
         return
     if typ == "vorschlag":
         mode = "ok" if d.get("mode") == "ok" else "no"
@@ -6399,17 +6266,15 @@ def wp_act(cfg, req):
     s = lambda k: str(req.get(k) or "")
     if op == "task_add":
         r = workplace.task_add(vault, cfg, workplace.project(s("project"))["path"], s("text"), s("due"))
-    elif op == "task_edit" and c.ZUSAGE_RE.match(s("raw")):      # Zusagen.md: Person, „seit“ und Quelle stehen in derselben Zeile und bleiben
-        r = task_split.edit_commitment(vault, cfg, s("path"), req.get("line"), s("raw"), None if req.get("text") is None else s("text"), s("due") if "due" in req else None)
+    elif op == "task_edit" and workplace.kern_on(vault):
+        data = {f: s(x) for f, x in (("text", "text"), ("frist", "due")) if req.get(x) is not None}
+        return {"undo": task_db(cfg, lambda k: tasks_note.change(vault, cfg, k, [(tasks_note.tid_of(req), data)]))}
     elif op == "task_edit":
         r = workplace.task_edit(vault, cfg, s("path"), req.get("line"), s("raw"), None if req.get("text") is None else s("text"), req.get("due") if "due" in req else None)
+    elif op == "task_delete" and workplace.kern_on(vault):
+        return {"undo": task_db(cfg, lambda k: tasks_note.delete(vault, cfg, k, [tasks_note.tid_of(req)]))}
     elif op == "task_delete":
         r = workplace.task_delete(vault, cfg, s("path"), req.get("line"), s("raw"))
-        m_ = c.TID_RE.search(s("raw"))
-        if m_ and workplace.kern_on(vault):
-            with workplace.kern_of(vault) as k:
-                if k.aufgabe(m_.group(1)):
-                    k.aufgabe_setzen(m_.group(1), status="gelöscht")
     elif op == "pin":
         rel = workplace.project(s("project"))["path"]
         was = workplace.pin_of(vault, s("project"), c.read(c.safe_path(vault, rel)) or "")
@@ -6540,19 +6405,10 @@ def pruefung(cfg):
                 issues.append({"art": "kern", "text": "Nicht in der Datenbank: %s" % it["name"], "rel": it["rel"], "line": None, "target": None})
             elif it["typ"] == "projekt" and not it["fm"].get("id"):
                 issues.append({"art": "kern", "text": "Projekt nicht in der Datenbank: %s" % it["name"], "rel": it["rel"], "line": None, "target": None})
-        rows = aufgaben.scan(vault, cfg)
-        sy = aufr_sync(vault, rows)
-        if sy:
-            plan_ = aufgaben.summary(aufgaben.plan(vault, cfg, rows))
-            sm["aufgaben"] = plan_["offen"]
-            if plan_["doppelt"] or plan_["ohne_id"] or plan_["kollision"]:
-                teile = [(plan_["doppelt"], "%d Aufgabe steht an mehreren Stellen", "%d Aufgaben stehen an mehreren Stellen"),
-                         (plan_["ohne_id"], "%d Aufgabe hat noch keine Nummer", "%d Aufgaben haben noch keine Nummer"),
-                         (plan_["kollision"], "%d Nummer ist mehrfach vergeben", "%d Nummern sind mehrfach vergeben")]
-                issues.append({"art": "ids", "text": ". ".join((e if n == 1 else m) % n for n, e, m in teile if n) + ".", "rel": "", "line": None, "target": None, "tun": {"op": "aufraeumen"}})
-            for g in sy["fehlt"]:
-                issues.append({"art": "weg", "text": "A-%d: %s" % (g["nr"], g["text"][:120]), "rel": g["pfad"], "line": None, "target": None,
-                               "tun": {"op": "aufgabe_weg", "id": "A-%d" % g["nr"]}})
+        note_tasks(cfg, True)
+        sm["aufgaben"] = len(ix.cards or [])
+        for x in _notes["diff"]:
+            issues.append({"art": "zeile", "text": x["text"][:160], "rel": x["path"], "line": x["line"], "target": None, "note": x["note"], "tun": {"op": "task_line", "id": x["tid"]}})
         pr, notes, kal, found, moved = workplace.kern_read(vault, lambda k: (k.pruefen(), k.hinweise(), k.kalender_stand(), consistency.run(k), upgrade.note(k.db)))
         issues += [dict(i, rel="", line=None, target=None) for i in found]
         sm["umstellung"] = moved
@@ -6610,65 +6466,19 @@ def kontakte(cfg):
     return {"workplace": True, "orgs": ix.orgs(), "people": ix.people()}
 
 
-def neben_jetzt(vault):
+def db_tidy(vault):
+    """Kleine Umzüge aus früheren Versionen, bevor eine Seite aus der Datenbank liest."""
     try:
         if workplace.kern_on(vault):
             with workplace.kern_of(vault) as k:
                 names_to_ids(vault, k)
                 workplace.institutions_once(vault, k)
-                neben_sync(vault, k)
     except Exception as ex:
-        print("Status und Hinweise in die Datenbank:", ex)
-
-
-_neben_lock = threading.Lock()
-
-
-def neben_sync(vault, k):
-    """„Ich bringe ein“, „Ich erwarte“ und Hinweise (Heute, Kalender, Spickzettel) sowie eingeplante Zeiten stehen auch in der Datenbank. In beide Richtungen: Der zuletzt gemeinsame Stand zeigt, welche Seite
-    sich geändert hat. So kommen auch CSV, KI und „Rückgängig“ auf den Seiten an."""
-    with _neben_lock:
-        st = state_get()
-        if st.get("slots"):          # bis 2.0.90 nur im Datenordner
-            for x in st["slots"]:
-                if x.get("status") == "eingeplant" and str(x.get("date")) >= dt.date.today().isoformat() and x.get("start") and x.get("end"):
-                    k.block_neu(x["date"], x["start"], x["end"], x.get("title") or "Eingeplant", x.get("for_key") or "")
-            state_update(lambda s: s.__setitem__("slots", []))
-        basis = st.get("db_neben") or {}
-        basis = basis.get("n") or {} if basis.get("vault") == str(vault) else {}
-        neu_b = {}
-        T = k.termin_schluessel()
-        da = {x[1] for x in T}
-        hints_umziehen([(a, key) for _, key, fr, _ in T for a in fr if a not in da])
-        with _hints_rw:
-            h, geschrieben = hints_all(), False
-            for rid, key, _, d in T:
-                L = h.get(key) or []
-                feld = lambda art: next((x["text"] for x in L if x.get("kind") == art), "")
-                s = [feld("bring"), feld("expect"), "\n".join(x["text"] for x in L if not x.get("kind"))]
-                d, b = list(d), basis.get(rid)
-                if s != d:
-                    if d != b and (b is not None or not any(s)):
-                        at = dt.datetime.now().isoformat(timespec="minutes")
-                        neu_l = [] if d[2] == s[2] else [next((x for x in L if not x.get("kind") and x["text"] == z), {"at": at, "text": z, "src": "Datenbank"})
-                                                       for z in d[2].split("\n") if z.strip()]
-                        neu_l = neu_l if d[2] != s[2] else [x for x in L if not x.get("kind")]
-                        neu_l += [{"at": at, "text": t_, "src": "Feld", "kind": a_} for a_, t_ in (("bring", d[0]), ("expect", d[1])) if t_]
-                        h[key], geschrieben, s = neu_l, True, d
-                        if not neu_l:
-                            h.pop(key)
-                    else:
-                        k.save("termin", dict(zip(("mitbringen", "erwarten", "hinweise"), s)), rid, "Hinweise: %s" % key.split("|", 1)[1])
-                if any(s) or b:
-                    neu_b[rid] = s
-            if geschrieben:
-                hints_save(h)
-        if neu_b != basis:
-            state_update(lambda x: x.__setitem__("db_neben", {"vault": str(vault), "n": neu_b}))
+        print("Status in die Datenbank:", ex)
 
 
 def slots_lesen(vault):
-    return workplace.kern_read(vault, lambda k: k.bloecke()) if workplace.kern_on(vault) else state_get().get("slots") or []
+    return workplace.kern_read(vault, lambda k: k.bloecke()) if workplace.kern_on(vault) else []
 
 
 # Kundenstatus und Wiedervorlage stehen mit Datenbank nur dort. Favoriten, zuletzt geöffnete Projekte, Besuche und die Herkunft
@@ -6798,9 +6608,8 @@ def kern_status(cfg):
         def rd(k):
             st["anzahl"] = {t: len(k.rows(t)) for t in K.TYPES}
             st["geloescht"] = {t: len(k.rows(t, True)) - st["anzahl"][t] for t in K.TYPES}
-            z = dict(k.db.execute("SELECT status, count(*) FROM aufgabe GROUP BY status").fetchall())
-            st["anzahl"]["aufgabe"] = z.get("offen", 0)
-            st["geloescht"]["aufgabe"] = sum(n for s_, n in z.items() if s_ != "offen")
+            all_, now_ = len(tasks.rows(k, True, bin=True)), len(tasks.rows(k))
+            st["anzahl"]["aufgabe"], st["geloescht"]["aufgabe"] = now_, all_ - now_
             st["protokoll"] = k.protokoll(200)
             st["check"] = state_get().get("db_check") or {}
             st["kalender"] = k.kalender_stand()
@@ -6817,12 +6626,18 @@ def kern_rows(cfg, typ, deleted=False):
         raise c.Conflict("Keine Datenbank in diesem Arbeitsbereich")
     if typ == "aufgabe":
         ui_get(wait=False)
-        aufr_summary(vault)         # zuerst auf den Stand der Notizen bringen (nur, wenn sich dort etwas geändert hat)
-        return workplace.kern_read(vault, lambda k: k.aufgaben(deleted))
+        cols, today = kanban_get()["cols"], dt.date.today()
+
+        def rows(k):
+            L = tasks_note.table(k, deleted)
+            for r in L:
+                r["spalte"] = tasks.column(r, cols, today) if r["status"] in tasks.OPEN else ""
+            return L
+        return workplace.kern_read(vault, rows)
     if typ not in K.TYPES:
         raise c.Conflict("Unbekannter Typ")
     if typ in ("termin", "organisation"):
-        neben_jetzt(vault)
+        db_tidy(vault)
     out = workplace.kern_read(vault, lambda k: [dict(k.view(typ, r), id=r["id"]) for r in k.rows(typ, deleted) if deleted or not r["geloescht"]])
     if typ == "termin":         # was work/place aus Titel und Kontakten vermutet, solange nichts eingetragen ist
         ver = c.LAST.get("termin_vermutet") or {}
@@ -6832,117 +6647,28 @@ def kern_rows(cfg, typ, deleted=False):
     return out
 
 
-def undo_task_ids(vault, cfg, rid):
-    """IDs of all tasks in the notes that an undo puts back."""
-    try:
-        if not rid.strip(". ") or "/" in rid or "\\" in rid:
-            return set()
-        rec = json.loads((vault / neu.trash_rel(cfg) / rid / "undo.json").read_text(encoding="utf-8"))
-        return {t["tid"] for r in rec.get("restore") or [] if r["path"].endswith(".md") and c.safe_path(vault, r["path"]).is_file()
-                for t in aufgaben.zeilen(c.read(c.safe_path(vault, r["path"])), r["path"]) if t["tid"]}
-    except (OSError, ValueError, KeyError, c.Conflict):
-        return set()
+def task_form(cfg, tid, data):
+    """Maske unter Einstellungen › Datenbank: eine Aufgabe anlegen oder ändern. Personen stehen je Rolle als Namen."""
+    vault, cols, today = Path(cfg["vault_path"]), kanban_get()["cols"], dt.date.today()
+    s = lambda f: re.sub(r"\s+", " ", str(data.get(f) or "")).strip()
+    note = daily_today()["path"] if not tid and not s("projekt") else ""
 
-
-def undo_tasks_gone(cfg, vault, gone):
-    """Zurückgenommen heißt gewollt: Eine Aufgabe, die es nur durch die zurückgenommene Änderung gab, ist gelöscht und wird nicht als verschwunden gemeldet."""
-    if not gone or not aufr_sync(vault):
-        return
-    for tid in sorted(gone):
-        row = workplace.kern_read(vault, lambda k: k.aufgabe(tid))
-        if row and row["status"] == "fehlt":
-            aufgabe_do(cfg, vault, "weg", tid, {})
-
-
-def aufgabe_do(cfg, vault, op, tid, data):
-    """Aufgaben über ihre ID anlegen, ändern, löschen. Der Text bleibt in der Notiz, die Datenbank führt mit."""
-    s = lambda k: re.sub(r"\s+", " ", str(data.get(k) or "")).strip()
-    prj = lambda name: workplace.kern_read(vault, lambda k: k.find(name, "projekt")[1])
-    if op == "save" and not tid:
-        rel = daily_today()["path"]
-        if s("projekt"):
-            p = prj(s("projekt"))
-            if not p or not p["notiz_pfad"]:
-                raise c.Conflict("Projekt nicht gefunden: " + s("projekt"))
-            rel = p["notiz_pfad"]
-        text = s("text")
-        if len(text) < 2:
-            raise c.Conflict("Bitte eine Aufgabe eintragen")
-        if s("person") and "[[%s" % s("person") not in text:
-            text += " [[%s]]" % s("person")
-        r = workplace.task_add(vault, cfg, rel, text, s("frist"))
-        tid, aktion, txt = r["tid"], "neu", s("text")
-        if s("spalte"):
-            kanban_set({"move": [{"key": "id:" + tid, "col": s("spalte")}]})
-    else:
-        row = workplace.kern_read(vault, lambda k: k.aufgabe(tid))
-        if not row:
+    def run(k):
+        old = tasks.get(k, tid) if tid else None
+        if tid and not old:
             raise c.Conflict("Aufgabe nicht gefunden: %s" % tid)
-        if op == "weg":                  # Zeile gibt es nicht mehr: nur aus dem Verzeichnis nehmen, die Nummer bleibt vergeben
-            if row["status"] != "fehlt":
-                raise c.Conflict("Diese Aufgabe steht noch in deinen Notizen.")
-            workplace.kern_read(vault, lambda k: (k.aufgabe_setzen(tid, status="gelöscht"), k.aufgabe_protokoll(tid, "gelöscht", "%s aus dem Verzeichnis genommen: %s" % (tid, row["text"]))))
-            return {"ok": True}
-        t = aufgaben.finde(vault, cfg, tid, row["pfad"])
-        if not t:
-            raise c.Conflict("Die Zeile dieser Aufgabe ist in keiner Notiz mehr zu finden. Unter „Prüfung“ kannst du sie aus dem Verzeichnis nehmen.")
-        spalte = None
-        if op == "delete":
-            r, aktion, txt = workplace.task_delete(vault, cfg, t["path"], t["line"], t["raw"]), "gelöscht", t["text"]
-        elif op == "save":
-            kw = {}
-            if "text" in data and s("text") != t["text"]:
-                kw["text"] = s("text")
-            if "frist" in data and s("frist") != row["frist"]:
-                kw["due"] = s("frist")
-            if "geplant" in data and s("geplant") != row["geplant"]:
-                kw["plan"] = s("geplant")
-            if "status" in data and s("status") in ("offen", "erledigt") and (s("status") == "offen") != t["open"]:
-                kw["status"] = s("status")
-            if "person" in data:
-                alt, neu_p = workplace.kern_read(vault, lambda k: (k.name_of("person", row["person_id"]), k.find(s("person"), "person")[1] if s("person") else None))
-                if s("person") and not neu_p:
-                    raise c.Conflict("Person nicht gefunden: %s. Lege sie zuerst an." % s("person"))
-                if (neu_p or {}).get("name", "") != alt:
-                    kw["person"] = (alt, (neu_p or {}).get("name", ""))
-            if "projekt" in data:
-                p = prj(s("projekt")) if s("projekt") else None
-                if s("projekt") and (not p or not p["notiz_pfad"]):
-                    raise c.Conflict("Projekt nicht gefunden: " + s("projekt"))
-                if not p and row["projekt_id"]:
-                    raise c.Conflict("Diese Aufgabe steht in einem Projekt. Wähle ein anderes Projekt oder lösche die Aufgabe.")
-                if p and p["id"] != row["projekt_id"]:
-                    kw["ziel"] = p["notiz_pfad"]
-            r = workplace.task_save(vault, cfg, t, **kw) if kw else {"changed": False}
-            if "spalte" in data and s("spalte") != row["spalte"]:
-                spalte = row["spalte"]
-                kanban_set({"move": [{"key": "id:" + tid, "col": s("spalte")}]})
-            if not r.get("changed") and spalte is None:
-                return {"ok": True, "changed": False}
-            aktion, txt = "geändert", s("text") or t["text"]
-        else:
-            raise c.Conflict("Unbekannte Aktion")
-        if op == "delete":
-            workplace.kern_read(vault, lambda k: k.aufgabe_setzen(tid, status="gelöscht"))
-    sp = None if op != "save" or aktion == "neu" else spalte
-    workplace.kern_read(vault, lambda k: k.aufgabe_protokoll(tid, aktion, "%s %s" % (tid, txt), r.get("trash", ""), sp))
-    aufr_sync(vault)
-    return {"ok": True, "id": tid, "trash": r.get("trash", "")}
-
-
-def aufgabe_zurueck(cfg, vault, e):
-    v = e["vorher"] or {}
-    if e["zurueck"]:
-        raise c.Conflict("Schon zurückgenommen")
-    if not v.get("papierkorb") and v.get("spalte") is None:
-        raise c.Conflict("Dieser Eintrag lässt sich hier nicht zurücknehmen")
-    if v.get("papierkorb"):
-        neu.trash_undo(vault, cfg, v["papierkorb"])
-    if v.get("spalte") is not None:
-        kanban_set({"move": [{"key": "id:" + e["ref_id"], "col": v["spalte"]}]})
-    workplace.kern_read(vault, lambda k: k.protokoll_zurueck(e["nr"]))
-    aufr_sync(vault)
-    return {"ok": True}
+        out = tasks.from_names(k, data)
+        col = s("spalte")
+        if col and (not old or col != tasks.column(old, cols, today)):
+            out.update(tasks.to_column(dict(old or {"geplant": "", "frist": ""}, **{f: v for f, v in out.items() if f in ("geplant", "frist")}), col, cols, today))
+        if tid:
+            return {"id": tid, "undo": tasks_note.change(vault, cfg, k, [(tid, out)])}
+        if out.get("projekt_id"):
+            new = []
+            undo = tasks_note.recorded(vault, cfg, k, lambda: new.append(tasks.save(k, out)))
+            return {"id": new[0], "undo": undo}
+        return {"id": tasks_note.add(vault, cfg, k, out, note)}
+    return dict(task_db(cfg, run), ok=True)
 
 
 def csv_ablegen(vault, typ, text):
@@ -6979,19 +6705,23 @@ def kern_do(cfg, req):
     if not workplace.kern_on(vault):
         raise c.Conflict("Keine Datenbank in diesem Arbeitsbereich")
     op, typ = str(req.get("op") or ""), str(req.get("typ") or "")
-    if typ == "aufgabe" and op in ("save", "delete", "weg"):
+    if typ == "aufgabe" and op in ("save", "delete"):
         d_, tid = req.get("data") if isinstance(req.get("data"), dict) else {}, str(req.get("id") or "")
         with _aufgabe_lock:
-            if op == "save" and tid and req.get("vorher"):
-                aufr_sync(vault)
-                nicht_ueberholt(next((x for x in workplace.kern_read(vault, lambda k: k.aufgaben(True)) if x["nr"] == tid), {}), req["vorher"], d_)
-            return aufgabe_do(cfg, vault, op, tid, d_)
+            if op == "delete":
+                return {"ok": True, "undo": task_db(cfg, lambda k: tasks_note.delete(vault, cfg, k, [tid]))}
+            if tid and req.get("vorher"):
+                nicht_ueberholt(next((x for x in kern_rows(cfg, "aufgabe", True) if x["nr"] == tid), {}), req["vorher"], d_)
+            return task_form(cfg, tid, d_)
+    if op == "restore" and typ == "aufgabe":
+        return {"ok": True, "undo": task_db(cfg, lambda k: tasks_note.restore(vault, cfg, k, [str(req.get("id"))]))}
     if typ == "aufgabe" and op == "export":
-        rows = workplace.kern_read(vault, lambda k: k.aufgaben(bool(req.get("deleted"))))
+        rows = kern_rows(cfg, "aufgabe", bool(req.get("deleted")))
         sp = {x["id"]: x["name"] for x in kanban_get()["cols"]}
         for r in rows:
             r["spalte"] = sp.get(r["spalte"], "")
-        return csv_ablegen(vault, "aufgabe", K.csv_text(["nr", "text", "projekt", "person", "frist", "geplant", "spalte", "status", "pfad"], rows))
+            r.update({f: "; ".join(r[f]) for f in ("macht", "bekommt", "betrifft")})
+        return csv_ablegen(vault, "aufgabe", K.csv_text(["nr", "text", "projekt", "macht", "bekommt", "betrifft", "frist", "geplant", "spalte", "status", "erledigt", "pfad"], rows))
     if typ not in K.TYPES and op not in ("undo", "sync", "clear_notes"):
         raise c.Conflict("Unbekannter Typ")
     if op == "save":
@@ -7032,7 +6762,8 @@ def kern_do(cfg, req):
             raise c.Conflict("Eintrag nicht gefunden")
         e = workplace.kern_read(vault, lambda k: k.protokoll_eintrag(nr))
         if e and e["typ"] == "aufgabe":
-            return aufgabe_zurueck(cfg, vault, e)
+            task_db(cfg, lambda k: tasks_note.undo(vault, cfg, k, [nr]))
+            return {"ok": True}
         return workplace.kern_write(vault, cfg, lambda k: k.undo(nr) or {"ok": True})
     if op == "clear_notes":
         workplace.kern_read(vault, lambda k: k.hinweise_clear())
@@ -7824,99 +7555,67 @@ def inbox_leere_ordner(vault: Path, cfg, min_alter=600):
     return len(moved)
 
 
-BEITR_STATUS = ("offen", "gemerkt", "verworfen", "gepostet")
-
-
 BT_DATEI = "Workplace Beiträge.md"
+BT_RULE = """
+
+## Wohin die Ideen gehören (gilt immer, auch wenn oben etwas anderes steht)
+- Die Beiträge stehen in der Datenbank von work/place. `%(list)s` ist nur eine Ausgabe davon: lies sie, damit du nichts wiederholst, ändere sie aber nie.
+- Neue Ideen schreibst du im oben genannten Aufbau in die Datei `%(new)s`. Fehlt sie, leg sie an. work/place übernimmt sie danach selbst."""
 
 
 def bt_rel():
-    """Beitragstexte liegen ab 2.0.67 in „<Cockpit>/Social Media/Texte“, Bilder in „…/Bilder“."""
+    """Liste der Beiträge, geschrieben aus der Datenbank (events_posts.py). Bilder liegen in „…/Bilder“."""
     return c.PATHS["cockpit"] + "/Social Media/Texte/" + BT_DATEI
+
+
+def bt_new_rel():
+    """Hier übergibt die KI neue Ideen. Nach dem Übernehmen kommt die Datei in den Papierkorb."""
+    return c.PATHS["cockpit"] + "/Social Media/Texte/Neue Ideen.md"
 
 
 def bt_bilder_rel():
     return c.PATHS["cockpit"] + "/Social Media/Bilder"
 
 
-def bt_umzug(cfg):
-    """Einmalig: die alte Datei „<Cockpit>/Workplace Beiträge.md“ zieht nach Social Media/Texte.
-    Vorher kommt eine Kopie in den Papierkorb. Liegt schon eine neue Datei da, bleibt die alte unberührt."""
+def list_db(cfg, run):
+    """Veranstaltungen und Beiträge ändern: in der Datenbank, danach Seiten und Ausgaben nachführen."""
     vault = Path(cfg["vault_path"])
-    alt, neu_ = vault / c.PATHS["cockpit"] / BT_DATEI, vault / bt_rel()
-    if not alt.is_file() or neu_.exists():
-        return False
-    with c._write_lock:
-        folder = neu._trash_dir(vault, cfg, "Beiträge nach Social Media")
-        neu._keep_copy(vault, folder, c.PATHS["cockpit"] + "/" + BT_DATEI)
-        neu_.parent.mkdir(parents=True, exist_ok=True)
-        shutil.move(str(alt), str(neu_))
-    (vault / bt_bilder_rel()).mkdir(parents=True, exist_ok=True)
-    log_protocol("Social Media: %s nach %s verschoben (Kopie im Papierkorb)" % (BT_DATEI, bt_rel()))
-    return True
-
-
-def _bt_bild(v):
-    """„- bild: <Vault-Pfad> | <Bildbeschreibung> | ki“ → dict."""
-    t = [x.strip() for x in v.split("|")]
-    return {"rel": t[0], "alt": t[1] if len(t) > 1 else "", "ki": len(t) > 2 and t[2] == "ki"}
+    if not workplace.kern_on(vault):
+        raise c.Conflict("Veranstaltungen und Beiträge brauchen die Datenbank. Einrichten unter Einstellungen › Datenbank.")
+    r = workplace.kern_read(vault, run)
+    ui_refresh_soon()
+    return r
 
 
 def beitraege_read(cfg):
-    """Ideen für Social-Media-Beiträge aus Social Media/Texte/„Workplace Beiträge.md“ (schreibt die Routine beitraege)."""
+    """Ideen für Social-Media-Beiträge, eigene und die der Routine beitraege."""
     vault = Path(cfg["vault_path"])
-    try:
-        bt_umzug(cfg)
-    except (OSError, c.Conflict):
-        pass
-    rel = bt_rel()
-    txt = c.read(vault / rel) or ""
-    m = re.search(r"^Stand:\s*(\d{4}-\d{2}-\d{2})", txt, re.M)
-    items = []
-    for blk in re.split(r"^## ", txt, flags=re.M)[1:]:
-        lines = blk.split("\n")
-        it = {"titel": lines[0].strip(), "text": "", "bilder": []}
-        body = []
-        for l in lines[1:]:
-            f = re.match(r"^- (id|status|anlass|thema|format|warum|pruefen|bild):\s*(.*)$", l)
-            if f and not body:
-                if f.group(1) == "bild":
-                    if f.group(2).strip() and len(it["bilder"]) < social.MAX_BILDER:
-                        it["bilder"].append(_bt_bild(f.group(2)))
-                else:
-                    it[f.group(1)] = f.group(2).strip()
-            elif l.strip() or body:
-                body.append(l)
-        it["text"] = "\n".join(body).strip()
-        if it.get("id"):
-            it["status"] = it.get("status") if it.get("status") in BEITR_STATUS else "offen"
-            items.append(it)
+    rows = workplace.kern_read(vault, lambda k: events_posts.rows(k, "post")) if workplace.kern_on(vault) else []
+    items = [dict({word: p[f] for word, f in events_posts.POST_LINES}, id=p["id"], titel=p["title"], text=p["text"], bilder=[{"rel": b["path"], "alt": b["alt"], "ki": bool(b["by_ai"])} for b in p["images"]]) for p in rows]
     qd = any(q.get("payload") == "beitraege" for q in list(_queue))
-    return {"items": items, "stand": m.group(1) if m else "", "rel": rel, "bilder_rel": bt_bilder_rel(), "exists": bool(txt), "queued": qd,
+    return {"items": items, "stand": max((p["created"] or "" for p in rows), default="")[:10], "rel": bt_rel(), "bilder_rel": bt_bilder_rel(), "exists": (vault / bt_rel()).is_file(), "queued": qd,
             "claude": bool(c.find_claude()), "token": FILE_TOKEN}
 
 
 def beitraege_set(cfg, req):
-    vault = Path(cfg["vault_path"])
-    iid, st = str(req.get("id") or ""), str(req.get("status") or "")
-    if not re.fullmatch(r"[0-9A-Za-z-]{1,30}", iid) or st not in BEITR_STATUS:
-        raise c.Conflict("Ungültige Angabe")
-    rel = bt_rel()
-
-    def fn(lines):
-        i = next((n for n, l in enumerate(lines) if l.strip() == "- id: " + iid), None)
-        if i is None:
-            raise c.Conflict("Die Idee steht nicht mehr in der Datei. Bitte neu laden.")
-        for n in range(i + 1, min(i + 9, len(lines))):
-            if lines[n].startswith("## "):
-                break
-            if lines[n].startswith("- status:"):
-                lines[n] = "- status: " + st
-                return lines
-        lines.insert(i + 1, "- status: " + st)
-        return lines
-    quellen._edit(vault, cfg, rel, "Beitrags-Idee %s: %s" % (iid, st), fn)
+    list_db(cfg, lambda k: events_posts.save(k, "post", {"status": str(req.get("status") or "")}, str(req.get("id") or "")))
     return {"ok": True}
+
+
+def event_act(cfg, req):
+    """Events: Status setzen (auch bei einem Eintrag aus einem Kalender-Feed), selbst eintragen, ändern, löschen."""
+    op, rid = str(req.get("op") or "status"), str(req.get("id") or "")
+    data = req.get("data") if isinstance(req.get("data"), dict) else {}
+
+    def run(k):
+        if op == "status":
+            return events_posts.mark_event(k, dict(req.get("event") or {}, id=rid), str(req.get("status") or "").lower()), None
+        if op == "delete":
+            events_posts.delete(k, "event", rid)
+            return rid, k.db.execute("SELECT max(nr) FROM protokoll").fetchone()[0]
+        return events_posts.save(k, "event", data, rid or None), None
+    rid, nr = list_db(cfg, run)
+    return {"ok": True, "id": rid, "undo": nr}
 
 
 BILD_ENDUNGEN = (".jpg", ".jpeg", ".png", ".gif")
@@ -7932,26 +7631,15 @@ def _bt_bild_ok(vault, rel):
     return f
 
 
-def _bt_bilder_set(cfg, iid, fn, label):
-    """Bild-Zeilen einer Beitrags-Idee ändern. fn bekommt die Liste [{rel, alt, ki}] und gibt die neue zurück."""
-    vault = Path(cfg["vault_path"])
-    if not re.fullmatch(r"[0-9A-Za-z-]{1,30}", iid):
-        raise c.Conflict("Ungültige Angabe")
-
-    def edit(lines):
-        i = next((n for n, l in enumerate(lines) if l.strip() == "- id: " + iid), None)
-        if i is None:
-            raise c.Conflict("Die Idee steht nicht mehr in der Datei. Bitte neu laden.")
-        j, alt = i + 1, []
-        while j < len(lines) and re.match(r"^- (status|anlass|thema|format|warum|pruefen|bild):", lines[j]):
-            if lines[j].startswith("- bild:"):
-                alt.append(_bt_bild(lines[j][7:]))
-            j += 1
-        neu_ = fn([dict(b) for b in alt])[:social.MAX_BILDER]
-        rest = [l for l in lines[i + 1:j] if not l.startswith("- bild:")]
-        zeilen = ["- bild: %s | %s%s" % (b["rel"], _bt_alt_text(b.get("alt")), " | ki" if b.get("ki") else "") for b in neu_]
-        return lines[:i + 1] + rest + zeilen + lines[j:]
-    quellen._edit(vault, cfg, bt_rel(), label, edit)
+def _bt_bilder_set(cfg, iid, fn):
+    """Bilder eines Beitrags ändern. fn bekommt die Liste [{rel, alt, ki}] und gibt die neue zurück."""
+    def run(k):
+        p = events_posts.get(k, "post", iid)
+        if not p or p["deleted"]:
+            raise c.Conflict("Den Beitrag gibt es nicht mehr. Bitte neu laden.")
+        L = fn([{"rel": b["path"], "alt": b["alt"], "ki": bool(b["by_ai"])} for b in p["images"]])[:social.MAX_BILDER]
+        events_posts.save(k, "post", {"images": [{"path": b["rel"], "alt": _bt_alt_text(b.get("alt")), "by_ai": int(bool(b.get("ki")))} for b in L]}, iid)
+    list_db(cfg, run)
 
 
 def beitraege_bild(cfg, req):
@@ -7991,7 +7679,7 @@ def beitraege_bild(cfg, req):
                 if len(L) >= social.MAX_BILDER:
                     raise c.Conflict("Höchstens %d Bilder je Beitrag." % social.MAX_BILDER)
                 return L + [{"rel": rel, "alt": alt, "ki": False}]
-            _bt_bilder_set(cfg, iid, add, "Beitrag %s: Bild dazu" % iid)
+            _bt_bilder_set(cfg, iid, add)
         return {"rel": rel}
     if op == "alt":
         rel, alt = str(req.get("rel") or ""), str(req.get("alt") or "").strip()
@@ -8001,12 +7689,12 @@ def beitraege_bild(cfg, req):
                     if b["rel"] == rel:
                         b["alt"], b["ki"] = alt, bool(req.get("ki"))
                 return L
-            _bt_bilder_set(cfg, iid, setalt, "Beitrag %s: Bildbeschreibung" % iid)
+            _bt_bilder_set(cfg, iid, setalt)
         return {"ok": True}
     if op == "weg":
         rel = str(req.get("rel") or "")
         if iid:
-            _bt_bilder_set(cfg, iid, lambda L: [b for b in L if b["rel"] != rel], "Beitrag %s: Bild abgehängt" % iid)
+            _bt_bilder_set(cfg, iid, lambda L: [b for b in L if b["rel"] != rel])
         return {"ok": True}
     if op == "vor":
         return {"bilder": bt_bild_vorschlaege(cfg, str(req.get("anlass") or ""))}
@@ -8103,7 +7791,7 @@ def bt_alt_status(cfg):
                         if b["rel"] == _bt_alt["rel"] and _bt_alt_text(b.get("alt")) == _bt_alt["was"]:      # inzwischen selbst Geschriebenes bleibt
                             b["alt"], b["ki"] = out["alt"], True
                     return L
-                _bt_bilder_set(cfg, _bt_alt["id"], setalt, "Beitrag %s: Bildbeschreibung" % _bt_alt["id"])
+                _bt_bilder_set(cfg, _bt_alt["id"], setalt)
             except c.Conflict:
                 pass
     elif j["status"] == "failed":
@@ -8346,39 +8034,6 @@ def claude_open(prompt, target):
     clip = set_clipboard(prompt)
     open_url(url)
     return {"ok": True, "clipboard": clip}
-
-
-def zusage_change(vault, req, today):
-    target = req.get("target")
-
-    def changed(line):
-        m = c.ZUSAGE_RE.match(line)
-        if not m and re.match(r"^\s*[-*]\s+\[.\]\s", line) and "#zusage" in line:
-            if target in ("plus7", "tomorrow", "week"):      # bei einer Zusage zählt die Frist: sie rückt mit
-                d_ = today + dt.timedelta(days=1 if target == "tomorrow" else 7 if target == "plus7" else (4 - today.weekday()) % 7 or 7)
-                while target == "tomorrow" and d_.weekday() >= 5:
-                    d_ += dt.timedelta(days=1)
-                neu_ = "📅 " + d_.isoformat()
-                line = re.sub(r"\s*⏳\s*\d{4}-\d{2}-\d{2}", "", line)
-                return re.sub(r"📅\s*\d{4}-\d{2}-\d{2}", neu_, line, count=1) if "📅" in line else line.rstrip() + " " + neu_
-            return c.set_marker(line, target, today)     # Zusage als Aufgabe mit #zusage: Haken und Frist wie bei jeder Aufgabe
-        if not m:
-            raise c.Conflict("Keine Zusage-Zeile")
-        if target == "done":
-            if "✅" in line or re.match(r"^\s*[-*]\s+\[[xX]\]", line):
-                return line     # schon erledigt: nicht noch ein ✅ anhängen
-            return re.sub(r"\[ \]", "[x]", line, count=1) + " ✅ " + today.isoformat()
-        if target in ("tomorrow", "week", "plus7"):
-            d = next_workday(today) if target == "tomorrow" else today + dt.timedelta(days=7) if target == "plus7" else \
-                today + dt.timedelta(days=(4 - today.weekday()) % 7 or 7)
-            ds = "%d.%d." % (d.day, d.month)
-            if re.search(r"(bis|fällig)\s+\d{1,2}\.\d{1,2}\.(\d{2,4})?", line):
-                return re.sub(r"(bis|fällig)\s+\d{1,2}\.\d{1,2}\.(\d{2,4})?", "bis " + ds, line, count=1)
-            parts = line.split(" · ")
-            parts.insert(1, "bis " + ds)
-            return " · ".join(parts)
-        raise c.Conflict("Unbekanntes Ziel")
-    return c.modify_line(vault, req["path"], int(req["line"]), req["raw"], changed)
 
 
 def settings_view():
@@ -8947,7 +8602,7 @@ class Handler(c.Handler):
                 if data is None:
                     return self.send(500, json.dumps({"error": _ui["error"] or "Daten nicht verfügbar"}, ensure_ascii=False))
                 CFG = load_cfg(); A = CFG["app"]; ST = named_state(Path(CFG.get("vault_path") or ""))
-                return self.send(200, json.dumps(dict(data, eingang=inbox_jetzt(data), aufr=aufr_summary(Path(CFG["vault_path"])) if CFG.get("vault_path") else None, ver=_ui.get("have", 0), built_at=int(_ui.get("built", 0) * 1000), ampel=ampel(), workday=[CFG.get("workday_start", 8), CFG.get("workday_end", 18)], app=dict({k: A[k] for k in ("prep_evening", "prep_auto", "claude_target", "user_name", "user_role", "doc_hint_pptx", "doc_hint_docx", "avatar", "avatar_anim", "avatar_every", "avatar_eyes", "avatar_icon", "avatar_me", "photo_anim", "photo_ring", "setup_done", "energy", "theme", "theme_dark", "theme_farben", "lang", "stamm_web", "logo_anim")}, web_filled=ST.get("web_filled", {}), lang_eff=ui_lang(A), photo=(DATA_DIR / "profilbild.jpg").exists(), photo_rand=(DATA_DIR / "profilbild-rand.jpg").exists(), face=(DATA_DIR / "gesicht.png").exists(), logo=firmenlogo_stand(), setup_needed=setup_needed(), release_notes=release_notes_pending(), ws=ws_badge(CFG), beispiel=beispiel_info(CFG), open_with=open_with(CFG), obsidian=obsidian_installed(), lunch=A.get("lunch", ""), kunde_status=ST.get("kunde_status", {}), kunde_wv={k: v for k, v in ST.get("kunde_wv", {}).items() if v > dt.date.today().isoformat()}, workplace=c.WORKPLACE, company=A.get("company", ""), kanban=kanban_get(), wp_recent=[n for n in ST.get("wp_recent", []) if n in {p["name"] for p in workplace.project_list(data)}][:5], ft=FILE_TOKEN)), ensure_ascii=False))
+                return self.send(200, json.dumps(dict(data, eingang=inbox_jetzt(data), aufr={"diff": len(_notes["diff"]), "match": _notes["match"]}, ver=_ui.get("have", 0), built_at=int(_ui.get("built", 0) * 1000), ampel=ampel(), workday=[CFG.get("workday_start", 8), CFG.get("workday_end", 18)], app=dict({k: A[k] for k in ("prep_evening", "prep_auto", "claude_target", "user_name", "user_role", "doc_hint_pptx", "doc_hint_docx", "avatar", "avatar_anim", "avatar_every", "avatar_eyes", "avatar_icon", "avatar_me", "photo_anim", "photo_ring", "setup_done", "energy", "theme", "theme_dark", "theme_farben", "lang", "stamm_web", "logo_anim")}, web_filled=ST.get("web_filled", {}), lang_eff=ui_lang(A), photo=(DATA_DIR / "profilbild.jpg").exists(), photo_rand=(DATA_DIR / "profilbild-rand.jpg").exists(), face=(DATA_DIR / "gesicht.png").exists(), logo=firmenlogo_stand(), setup_needed=setup_needed(), release_notes=release_notes_pending(), ws=ws_badge(CFG), beispiel=beispiel_info(CFG), open_with=open_with(CFG), obsidian=obsidian_installed(), lunch=A.get("lunch", ""), kunde_status=ST.get("kunde_status", {}), kunde_wv={k: v for k, v in ST.get("kunde_wv", {}).items() if v > dt.date.today().isoformat()}, workplace=c.WORKPLACE, company=A.get("company", ""), kanban=kanban_get(), wp_recent=[n for n in ST.get("wp_recent", []) if n in {p["name"] for p in workplace.project_list(data)}][:5], ft=FILE_TOKEN)), ensure_ascii=False))
             if path == "/api/float":
                 return self.send(200, json.dumps(float_data(), ensure_ascii=False))
             if path == "/api/status":
@@ -9056,64 +8711,23 @@ class Handler(c.Handler):
             today = dt.date.today()
             ok = lambda extra=None: self.send(200, json.dumps(dict({"ok": True}, **(extra or {})), ensure_ascii=False))
             if path == "/api/todo":
-                kopien = task_copies(_ui.get("data"), req["path"], req["raw"], req["line"], vault)      # vor dem Schreiben, danach steht der Haken schon
-                line, tid = req["raw"], ""
-                if req["target"] == "done" and req.get("project") and workplace.kern_on(vault) and not c.TID_RE.search(line):     # wie im Board: mit Nummer steht die Karte danach unter „Fertig“
-                    tid = workplace.task_ids(vault, [(req["path"], str(req.get("text") or ""))])[0]
-                    line = c.modify_line(vault, req["path"], int(req["line"]), line, lambda l: aufgaben._add_tid(l, tid))
-                    aufr_summary(vault)         # ordnet die Nummer dem Projekt zu
-                new = c.modify_line(vault, req["path"], int(req["line"]), line, lambda l: c.set_marker(l, req["target"], today))
-                if tid:
-                    with workplace.kern_of(vault) as k:
-                        k.aufgabe_setzen(tid, status="erledigt")
-                extra = {"raw": new}
-                if new != req["raw"]:       # auch „morgen“ und „nächste Woche“: beide Zeilen tragen danach dasselbe Datum
-                    copies = []
-                    for cp in kopien:
-                        try:
-                            nr = c.modify_line(vault, cp["path"], cp["line"], cp["raw"], lambda l: c.set_marker(l, req["target"], today))
-                            copies.append({"path": cp["path"], "line": cp["line"], "raw": nr, "old": cp["raw"]})
-                        except Exception:
-                            traceback.print_exc()
-                    if req.get("target") in ("done", "cancel"):
-                        ui_task_gone([(req["path"], req["raw"])] + [(x["path"], x["old"]) for x in copies])
-                    extra["copies"] = copies
-                ui_refresh_soon()
-                return ok(extra)
-            if path == "/api/todo/restore":     # „Rückgängig“ nach Abhaken/Verschieben: nur, wenn die Zeile noch so ist wie gerade geschrieben
-                old = str(req.get("old") or "")
-                if not c.TASK_RE.match(old):
-                    raise c.Conflict("Keine Aufgabe")
-                new = c.modify_line(vault, req["path"], int(req["line"]), req["raw"], lambda l: old)
-                ui_refresh_soon()
-                return ok({"raw": new})
+                return ok(task_act(cfg, [req], str(req.get("target") or "")))
+            if path == "/api/todo/undo":        # „Rückgängig“ nach einem Knopf an einer Aufgabe
+                nrs = [int(n) for n in req.get("undo") or []]
+                task_db(cfg, lambda k: tasks_note.undo(vault, cfg, k, nrs))
+                return ok()
             if path == "/api/todo/wieder":      # aus der Spalte „Erledigt“: Haken zurücknehmen
-                a_ = workplace.kern_read(vault, lambda k: k.aufgabe(req.get("nr")))
-                if not a_:
-                    raise c.Conflict("Diese Aufgabe gibt es nicht mehr.")
-                L_ = c.read(c.safe_path(vault, a_["pfad"])).split("\n")
-                hit = [(n, l.rstrip("\r")) for n, l in enumerate(L_, 1) if re.search(r"🆔\s*A-%d(?!\d)" % a_["nr"], l) and re.match(r"^\s*[-*]\s+\[[xX]\]", l)]
-                if len(hit) != 1:
-                    raise c.Conflict("Die Aufgabe steht nicht mehr als erledigt in der Notiz. Bitte neu laden.")
-                new = c.modify_line(vault, a_["pfad"], hit[0][0], hit[0][1],
-                                    lambda l: re.sub(r"\s*✅\s*\d{4}-\d{2}-\d{2}", "", re.sub(r"\[[xX]\]", "[ ]", l, count=1)))
-                ui_refresh_soon()
-                return ok({"raw": new})
+                return ok({"undo": task_db(cfg, lambda k: tasks_note.change(vault, cfg, k, [(str(req.get("nr") or ""), {"status": "offen"})]))})
             if path == "/api/v3/kern/erledigt":
-                return ok({"rows": workplace.kern_read(vault, lambda k: k.erledigt()) if workplace.kern_on(vault) else []})
+                return ok({"rows": workplace.kern_read(vault, tasks.finished) if workplace.kern_on(vault) else []})
             if path == "/api/zusage":
-                new = zusage_change(vault, req, today)
-                if req.get("target") in ("done", "cancel"):
-                    ui_task_gone([(req.get("path"), req.get("raw"))])
-                ui_refresh_soon()
-                return ok({"raw": new})
+                return ok(task_act(cfg, [req], str(req.get("target") or ""), True))
             if path == "/api/v2/task/parts":        # Vorschlag, wie sich eine Zeile mit mehreren Aufgaben teilen lässt; schreibt nichts
                 return ok(task_split.parts(req.get("raw")))
             if path == "/api/v2/task/split":
-                r = task_split.split(vault, cfg, str(req.get("path") or ""), req.get("line"), req.get("raw"), req.get("parts") or [], req.get("note"))
-                log_protocol("Aufgabe aufgeteilt in %d: %s" % (len(r["rows"]), req.get("path")))
-                ui_refresh_soon()
-                return ok({"trash": r.get("trash"), "rows": r["rows"]})
+                r = task_db(cfg, lambda k: task_split.split(vault, cfg, k, tasks_note.tid_of(req), req.get("parts") or [], req.get("note")))
+                log_protocol("Aufgabe aufgeteilt in %d: %s" % (len(r["tids"]), r["tids"][0]))
+                return ok(r)
             if path == "/api/capture":
                 if lern_merk(req.get("text", ""), "festgehalten"):
                     return ok({"lernen": True})
@@ -9179,7 +8793,7 @@ class Handler(c.Handler):
                 elif req.get("delete") is not None:
                     hint_del(req["key"], int(req["delete"]))
                 else:
-                    hint_add(req.get("key", ""), req.get("text", ""), "Text")
+                    hint_add(req.get("key", ""), req.get("text", ""))
                 ui_refresh_soon()
                 return ok({"hints": hints_all().get(req.get("key", ""), [])})
             if path == "/api/rec/start":
@@ -9246,18 +8860,14 @@ class Handler(c.Handler):
                     ui_refresh_soon()
                 return ok(res)
             if path == "/api/v2/bulk":
-                items = [{"path": str(x["path"]), "line": int(x.get("line") or 0), "raw": str(x["raw"])} for x in (req.get("items") or [])][:500]
-                da, mit = {(x["path"], x["raw"]) for x in items}, []
-                if req.get("target") != "archiv":
-                    for x in items:        # dieselbe Aufgabe in Daily Note und Projekt geht mit, wie beim einzelnen Haken
-                        for cp in task_copies(_ui.get("data"), x["path"], x["raw"], x["line"], vault):
-                            if (cp["path"], cp["raw"]) not in da:
-                                da.add((cp["path"], cp["raw"]))
-                                mit.append(cp)
-                res = neu.bulk(vault, cfg, req.get("target", ""), items + mit, today)
-                res["changed"] = min(res["changed"], len(items))      # gezählt werden Aufgaben, nicht mitgezogene Zeilen
-                log_protocol("Cockpit: %s, %d Aufgaben (Papierkorb: %s)" % (neu.LABELS[req["target"]], res["changed"], res["trash"]))
-                ui_refresh_soon()
+                items = [x for x in (req.get("items") or [])[:500] if isinstance(x, dict)]
+                to = str(req.get("target") or "")
+                if not workplace.kern_on(vault):
+                    res = neu.bulk(vault, cfg, to, [{"path": str(x["path"]), "line": int(x.get("line") or 0), "raw": str(x["raw"])} for x in items], today)
+                    ui_refresh_soon()
+                    return ok(res)
+                res = task_act(cfg, items, to)
+                log_protocol("Cockpit: %s, %d Aufgaben" % (neu.LABELS.get(to, to), res["changed"]))
                 return ok(res)
             if path == "/api/v3/daily/suche":
                 q = str(req.get("q") or "").strip().casefold()
@@ -9310,7 +8920,7 @@ class Handler(c.Handler):
             if path == "/api/v3/kern/do":
                 res = kern_do(cfg, req)
                 if req.get("typ") in ("organisation", "termin") or req.get("op") == "undo":
-                    neben_jetzt(vault)
+                    db_tidy(vault)
                 if req.get("op") != "export" and not (req.get("op") == "import" and not req.get("apply")):
                     log_protocol("Cockpit: Datenbank %s %s" % (req.get("op"), req.get("typ") or ""))
                     ui_refresh_soon()
@@ -9352,34 +8962,10 @@ class Handler(c.Handler):
                     res = workplace.wp_link_name(vault, cfg, str(req.get("rel", "")), req.get("line"), str(req.get("name", "")))
                 ui_refresh_soon()
                 return ok(res)
-            if path == "/api/v2/aufgaben/plan":      # Vorschau: was wird Heimat, was Verweis, wie viele IDs
-                return ok(aufgaben.view(aufgaben.plan(vault, cfg)))
-            if path == "/api/v2/aufgaben/aufraeumen":
-                res = aufgaben.apply(vault, cfg, lambda rows: workplace.task_ids(vault, rows), kanban_get()["map"])
-                if res.get("kanban"):
-                    kanban_set({"move": [{"key": a, "col": b} for a, b in res["kanban"].items()]})
-                if res.get("changed"):
-                    try:
-                        aufr_sync(vault)
-                    except Exception as ex:
-                        print("Aufgaben-IDs abgleichen:", ex)
-                    log_protocol("Aufgaben aufgeräumt: %d Zeilen in %d Notizen (Papierkorb: %s)" % (res["changed"], res["files"], res.get("trash", "")))
-                    _aufr["sig"] = None
-                    ui_refresh_soon()
-                return ok(res)
             if path == "/api/v2/stand":      # klein und schnell: Hat sich seit dem letzten Laden etwas geändert?
                 return self.send(200, json.dumps({"ver": _ui.get("have", 0), "want": _ui.get("want", 0), "building": bool(_ui.get("building"))}))
             if path == "/api/v2/kanban":
-                return ok(kanban_set(req))
-            if path == "/api/v3/ids":
-                k_ = kanban_get()["map"]
-                res = neu.ids_assign(vault, cfg, bool(req.get("apply")), k_, (lambda rows: workplace.task_ids(vault, rows)))
-                if res.get("applied"):
-                    if res.get("kanban"):
-                        kanban_set({"move": [{"key": a, "col": b} for a, b in res["kanban"].items()]})
-                    log_protocol("Cockpit: Aufgaben-IDs vergeben, %d Aufgaben (Papierkorb: %s)" % (res["changed"], res["trash"]))
-                    ui_refresh_soon()
-                return ok(res)
+                return ok(kanban_set(cfg, req))
             if path == "/api/v2/kanban/sug":
                 return ok({"sug": board_sug(vault)} if not req.get("op") else board_sug_act(cfg, req))
             if path == "/api/v2/trash/archive":
@@ -9390,10 +8976,8 @@ class Handler(c.Handler):
             if path == "/api/v2/undo":
                 if any(o.get("trash") and o.get("trash") == str(req.get("id", "")) and o.get("status") in ("wartet", "läuft") for o in list(_oki.values())):
                     raise c.Conflict("Die KI arbeitet noch an dieser Datei. Bitte warten, bis der Auftrag fertig ist, und dann zurücknehmen.")
-                before = undo_task_ids(Path(vault), cfg, str(req.get("id", "")))
-                res = neu.trash_undo(vault, cfg, str(req.get("id", "")))
+                res = bin_undo(cfg, str(req.get("id", "")))
                 ablage_zurueck(Path(vault), res)
-                undo_tasks_gone(cfg, Path(vault), before - undo_task_ids(Path(vault), cfg, str(req.get("id", ""))))
                 log_protocol("Cockpit: zurückgenommen %s, %d Zeilen" % (req.get("id"), res["restored"]))
                 ui_refresh_soon()
                 return ok(res)
@@ -9548,6 +9132,8 @@ class Handler(c.Handler):
                         raise c.Conflict("Unbekannte Aktion")
                     evidence_act(vault, req["op"], lambda x: str(req.get(x) or ""), req, req.get("data") if isinstance(req.get("data"), dict) else {})
                 return ok(contracts_overview(load_cfg(), req))
+            if path == "/api/v3/tasks/match":    # Aufgaben ohne Projekt, vielleicht doppelte Aufgaben
+                return ok(task_match_act(load_cfg(), req))
             if path == "/api/v3/check/fix":  # Einstellungen › Datenbank › Prüfung: einen Fund beheben
                 return ok(check_fix(load_cfg(), req))
             if path == "/api/v3/picture":    # Fenster „Projektbild“
@@ -9726,16 +9312,13 @@ class Handler(c.Handler):
                         s_["id"] = workplace.kern_write(vault, cfg, lambda k: k.block_neu(s_["date"], s_["start"], s_["end"], s_["title"] or "Eingeplant", s_["for_key"], str(req.get("projekt") or "")))
                         ui_refresh_soon()
                         return ok({"slots": slots_lesen(vault)})
-                    s_["id"] = hashlib.sha1((s_["date"] + s_["start"] + s_["title"]).encode()).hexdigest()[:10]
-                    s_["status"] = "eingeplant"
-                    state_update(lambda st: st.__setitem__("slots", [x for x in st.get("slots", []) if x.get("id") != s_["id"]][-200:] + [s_]))
+                    raise c.Conflict("Zeiten einplanen braucht die Datenbank. Einrichten unter Einstellungen › Datenbank.")
                 elif act == "drop":   # nicht löschen, nur als verworfen markieren
                     rid = str(req.get("id") or "")
                     if workplace.kern_on(vault):
                         workplace.kern_write(vault, cfg, lambda k: k.delete("termin", rid, "Nicht mehr eingeplant: " + k.name_of("termin", rid)) or {"ok": True})
                         ui_refresh_soon()
                         return ok()
-                    state_update(lambda st: [x.__setitem__("status", "verworfen") for x in st.get("slots", []) if x.get("id") == rid])
                 else:
                     raise c.Conflict("Unbekannte Aktion")
                 ui_refresh_soon()
@@ -9757,8 +9340,8 @@ class Handler(c.Handler):
                 r = {}
                 if req.get("task", True):
                     text = "Wiedervorlage: %s" % n
-                    old = next((t for t in reversed(aufgaben.scan(vault, cfg)) if t["open"] and t["text"] == text), None)      # schon vereinbart: nur die Frist ändert sich
-                    r = workplace.task_save(vault, cfg, old, due=bis, plan="") if old else workplace.task_add(vault, cfg, daily_today()["path"], text, due=bis)
+                    old = next(iter(workplace.kern_read(vault, lambda k: tasks.rows(k, where="a.text = ?", args=(text,)))), None) if workplace.kern_on(vault) else None      # schon vereinbart: nur die Frist ändert sich
+                    r = {"undo": task_db(cfg, lambda k: tasks_note.change(vault, cfg, k, [(old["nr"], {"frist": bis, "geplant": ""})]))} if old else workplace.task_add(vault, cfg, daily_today()["path"], text, due=bis)
                 log_protocol("Wiedervorlage %s am %s" % (n, bis))
                 ui_refresh_soon()
                 return ok({"bis": bis, "task": bool(r)})
@@ -9768,6 +9351,8 @@ class Handler(c.Handler):
                 return ok(eingang_ablegen(load_cfg(), req))
             if path == "/api/v2/eingang/zurueck":
                 return ok(eingang_zurueck(load_cfg(), req))
+            if path == "/api/event":
+                return ok(event_act(load_cfg(), req))
             if path == "/api/v2/beitraege":
                 return ok(beitraege_read(load_cfg()))
             if path == "/api/v2/beitraege/set":
@@ -9840,11 +9425,11 @@ class Handler(c.Handler):
         except Exception as ex:
             traceback.print_exc()
             return self.send(500, json.dumps({"error": str(ex)}, ensure_ascii=False))
-        # alles Übrige (z. B. /api/event, /api/news/merken) wie bisher
+        # alles Übrige (z. B. /api/news/merken) wie bisher
         self.rfile = __import__("io").BytesIO(body)
         # Schreibende Altwege: Neuaufbau anmelden, bevor die Antwort rausgeht. Sonst lädt die Oberfläche direkt danach
         # den alten Stand und der nächste Klick scheitert mit „Zeile wurde inzwischen geändert“.
-        self._wr_refresh = path in ("/api/event", "/api/news/merken", "/api/followup", "/api/capture", "/api/todo")
+        self._wr_refresh = path in ("/api/news/merken", "/api/followup", "/api/capture", "/api/todo")
         return super().do_POST()
 
     def send(self, code, body, ctype="application/json; charset=utf-8"):

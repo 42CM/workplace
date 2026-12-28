@@ -146,18 +146,18 @@ SOURCES = [
     ("Hinweis auf der Rechnung", "invoice", "note", (PAGE, INVOICE)),
 ]
 # Columns that are no source of a value of their own, with the reason
-LINKS = "id projekt_id package_id contract_id milestone_id strand_id goal_id indicator_id person_id termin_id rate_id parent_id invoice_id invoice_line_id change_id baseline_id organisation_id responsible_id approved_by_id accepted_by_id " \
+LINKS = "id document_id projekt_id package_id contract_id milestone_id strand_id goal_id indicator_id person_id termin_id rate_id parent_id invoice_id invoice_line_id change_id baseline_id organisation_id responsible_id approved_by_id accepted_by_id " \
         "collected_by owner_id decided_by_id recipient_id contact_id client_id cancels_id".split()
 TECH = "created changed deleted position board_position".split()
 OWN = {     # shown on the project page only, or chosen from a list: one field, checked by the click tests of the pages
     "project_plan": "client_budget_cents", "work_package": "planned_is_estimate remaining_days expenses_cents optional status done_on approved_on kind billing price_cents priority progress_percent waiting_for",
     "milestone": "original_due_on reached_on payment_percent", "goal": "level target_group due_on accepted_on", "indicator": "unit baseline target source rhythm", "measurement": "measured_on source note",
-    "log_entry": "number kind recorded_on due_on action priority status probability impact source shown ended_on", "strand": "note role status starts_on ends_on",
+    "log_entry": "number kind recorded_on priority status probability impact source shown ended_on", "strand": "note role status starts_on ends_on",
     "evaluation": "evaluated_on kind effect_answer economy_answer lasting_answer lessons_answer show_lessons period_from period_to",
     "contract": "kind legal_form step ordered_on starts_on cap_cents expenses_cents payment_days minutes_per_day rounding_minutes offer_number offer_date offer_valid_until offer_hide offer_template folder note bill_unit bill_postcode bill_city "
                 "bill_email bill_vat_id vat_note tender_kind tender_url tender_note", "rate": "label unit valid_from valid_until fixed_on", "contract_deadline": "due_on due_time done_on note", "criterion": "aufgabe_nr done_on",
     "current_state": "stated_on source", "time_entry": "worked_on billable signed_on started_at ended_at", "team_member": "available_days internal_rate_cents level side starts_on ends_on",
-    "evidence": "kind issued_on valid_until amount_cents file_path note", "invoice": "number status issued_on due_on paid_on paid_cents period_from period_to file_path xml_path pdf_path sheet_path sent_on kind",
+    "evidence": "kind issued_on valid_until amount_cents note", "invoice": "number status issued_on due_on paid_on paid_cents period_from period_to file_path xml_path pdf_path sheet_path sent_on kind",
     "invoice_line": "text quantity unit price_cents vat_percent source share_percent own_text", "change_request": "number title reason status sent_on decided_on"}
 FROZEN = {  # dated states that never change again
     "document_version": "kind number version issued_on valid_until total_cents content file_path status", "invoice": "snapshot xml", "baseline": "version reason fixed_on", "baseline_package": "name starts_on ends_on days cents optional"}

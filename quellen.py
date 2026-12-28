@@ -1,7 +1,7 @@
 """Einstellungen › Quellen: News-Quellen, Event-Feeds und Suchbegriffe pflegen.
 
-Die Quellen bleiben in den Vault-Dateien (Quellen.md, Veranstaltungen.md), weil Claude sie für das
-Lage-Briefing liest. Jede Änderung legt vorher eine Kopie der ganzen Datei in den Cockpit-Papierkorb
+Die Quellen bleiben in den Vault-Dateien (Quellen.md, Veranstaltungen.md › Feeds), weil Claude sie für das
+Lage-Briefing liest. Die Veranstaltungen selbst stehen in der Datenbank (events_posts.py). Jede Änderung legt vorher eine Kopie der ganzen Datei in den Cockpit-Papierkorb
 (mit Protokoll und Rückgängig). Erklärtexte und alles andere in den Dateien bleiben unangetastet.
 """
 import datetime as dt

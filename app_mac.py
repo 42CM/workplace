@@ -320,7 +320,7 @@ def _menu_items():
 
     def prep(which):
         def f():
-            d = dt.date.today() if which == "today" else S.next_workday(dt.date.today())
+            d = dt.date.today() if which == "today" else S.c.next_workday(dt.date.today())
             S.state_update(lambda st: st.__setitem__("force_days", sorted(set(st.get("force_days", []) + [d.isoformat()]))[-10:]))
             cfg = S.load_cfg()
             S.tick_preps(dict(cfg, app=dict(cfg["app"], prep_from="00:00", prep_until="23:59")), S._ui["data"], dt.datetime.now())

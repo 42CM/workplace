@@ -9,10 +9,9 @@ import re
 import offer
 import project_plan as P
 
-TASK_FIELDS = ("text", "status", "frist", "person_id")      # what counts as a change of a task, see kern.task_log
 NOTE_TYPE = "projektnotiz"          # change log: the goal and other lines of the project note that have no field of their own in the database
 SKIP = ("id", "projekt_id", "created", "changed", "position", "board_position", "objective_note", "deleted", "geaendert", "erstellt", "geloescht", "notiz_pfad", "kal_key", "kalender_id", "frueher", "nr", "quelle",
-        "snapshot", "xml", "note_text", "note_due", "note_status", "conflict", "source_path", "source_place", "payload", "invoice_line_id")
+        "snapshot", "xml", "document_id", "spalte", "log_id", "parent_nr", "erledigt", "source_path", "source_place", "payload", "invoice_line_id")
 WORDS = {"own": "Eigene", "partner": "Partner", "client": "Kunde", "waiting": "wartet", "paused": "Pause", "none": "wird nicht berechnet", "time": "nach Stunden", "lead": "Verantwortung", "contribute": "Mitarbeit",
          "advise": "Beratung", "observe": "Beobachtung", "draft": "Entwurf", "sent": "verschickt", "accepted": "angenommen", "rejected": "abgelehnt", "issued": "gestellt", "paid": "bezahlt", "cancelled": "storniert",
          "closed": "erledigt", "offen": "offen", "erledigt": "erledigt", "hour": "Stunde", "day": "Tag", **P.CHOICES, **P.STATUS, **P.RATING, **P.LOG_KINDS}
@@ -31,14 +30,14 @@ FIELDS = {"phase": "Status", "kunde_id": "Kunde", "erkennung": "Termin-Stichwör
           "funding_code": "Förderkennzeichen", "offer_hide": "Im Angebot ausgeblendet", "offer_template": "Gestaltung des Angebots", "internal_rate_cents": "Interner Satz", "rolle": "Rolle", "legal_form": "Vertragsart",
           "vat_note": "Grund ohne Umsatzsteuer", "bill_vat_id": "Umsatzsteuer-ID", "bill_unit": "Abteilung oder Amt", "due_time": "Uhrzeit", "period_from": "Zeitraum von", "period_to": "Zeitraum bis",
           "show_lessons": "Erfahrungen aufnehmen", "shown": "In der Präsentation zeigen", "ordered_on": "Beauftragt am", "client_id": "Kunde", "folder": "Ordner", "billable": "Abrechenbar", "signed_on": "Unterschrieben am",
-          "accepted_on": "Abgenommen am", "termin_id": "Termin", "recorded_on": "Datum", "organisation_id": "Organisation", "amount_cents": "Betrag", "file_path": "Datei", "planned_is_estimate": "Geschätzt",
+          "accepted_on": "Abgenommen am", "termin_id": "Termin", "geplant": "Geplant für", "priority": "Priorität", "recorded_on": "Datum", "organisation_id": "Organisation", "amount_cents": "Betrag", "file_path": "Datei", "planned_is_estimate": "Geschätzt",
           "hidden": "Ausgeblendet", "minutes_per_day": "Stunden je Tag", "minutes": "Stunden",
           "extra_days": "Zusätzliche Tage", "extra_cents": "Zusätzlicher Preis", "confirmed_on": "Bestätigt am"}          # the last three, "waiting" and "rolle": only in lines written before 2.6.0
 OWN = {("contract", "kind"): "Abgerechnet wird", ("rate", "cents"): "Satz", ("termin", "projekt_id"): "Projekt"}       # these need another word than the same field elsewhere
 REFS = {"milestone_id": "milestone", "strand_id": "strand", "package_id": "work_package", "parent_id": "work_package", "contract_id": "contract", "goal_id": "goal", "indicator_id": "indicator", "rate_id": "rate"}
 # Rows that only connect two records: what a new or removed connection is called, and the field with the other end
 LINKS = {"package_dependency": ("Beginnt nach", "predecessor_id"), "package_member": ("Mitarbeit", "person_id"), "goal_package": ("Arbeitspaket", "package_id"), "task_strand": ("Strang", "strand_id"),
-         "beteiligt": ("Am Projekt beteiligt", "person_id")}           # the last one: lines written before 2.6.0
+         "beteiligt": ("Am Projekt beteiligt", "person_id")}           # the last two: lines written before 2.7.0 and 2.6.0
 NAMES = ("name", "text", "titel")
 
 
@@ -160,10 +159,13 @@ def _own(rows):
     return bool(rows) and all(t == "log_entry" and x and not x.get("deleted") for t, x in rows)
 
 
-def _linked(r, new):
-    """Number of the task this step only puts into a package or a strand, for a new task that is part of creating it."""
-    L = [(t, key) for t, key, x in new.get("rows") or [] if x]
-    return "A-%s" % L[0][1]["aufgabe_nr"] if r["typ"] == P.LOG_TYPE and len(L) == 1 and L[0][0] in ("package_task", "task_strand") else ""
+def _linked(r, old, new):
+    """(Number, field) of the task this step only puts into a package or a strand, for a new task that is part of creating it."""
+    L, was = new.get("rows") or [], {t: x for t, _, x in old.get("rows") or []}
+    if r["typ"] != P.LOG_TYPE or len(L) != 1 or L[0][0] != "aufgabe" or not L[0][2] or not was.get("aufgabe"):
+        return "", ""
+    f = next((f for f in ("package_id", "strand_id") if L[0][2].get(f) and L[0][2][f] != was["aufgabe"].get(f)), "")
+    return ("A-%s" % L[0][1]["nr"], f) if f else ("", "")
 
 
 def _states(k, pid):
@@ -196,10 +198,9 @@ def rows(k, project, limit=2000):
         if r["typ"] == "aufgabe" and r["aktion"] == "angelegt" and link and link[0] == r["ref_id"] and link[1][:16] >= r["zeit"][:16] and not out[-1]["undone"] and out[-1]["nr"] == link[2]:
             out.pop()                       # a new task and its package or strand are one step for people
             changes = [link[3]]
-        task = _linked(r, new) if not r["zurueck"] else ""
+        task, f = _linked(r, old, new) if not r["zurueck"] else ("", "")
         if task:
-            t, _, x = next(y for y in new["rows"] if y[2])      # rows that were taken away are empty
-            link = (task, r["zeit"], r["nr"], ["Arbeitspaket" if t == "package_task" else "Strang", "", _show(k, t, "package_id" if t == "package_task" else "strand_id", x.get("package_id") or x.get("strand_id"))[0], False, ""])
+            link = (task, r["zeit"], r["nr"], ["Arbeitspaket" if f == "package_id" else "Strang", "", _show(k, "aufgabe", f, new["rows"][0][2][f])[0], False, ""])
         elif r["typ"] != "aufgabe":
             link = None
         out.append({"id": "", "nr": r["nr"], "at": r["zeit"][:16], "kind": "auto", "text": text, "changes": changes[:30], "undone": bool(r["zurueck"])})

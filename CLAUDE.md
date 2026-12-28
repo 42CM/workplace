@@ -33,7 +33,7 @@ Wenn eine Fundstelle doch in einen Commit geraten ist: nicht einfach einen neuen
 ## 3. Daten der Nutzer nie überschreiben
 
 - Programm (`%LOCALAPPDATA%\Programs\Workplace`) und Daten (`%LOCALAPPDATA%\Workplace`) bleiben getrennt. Ein Update ersetzt nur das Programm.
-- `install.ps1` legt `config.json` und `aliases.json` nur an, wenn sie fehlen.
+- `install.ps1` legt `config.json` nur an, wenn sie fehlt.
 - Die App löscht nie etwas im Vault. Sammelaktionen legen vorher Kopien in den Papierkorb-Ordner.
 
 ## 4. Speicherregel (fest, nicht verhandelbar)

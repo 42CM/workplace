@@ -24,11 +24,23 @@ Danach liegt das Programm in `%LOCALAPPDATA%\Programs\Workplace`, deine Daten (E
 
 ## Was die App in den Vault schreibt
 
-Eng begrenzt und mit Sicherungskopie: Aufgaben abhaken, verschieben oder ins Archiv legen (Tag `#archiv`, die Zeile bleibt stehen), Zusagen abhaken oder verschieben, Brain Dump, neue Gesprächsnotizen, Diktate in die Daily Note des Tages. Automatisch erzeugt: `00 Cockpit/Kalender.md`, `00 Cockpit/Nachrichten.md`, `00 Cockpit/Hinweise für Vorbereitungen.md`. Claude schreibt über die Routinen wie bisher nach `00 Cockpit/Briefings/`.
+Eng begrenzt und mit Sicherungskopie: Aufgaben abhaken, verschieben oder ins Archiv legen (Tag `#archiv`, die Zeile bleibt stehen), Brain Dump, neue Gesprächsnotizen, Diktate in die Daily Note des Tages. Aus der Datenbank geschrieben: Zusagen, Veranstaltungen und Beiträge zum Nachlesen. Automatisch erzeugt: `00 Cockpit/Kalender.md`, `00 Cockpit/Nachrichten.md`, `00 Cockpit/Hinweise für Vorbereitungen.md`. Claude schreibt über die Routinen wie bisher nach `00 Cockpit/Briefings/`.
 
 ## Rechtliche Hinweise
 
 work/place ist kostenlos und wird ohne Gewähr bereitgestellt. Es gibt keinen Support. Die Nutzung geschieht auf eigene Verantwortung. Soweit gesetzlich zulässig, haftet der Herausgeber nicht für Schäden oder Datenverluste. Bitte sichere deine Daten selbst. Mehr unter „Rechtliche Hinweise“. Lizenz: EUPL-1.2 (Datei LICENSE). Die ausführliche Version steht in der README und im Handbuch.
+
+## Neu in 2.7.0
+
+Aufgaben, Zusagen, Termine, Veranstaltungen und Beiträge stehen jetzt in der Datenbank, jede Angabe an einem Ort. Beim ersten Start stellt work/place deine Daten einmal um und legt vorher eine vollständige Kopie ab.
+
+- **Umstellung beim ersten Start:** Die Datenbank von vorher bleibt als „kern vor 2.7.0.db“ im Ordner System. Stimmen die Zahlen nach der Umstellung nicht mit denen davor überein, bleibt alles, wie es war, und work/place sagt es dir.
+- **Alle Geräte aktualisieren:** Eine ältere Version kann die neue Datenbank nicht öffnen. Aktualisiere work/place auf jedem Rechner, der denselben Notizordner nutzt.
+- **Zusagen sind Aufgaben:** Eine Zusage ist eine Aufgabe mit Personen. „Macht“ nennt, wer sie erledigt, „Bekommt“, wem sie zugesagt ist. Damit steht sie nur noch einmal in deinen Listen. „Zusagen.md“ bleibt zum Nachlesen und wird aus der Datenbank geschrieben.
+- **Abhaken in work/place:** Es gilt der Stand in work/place, der Haken in der Notiz wird mitgeschrieben. Hakst du eine Aufgabe in der Notiz selbst ab, steht das als Hinweis unter „Braucht dich“ und du übernimmst es mit einem Klick.
+- **Aufgaben ordnen:** Ein neues Fenster schlägt für Aufgaben ohne Projekt das passende Projekt vor und zeigt Aufgaben, die vielleicht doppelt sind. Du bestätigst, änderst oder lehnst ab.
+- **Veranstaltungen und Beiträge:** Eigene Veranstaltungen trägst du unter Horizont › Events ein und änderst sie dort. Beiträge und Ideen für Social Media stehen ebenfalls in der Datenbank.
+- **Logbuch und Verträge:** Maßnahmen aus dem Logbuch und Pflichten aus Verträgen sind jetzt Aufgaben und erscheinen in allen Aufgabenlisten.
 
 ## Neu in 2.6.0
 

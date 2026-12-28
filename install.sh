@@ -60,7 +60,6 @@ if [ ! -f "$DATA/config.json" ]; then
   "$VENV/bin/python3" -c 'import json,sys; json.dump({"vault_path": ""}, open(sys.argv[1], "w"), ensure_ascii=False, indent=1)' "$DATA/config.json"
   echo "Neue config.json angelegt · New config.json created"
 fi
-[ -f "$DATA/aliases.json" ] || { [ -f "$PROG/vorlagen/aliases.json" ] && cp "$PROG/vorlagen/aliases.json" "$DATA/aliases.json"; } || true
 
 step "App-Symbol und Starter · App icon and launcher"
 cat > "$APP/Contents/MacOS/Workplace" <<'EOS'

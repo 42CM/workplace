@@ -4,10 +4,8 @@ typ: zusagen
 
 # Zusagen und Warten auf
 
-Pflegt die Routine „Morgenbriefing“ aus deinen Daily Notes und Gesprächsnotizen. Du kannst Zeilen auch selbst ergänzen oder abhaken.
-
-Format: `- [ ] **Ich → Name:** Was · bis TT.MM. · seit TT.MM. · [[Quelle]]` und `- [ ] **Name → Ich:** Was · seit TT.MM.`
+Diese Liste schreibt work/place aus der Datenbank. Neue Zusagen findet das Morgenbriefing in deinen Notizen, ändern und abhaken kannst du sie in work/place unter **Aufgaben**.
 
 ## Du hast zugesagt
 
-## Ich warte auf
+## Du wartest auf

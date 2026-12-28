@@ -84,9 +84,6 @@ if (-not (Test-Path "$Data\config.json")) {
     '{ "vault_path": "" }' | Set-Content -Encoding UTF8 "$Data\config.json"
     Write-Host "Neue config.json angelegt. Vault-Ordner und Kalender richtest du mit Claude oder in der App unter Einstellungen ein."
 }
-if (-not (Test-Path "$Data\aliases.json") -and (Test-Path "$Prog\vorlagen\aliases.json")) {
-    Copy-Item "$Prog\vorlagen\aliases.json" "$Data\aliases.json"
-}
 
 
 Step "Alte Verknüpfungen ersetzen (Briefing Cockpit) · Replacing old shortcuts (Briefing Cockpit)"

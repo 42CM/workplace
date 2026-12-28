@@ -8,7 +8,7 @@ import project_basics as basics
 KINDS = {"evidence": "Nachweis", "declaration": "Erklärung", "guarantee": "Bürgschaft", "insurance": "Versicherung"}
 SOON = 60               # days before the end from which the app gives notice
 FIELDS = {"name": "line", "kind": "choice:evidence|declaration|guarantee|insurance", "organisation_id": "organisation", "issued_on": "date", "valid_until": "date", "amount_cents": "num", "file_path": "line", "note": "text"}
-P.TABLES.setdefault("evidence", FIELDS)
+P.TABLES.setdefault("evidence", {f: x for f, x in FIELDS.items() if f != "file_path"})         # the path stands in document
 
 
 def state(r, today):
@@ -21,7 +21,7 @@ def state(r, today):
 
 
 def _full(k, r, today):
-    r.update(state=state(r, today), organisation=k.name_of("organisation", r["organisation_id"]) or "")
+    r.update(state=state(r, today), file_path=k.path_of(r["document_id"]), organisation=k.name_of("organisation", r["organisation_id"]) or "")
     r["uses"] = P._rows(k, "SELECT u.contract_id, u.required, c.name AS contract, p.name AS project FROM evidence_use u JOIN contract c ON c.id = u.contract_id JOIN projekt p ON p.id = c.projekt_id WHERE u.evidence_id = ? AND c.deleted IS NULL AND p.geloescht IS NULL ORDER BY p.name", r["id"])
     return r
 
@@ -44,7 +44,10 @@ def of_project(k, pid, today=None):
 def save(k, data, rid=""):
     data = {f: x for f, x in data.items() if f in FIELDS}
     with k.lock, k._tx():
+        path = P._line(data.pop("file_path")) if "file_path" in data else None
         v, e = P._check(k, None, "evidence", data), P._Edit(k)
+        if path is not None:
+            v["document_id"] = k.document(path)
         old = P._row(k, "evidence", {"id": rid}) if rid else None
         if rid and (not old or old["deleted"]):
             raise k.Error("Nachweis nicht gefunden. Bitte neu laden.")

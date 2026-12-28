@@ -23,6 +23,7 @@ import evidence  # noqa: E402
 import invoices  # noqa: E402
 import kern as K  # noqa: E402
 import project_plan as P  # noqa: E402
+import tasks  # noqa: E402
 import time_booking  # noqa: E402
 
 PEOPLE = ("Erika Musterfrau", "Alex Beispiel", "Kim Muster", "Toni Probe")
@@ -48,12 +49,9 @@ class World:
         self.projects = ["Datenplattform", "Bürgerportal"]
         for n in self.projects:
             k.save("projekt", {"name": n, "kunde": "Stadt Musterstadt", "phase": "Beauftragt"})
-        self.lines = []
+        self.tasks = []
         for i, n in enumerate(self.projects * 5):
-            self.lines.append({"tid": None, "path": n + ".md", "text": "Aufgabe %d vorbereiten" % i, "done": False, "frist": "", "geplant": "", "projekt_id": k.find(n, "projekt")[1]["id"], "person_id": None, "spalte": ""})
-        for i, t in enumerate(self.lines, 1):
-            t["tid"] = "A-%d" % i
-        k.task_sync([dict(t) for t in self.lines])
+            self.tasks.append(tasks.save(k, {"text": "Aufgabe %d vorbereiten" % i, "pfad": n + ".md", "projekt_id": k.find(n, "projekt")[1]["id"]}))
 
     def one(self, table, project, but=None):
         pid = P.project_id(self.k, project)
@@ -118,19 +116,14 @@ class World:
                 return ""
             col, rid = r.choice(board.COLUMNS)[0], r.choice(cards)
             before = r.choice([x["id"] for x in v[col]] + [""])
-            if kind == "tasks":             # the server sets the check mark in the note first
-                line = next(t for t in self.lines if t["tid"] == rid)
-                if line["done"] != (col in ("done", "approved")):
-                    line["done"] = not line["done"]
-                    k.task_sync([dict(t) for t in self.lines])
             P.put_on_board(k, p, kind, rid, col, before)
             now = P.view(k, p)["board"][kind]
             assert rid in [x["id"] for x in now[col]] or (kind == "tasks" and col == "done"), "Karte %s liegt nicht in %s" % (rid, col)
             assert sum(rid == x["id"] for c in now for x in now[c]) <= 1, "Karte doppelt"
         elif what == "task":
-            P.set_task(k, p, r.choice(self.lines)["tid"], self.one("strand", p), r.choice(["", "low", "high", None]))
+            P.set_task(k, p, r.choice(self.tasks), self.one("strand", p), r.choice(["", "low", "high", None]))
         elif what == "link":
-            P.link_task(k, p, r.choice(self.lines)["tid"], self.one("work_package", p), r.choice(self.lines)["tid"] if r.random() < 0.2 else "")
+            P.link_task(k, p, r.choice(self.tasks), self.one("work_package", p), r.choice(self.tasks) if r.random() < 0.2 else "")
         elif what == "merge":
             P.merge_strands(k, p, self.one("strand", p), self.one("strand", p))
         elif what == "order":
@@ -139,13 +132,13 @@ class World:
             r.shuffle(L)
             P.order(k, p, t, L)
         elif what == "undo":
-            L = rows(k, "SELECT nr FROM protokoll WHERE zurueck IS NULL AND typ = ? ORDER BY nr DESC LIMIT 12", P.LOG_TYPE)
+            L = rows(k, "SELECT nr FROM protokoll WHERE zurueck IS NULL AND typ IN (?, 'aufgabe') ORDER BY nr DESC LIMIT 12", P.LOG_TYPE)
             if L:
                 k.undo(r.choice(L)["nr"])
-        elif what == "note":                # somebody works in the notes
-            t = r.choice(self.lines)
-            t.update(r.choice([{"done": not t["done"]}, {"text": "Aufgabe %d klären" % r.randint(1, 99)}, {"frist": self.day()}, {"spalte": r.choice(["", "hold", "today"])}]))
-            k.task_sync([dict(t) for t in self.lines])
+        elif what == "note":                # somebody changes a task on a list, away from the project
+            person = k.find(r.choice(PEOPLE), "person")[1]["id"]
+            tasks.save(k, r.choice([{"status": r.choice(tasks.STATES)}, {"text": "Aufgabe %d klären" % r.randint(1, 99)}, {"frist": self.day()}, {"geplant": self.day()}, {"people": {r.choice(tasks.ROLES): [person]}},
+                                    {"projekt_id": P.project_id(k, r.choice(self.projects))}]), r.choice(self.tasks))
         elif what == "version":
             v = P.view(k, p)
             rid = P.add_version(k, p, "offer", v["offer"]["number"], {"version": v["offer"]["version"], "costs": v["costs"], "packages": [], "fees": []}, v["costs"]["net"])
@@ -234,8 +227,13 @@ class World:
         for a in rows(k, "SELECT w.*, s.name AS s FROM work_package w LEFT JOIN strand s ON s.id = w.strand_id WHERE w.deleted IS NULL"):
             assert a["status"] == "waiting" or not a["waiting_for"], "Paket wartet nicht und nennt doch, worauf: %s" % a["name"]
             assert bool(a["done_on"]) == (a["status"] in ("done", "approved")), "Datum und Status passen nicht: %s" % a["name"]
-        double = rows(k, "SELECT aufgabe_nr FROM task_strand WHERE aufgabe_nr IN (SELECT aufgabe_nr FROM package_task)")
-        assert not double, "Aufgabe hat Paket und eigenen Strang: %s" % double
+        for t in rows(k, "SELECT a.*, w.projekt_id AS of_package, w.deleted, s.projekt_id AS of_strand, l.projekt_id AS of_entry, b.package_id AS above FROM aufgabe a LEFT JOIN work_package w ON w.id = a.package_id"
+                         " LEFT JOIN strand s ON s.id = a.strand_id LEFT JOIN log_entry l ON l.id = a.log_id LEFT JOIN aufgabe b ON b.nr = a.parent_nr"):
+            who = "Aufgabe A-%d" % t["nr"]
+            assert t["status"] in tasks.STATES and (bool(t["erledigt"]) == (t["status"] in tasks.CLOSED) or t["status"] == "entfallen"), "%s: Stand und Datum passen nicht: %s" % (who, t)
+            assert all(x in (None, t["projekt_id"]) for x in (t["of_package"], t["of_strand"], t["of_entry"])), "%s hängt an einem anderen Projekt: %s" % (who, t)
+            assert not (t["package_id"] and t["strand_id"]), "%s hat Paket und eigenen Strang" % who
+            assert not t["parent_nr"] or t["above"] == t["package_id"], "%s liegt nicht im Paket der Aufgabe darüber" % who
         for p in self.projects:
             v = P.view(k, p)
             assert len(v["packages"]) == sum(len(x) for x in v["board"]["packages"].values()), "Board und Plan zählen verschieden"
@@ -247,8 +245,6 @@ class World:
             assert abs(shown * 480 - spent) < 480 * 0.2 + spent * 0.1, "Aufwand %s Tage, gebucht %s Minuten" % (shown, spent)
             P.markdown(k, v["project"]["id"], "[[%s]]" % p)
             P.short(k, p)
-        for t in self.lines:                # the check mark in the note always wins
-            assert (k.aufgabe(t["tid"])["status"] == "erledigt") == t["done"], "Haken von %s" % t["tid"]
             for c in v["contracts"]:
                 for b in c["baselines"]:
                     assert b["version"] == c["baselines"].index(b) + 1, "Lücke in den Versionen des Plans"

@@ -54,6 +54,13 @@ The rule covers names only. Interface texts are still needed in German and Engli
 | `plan_ai.py` | AI for the project plan | prompt and reading of the answer |
 | `work_package`, `milestone` | work package (UI: „Arbeitspaket“), milestone („Meilenstein“) | section of the work with its own result; a date by which packages are done |
 | `journey`, `plan_marks` | the project plan as the interactive views need it | goals, milestones and packages for project trail, telescope, time travel and game |
+| `tasks.py`, `task_person` | tasks, people of a task (UI: „Macht“, „Bekommt“, „Betrifft“) | the one place that changes tasks; the roles `does`, `gets` and `about` |
+| `tasks_note.py` | tasks in notes (UI: „Aufgabe: Notiz sagt etwas anderes“) | takes over new tasks once, writes the line of a task, finds differences |
+| `note_steps.py` | numbering while a note is open | keeps the numbers work/place adds to a note when the open editor saves its older text |
+| `task_match.py`, `suggestion` | sort tasks (UI: „Aufgaben ordnen“) | suggests projects and tasks to merge; stores only what was rejected |
+| `events_posts.py`, `event`, `post` | events (UI: „Veranstaltungen“), posts („Beiträge“) | events and social media posts in the database, and the notes written from them |
+| `take_over.py`, `upgrade_tasks.py` | take over, upgrade | one-time move of tasks, promises, events and posts to 2.7.0 |
+| `meeting_project`, `document` | projects of a meeting, path of a file | one main project and further ones; one row per file or folder others point to |
 | `task_split.py` | split tasks (UI: „Aufteilen“) | turns one line with several tasks into one line each, keeps person, due date and source |
 | `allTasks`, `bView` | all tasks, view (UI: „Board“, „Nach Datum“, „Nach Kunden“, „Nach Projekten“) | the one list all task views read; `wait` marks what others owe the user (UI: „Du wartest auf“) |
 | `package_task.parent_nr`, `package_meeting` | subtask (UI: „Unteraufgabe“), meeting („Termin“) | a task below another task of the same package; an appointment that belongs to a package |

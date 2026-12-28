@@ -1,7 +1,7 @@
 {
  "about": "Datenkatalog von work/place: jede Angabe mit Bedeutung und einzigem Ort. Geprüft von werkzeuge/catalog_check.py. Änderungen nur mit Freigabe des Inhabers.",
  "baseline": {"version": "2.6.0", "fields": 498},
- "approval": {"date": "2026-12-27", "what": "Datenkatalog für 2.6.0 (Projekte und Kontakte) freigegeben vom Inhaber am 27.12.2026", "fingerprint": "ad40eaf02153caeb"},
+ "approval": {"date": "2026-12-27", "what": "Nachtrag für 2.7.0 freigegeben vom Inhaber am 27.12.2026: zuständige Programmteile der neuen Tabellen, zwei Einstellungen aus aliases.json, zwei Reste vom Umzug, sieben kürzer gewordene alte Wege. Davor am selben Tag: Datenkatalog für 2.7.0 (Aufgaben, Zusagen, Termine, Dateiverzeichnis, Veranstaltungen, Beiträge)", "fingerprint": "e98f3f34f065d336"},
  "tables": {
   "absence": {
    "name": "Abwesenheit",
@@ -28,24 +28,23 @@
    "name": "Aufgabe",
    "fields": {
     "nr": {"meaning": "laufende Nummer", "kind": "fact", "plan": "keep"},
-    "pfad": {"meaning": "Notiz, in der die Aufgabe steht", "kind": "fact", "plan": "move", "to": "aufgabe.document_id", "note": "Verweis auf die Notiz, aus der die Aufgabe stammt"},
     "text": {"meaning": "Text", "kind": "fact", "plan": "keep"},
-    "status": {"meaning": "Zustand", "kind": "fact", "plan": "keep", "note": "eine Liste: offen, in Arbeit, wartet, erledigt, freigegeben, entfallen"},
+    "status": {"meaning": "Zustand", "kind": "fact", "plan": "keep", "note": "einziger Zustand: offen, in Arbeit, wartet, erledigt, freigegeben, entfallen"},
     "erstellt": {"meaning": "angelegt am", "kind": "technical", "plan": "keep"},
-    "gesehen": {"meaning": "zuletzt in der Notiz gefunden", "kind": "technical", "plan": "drop", "note": "nur für den Abgleich mit der Notiz nötig, der Abgleich endet"},
     "erledigt": {"meaning": "erledigt am", "kind": "fact", "plan": "keep"},
     "frist": {"meaning": "Frist", "kind": "fact", "plan": "keep"},
     "geplant": {"meaning": "eingeplant für", "kind": "fact", "plan": "keep"},
     "projekt_id": {"meaning": "gehört zum Projekt", "kind": "link", "plan": "keep"},
-    "person_id": {"meaning": "Person", "kind": "link", "plan": "move", "to": "task_person", "note": "mehrere Personen mit Rolle: macht es, bekommt es"},
     "spalte": {"meaning": "Spalte auf dem Aufgabenboard", "kind": "fact", "plan": "keep", "note": "nur eigene Unterspalte innerhalb des Zustands, nie ein zweiter Zustand"},
-    "note_text": {"meaning": "letzter Text in der Notiz", "kind": "technical", "plan": "drop", "note": "nur für den Abgleich mit der Notiz nötig, der Abgleich endet"},
-    "note_due": {"meaning": "letzte Frist in der Notiz", "kind": "technical", "plan": "drop", "note": "nur für den Abgleich mit der Notiz nötig, der Abgleich endet"},
-    "note_status": {"meaning": "letzter Zustand in der Notiz", "kind": "technical", "plan": "drop", "note": "nur für den Abgleich mit der Notiz nötig, der Abgleich endet"},
-    "conflict": {"meaning": "Widerspruch zwischen Notiz und Datenbank", "kind": "technical", "plan": "drop", "note": "nur für den Abgleich mit der Notiz nötig, der Abgleich endet"},
-    "state": {"meaning": "Spalte auf dem Projektboard", "kind": "fact", "plan": "drop", "note": "drei Zustandsfelder werden zu einem: aufgabe.status"},
     "board_position": {"meaning": "Reihenfolge auf dem Board", "kind": "technical", "plan": "keep"},
-    "priority": {"meaning": "Priorität", "kind": "fact", "plan": "keep"}
+    "priority": {"meaning": "Priorität", "kind": "fact", "plan": "keep"},
+    "package_id": {"meaning": "gehört zum Arbeitspaket", "kind": "link", "plan": "keep", "since": "2.7.0"},
+    "strand_id": {"meaning": "gehört zum Strang", "kind": "link", "plan": "keep", "note": "nur ohne Paket gefüllt, sonst folgt der Strang aus dem Paket", "since": "2.7.0"},
+    "parent_nr": {"meaning": "übergeordnete Aufgabe", "kind": "link", "plan": "keep", "since": "2.7.0"},
+    "log_id": {"meaning": "Maßnahme zu diesem Eintrag im Logbuch", "kind": "link", "plan": "keep", "since": "2.7.0"},
+    "document_id": {"meaning": "Notiz, aus der die Aufgabe stammt", "kind": "link", "plan": "keep", "since": "2.7.0"},
+    "geaendert": {"meaning": "geändert am", "kind": "technical", "plan": "keep", "since": "2.7.0"},
+    "geloescht": {"meaning": "gelöscht am (Papierkorb)", "kind": "technical", "plan": "keep", "differs": "Papierkorb, der Zustand „entfallen“ heißt dagegen: wird bewusst nicht mehr gemacht", "since": "2.7.0"}
    }
   },
   "baseline": {
@@ -247,11 +246,11 @@
     "issued_on": {"meaning": "ausgestellt am", "kind": "fact", "plan": "keep"},
     "valid_until": {"meaning": "gültig bis", "kind": "fact", "plan": "keep"},
     "amount_cents": {"meaning": "Betrag in Cent", "kind": "fact", "plan": "keep"},
-    "file_path": {"meaning": "Ablageort der Datei", "kind": "fact", "plan": "move", "to": "document.path"},
     "note": {"meaning": "Notiz", "kind": "fact", "plan": "keep"},
     "created": {"meaning": "angelegt am", "kind": "technical", "plan": "keep"},
     "changed": {"meaning": "geändert am", "kind": "technical", "plan": "keep"},
-    "deleted": {"meaning": "gelöscht am (Papierkorb)", "kind": "technical", "plan": "keep"}
+    "deleted": {"meaning": "gelöscht am (Papierkorb)", "kind": "technical", "plan": "keep"},
+    "document_id": {"meaning": "Datei des Nachweises", "kind": "link", "plan": "keep", "since": "2.7.0"}
    }
   },
   "evidence_use": {
@@ -376,8 +375,6 @@
     "text": {"meaning": "Text", "kind": "fact", "plan": "keep"},
     "owner_id": {"meaning": "zuständige Person", "kind": "link", "plan": "keep"},
     "recorded_on": {"meaning": "festgehalten am", "kind": "fact", "plan": "keep"},
-    "due_on": {"meaning": "fällig am", "kind": "fact", "plan": "move", "to": "aufgabe.frist", "note": "Frist der Maßnahme"},
-    "action": {"meaning": "Maßnahme", "kind": "fact", "plan": "move", "to": "aufgabe mit Verweis auf den Logbucheintrag", "note": "Maßnahmen sind Aufgaben"},
     "priority": {"meaning": "Priorität", "kind": "fact", "plan": "keep"},
     "status": {"meaning": "Zustand", "kind": "fact", "plan": "keep"},
     "probability": {"meaning": "Wahrscheinlichkeit", "kind": "fact", "plan": "keep"},
@@ -388,7 +385,7 @@
     "deleted": {"meaning": "gelöscht am (Papierkorb)", "kind": "technical", "plan": "keep"},
     "shown": {"meaning": "im Bericht zeigen", "kind": "fact", "plan": "keep"},
     "strand_id": {"meaning": "gehört zum Strang", "kind": "link", "plan": "keep", "since": "2.6.0"},
-    "ended_on": {"meaning": "gilt bis oder erledigt am", "kind": "fact", "plan": "keep", "differs": "Ende der Gültigkeit eines Eintrags, log_entry.due_on ist dagegen die Frist der Maßnahme", "since": "2.6.0"},
+    "ended_on": {"meaning": "gilt bis oder erledigt am", "kind": "fact", "plan": "keep", "differs": "Ende der Gültigkeit eines Eintrags, die Frist einer Maßnahme steht in aufgabe.frist", "since": "2.6.0"},
     "position": {"meaning": "Reihenfolge von Hand unter „Was jetzt gilt“", "kind": "technical", "plan": "keep", "since": "2.6.0"}
    }
   },
@@ -475,15 +472,6 @@
     "person_id": {"meaning": "Person", "kind": "link", "plan": "keep"}
    }
   },
-  "package_task": {
-   "name": "Aufgabe zum Paket (alt)",
-   "fields": {
-    "aufgabe_nr": {"meaning": "Aufgabe", "kind": "link", "plan": "move", "to": "aufgabe.nr", "note": "eine Aufgabe gehört zu höchstens einem Paket"},
-    "package_id": {"meaning": "gehört zum Arbeitspaket", "kind": "link", "plan": "move", "to": "aufgabe.package_id"},
-    "position": {"meaning": "Reihenfolge", "kind": "technical", "plan": "move", "to": "aufgabe.board_position"},
-    "parent_nr": {"meaning": "übergeordnete Aufgabe", "kind": "link", "plan": "move", "to": "aufgabe.parent_nr"}
-   }
-  },
   "person": {
    "name": "Person",
    "fields": {
@@ -531,12 +519,12 @@
     "name": {"meaning": "Bezeichnung", "kind": "fact", "plan": "keep"},
     "kunde_id": {"meaning": "Kunde", "kind": "link", "plan": "keep"},
     "phase": {"meaning": "Status des Projekts", "kind": "fact", "plan": "keep"},
-    "notiz_pfad": {"meaning": "Ablageort der Projektnotiz", "kind": "fact", "plan": "move", "to": "document.path", "note": "Ablageorte stehen nur noch im Dateiverzeichnis"},
     "erstellt": {"meaning": "angelegt am", "kind": "technical", "plan": "keep"},
     "geaendert": {"meaning": "geändert am", "kind": "technical", "plan": "keep"},
     "geloescht": {"meaning": "gelöscht am (Papierkorb)", "kind": "technical", "plan": "keep"},
     "paused": {"meaning": "pausiert", "kind": "fact", "plan": "keep"},
-    "nr": {"meaning": "laufende Nummer", "kind": "fact", "plan": "keep"}
+    "nr": {"meaning": "laufende Nummer", "kind": "fact", "plan": "keep"},
+    "document_id": {"meaning": "Projektnotiz", "kind": "link", "plan": "keep", "since": "2.7.0"}
    }
   },
   "protokoll": {
@@ -600,7 +588,7 @@
    "name": "Vorschlag",
    "fields": {
     "id": {"meaning": "eindeutige Kennung", "kind": "technical", "plan": "keep"},
-    "projekt_id": {"meaning": "gehört zum Projekt", "kind": "link", "plan": "keep"},
+    "projekt_id": {"meaning": "gehört zum Projekt", "kind": "link", "plan": "keep", "note": "leer, solange kein Projekt feststeht"},
     "target_table": {"meaning": "betroffene Tabelle", "kind": "fact", "plan": "keep"},
     "target_id": {"meaning": "betroffener Datensatz", "kind": "link", "plan": "keep"},
     "payload": {"meaning": "vorgeschlagene Werte", "kind": "fact", "plan": "keep"},
@@ -611,13 +599,6 @@
     "created": {"meaning": "angelegt am", "kind": "technical", "plan": "keep"},
     "changed": {"meaning": "geändert am", "kind": "technical", "plan": "keep"},
     "deleted": {"meaning": "gelöscht am (Papierkorb)", "kind": "technical", "plan": "keep"}
-   }
-  },
-  "task_strand": {
-   "name": "Aufgabe zum Strang (alt)",
-   "fields": {
-    "aufgabe_nr": {"meaning": "Aufgabe", "kind": "link", "plan": "move", "to": "aufgabe.nr"},
-    "strand_id": {"meaning": "gehört zum Strang", "kind": "link", "plan": "move", "to": "aufgabe.strand_id", "note": "nur gefüllt, wenn die Aufgabe kein Paket hat, sonst folgt der Strang aus dem Paket"}
    }
   },
   "team_member": {
@@ -648,7 +629,6 @@
     "titel": {"meaning": "Titel", "kind": "fact", "plan": "keep"},
     "beginn": {"meaning": "Beginn", "kind": "fact", "plan": "keep"},
     "ende": {"meaning": "Ende", "kind": "fact", "plan": "keep"},
-    "projekt_id": {"meaning": "gehört zum Projekt", "kind": "link", "plan": "move", "to": "meeting_project", "note": "Hauptprojekt und weitere Projekte in einer Tabelle"},
     "ort": {"meaning": "Ort", "kind": "fact", "plan": "keep"},
     "kalender_id": {"meaning": "Kennung aus dem Kalender", "kind": "link", "plan": "keep"},
     "notiz": {"meaning": "Notiz", "kind": "fact", "plan": "keep"},
@@ -738,6 +718,76 @@
     "starts_on": {"meaning": "Beginn der Zugehörigkeit", "kind": "fact", "plan": "keep", "differs": "seit wann die Person bei der Organisation ist, nicht im Projekt wie team_member.starts_on", "since": "2.6.0"},
     "ends_on": {"meaning": "Ende der Zugehörigkeit", "kind": "fact", "plan": "keep", "differs": "letzter Tag bei der Organisation, nicht im Projekt wie team_member.ends_on", "since": "2.6.0"}
    }
+  },
+  "task_person": {
+   "name": "Person einer Aufgabe",
+   "fields": {
+    "aufgabe_nr": {"meaning": "Aufgabe", "kind": "link", "plan": "keep", "since": "2.7.0"},
+    "person_id": {"meaning": "Person", "kind": "link", "plan": "keep", "since": "2.7.0"},
+    "role": {"meaning": "Rolle: macht es, bekommt es, betrifft es", "kind": "fact", "plan": "keep", "note": "eine Aufgabe mit „macht es“ oder „bekommt es“ ist eine Zusage", "differs": "Rolle in einer einzelnen Aufgabe, team_member.role ist dagegen die Rolle im Projekt", "since": "2.7.0"}
+   }
+  },
+  "meeting_project": {
+   "name": "Projekt eines Termins",
+   "fields": {
+    "termin_id": {"meaning": "Termin", "kind": "link", "plan": "keep", "since": "2.7.0"},
+    "projekt_id": {"meaning": "gehört zum Projekt", "kind": "link", "plan": "keep", "since": "2.7.0"},
+    "main": {"meaning": "Hauptprojekt des Termins", "kind": "fact", "plan": "keep", "since": "2.7.0", "differs": "sagt, welches von mehreren Projekten eines Termins das Hauptprojekt ist"}
+   }
+  },
+  "document": {
+   "name": "Dateiverzeichnis",
+   "fields": {
+    "id": {"meaning": "eindeutige Kennung", "kind": "technical", "plan": "keep", "since": "2.7.0"},
+    "path": {"meaning": "Ablageort der Datei im Arbeitsordner", "kind": "fact", "plan": "keep", "differs": "einziger Ort für den Pfad von Projektnotizen, Nachweisen, Aufgaben und Bildern", "since": "2.7.0"},
+    "created": {"meaning": "angelegt am", "kind": "technical", "plan": "keep", "since": "2.7.0"}
+   }
+  },
+  "event": {
+   "name": "Veranstaltung",
+   "fields": {
+    "id": {"meaning": "eindeutige Kennung", "kind": "technical", "plan": "keep", "since": "2.7.0"},
+    "title": {"meaning": "Titel", "kind": "fact", "plan": "keep", "since": "2.7.0", "differs": "Name einer Veranstaltung, die im Kalender noch nicht steht"},
+    "starts_on": {"meaning": "Beginn", "kind": "fact", "plan": "keep", "note": "Tag oder nur Monat, leer wenn noch offen", "since": "2.7.0", "differs": "Zeitraum der Veranstaltung selbst, kein eigener Termin"},
+    "ends_on": {"meaning": "Ende", "kind": "fact", "plan": "keep", "since": "2.7.0", "differs": "Zeitraum der Veranstaltung selbst, kein eigener Termin"},
+    "place": {"meaning": "Ort", "kind": "fact", "plan": "keep", "since": "2.7.0", "differs": "Ort der Veranstaltung, termin.ort gilt für einen Termin im Kalender"},
+    "organizer": {"meaning": "Veranstalter", "kind": "fact", "plan": "keep", "since": "2.7.0", "differs": "wer die Veranstaltung ausrichtet, als Text"},
+    "relation": {"meaning": "Bezug zu Projekten oder Themen", "kind": "fact", "plan": "keep", "since": "2.7.0", "differs": "freier Text mit Verweisen auf Notizen"},
+    "kind": {"meaning": "Art", "kind": "fact", "plan": "keep", "since": "2.7.0", "differs": "Messe, Kongress oder Netzwerktreffen"},
+    "status": {"meaning": "eigener Bezug: Vortrag, dabei, geplant, interessant, nein", "kind": "fact", "plan": "keep", "since": "2.7.0", "differs": "eigene Teilnahme an der Veranstaltung"},
+    "link": {"meaning": "Internetadresse der Veranstaltung", "kind": "fact", "plan": "keep", "since": "2.7.0", "differs": "Seite der Veranstaltung, organisation.website ist die Seite einer Organisation"},
+    "note": {"meaning": "Notiz", "kind": "fact", "plan": "keep", "since": "2.7.0", "differs": "Notiz zur Veranstaltung"},
+    "created": {"meaning": "angelegt am", "kind": "technical", "plan": "keep", "since": "2.7.0"},
+    "changed": {"meaning": "geändert am", "kind": "technical", "plan": "keep", "since": "2.7.0"},
+    "deleted": {"meaning": "gelöscht am (Papierkorb)", "kind": "technical", "plan": "keep", "since": "2.7.0"}
+   }
+  },
+  "post": {
+   "name": "Beitrag für soziale Medien",
+   "fields": {
+    "id": {"meaning": "eindeutige Kennung", "kind": "technical", "plan": "keep", "since": "2.7.0"},
+    "title": {"meaning": "Titel", "kind": "fact", "plan": "keep", "since": "2.7.0", "differs": "Titel eines Beitrags"},
+    "status": {"meaning": "Zustand", "kind": "fact", "plan": "keep", "since": "2.7.0", "differs": "Weg eines Beitrags von der Idee bis gepostet"},
+    "occasion": {"meaning": "Anlass des Beitrags", "kind": "fact", "plan": "keep", "since": "2.7.0", "differs": "worauf die Idee beruht"},
+    "topic": {"meaning": "Thema des Beitrags", "kind": "fact", "plan": "keep", "since": "2.7.0", "differs": "Thema in wenigen Wörtern"},
+    "format": {"meaning": "Form des Beitrags", "kind": "fact", "plan": "keep", "since": "2.7.0", "differs": "Text, Karussell, Umfrage oder Bild"},
+    "reason": {"meaning": "warum dieser Beitrag jetzt", "kind": "fact", "plan": "keep", "since": "2.7.0", "differs": "Begründung der Idee"},
+    "check_first": {"meaning": "vor dem Posten prüfen", "kind": "fact", "plan": "keep", "since": "2.7.0", "differs": "Prüfpunkte vor dem Veröffentlichen"},
+    "text": {"meaning": "Text", "kind": "fact", "plan": "keep", "since": "2.7.0", "differs": "Wortlaut des Beitrags"},
+    "created": {"meaning": "angelegt am", "kind": "technical", "plan": "keep", "since": "2.7.0"},
+    "changed": {"meaning": "geändert am", "kind": "technical", "plan": "keep", "since": "2.7.0"},
+    "deleted": {"meaning": "gelöscht am (Papierkorb)", "kind": "technical", "plan": "keep", "since": "2.7.0"}
+   }
+  },
+  "post_image": {
+   "name": "Bild eines Beitrags",
+   "fields": {
+    "post_id": {"meaning": "Beitrag", "kind": "link", "plan": "keep", "since": "2.7.0"},
+    "position": {"meaning": "Reihenfolge", "kind": "technical", "plan": "keep", "since": "2.7.0"},
+    "document_id": {"meaning": "Bilddatei", "kind": "link", "plan": "keep", "since": "2.7.0"},
+    "alt": {"meaning": "Bildbeschreibung", "kind": "fact", "plan": "keep", "since": "2.7.0", "differs": "Text für Menschen, die das Bild nicht sehen"},
+    "by_ai": {"meaning": "von der KI vorgeschlagen", "kind": "fact", "plan": "keep", "since": "2.7.0", "differs": "Herkunft des Bildvorschlags"}
+   }
   }
  },
  "stores": {
@@ -745,7 +795,7 @@
    "akt_log": {"meaning": "Zustand der App auf diesem Rechner", "plan": "keep"},
    "auth_ends": {"meaning": "Zustand der App auf diesem Rechner", "plan": "keep"},
    "db_check": {"meaning": "Zustand der App auf diesem Rechner", "plan": "keep"},
-   "db_neben": {"meaning": "Merker für den Abgleich der Hinweise zu Terminen", "plan": "drop"},
+   "db_neben": {"meaning": "Stand des früheren Abgleichs von Zusatzdaten", "plan": "drop", "note": "wird beim ersten Start entfernt"},
    "dnd_until": {"meaning": "Zustand der App auf diesem Rechner", "plan": "keep"},
    "focus_off": {"meaning": "von Hand abgehakte Vorbereitungen", "plan": "keep"},
    "force_days": {"meaning": "Tage mit festem Fokus", "plan": "keep"},
@@ -756,7 +806,7 @@
    "hint_ok": {"meaning": "Zustand der App auf diesem Rechner", "plan": "keep"},
    "inbox_log": {"meaning": "Zustand der App auf diesem Rechner", "plan": "keep"},
    "inbox_vorschlag": {"meaning": "Vorschlag für die Ablage einer Datei", "plan": "move", "to": "suggestion"},
-   "kanban": {"meaning": "Spalten, Zuordnung und Bewegungen des Boards", "plan": "move", "to": "aufgabe.status und protokoll, nur die Spalten bleiben"},
+   "kanban": {"meaning": "Spalten des Boards", "plan": "keep", "note": "Zustand und Verlauf der Aufgaben stehen seit 2.7.0 in der Datenbank"},
    "key_saved": {"meaning": "Zustand der App auf diesem Rechner", "plan": "keep"},
    "kunde_ruhig": {"meaning": "Kunde nicht mehr als ruhig melden", "plan": "drop", "note": "bis 2.5, wird beim ersten Start von 2.6.0 einmal in die Datenbank übernommen und gelöscht"},
    "kunde_status": {"meaning": "Kundenstatus", "plan": "drop", "note": "bis 2.5, wird beim ersten Start von 2.6.0 einmal in die Datenbank übernommen und gelöscht"},
@@ -779,7 +829,7 @@
    "region_tried": {"meaning": "Zustand der App auf diesem Rechner", "plan": "keep"},
    "release_seen": {"meaning": "Zustand der App auf diesem Rechner", "plan": "keep"},
    "seen": {"meaning": "Zustand der App auf diesem Rechner", "plan": "keep"},
-   "slots": {"meaning": "geplante Zeiten", "plan": "drop"},
+   "slots": {"meaning": "geblockte Vorbereitungszeiten bis 2.0.90", "plan": "drop", "note": "wird beim ersten Start in die Datenbank übernommen und entfernt"},
    "stamm_geprueft": {"meaning": "geprüfte Kontakte", "plan": "keep"},
    "stamm_tried": {"meaning": "Zustand der App auf diesem Rechner", "plan": "keep"},
    "text": {"meaning": "Zustand der App auf diesem Rechner", "plan": "keep"},
@@ -799,12 +849,12 @@
    "worktime": ["contact_overdue_days", "daily_todo_days", "energy", "lunch", "quiet_in_meetings", "remind_after_on", "remind_before_min", "remind_before_on", "remind_evening_on", "remind_warten_on", "remind_zusagen_on", "workday_end", "workday_start"],
    "profile": ["company", "invoice_sender", "self_names", "user_name", "user_role"],
    "invoice": ["controlling", "invoice_format", "invoice_start", "invoice_start_year"],
-   "display": ["avatar", "avatar_anim", "avatar_every", "avatar_eyes", "avatar_icon", "avatar_me", "float_clickthrough", "float_compact", "float_hide_meeting", "float_hide_share", "float_on_start", "float_opacity", "float_px", "float_py", "float_x", "float_y", "lang", "logo_anim", "main_hide_share", "photo_anim", "photo_ring", "theme", "theme_dark", "theme_farben"],
-   "ai": ["claude_target", "doc_hint_docx", "doc_hint_pptx", "doc_model", "hotkeys_on", "internal_series", "landmarks_auto", "leser", "prep_auto", "prep_evening", "prep_from", "prep_until", "quellen_auto", "routines", "stamm_web", "style_file", "whisper_model", "whisper_vocab"],
+   "display": ["avatar", "avatar_anim", "avatar_every", "avatar_eyes", "avatar_icon", "avatar_me", "float_clickthrough", "float_compact", "float_hide_meeting", "float_hide_share", "float_on_start", "float_opacity", "float_px", "float_py", "float_x", "float_y", "hidden_tags", "lang", "logo_anim", "main_hide_share", "photo_anim", "photo_ring", "theme", "theme_dark", "theme_farben"],
+   "ai": ["claude_target", "doc_hint_docx", "doc_hint_pptx", "doc_model", "hotkeys_on", "internal_series", "landmarks_auto", "leser", "optional_meetings", "prep_auto", "prep_evening", "prep_from", "prep_until", "quellen_auto", "routines", "stamm_web", "style_file", "whisper_model", "whisper_vocab"],
    "system": ["backup_clean", "backup_day", "backup_dir", "backup_every", "backup_keep_full", "backup_keep_min", "backup_keep_notes", "backup_max_gb", "backup_on", "backup_scope", "backup_time", "dev_mode", "mobil_dir", "mobil_every", "mobil_on", "port", "setup_done", "unterwegs_kontakte", "unterwegs_on", "unterwegs_url", "unterwegs_vorbereitung", "update_every", "update_source"]
   },
   "data_folder": {
-   "aliases.json": {"meaning": "Zuordnung von Terminen", "plan": "move", "to": "alias und meeting_project"},
+   "aliases.json": {"meaning": "Zuordnung von Terminen bis 2.6", "plan": "drop", "note": "einmal übernommen, danach nicht mehr gelesen"},
    "app.lock": {"meaning": "Sperre gegen doppelten Start", "plan": "keep"},
    "aufnahmen": {"meaning": "Tonaufnahmen bis zum Einlesen", "plan": "keep"},
    "backup": {"meaning": "Sicherungen von Programm und Einstellungen", "plan": "keep"},
@@ -813,7 +863,7 @@
    "firmenlogo.png": {"meaning": "Firmenlogo", "plan": "keep"},
    "gesicht.ico": {"meaning": "Symbol aus dem Profilbild", "plan": "keep"},
    "gesicht.png": {"meaning": "Profilbild als Symbol", "plan": "keep"},
-   "hints.json": {"meaning": "Hinweise zu Terminen", "plan": "move", "to": "termin"},
+   "hints.json": {"meaning": "Hinweise zu Terminen bis 2.6", "plan": "drop", "note": "einmal in die Datenbank übernommen, danach nicht mehr gelesen"},
    "inbox-bilder": {"meaning": "Seitenbilder eingescannter Dateien", "plan": "keep"},
    "ki-zugang.txt": {"meaning": "Zugang zur KI", "plan": "keep"},
    "logs": {"meaning": "Protokolle der App", "plan": "keep"},
@@ -838,20 +888,20 @@
   }
  },
  "vault_files": [
-  {"file": "Tagesnotiz", "holds": "freier Text", "now": "Quelle für den Text", "then": "Aufgaben werden beim Einlesen einmal in die Datenbank übernommen. Danach zählt die Datenbank."},
+  {"file": "Tagesnotiz", "holds": "freier Text", "now": "Quelle für den Text, neue Aufgaben werden einmal eingelesen", "then": "bleibt"},
   {"file": "Gesprächsnotiz", "holds": "freier Text", "now": "Quelle für den Text", "then": "Verzeichniseintrag in document"},
   {"file": "Projektnotiz", "holds": "Kopf, Ziel, Stand, Logbuch, Aufgaben, freier Text", "now": "Quelle nur für freien Text, seit 2.6.0 auch Ziel und Stand nur noch Ausgabe der Datenbank", "then": "auch Logbuch und Aufgaben kommen aus der Datenbank"},
   {"file": "Dokumente (Word, PowerPoint, PDF, Excel)", "holds": "Datei", "now": "Quelle", "then": "ein Ort je Datei, Verzeichniseintrag in document"},
   {"file": "Vorlagen, AGB, Nachweise", "holds": "Datei", "now": "Quelle", "then": "bleibt"},
   {"file": "Profil, Quellen, Themen", "holds": "Einstellungen als Text", "now": "Quelle", "then": "bleibt, eine Datei je Thema"},
-  {"file": "Zusagen.md", "holds": "Zusagen", "now": "heute zweite Quelle", "then": "wird Ausgabe aus den Aufgaben"},
+  {"file": "Zusagen.md", "holds": "Zusagen", "now": "seit 2.7.0 Ausgabe der Datenbank", "then": "bleibt"},
   {"file": "Institutionen.md", "holds": "Personen und Organisationen", "now": "seit 2.6.0 nicht mehr gelesen, sobald es eine Datenbank gibt", "then": "entbehrlich"},
   {"file": "Personen/, Organisationen/, Termine/", "holds": "Spiegeldateien", "now": "heute teils zurückgelesen", "then": "nur noch Ausgabe"},
   {"file": "Hinweise für Vorbereitungen.md", "holds": "Terminhinweise", "now": "heute Ausgabe", "then": "bleibt Ausgabe"},
   {"file": "Kalender.md, Wochenplan.md, Nachrichten.md", "holds": "Übersichten", "now": "Ausgabe", "then": "bleibt Ausgabe"},
-  {"file": "Veranstaltungen.md", "holds": "gemerkte Veranstaltungen mit Status", "now": "Quelle", "then": "zieht mit Fundament Teil 2 in die Datenbank um (Tabelle event), danach Ausgabe"},
-  {"file": "Speaking-Tracker.md", "holds": "Vorträge und Anfragen mit Status", "now": "Quelle", "then": "zieht mit Fundament Teil 2 in die Datenbank um (Tabelle event), danach Ausgabe"},
-  {"file": "Workplace Beiträge.md", "holds": "Beiträge für soziale Medien mit Status", "now": "Quelle", "then": "zieht mit Fundament Teil 2 in die Datenbank um (Tabelle post), danach Ausgabe"},
+  {"file": "Veranstaltungen.md", "holds": "gemerkte Veranstaltungen mit Status", "now": "Quelle nur für die Liste der Kalender-Feeds, seit 2.7.0 sonst Ausgabe", "then": "bleibt"},
+  {"file": "Speaking-Tracker.md", "holds": "Vorträge und Anfragen mit Status", "now": "seit 2.7.0 nicht mehr gelesen", "then": "entbehrlich"},
+  {"file": "Workplace Beiträge.md", "holds": "Beiträge für soziale Medien mit Status", "now": "seit 2.7.0 Ausgabe der Datenbank", "then": "bleibt"},
   {"file": "Kontakt-Log.md, Projekt-Cockpit.md, Eingang offen.md, Board-Vorschläge.md", "holds": "ältere Listen", "now": "heute teils gelesen", "then": "Inhalt einmal übernehmen, danach nur Ausgabe"},
   {"file": "Briefings, Vorbereitungen, Berichte", "holds": "Text von der KI", "now": "Ausgabe mit Datum", "then": "bleibt, wird nie als Quelle für Fakten gelesen"},
   {"file": "Sicherungen, Papierkorb, Protokoll Routinen.md", "holds": "Kopien", "now": "Ausgabe", "then": "bleibt"},
@@ -859,26 +909,32 @@
  ],
  "writers": {
   "consistency.py": ["*"],
+  "events_posts.py": ["*", "post_image", "protokoll"],
   "invoices.py": ["invoice"],
-  "kern.py": ["*", "alias", "aufgabe", "meta", "person", "projekt", "protokoll", "spiegel", "team_member", "teilnahme", "termin", "zugehoerig"],
+  "kern.py": ["*", "alias", "aufgabe", "document", "meeting_project", "meta", "person", "projekt", "protokoll", "spiegel", "team_member", "teilnahme", "termin", "zugehoerig"],
   "landmarks.py": ["landmark"],
   "privacy.py": ["*", "aufgabe", "person", "protokoll"],
   "project_basics.py": ["strand"],
   "project_plan.py": ["*", "current_state", "document_version", "project_plan", "protokoll", "suggestion"],
   "project_status.py": ["meta"],
+  "take_over.py": ["alias", "aufgabe", "event", "meta", "task_person", "termin"],
+  "task_match.py": ["suggestion"],
+  "tasks.py": ["aufgabe", "meta", "protokoll", "task_person"],
+  "tasks_note.py": ["aufgabe"],
   "upgrade.py": ["*", "change_item", "change_request", "contract", "log_entry", "meta", "picture_entry", "project_plan", "projekt", "rate", "team_member", "time_entry", "work_package"],
+  "upgrade_tasks.py": ["*", "meta", "suggestion"],
   "workplace.py": ["meta", "projekt"]
  },
  "open_database": ["daten.py", "kern.py", "landmarks.py", "upgrade.py"],
  "old_paths": {
-  "Tabelle package_task": {"pattern": "\\b(?:FROM|JOIN|INTO|UPDATE)\\s+package_task\\b", "most": 8, "ends": "Fundament Teil 2"},
-  "Tabelle task_strand": {"pattern": "\\b(?:FROM|JOIN|INTO|UPDATE)\\s+task_strand\\b", "most": 4, "ends": "Fundament Teil 2"},
-  "Zusagen.md lesen": {"pattern": "\\bload_zusagen\\b", "most": 2, "ends": "Fundament Teil 2"},
+  "Tabelle package_task": {"pattern": "\\b(?:FROM|JOIN|INTO|UPDATE)\\s+package_task\\b", "most": 1, "ends": "Fundament Teil 2"},
+  "Tabelle task_strand": {"pattern": "\\b(?:FROM|JOIN|INTO|UPDATE)\\s+task_strand\\b", "most": 1, "ends": "Fundament Teil 2"},
+  "Zusagen.md lesen": {"pattern": "\\bload_zusagen\\b", "most": 0, "ends": "Fundament Teil 2"},
   "Institutionen.md": {"pattern": "Institutionen\\.md", "most": 21, "ends": "nach Fundament Teil 2"},
-  "hints.json": {"pattern": "\\bHINTS_PATH\\b", "most": 5, "ends": "Fundament Teil 2"},
-  "aliases.json": {"pattern": "\\bALIAS_PATH\\b", "most": 3, "ends": "Fundament Teil 2"},
-  "Abgleich Zusatzdaten": {"pattern": "\\bneben_sync\\b", "most": 2, "ends": "Fundament Teil 2"},
-  "Abgleich Aufgabentext": {"pattern": "\\bmerge_task\\b", "most": 3, "ends": "Fundament Teil 2"},
+  "hints.json": {"pattern": "\\bHINTS_PATH\\b", "most": 0, "ends": "Fundament Teil 2"},
+  "aliases.json": {"pattern": "\\bALIAS_PATH\\b", "most": 0, "ends": "Fundament Teil 2"},
+  "Abgleich Zusatzdaten": {"pattern": "\\bneben_sync\\b", "most": 0, "ends": "Fundament Teil 2"},
+  "Abgleich Aufgabentext": {"pattern": "\\bmerge_task\\b", "most": 0, "ends": "Fundament Teil 2"},
   "Betrieb ohne Datenbank": {"pattern": "\\bnot (?:c\\.|cockpit\\.)?WORKPLACE\\b", "most": 9, "ends": "nach Fundament Teil 2"}
  },
  "unused": []

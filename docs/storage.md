@@ -116,7 +116,23 @@ Der Kopf einer Projektnotiz, die Abschnitte „Ziel“ und „Stand“ sowie die
 
 | Angabe | Quelle | Zweite Stelle |
 |---|---|---|
-| Text, Frist und Haken einer Aufgabe | Zeile in der Notiz | `aufgabe` in der Datenbank |
+| Text, Frist und Haken einer Aufgabe | `aufgabe` in der Datenbank | Zeile in der Notiz, von work/place geschrieben |
+| Zusagen und Warten auf | `aufgabe` mit Personen in `task_person` | `Zusagen.md` |
+| Eigene Veranstaltungen und ihr Status | `event` | `Veranstaltungen.md`, darin ist nur der Abschnitt „Feeds“ eine Quelle |
+| Beiträge und Ideen für Social Media | `post`, Bilder in `post_image` | `Workplace Beiträge.md` |
+
+Eine neue Aufgabe in einer Notiz kommt einmal in die Datenbank. Danach gilt die Datenbank. Sagt die Zeile in der Notiz später etwas anderes, zeigt work/place die Abweichung und fragt nach.
+
+## Aufgaben, Termine und Verweise auf Dateien
+
+| Angabe | Quelle | Bedeutung |
+|---|---|---|
+| Stand einer Aufgabe | `aufgabe.status` | offen, in Arbeit, wartet, erledigt, freigegeben oder entfallen. Die Spalte „Diese Woche“ wird aus Frist und geplantem Tag gerechnet |
+| Personen einer Aufgabe | `task_person.role` | `does` macht es, `gets` bekommt es, `about` ist im Text genannt. Ohne `does` macht es der Nutzer selbst |
+| Maßnahme aus dem Logbuch | `aufgabe.log_id` | Frist und Text stehen in der Aufgabe, das Logbuch zeigt sie an |
+| Projekte eines Termins | `meeting_project` | eines mit `main`, weitere ohne |
+| Ort einer Datei oder eines Ordners | `document.path` | andere Tabellen verweisen auf `document.id`. Zieht die Datei um, ändert sich nur diese Zeile |
+| Vorschlag und Nein dazu | `suggestion` | Vorschläge für Projekte und doppelte Aufgaben werden gerechnet. Gespeichert wird das Nein, damit dieselbe Frage nicht wiederkommt |
 
 Der Vermerk „intern“ oder „privat“ steht nur im Kopf der Projektnotiz. Freier Text steht nur in der Notiz.
 

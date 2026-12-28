@@ -6,9 +6,11 @@ each column stands in werkzeuge/data_catalog.json, the rules in docs/storage.md.
 - Every value stands in exactly one column. Amounts are whole cents, times are whole minutes, sums are calculated and never stored.
 - People, organisations, packages, strands and contracts are connected by id only.
 - A person belongs to an organisation in zugehoerig and works in a project in team_member, both with a period.
+- A task has one state (aufgabe.status). A promise is a task with people in task_person: who does it, who gets it. Nobody named: the user does it.
+- A path of a note or file stands once, in document.
 """
 
-VERSION = 260                       # PRAGMA user_version. Goes up with every change of a table, together with a step in upgrade.py
+VERSION = 270                       # PRAGMA user_version. Goes up with every change of a table, together with a step in upgrade.py
 
 SCHEMA = """
 -- People, organisations, projects, meetings, tasks
@@ -30,22 +32,32 @@ CREATE TABLE zugehoerig (
 CREATE TABLE projekt (
   id TEXT PRIMARY KEY, name TEXT NOT NULL CHECK (length(trim(name)) >= 2), kunde_id TEXT REFERENCES organisation(id),
   phase TEXT NOT NULL DEFAULT 'Idee' CHECK (phase IN ('Idee','Gespräch','Angebot','Beauftragt','In Arbeit','Abgenommen','Abgeschlossen')),
-  notiz_pfad TEXT, erstellt TEXT, geaendert TEXT, geloescht TEXT, paused INTEGER NOT NULL DEFAULT 0 CHECK (paused IN (0,1)), nr INTEGER);
+  erstellt TEXT, geaendert TEXT, geloescht TEXT, paused INTEGER NOT NULL DEFAULT 0 CHECK (paused IN (0,1)), nr INTEGER,
+  document_id TEXT REFERENCES document(id));
 CREATE TABLE team_member (
   projekt_id TEXT NOT NULL REFERENCES projekt(id), person_id TEXT NOT NULL REFERENCES person(id), available_days REAL CHECK (available_days >= 0),
   internal_rate_cents INTEGER CHECK (internal_rate_cents >= 0), level TEXT, side TEXT CHECK (side IN ('own','partner','client')), role TEXT NOT NULL DEFAULT '',
   starts_on TEXT, ends_on TEXT, PRIMARY KEY (projekt_id, person_id));
 CREATE TABLE termin (
   id TEXT PRIMARY KEY, titel TEXT NOT NULL CHECK (length(trim(titel)) >= 2), beginn TEXT NOT NULL CHECK (beginn GLOB '[0-9][0-9][0-9][0-9]-[0-1][0-9]-[0-3][0-9]*'),
-  ende TEXT NOT NULL DEFAULT '', projekt_id TEXT REFERENCES projekt(id), ort TEXT NOT NULL DEFAULT '', kalender_id TEXT, notiz TEXT NOT NULL DEFAULT '', erstellt TEXT,
+  ende TEXT NOT NULL DEFAULT '', ort TEXT NOT NULL DEFAULT '', kalender_id TEXT, notiz TEXT NOT NULL DEFAULT '', erstellt TEXT,
   geaendert TEXT, geloescht TEXT, quelle TEXT NOT NULL DEFAULT '', entfallen TEXT, kal_key TEXT NOT NULL DEFAULT '', frueher TEXT NOT NULL DEFAULT '',
   mitbringen TEXT NOT NULL DEFAULT '', erwarten TEXT NOT NULL DEFAULT '', hinweise TEXT NOT NULL DEFAULT '', fuer TEXT NOT NULL DEFAULT '', nr INTEGER);
 CREATE TABLE teilnahme (
   termin_id TEXT NOT NULL REFERENCES termin(id), person_id TEXT NOT NULL REFERENCES person(id), PRIMARY KEY (termin_id, person_id));
+CREATE TABLE meeting_project (
+  termin_id TEXT NOT NULL REFERENCES termin(id), projekt_id TEXT NOT NULL REFERENCES projekt(id), main INTEGER NOT NULL DEFAULT 1 CHECK (main IN (0,1)),
+  PRIMARY KEY (termin_id, projekt_id));
 CREATE TABLE aufgabe (
-  nr INTEGER PRIMARY KEY, pfad TEXT NOT NULL DEFAULT '', text TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'offen', erstellt TEXT, gesehen TEXT, erledigt TEXT,
-  frist TEXT NOT NULL DEFAULT '', geplant TEXT NOT NULL DEFAULT '', projekt_id TEXT, person_id TEXT, spalte TEXT NOT NULL DEFAULT '', note_text TEXT, note_due TEXT,
-  note_status TEXT, conflict TEXT, state TEXT NOT NULL DEFAULT '', board_position INTEGER NOT NULL DEFAULT 0, priority TEXT NOT NULL DEFAULT '');
+  nr INTEGER PRIMARY KEY, text TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'offen' CHECK (status IN ('offen','in Arbeit','wartet','erledigt','freigegeben','entfallen')),
+  projekt_id TEXT REFERENCES projekt(id), package_id TEXT REFERENCES work_package(id), strand_id TEXT REFERENCES strand(id), parent_nr INTEGER REFERENCES aufgabe(nr),
+  log_id TEXT REFERENCES log_entry(id), document_id TEXT REFERENCES document(id), frist TEXT NOT NULL DEFAULT '', geplant TEXT NOT NULL DEFAULT '',
+  spalte TEXT NOT NULL DEFAULT '', board_position INTEGER NOT NULL DEFAULT 0, priority TEXT NOT NULL DEFAULT '', erstellt TEXT, erledigt TEXT, geaendert TEXT, geloescht TEXT,
+  CHECK (package_id IS NULL OR strand_id IS NULL), CHECK (parent_nr IS NULL OR (parent_nr <> nr AND package_id IS NOT NULL)),
+  CHECK (status = 'entfallen' OR (status IN ('erledigt','freigegeben')) = (erledigt IS NOT NULL)));
+CREATE TABLE task_person (
+  aufgabe_nr INTEGER NOT NULL REFERENCES aufgabe(nr), person_id TEXT NOT NULL REFERENCES person(id), role TEXT NOT NULL CHECK (role IN ('does','gets','about')),
+  PRIMARY KEY (aufgabe_nr, person_id, role));
 CREATE TABLE alias (
   name TEXT NOT NULL COLLATE NOCASE, typ TEXT NOT NULL, ref_id TEXT NOT NULL, kind TEXT NOT NULL DEFAULT 'name' CHECK (kind IN ('name','keyword')),
   PRIMARY KEY (name, ref_id, kind));
@@ -54,6 +66,22 @@ CREATE TABLE protokoll (
   text TEXT NOT NULL DEFAULT '', vorher TEXT, nachher TEXT, zurueck TEXT);
 CREATE TABLE spiegel (
   pfad TEXT PRIMARY KEY, hash TEXT NOT NULL, ref_id TEXT NOT NULL);
+-- One place for every path, lists that stood in notes until 2.6
+CREATE TABLE document (
+  id TEXT PRIMARY KEY, path TEXT NOT NULL UNIQUE CHECK (length(trim(path)) > 0), created TEXT);
+CREATE TABLE event (
+  id TEXT PRIMARY KEY, title TEXT NOT NULL CHECK (length(trim(title)) >= 2),
+  starts_on TEXT CHECK (starts_on GLOB '[0-9][0-9][0-9][0-9]-[0-1][0-9]' OR starts_on GLOB '[0-9][0-9][0-9][0-9]-[0-1][0-9]-[0-3][0-9]'), ends_on TEXT,
+  place TEXT NOT NULL DEFAULT '', organizer TEXT NOT NULL DEFAULT '', relation TEXT NOT NULL DEFAULT '', kind TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT '' CHECK (status IN ('','vortrag','dabei','geplant','interessant','nein')), link TEXT NOT NULL DEFAULT '', note TEXT NOT NULL DEFAULT '',
+  created TEXT, changed TEXT, deleted TEXT);
+CREATE TABLE post (
+  id TEXT PRIMARY KEY, title TEXT NOT NULL CHECK (length(trim(title)) >= 2),
+  status TEXT NOT NULL DEFAULT 'offen' CHECK (status IN ('offen','gemerkt','verworfen','gepostet')), occasion TEXT NOT NULL DEFAULT '', topic TEXT NOT NULL DEFAULT '',
+  format TEXT NOT NULL DEFAULT '', reason TEXT NOT NULL DEFAULT '', check_first TEXT NOT NULL DEFAULT '', text TEXT NOT NULL DEFAULT '', created TEXT, changed TEXT, deleted TEXT);
+CREATE TABLE post_image (
+  post_id TEXT NOT NULL REFERENCES post(id), position INTEGER NOT NULL, document_id TEXT NOT NULL REFERENCES document(id), alt TEXT NOT NULL DEFAULT '',
+  by_ai INTEGER NOT NULL DEFAULT 0 CHECK (by_ai IN (0,1)), PRIMARY KEY (post_id, position));
 CREATE TABLE landmark (
   key TEXT PRIMARY KEY, kind TEXT NOT NULL DEFAULT '', title TEXT NOT NULL DEFAULT '', weight INTEGER NOT NULL DEFAULT 1, checked TEXT, mark TEXT NOT NULL DEFAULT '',
   other TEXT NOT NULL DEFAULT '', reason TEXT NOT NULL DEFAULT '');
@@ -85,8 +113,8 @@ CREATE TABLE contract_deadline (
 CREATE TABLE evidence (
   id TEXT PRIMARY KEY, name TEXT NOT NULL CHECK (length(trim(name)) >= 2),
   kind TEXT NOT NULL DEFAULT 'evidence' CHECK (kind IN ('evidence','declaration','guarantee','insurance')), organisation_id TEXT REFERENCES organisation(id),
-  issued_on TEXT, valid_until TEXT, amount_cents INTEGER CHECK (amount_cents >= 0), file_path TEXT NOT NULL DEFAULT '', note TEXT NOT NULL DEFAULT '', created TEXT,
-  changed TEXT, deleted TEXT);
+  issued_on TEXT, valid_until TEXT, amount_cents INTEGER CHECK (amount_cents >= 0), note TEXT NOT NULL DEFAULT '', created TEXT,
+  changed TEXT, deleted TEXT, document_id TEXT REFERENCES document(id));
 CREATE TABLE evidence_use (
   evidence_id TEXT NOT NULL REFERENCES evidence(id), contract_id TEXT NOT NULL REFERENCES contract(id), required INTEGER NOT NULL DEFAULT 1 CHECK (required IN (0,1)),
   PRIMARY KEY (evidence_id, contract_id));
@@ -150,13 +178,8 @@ CREATE TABLE package_dependency (
   CHECK (package_id <> predecessor_id));
 CREATE TABLE package_member (
   package_id TEXT NOT NULL REFERENCES work_package(id), person_id TEXT NOT NULL REFERENCES person(id), PRIMARY KEY (package_id, person_id));
-CREATE TABLE package_task (
-  aufgabe_nr INTEGER PRIMARY KEY REFERENCES aufgabe(nr), package_id TEXT NOT NULL REFERENCES work_package(id), position INTEGER NOT NULL DEFAULT 0,
-  parent_nr INTEGER REFERENCES aufgabe(nr), CHECK (parent_nr IS NULL OR parent_nr <> aufgabe_nr));
 CREATE TABLE package_meeting (
   termin_id TEXT PRIMARY KEY REFERENCES termin(id), package_id TEXT NOT NULL REFERENCES work_package(id));
-CREATE TABLE task_strand (
-  aufgabe_nr INTEGER PRIMARY KEY REFERENCES aufgabe(nr), strand_id TEXT NOT NULL REFERENCES strand(id));
 CREATE TABLE criterion (
   id TEXT PRIMARY KEY, package_id TEXT REFERENCES work_package(id), aufgabe_nr INTEGER REFERENCES aufgabe(nr), position INTEGER NOT NULL DEFAULT 0,
   text TEXT NOT NULL CHECK (length(trim(text)) >= 2), done_on TEXT, created TEXT, changed TEXT, deleted TEXT, CHECK ((package_id IS NULL) <> (aufgabe_nr IS NULL)));
@@ -185,7 +208,7 @@ CREATE TABLE measurement (
 CREATE TABLE log_entry (
   id TEXT PRIMARY KEY, projekt_id TEXT NOT NULL REFERENCES projekt(id), number INTEGER NOT NULL,
   kind TEXT NOT NULL CHECK (kind IN ('risk','decision','change','question','frame')), text TEXT NOT NULL CHECK (length(trim(text)) >= 2),
-  owner_id TEXT REFERENCES person(id), recorded_on TEXT NOT NULL, due_on TEXT, action TEXT NOT NULL DEFAULT '',
+  owner_id TEXT REFERENCES person(id), recorded_on TEXT NOT NULL,
   priority TEXT NOT NULL DEFAULT 'medium' CHECK (priority IN ('low','medium','high')), status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open','active','closed')),
   probability TEXT CHECK (probability IN ('low','medium','high')), impact TEXT CHECK (impact IN ('low','medium','high')), source TEXT NOT NULL DEFAULT '', created TEXT,
   changed TEXT, deleted TEXT, shown INTEGER NOT NULL DEFAULT 0, strand_id TEXT REFERENCES strand(id), ended_on TEXT, position INTEGER NOT NULL DEFAULT 0,
@@ -208,7 +231,7 @@ CREATE TABLE picture_entry (
   projekt_id TEXT NOT NULL REFERENCES projekt(id), entry TEXT NOT NULL, hidden INTEGER NOT NULL DEFAULT 0 CHECK (hidden IN (0,1)), strand_id TEXT REFERENCES strand(id),
   PRIMARY KEY (projekt_id, entry));
 CREATE TABLE suggestion (
-  id TEXT PRIMARY KEY, projekt_id TEXT NOT NULL REFERENCES projekt(id), target_table TEXT NOT NULL, target_id TEXT, payload TEXT NOT NULL, text TEXT NOT NULL,
+  id TEXT PRIMARY KEY, projekt_id TEXT REFERENCES projekt(id), target_table TEXT NOT NULL, target_id TEXT, payload TEXT NOT NULL, text TEXT NOT NULL,
   source_path TEXT NOT NULL DEFAULT '', source_place TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open','accepted','rejected')),
   created TEXT, changed TEXT, deleted TEXT);
 
@@ -223,7 +246,12 @@ CREATE INDEX i_package_meeting ON package_meeting(package_id);
 CREATE INDEX i_package_parent ON work_package(parent_id);
 CREATE INDEX i_package_project ON work_package(projekt_id);
 CREATE INDEX i_package_strand ON work_package(strand_id);
-CREATE INDEX i_package_task ON package_task(package_id);
+CREATE INDEX i_task_package ON aufgabe(package_id);
+CREATE INDEX i_task_project ON aufgabe(projekt_id);
+CREATE INDEX i_task_log ON aufgabe(log_id);
+CREATE INDEX i_task_person ON task_person(person_id);
+CREATE INDEX i_meeting_project ON meeting_project(projekt_id);
+CREATE UNIQUE INDEX u_meeting_main ON meeting_project(termin_id) WHERE main = 1;
 CREATE INDEX i_rate_contract ON rate(contract_id);
 CREATE INDEX i_state_project ON current_state(projekt_id, stated_on);
 CREATE INDEX i_strand_project ON strand(projekt_id);
@@ -241,6 +269,12 @@ CREATE UNIQUE INDEX u_ter_kal ON termin(kalender_id) WHERE geloescht IS NULL AND
 CREATE UNIQUE INDEX u_termin_nr ON termin(nr) WHERE nr IS NOT NULL;
 CREATE UNIQUE INDEX u_zugehoerig_main ON zugehoerig(person_id) WHERE main = 1;
 CREATE UNIQUE INDEX u_zugehoerig_now ON zugehoerig(person_id, organisation_id) WHERE ends_on IS NULL;
+
+-- A task in a package belongs to the project of the package
+CREATE TRIGGER task_in_package_new BEFORE INSERT ON aufgabe WHEN NEW.package_id IS NOT NULL
+  AND NEW.projekt_id IS NOT (SELECT projekt_id FROM work_package WHERE id = NEW.package_id) BEGIN SELECT RAISE(ABORT, 'task follows its package'); END;
+CREATE TRIGGER task_in_package BEFORE UPDATE OF package_id, projekt_id ON aufgabe WHEN NEW.package_id IS NOT NULL
+  AND NEW.projekt_id IS NOT (SELECT projekt_id FROM work_package WHERE id = NEW.package_id) BEGIN SELECT RAISE(ABORT, 'task follows its package'); END;
 
 -- What was sent, agreed or issued does not change any more
 CREATE TRIGGER document_version_frozen BEFORE UPDATE OF content, total_cents, number, version, issued_on, valid_until ON document_version
@@ -278,7 +312,8 @@ CREATE TRIGGER baseline_package_frozen BEFORE UPDATE ON baseline_package BEGIN S
 """
 
 # The database refuses these on its own. This is what people read.
-REFUSED = {"two levels at most": "Ein Unterpaket kann keine weiteren Unterpakete haben.",
+REFUSED = {"task follows its package": "Die Aufgabe steht in einem Arbeitspaket und gehört deshalb zu dessen Projekt.",
+           "two levels at most": "Ein Unterpaket kann keine weiteren Unterpakete haben.",
            "issued invoices are frozen": "Eine gestellte Rechnung lässt sich nicht mehr ändern. Bitte stornieren und neu erstellen.",
            "cancelled invoices stay cancelled": "Eine stornierte Rechnung bleibt storniert. Bitte eine neue Rechnung erstellen.",
            "billed entries are frozen": "Diese Buchung steht schon in einer Rechnung und lässt sich nicht mehr ändern.",
@@ -288,12 +323,13 @@ REFUSED = {"two levels at most": "Ein Unterpaket kann keine weiteren Unterpakete
 # Views with the names of three tables that ended with 2.6.0. A version before that would build the tables again and show empty teams;
 # with a view in their place its start breaks off before anything is written.
 LOCK = ("beteiligt", "contract_duty", "valid_fact")
-HINT = "Diese Datenbank gehört zu work/place 2.6.0 oder neuer. Bitte work/place auf diesem Gerät aktualisieren."
+HINT = "Diese Datenbank gehört zu work/place 2.7.0 oder neuer. Bitte work/place auf diesem Gerät aktualisieren."
 
 
 def lock(db):
     for name in LOCK:
-        db.execute("CREATE VIEW IF NOT EXISTS %s AS SELECT '%s' AS hint" % (name, HINT))
+        db.execute("DROP VIEW IF EXISTS %s" % name)
+        db.execute("CREATE VIEW %s AS SELECT '%s' AS hint" % (name, HINT))
     db.execute("PRAGMA user_version = %d" % VERSION)
 
 

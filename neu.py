@@ -8,7 +8,6 @@
 - Fokus-Satz je Tag und eigene Kalendereinträge des Cockpits (Vorschläge, angenommene Blöcke).
 """
 import datetime as dt
-import os
 import hashlib
 import json
 import threading
@@ -210,89 +209,6 @@ def bulk(vault: Path, cfg, target, items, today):
     return {"changed": len(changes), "skipped": skipped, "trash": folder.name}
 
 
-ID_SKIP = {".git", ".obsidian", ".trash", ".claude", ".agents", "node_modules", "Papierkorb", "Vorlagen", "Templates", "Sicherungen", "_Archiv"}
-
-
-def ids_assign(vault: Path, cfg, apply=False, kanban_map=None, alloc=None):
-    """Gibt jeder offenen Aufgabe ohne Kennung eine feste ID („🆔 t7k2m“ am Zeilenende).
-    Probelauf (apply=False) ändert nichts. Mit apply: vorher Kopie jeder Datei in EINEN Papierkorb-Ordner, Rückgängig dort.
-    Vorlagen, Papierkorb, Sicherungen und Code-Blöcke bleiben unberührt."""
-    trash = (vault / trash_rel(cfg)).resolve()
-    plan, n_tasks = [], 0
-    for root, dirs, files in os.walk(vault):
-        dirs[:] = sorted(d for d in dirs if not d.startswith(".") and d not in ID_SKIP and (Path(root) / d).resolve() != trash)
-        for fn in sorted(files):
-            if not fn.endswith(".md"):
-                continue
-            p = Path(root) / fn
-            rel = p.relative_to(vault).as_posix()
-            if rel.startswith(("System/", c.PATHS["cockpit"] + "/")):     # Briefings, Zusagen, Kalender: von der App/Claude erzeugt
-                continue
-            try:
-                lines, bom = _read_lines(p)
-            except (OSError, UnicodeDecodeError):
-                continue
-            fence, hits = False, []
-            for i, l in enumerate(lines):
-                if l.strip().startswith(("```", "~~~")):
-                    fence = not fence
-                    continue
-                if fence:
-                    continue
-                m = c.TASK_RE.match(l.rstrip("\r"))
-                if m and m.group(2) == " " and not c.TID_RE.search(m.group(4)) and m.group(4).strip() \
-                        and not (getattr(c, "ZUSAGE_RE", None) and c.ZUSAGE_RE.search(l)):
-                    hits.append(i)
-            if hits:
-                plan.append((rel, p, hits))
-                n_tasks += len(hits)
-    res = {"files": len(plan), "tasks": n_tasks, "examples": [r for r, _, _ in plan[:12]], "applied": False}
-    if not apply or not plan:
-        return res
-    _cache = {}
-
-    def _txt(p, i):
-        try:
-            if p not in _cache:
-                _cache[p] = _read_lines(p)[0]
-            m = c.TASK_RE.match(_cache[p][i].rstrip("\r"))
-            return c.clean_md(c.MARK_RE.sub("", m.group(4)))[:200] if m else ""
-        except Exception:
-            return ""
-    ids = alloc([(rel, _txt(p, i)) for rel, p, hits in plan for i in hits]) if alloc else None
-    folder = _trash_dir(vault, cfg, "Aufgaben-IDs (%d %s)" % (n_tasks, "Aufgabe" if n_tasks == 1 else "Aufgaben"))
-    changes, copies, moved, used = [], [], {}, set()
-    with c._write_lock:
-        for rel, p, hits in plan:
-            lines, bom = _read_lines(p)
-            copies.append({"file": _keep_copy(vault, folder, rel), "path": rel})
-            for i in hits:
-                l = lines[i]
-                cr = "\r" if l.endswith("\r") else ""
-                old = l[:-1] if cr else l
-                m = c.TASK_RE.match(old)
-                if not m or m.group(2) != " " or c.TID_RE.search(m.group(4)):
-                    continue
-                tid = ids.pop(0) if ids else c.new_tid()
-                while tid in used:
-                    tid = c.new_tid()
-                used.add(tid)
-                new = old.rstrip() + " 🆔 " + tid
-                lines[i] = new + cr
-                changes.append({"path": rel, "line": i + 1, "old": old, "new": new})
-                if kanban_map is not None:
-                    k = rel + "|" + c.clean_md(c.MARK_RE.sub("", m.group(4)))
-                    if k in kanban_map:
-                        moved["id:" + tid] = kanban_map[k]
-            c.write_text(p, "\n".join(lines), bom)
-            _write_record(folder, {"action": "ids", "label": "Aufgaben-IDs vergeben", "when": dt.datetime.now().isoformat(timespec="seconds"),
-                                   "changes": changes, "skipped": [], "copies": copies, "undone": None, "error": "unvollständig"})
-    _write_record(folder, {"action": "ids", "label": "Aufgaben-IDs vergeben", "when": dt.datetime.now().isoformat(timespec="seconds"),
-                           "changes": changes, "skipped": [], "copies": copies, "undone": None, "error": None})
-    res.update(applied=True, changed=len(changes), trash=folder.name, kanban=moved)
-    return res
-
-
 def _write_record(folder: Path, rec):
     (folder / "undo.json").write_text(json.dumps(rec, ensure_ascii=False, indent=1), encoding="utf-8")
     md = ["---", "typ: protokoll", "aktion: " + rec["label"], "datum: " + rec["when"][:16].replace("T", " "), "---", "",
@@ -336,7 +252,8 @@ def trash_list(vault: Path, cfg, limit=30):
         mv = rec.get("moved") or []
         # Spiegel-Dateien ohne Datensatz räumt die App selbst weg; Zurücknehmen würde sie nur wieder hinlegen
         auto = bool(mv) and not rec["changes"] and all(str(m.get("why", "")).startswith("Kern-Datei ohne Datensatz") for m in mv)
-        lab = ("Veraltete Spiegel-Datei weggeräumt (%s)" % ", ".join(Path(m["from"]).stem for m in mv[:2])) if auto else rec["label"]
+        auto = auto or rec.get("action") == "tasks_read" or rec["label"] == "Aufgaben aufgeräumt"      # die Aufgaben stehen in der Datenbank, die Zeilen ohne Nummer kämen sonst als neue Aufgaben zurück
+        lab = ("Veraltete Spiegel-Datei weggeräumt (%s)" % ", ".join(Path(m["from"]).stem for m in mv[:2])) if auto and mv else rec["label"]
         out.append({"id": d.name, "label": lab, "auto": auto, "when": rec["when"], "count": len(rec["changes"]) or len(rec.get("restore") or []) or len(rec.get("moved") or []),
                     "unit": "zeile" if rec["changes"] else "datei",
                     "skipped": len(rec["skipped"]), "undone": rec.get("undone"),
@@ -863,15 +780,16 @@ def extra(d, data, cfg, today, st, vault: Path):
     inbox = d["inbox"]
     nn = news_names(d["news"].get("kunden") or [])
     return {
-        "boardT": [tf(t) for t in todos if not c.owed_to_me(t.get("raw"))],   # wie c.open_tasks: Zusagen anderer sind keine Aufgabe von dir
+        "boardT": [tf(t) for t in todos if not c.owed_to_me(t)],   # wie c.open_tasks: Zusagen anderer sind keine Aufgabe von dir
         "aeltere": d.get("aeltere") or 0, "daily_tage": d.get("daily_tage") or 21,
         "prepplan": focus_done_prep(prepplan(d["events"], today, cfg, slots), st),
         "slots": [s for s in slots if s.get("status") != "verworfen" and s["date"] >= today.isoformat()],
         "last_run": st.get("last_run") or {},
         "pipeline": pipe,
-        "evAll": [{k: i.get(k) for k in ("src", "line", "raw", "von", "bis", "title", "ort", "status", "open", "art", "format", "veranstalter",
+        "evAll": [{k: i.get(k) for k in ("src", "id", "row", "von", "bis", "title", "ort", "status", "open", "art", "format", "veranstalter",
                                           "bezug", "notiz", "link", "zeit", "nds", "desc")} | {"themes": i.get("themes") or i.get("cats") or []}
                   for i in ev_items][:300],
+        "evUndated": [{k: i.get(k) for k in ("id", "row", "title", "ort", "status")} for i in d["veranstaltungen"].get("undated") or []],
         "newsAll": [nf(n) for n in d["news"]["items"]][:300],
         "newsSrc": [x for x in (d["news"].get("sources") or []) if not x.get("bg")],
         "newsRegion": d["news"].get("region", ""),
@@ -1165,19 +1083,9 @@ def kunden_details(kunden, d, cfg):
                 notes = list(by.values())
                 k["notes"] = notes
         k["people"] = out
-        # Zusagen (Zusagen.md) dieses Kunden und „Vereinbart“ ohne Doppelungen mit Aufgaben und Zusagen
-        names = {q["name"].lower() for q in out}
-        zus = []
-        for z in (d.get("zusagen") or {}).get("items") or []:
-            if z.get("done"):
-                continue
-            src, who = z.get("src") or "", [x.strip().lower() for x in re.split(r",|und", z.get("person") or "") if x.strip()]
-            if (dirs and src.startswith(tuple(dirs))) or any(n in names for n in who) or (rx and rx.search(z.get("text") or "")):
-                zus.append({"mine": z["mine"], "person": z["person"], "text": z["text"], "due": z.get("due"), "since": z.get("since"), "src": src})
-        k["zus"] = zus[:8]
+        # „Vereinbart“ ohne Doppelungen mit Aufgaben und Zusagen
         todo_t = [_toks(t["text"]) for t in d.get("todos") or [] if t.get("project") in pnames]
-        seen = [_toks(z["text"]) for z in zus] + todo_t
-        ver = []
+        seen, ver = list(todo_t), []
         for n in notes:
             for sc in n["secs"]:
                 for a in sc["a"]:
@@ -1202,8 +1110,9 @@ def kunden_details(kunden, d, cfg):
             k["inst_names"] = [", ".join(x for x in (ART_NAMES.get(ov["art"], ov["art"]), ov["region"], ov["kurz"]) if x)]
             k["org"] = {f: ov.get(f, "") for f in ix.ORG_FIELDS + ("name", "rel", "notiz", "letzter")}
             k["zus"] = [{"mine": t["mine"], "person": ix.items[t["person"]]["name"] if t["person"] else "", "text": t["text"], "due": t["due"],
-                         "since": None, "src": t["path"]} for t in ov["aufgaben"] if t["zusage"]]
+                         "since": t.get("since"), "src": t["path"]} for t in ov["aufgaben"] if t["zusage"]]
             k["vereinbart"] = [{"t": d_["text"], "d": _de_iso(d_["datum"]), "kind": "entscheidung"} for d_ in ov["entscheidungen"]]
         if ov is None:
+            k["zus"] = []
             k["inst_names"] = [(insts.get("inst") or {}).get(i, {}).get("name") or i for i in (k.get("inst") or [])]
     return kunden

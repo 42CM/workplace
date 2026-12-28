@@ -6,6 +6,7 @@
    Nur gegen einen Teststand (teststand.py) laufen lassen. Ergebnis: <bereich>.log.json mit allen Prüfungen, <bereich>.json mit allen bedienten
    Elementen (Prüfliste, siehe ../coverage.js). */
 const {chromium} = require("playwright"), fs = require("fs"), path = require("path"), {track} = require("../coverage.js"), status = require("../status.js");
+const {execFileSync} = require("child_process");
 const wait = ms => new Promise(r => setTimeout(r, ms));
 module.exports = async function kit(area, opt = {}){
  const [URL_, WORK, OUT] = process.argv.slice(2); if(!URL_ || !WORK || !OUT){ console.error("Aufruf: node " + area + ".js <adresse> <arbeitsordner> <ergebnisordner>"); process.exit(2) } fs.mkdirSync(OUT, {recursive: true});
@@ -21,6 +22,8 @@ module.exports = async function kit(area, opt = {}){
   step: s => { step = s; status.beat(s); console.log("· " + s) },
   /* post: dieselbe Schnittstelle wie die Oberfläche, nur zum Nachsehen und für die Ausgangslage. Bedient wird mit click, fill, pick */
   post: async (p, d) => { const r = await fetch(URL_ + p, {method: "POST", headers: {"X-Cockpit": "1", "Content-Type": "application/json"}, body: JSON.stringify(d || {})}), j = await r.json(); if(!r.ok) throw new Error(p + ": " + (j.error || r.status)); return j },
+  /* entry: eine Veranstaltung oder einen Beitrag in die Datenbank eintragen, auf demselben Weg wie die KI-Aufträge (kern.py). Gibt die ID zurück */
+  entry: (what, data) => execFileSync("python3", [path.join(__dirname, "../../../kern.py"), path.join(WORK, "vault"), what, "neu", JSON.stringify(data)], {encoding: "utf8"}).trim().split(/\s+/).pop(),
   rows: async typ => (await T.post("/api/v3/kern/rows", {typ})).rows,
   plan: (project, d) => T.post("/api/v3/plan", {project, ...(d || {op: "view"})}),
   file: rel => { const f = path.join(WORK, "vault", rel); return fs.existsSync(f) ? fs.readFileSync(f, "utf8") : "" },
