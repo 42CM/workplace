@@ -43,6 +43,7 @@ node werkzeuge/tests/quellentest.js http://127.0.0.1:8801 <arbeitsordner> <ergeb
 node werkzeuge/tests/zeitreisetest.js http://127.0.0.1:8801 <arbeitsordner> <ergebnisordner>
 node werkzeuge/tests/praesentationstest.js http://127.0.0.1:8801 <arbeitsordner> <ergebnisordner>
 node werkzeuge/tests/projecttest.js http://127.0.0.1:8801 <arbeitsordner> <ergebnisordner>
+node werkzeuge/tests/projectfilltest.js http://127.0.0.1:8801 <arbeitsordner> <ergebnisordner>
 node werkzeuge/tests/projectdesktest.js http://127.0.0.1:8801 <arbeitsordner> <ergebnisordner>
 node werkzeuge/tests/projectboardtest.js http://127.0.0.1:8801 <arbeitsordner> <ergebnisordner>
 node werkzeuge/tests/projectoffertest.js http://127.0.0.1:8801 <arbeitsordner> <ergebnisordner>
@@ -85,12 +86,13 @@ node werkzeuge/tests/inboxtest.js http://127.0.0.1:8801 <arbeitsordner> <ergebni
 | `controllingtest.js` | Der ganze Weg über die Oberfläche: Einstellungen, Angebot, Zusage, drei Zwischenrechnungen, Schlussrechnung, Controlling mit Dokumenten und Ordnern, Zwischenbericht, internes Projekt. Dazu die Suche nach doppelten Dateien (unter zwei Minuten) |
 | `projectbillingtest.js` | Dasselbe über die Oberfläche: Angaben für Rechnungen, Stunden einsprechen und buchen, Änderung mit Zustimmung, Rechnung mit Dateien, Zahlung, Storno, Nachweis, verglichen mit Datenbank und Dateien (unter zwei Minuten) |
 | `projectboardtest.js` | Board mit Maus und Tastatur, Karte mit Kriterien, Stränge, Team mit Nachfrage bei ähnlichen Namen, Auftrag mit Ordner, Dateien und Fristen (unter einer Minute) |
+| `projectfilltest.js` | Bestand aus dem Vault: Projekt aus Notizen und Dokumenten füllen, Vorschläge nach Art mit Quelle, keine doppelten Aufgaben, alle laufenden Projekte auf einmal, zwei Ebenen im Kopf (unter einer Minute) |
 | `projectdesktest.js` | Projektseite: Lage, Stränge und offene Punkte, Auftrag, Ordneransicht, Reiter mit dem Projektmanagement, Projektwahl, Menüpunkt mit allen Aufträgen, Prüfseite mit gestörten Verweisen (unter zwei Minuten) |
 | `selecttest.js` | Auswahlfelder der ganzen App: wählt in jedem Feld jede Möglichkeit, zeichnet die Seite neu und prüft, ob die Wahl stehen bleibt. Einstellungen und Status werden zusätzlich nach dem Neuladen geprüft (unter acht Minuten) |
 | `coverage.js` | Prüfliste aller Knöpfe und Felder: hält fest, was ein Lauf mit Maus oder Tastatur bedient hat, und nennt alles, was noch fehlt. `--compare <version>` zeigt neue und entfallene Bedienelemente gegenüber einer früheren Version. Aufruf und Einbau stehen am Anfang der Datei |
 | `projectoffertest.js` | Angebot und Kosten, Versionen als Word, Aufwand, Logbuch, Änderungsantrag, Messwerte, Auswertung, Erfahrungen, Abschlussbericht: bedienen und mit Datenbank und Dateien vergleichen (unter zwei Minuten) |
 | `projectpicturetest.js` | Ansichten: Linienplan, Matrix, Netzwerk, Relief, Verlauf, Strang ändern, Ebenen, und dass die Präsentation weder Namen noch Vertrauliches noch Beträge zeigt (unter zwei Minuten) |
-| `todaytest.js` | „Heute“: jede Aufgabe einmal, Board, Datum, Kunden und Projekte zeigen genau denselben Bestand, abhaken wirkt überall und lässt sich zurücknehmen, „Ausgewählt“ mit allen Aktionen, zusammengepackte Aufgaben aufteilen, Zusagen, auf Deutsch und Englisch (unter einer Minute) |
+| `todaytest.js` | „Heute“ und „Board“: jede Aufgabe einmal, Kanban, Datum, Kunden und Projekte zeigen genau denselben Bestand, abhaken wirkt überall und lässt sich zurücknehmen, „Ausgewählt“ für jeden Eintrag mit allen Aktionen, Nachtrag in einen vergangenen Tag, zusammengepackte Aufgaben aufteilen, Zusagen, auf Deutsch und Englisch |
 | `releasetest.js` | Fenster mit den Neuerungen nach einem Update: erscheint beim ersten Öffnen, bleibt bis zum Schließen, kommt danach nicht wieder, auch auf Englisch und über die Einstellungen. Braucht einen Teststand mit `--seen 2.2.0` (unter einer Minute) |
 | `fields/` | Feldtests: jedes Feld und jeder Knopf der App mit Maus und Tastatur, danach Vergleich mit Datei, Datenbank und den anderen Seiten. Start mit `python werkzeuge/tests/fields/run.py <ergebnisordner>`, am Ende nennt die Prüfliste, was nicht bedient wurde. Ausnahmen stehen mit Grund in `fields/exempt.json` |
 | `ersterstart.js` | Erster Start ohne Notizordner: Assistent, Beispiel anlegen, Rundgang mit allen Stationen, eigener Ordner, zurück ins Beispiel. Braucht einen Teststand mit `--neu` (unter einer Minute) |

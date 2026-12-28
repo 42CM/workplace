@@ -1737,21 +1737,124 @@ class ProjectPlan(Basis):
         found = {"packages": [{"name": "Interviews", "tasks": [{"text": "Personen einladen", "due": "2027-02-20", "subtasks": ["Liste abstimmen", "Text schreiben"]}, "Leitfaden entwerfen", {"text": 7}]}]}
         self.do(lambda k: pp.suggest(k, "Strategie", plan_ai.parse("PROJEKTPLAN: " + json.dumps(found)), "", "Aufnahme"))
         S = self.view()["suggestions"]
-        self.assertEqual([x["target_table"] for x in S], ["work_package", "aufgabe"])           # the project already has the second task
+        self.assertEqual([x["target_table"] for x in S], ["work_package", "aufgabe", "aufgabe"])           # the project already has the second task, it only joins the package
         self.assertIn("Unteraufgaben: Liste abstimmen, Text schreiben", S[1]["text"])
         self.assertNotIn("Personen einladen", c.read(note))
         self.assertRaises(c.Conflict, act, op="accept", ids=[S[1]["id"]])                      # without its package there is no place for it
         self.assertNotIn("Personen einladen", c.read(note))
         v = act(op="accept", ids=[x["id"] for x in S])
         T = v["packages"][0]["tasks"]
-        self.assertEqual([(t["text"], bool(t["parent"])) for t in T], [("Personen einladen", False), ("Liste abstimmen", True), ("Text schreiben", True)])
+        self.assertEqual([(t["text"], bool(t["parent"])) for t in T], [("Personen einladen", False), ("Liste abstimmen", True), ("Text schreiben", True), ("Leitfaden entwerfen", False)])
         self.assertEqual((T[0]["due"], T[1]["parent"]), ("2027-02-20", T[0]["tid"]))
         for t in T:
             self.assertEqual(c.read(note).count(t["text"]), 1)
         self.undo()                                                                            # the lines of the tasks go with them
         act(op="accept", ids=[x["id"] for x in S])
-        self.assertEqual((c.read(note).count("Personen einladen"), len(self.view()["packages"][0]["tasks"])), (1, 3))
+        self.assertEqual((c.read(note).count("Personen einladen"), len(self.view()["packages"][0]["tasks"])), (1, 4))
         self.assertEqual(self.do(lambda k: pp.suggest(k, "Strategie", plan_ai.parse("PROJEKTPLAN: " + json.dumps(found)), "", "Aufnahme")), [])
+
+    def fill(self, found, **more):
+        return self.do(lambda k: pp.suggest(k, "Strategie", plan_ai.parse("PROJEKTPLAN: " + json.dumps(found)), "", "Aus Notizen", ("Projektnotiz",), ("Alex Beispiel",), True, **more))
+
+    def test_filling_uses_the_tasks_that_exist(self):
+        self.numbers()
+        old = workplace.kern_read(self.v, lambda k: [t for t in server.tasks.rows(k) if t["text"] == "Leitfaden entwerfen"][0])
+        found = {"packages": [{"name": "Interviews", "strand": "Beteiligung", "tasks": ["Leitfaden entwerfen", {"text": "Liste der Personen beschaffen", "person": "Erika Musterfrau"}, {"text": "Räume buchen", "person": "Alex Beispiel"}]}],
+                 "tasks": ["Leitfaden entwerfen", {"text": "Auftakt mit der Presse abstimmen", "strand": "beteiligung", "person": "Niemand Bekannt", "due": "2027-02-01"}]}
+        self.fill(found)
+        S = {x["payload"].get("text"): x for x in self.view()["suggestions"] if x["target_table"] == "aufgabe"}
+        self.assertEqual(sorted(S), ["Auftakt mit der Presse abstimmen", "Leitfaden entwerfen", "Liste der Personen beschaffen", "Räume buchen"])
+        self.assertEqual((S["Leitfaden entwerfen"]["payload"]["nr"], S["Leitfaden entwerfen"]["target_id"]), (old["nr"], None))
+        self.assertEqual([S[x]["payload"].get("person") for x in ("Liste der Personen beschaffen", "Räume buchen", "Auftakt mit der Presse abstimmen")], ["Erika Musterfrau", None, None])
+        self.assertEqual(self.fill(found), [])                                      # still waiting: nothing twice
+        self.do(lambda k: pp.accept(k, "Strategie", [x["id"] for x in self.view()["suggestions"]]))
+        v = self.view()
+        self.assertEqual([t["text"] for t in v["packages"][0]["tasks"]], ["Leitfaden entwerfen", "Liste der Personen beschaffen", "Räume buchen"])
+        self.assertEqual(([s["name"] for s in v["strands"]], v["packages"][0]["strand"]), (["Beteiligung"], "Beteiligung"))
+        T = {t["text"]: t for t in workplace.kern_read(self.v, lambda k: server.tasks.rows(k, where="a.projekt_id = ?", args=(v["project"]["id"],)))}
+        self.assertEqual((T["Leitfaden entwerfen"]["nr"], T["Leitfaden entwerfen"]["frist"]), (old["nr"], old["frist"]))
+        self.assertEqual((server.tasks.names(T["Liste der Personen beschaffen"], "does"), T["Liste der Personen beschaffen"]["status"], server.tasks.is_mine(T["Räume buchen"])), (["Erika Musterfrau"], "wartet", True))
+        self.assertEqual((T["Auftakt mit der Presse abstimmen"]["strand_id"], T["Auftakt mit der Presse abstimmen"]["frist"]), (v["strands"][0]["id"], "2027-02-01"))
+        self.assertEqual(self.fill(found), [])
+        self.undo()
+        v = self.view()
+        self.assertEqual((v["packages"], v["strands"], len(v["suggestions"])), ([], [], 5))
+        self.assertIsNone(workplace.kern_read(self.v, lambda k: server.tasks.get(k, old["nr"]))["package_id"])
+
+    def test_filling_respects_a_no(self):
+        found = {"packages": [{"name": "Interviews", "tasks": ["Personen einladen"]}], "milestones": [{"name": "Bericht", "due_on": "2027-02-26"}]}
+        self.do(lambda k: pp.reject(k, "Strategie", self.fill(found)))
+        found["packages"][0].update(result="Zwölf Gespräche", tasks=["Personen einladen", "Räume buchen"])
+        found["milestones"][0]["due_on"] = "2027-03-01"
+        self.fill(found)
+        self.assertEqual([(x["target_table"], x["payload"].get("package")) for x in self.view()["suggestions"]], [("aufgabe", "")])        # only the new task, without the package nobody wanted
+        self.do(lambda k: pp.suggest(k, "Strategie", {"milestones": [{"name": "Bericht", "due_on": "2027-02-26"}]}))                       # spoken: the user wants it now
+        self.assertEqual(len(self.view()["suggestions"]), 2)
+
+    def test_a_task_finished_meanwhile_does_not_hold_up_the_rest(self):
+        self.numbers()
+        self.fill({"packages": [{"name": "Interviews", "tasks": ["Leitfaden entwerfen"]}]})
+        S = self.view()["suggestions"]
+        self.do(lambda k: server.tasks.save(k, {"status": "erledigt"}, S[1]["payload"]["nr"]))
+        self.do(lambda k: pp.accept(k, "Strategie", [x["id"] for x in S]))
+        v = self.view()
+        self.assertEqual(([p["name"] for p in v["packages"]], v["packages"][0]["tasks"], v["suggestions"]), (["Interviews"], [], []))
+
+    def test_similar_tasks(self):
+        L = [{"text": "Datenkatalog mit Fachbereich Umwelt abstimmen"}, {"text": "Workshop 1 mit der Verwaltung vorbereiten"}]
+        same = lambda x: (pp._same_task(x, L) or {}).get("text")
+        self.assertEqual(same("Datenkatalog mit dem Fachbereich Umwelt abstimmen"), L[0]["text"])
+        self.assertEqual([same("Datenkatalog mit Fachbereich Soziales abstimmen"), same("Workshop 2 mit der Verwaltung vorbereiten"), same("Datenkatalog")], [None] * 3)
+
+    def test_state_contract_and_people_out_of_the_notes(self):
+        day = lambda n: (dt.date.today() - dt.timedelta(days=n)).isoformat()
+        self.do(lambda k: pp.set_state(k, pp.project_id(k, "Strategie"), "Von Hand geschrieben.", day(5)))
+        found = lambda n: {"state": {"text": "Der Pilot läuft seit Montag.", "date": day(n)}}
+        self.assertEqual(self.fill(found(9)), [])                                   # older than what somebody wrote
+        self.assertEqual(self.fill(found(5)), [])
+        self.fill(dict(found(2), contract={"ordered_on": "2026-11-02", "ends_on": "irgendwann", "contact": "Erika Musterfrau", "note": "Sechs Workshops"},
+                       people=[{"name": "Erika Musterfrau", "role": "Auftraggeberin", "side": "client"}, {"name": "Niemand Bekannt"}],
+                       log=[{"kind": "decision", "status": "closed", "text": "Pilot mit drei Fachbereichen", "date": day(20)}]))
+        S = self.view()["suggestions"]
+        self.assertEqual([x["target_table"] for x in S if x["target_table"] != "team_member"], ["contract"] * 3 + ["log_entry", "current_state"])
+        self.do(lambda k: pp.accept(k, "Strategie", [x["id"] for x in S]))
+        v = self.view()
+        self.assertEqual((v["states"][0]["text"], v["states"][0]["stated_on"], len(v["states"])), ("Der Pilot läuft seit Montag.", day(2), 2))
+        self.assertEqual((v["contracts"][0]["ordered_on"], v["contracts"][0]["contact"], v["contracts"][0]["note"]), ("2026-11-02", "Erika Musterfrau", "Sechs Workshops"))
+        self.assertEqual((v["facts_now"][0]["text"], v["facts_now"][0]["recorded_on"]), ("Pilot mit drei Fachbereichen", day(20)))
+        self.assertIn("Erika Musterfrau", [x["name"] for x in v["people"]])
+        self.undo()
+        self.assertEqual((self.view()["states"][0]["text"], self.view()["facts_now"]), ("Von Hand geschrieben.", []))
+
+    def test_filling_completes_roles_but_changes_none(self):
+        found = {"people": [{"name": "Erika Musterfrau", "role": "Auftraggeberin", "side": "client"}]}
+        self.do(lambda k: pp.save(k, "Strategie", "team_member", {"person_id": "Erika Musterfrau", "available_days": 5}))
+        self.fill(found)
+        S = self.view()["suggestions"]
+        self.assertEqual([(x["target_table"], x["payload"]) for x in S], [("team_member", {"person_id": "Erika Musterfrau", "role": "Auftraggeberin", "side": "client"})])
+        self.do(lambda k: pp.save(k, "Strategie", "team_member", {"person_id": "Erika Musterfrau", "role": "Projektleitung"}))        # entered meanwhile
+        self.do(lambda k: pp.accept(k, "Strategie", [S[0]["id"]]))
+        row = lambda: next({f: x[f] for f in ("role", "side", "available_days")} for x in self.view()["people"] if x["name"] == "Erika Musterfrau")
+        self.assertEqual(row(), {"role": "Projektleitung", "side": "client", "available_days": 5})
+        self.assertEqual(self.fill(found), [])
+
+    def test_filling_says_what_has_no_date(self):
+        titles = ("2026-11-16, Auftakt", "2026-11-20, Nachlese", "2026-12-01, Nachlese")
+        found = {"log": [{"kind": "decision", "status": "closed", "text": "Pilot mit drei Fachbereichen", "origin": "Auftakt"}, {"kind": "decision", "status": "closed", "text": "Bericht im Februar", "date": "2026-11-20", "origin": "Nachlese"}],
+                 "state": {"text": "Der Pilot läuft seit Montag."}}
+        self.do(lambda k: pp.set_state(k, pp.project_id(k, "Strategie"), "Von Hand geschrieben.", "2026-11-02"))
+        self.do(lambda k: pp.suggest(k, "Strategie", plan_ai.parse("PROJEKTPLAN: " + json.dumps(found)), "", "Aus Notizen", titles, (), True))
+        S = self.view()["suggestions"]
+        self.assertEqual([x["target_table"] for x in S], ["log_entry", "log_entry"])                    # a state without a day does not replace the one with a day
+        self.assertEqual(["ohne Datum" in x["text"] for x in S], [True, False])
+        self.assertEqual([x["source_place"] for x in S], ["Aus Notizen · 2026-11-16, Auftakt", "Aus Notizen"])          # two sources of that name: none is named
+
+    def test_a_note_without_a_day_gets_none(self):
+        d = self.v / "Notizen"
+        d.mkdir()
+        for name, text in (("2026-11-16 Auftakt.md", "Text"), ("Rolle.md", "---\ntyp: notiz\ndatum: 2026-08-26\n---\nText"), ("Offen.md", "---\ntyp: notiz\n---\ndatum: 2026-08-26\n"), ("Leer.md", "")):
+            (d / name).write_text(text, encoding="utf-8")
+        self.assertEqual([server.project_fill._day_of(self.v, "Notizen/" + x) for x in ("2026-11-16 Auftakt.md", "Rolle.md", "Offen.md", "Leer.md")], ["2026-11-16", "2026-08-26", "", ""])
 
     def test_facts_for_documents_and_overview(self):
         self.assertEqual(self.do(lambda k: pp.report(k, "Strategie")), "")

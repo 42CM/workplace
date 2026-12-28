@@ -26,7 +26,9 @@ function inventory(ref){ const out = {}, names = ref ? git("ls-tree", "--name-on
   for(const m of s.matchAll(/<(button|a|input|select|textarea|summary|label|div|span|tr|td|li|g|circle|article|h5|p|b|i|em)\b/g)){ let i = m.index + m[0].length, q = "", d = 0; const from = i;   /* bis zum > am Ende des Tags, ${…} und Anführungszeichen überspringen */
    for(; i < s.length && i - from < 2500; i++){ const c = s[i]; if(c === "$" && s[i + 1] === "{"){ d++; i++ } else if(d){ if(c === "{") d++; else if(c === "}") d-- } else if(q){ if(c === q) q = "" } else if(c === '"') q = c; else if(c === ">") break }
    const body = norm(s.slice(from, i)), A = {}; for(const a of body.matchAll(/([a-zA-Z-]+)="([^"]*)"/g)) A[a[1]] = a[2]; const field = /^(input|select|textarea)$/.test(m[1]); if(!field && !A["data-act"] && !A["data-do"] && !/^(button|summary)$/.test(m[1])) continue; if(A.type === "hidden") continue;
-   const n = nameOf(A); line += s.slice(last, m.index).split("\n").length - 1; last = m.index; if(!n || n === "act:*" || n === "do:*" || n === "id:*") continue; (out[n] = out[n] || {name: n, tag: m[1], at: []}).at.push(f + ":" + line) } }
+   const n = nameOf(A); line += s.slice(last, m.index).split("\n").length - 1; last = m.index; if(!n || n === "act:*" || n === "do:*" || n === "id:*") continue; (out[n] = out[n] || {name: n, tag: m[1], at: []}).at.push(f + ":" + line) }
+  /* Knöpfe unter „Ausgewählt“ entstehen über heroBtn(Klasse, Aktion, …), kurz B */
+  for(const m of s.matchAll(/\b(?:heroBtn|B)\("(?: p)?", "([A-Za-z]\w+)"/g)){ const n = "act:" + m[1]; (out[n] = out[n] || {name: n, tag: "button", at: []}).at.push(f + ":" + s.slice(0, m.index).split("\n").length) } }
  return out }
 async function track(context, file){ fs.mkdirSync(path.dirname(file), {recursive: true}); const seen = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, "utf8")) : {};
  await context.exposeBinding("__cover", (_, L) => { for(const [n, how] of L) (seen[n] = seen[n] || {n: 0, how: {}}), seen[n].n++, seen[n].how[how] = (seen[n].how[how] || 0) + 1; fs.writeFileSync(file, JSON.stringify(seen, null, 1)) });

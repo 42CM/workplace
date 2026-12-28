@@ -115,9 +115,9 @@ async function wege(){
 /* ---------- Teil 2: jeder Knopf jeder Seite ---------- */
 async function einKnopf(z, wo, d, vor){
  const kn = name(d); schritt = (vor ? vor + " › " : "") + kn; const h = await griff(wo, d); if(!h) return null;
- const v = await stand(), r0 = reqN; const e = await klick(h, kn); if(e) return null; ABD.geklickt.add(d.act);
+ const v = await stand(), r0 = reqN, chosen = d.act === "tsel" && await h.evaluate(e => !!e.closest(".cur")); /* Aufgabe ist schon ausgewählt */ const e = await klick(h, kn); if(e) return null; ABD.geklickt.add(d.act);
  await schlaf(260); let s = await pruefen(kn); let anders = s.page !== v.page || s.ovl !== v.ovl || s.html !== v.html || s.toast !== v.toast || s.sc !== v.sc || s.akt !== v.akt || reqN !== r0;
- if(!anders && !d.on && d.type !== "text"){ await schlaf(900); s = await pruefen(kn); anders = s.page !== v.page || s.ovl !== v.ovl || s.html !== v.html || s.toast !== v.toast || s.sc !== v.sc || s.akt !== v.akt || reqN !== r0; if(!anders) await fund("Ohne Wirkung", "Klick verändert nichts", {knopf: kn}) }
+ if(!anders && !d.on && !chosen && d.type !== "text"){ await schlaf(900); s = await pruefen(kn); anders = s.page !== v.page || s.ovl !== v.ovl || s.html !== v.html || s.toast !== v.toast || s.sc !== v.sc || s.akt !== v.akt || reqN !== r0; if(!anders) await fund("Ohne Wirkung", "Klick verändert nichts", {knopf: kn}) }
  await fertig(kn); return s }
 async function knoepfe(){
  await laden("heute"); const Z = await zustaende(); console.log(Z.length + " Ansichten");

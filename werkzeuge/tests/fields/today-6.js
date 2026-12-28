@@ -9,8 +9,9 @@ const paste = t => page.evaluate(t => { const d = new DataTransfer(); d.setData(
 const open = async () => { await page.evaluate(() => { NV.edit = false; dlgCloseNow() }); T.write(day, START); await click(act("dnToday")); await until(() => T.sees("#nvwe")); await wait(200) };
 const caret = (i, off) => page.evaluate(([i, off]) => { const c = document.querySelectorAll("#nvwe .wec")[i]; c.focus(); const r = document.createRange(); r.setStart(c.firstChild || c, off); r.collapse(true); const s = getSelection(); s.removeAllRanges(); s.addRange(r) }, [i, off]);
 const save = () => click('#dlg .nvh ' + act("nvSave")), saved = async () => { await save(); await wait(400); return T.file(day) };
-/* Eine Bearbeitung, danach muss genau dieser Text in der Datei stehen */
-const edit = async (name, i, off, run, want) => { await open(); await caret(i, off); await run(); const t = await saved(); ok(name, t === want, t) }, rep = (a, b) => START.replace(a, b);
+/* Eine Bearbeitung, danach muss genau dieser Text in der Datei stehen. Seit 2.7.0 bekommt die Aufgabe dabei ihre Nummer, sonst darf nichts dazukommen. */
+const unnumbered = t => t.replace(/^(- \[ \] Aufgabe) 🆔 A-\d+$/m, "$1");
+const edit = async (name, i, off, run, want) => { await open(); await caret(i, off); await run(); const t = await saved(); ok(name, unnumbered(t) === want, t) }, rep = (a, b) => START.replace(a, b);
 
 await part("Notiz-Editor: Schreiben", async () => { await T.go("tage");
  await edit("Ein Zeichen: sonst bleibt alles gleich", 2, 5, () => K.type("X"), rep("Eins zwei", "Eins Xzwei"));
@@ -22,7 +23,7 @@ await part("Notiz-Editor: Schreiben", async () => { await T.go("tage");
  await edit("Pfeil nach oben führt in die Zeile davor", 3, 0, async () => { await K.press("ArrowUp"); await K.press("End"); await K.type("!") }, rep("drei\n", "drei!\n")) });
 
 await part("Notiz-Editor: Verweiszeile abbrechen", async () => { await open(); await caret(2, 4); await click(act("weLink", "nvwe")); ok("Verweiszeile offen", await T.sees("#weli")); await page.locator("#weli").fill("Anna"); await click(act("weLinkNo"));
- ok("Abbrechen schließt nur die Verweiszeile", !(await T.sees("#weli")) && await T.sees("#nvwe")); await K.type("Q"); const t = await saved(); ok("Weiterschreiben an derselben Stelle, kein Verweis", t === rep("Eins zwei", "EinsQ zwei"), t) });
+ ok("Abbrechen schließt nur die Verweiszeile", !(await T.sees("#weli")) && await T.sees("#nvwe")); await K.type("Q"); const t = await saved(); ok("Weiterschreiben an derselben Stelle, kein Verweis", unnumbered(t) === rep("Eins zwei", "EinsQ zwei"), t) });
 
 await part("Notiz-Editor: Datei zwischendurch geändert", async () => { const AUS = START + "\nvon außen", stoss = async () => { await open(); await caret(2, 4); await K.type("Q"); T.write(day, AUS); await save(); ok("Hinweis mit Auswahl", await until(() => T.sees(act("nvKonfMein")))); ok("Datei bleibt bis zur Entscheidung", T.file(day) === AUS, T.file(day)) };
  await stoss(); await T.shot("konflikt"); await click(act("nvKonfNeu")); await wait(500); ok("Neu laden zeigt den Text aus der Datei", (await T.txt("#dlg")).includes("von außen") && T.file(day) === AUS, await T.txt("#dlg"));
