@@ -50,9 +50,19 @@ def shared_dir(vault: Path, cfg):
     return (home.parent / (name or "Controlling")).as_posix()
 
 
-def kunde_dir(kunde):
-    kunde = re.sub(r'[\\/:*?"<>|]', "", str(kunde or "")).strip(" .")
-    return "%s/%s/Vorlagen" % (c.PATHS["projects"], kunde or "_")
+def client_folder(vault: Path, kunde):
+    """Folder of an organisation below the projects. One rule for the whole app: workplace.kunde_dir knows other names of the organisation."""
+    import workplace       # imports this module's neighbours, so only when needed
+    return "%s/%s" % (c.PATHS["projects"], workplace.kunde_dir(vault, str(kunde or "").strip()) or "_")
+
+
+def kunde_dir(vault: Path, cfg, kunde):
+    """The one folder with the templates of an organisation. Every upload button and every choice of a template goes through here.
+    The own organisation has no second place: its templates are the own templates."""
+    import workplace
+    if workplace.org_is_own(vault, kunde):
+        return own_dir(vault, cfg)
+    return client_folder(vault, kunde) + "/Vorlagen"
 
 
 def _guide(folder: Path):
@@ -82,7 +92,7 @@ def status(vault: Path, cfg, kunde=""):
     own["files"] += [dict(f, role=f["role"] or "angebot") for f in list_dir(vault, shared_dir(vault, cfg) + "/Angebotsvorlagen", roles)["files"]]     # gemeinsamer Ordner aus Controlling › Dokumente
     res = {"own": own, "company": A.get("company", ""), "kinds": [{"k": k, "t": v[0], "ext": v[1]} for k, v in KINDS.items()]}
     if kunde:
-        res["kunde"] = list_dir(vault, kunde_dir(kunde), roles)
+        res["kunde"] = list_dir(vault, kunde_dir(vault, cfg, kunde), roles)
     return res
 
 
@@ -242,8 +252,9 @@ def kunde_docs(vault: Path, kunde, projects=(), limit=14):
 def out_dir(vault: Path, kunde, project_dir):
     if project_dir and (vault / project_dir).is_dir() and c.inside(vault, vault / project_dir):
         return project_dir.rstrip("/") + "/Dokumente"
-    if kunde and (vault / c.PATHS["projects"] / kunde).is_dir() and c.inside(vault / c.PATHS["projects"], vault / c.PATHS["projects"] / kunde):
-        return "%s/%s/Dokumente" % (c.PATHS["projects"], kunde)
+    folder = client_folder(vault, kunde) if kunde else ""
+    if folder and (vault / folder).is_dir() and c.inside(vault / c.PATHS["projects"], vault / folder):
+        return folder + "/Dokumente"
     return c.PATHS["cockpit"] + "/Dokumente"
 
 

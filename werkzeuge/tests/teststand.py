@@ -37,6 +37,9 @@ try:
     auftrag = sys.stdin.read() + " ".join(a)
 except Exception:
     auftrag = ""
+if "Meine Anweisung (oft diktiert" in auftrag or "Vorbereitung" in auftrag[:3000]:      # was die KI zu Dokumenten und Terminen wirklich bekommt, für meetingpreptest.js
+    with open(__file__ + "-orders.txt", "a", encoding="utf-8") as f:
+        f.write(auftrag + "\\n=====\\n")
 time.sleep(1.5)
 m = re.search("Ändere die bestehende Datei „([^“]+[.]pptx)“", auftrag)
 if m and "TESTKÜRZUNG" in auftrag:      # echte Änderung an der Datei: Folie 3 behält nur den ersten Punkt

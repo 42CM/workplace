@@ -10,7 +10,7 @@ Hat sie ein eigenes Bild, kommt es zusätzlich in PICTURES.
 # Bilder zum Durchklicken je Wirkung: (Bild, Beschriftung de, Beschriftung en). Das erste Bild steht am Anfang.
 # „spick“ und „handy-…“ sind Hochformate und bekommen in bauen.py einen eigenen Hintergrund. „anpassen“ zeigt die Design-Sets (DESIGNS).
 PICTURES = {
- "vorbereitet": [("heute", "Heute", "Today"), ("spick", "Spickzettel", "Cheat sheet"), ("st-vorb", "Vorbereitung planen", "Schedule preparation")],
+ "vorbereitet": [("heute", "Heute", "Today"), ("meetingprep", "Termin vorbereiten", "Prepare a meeting"), ("spick", "Spickzettel", "Cheat sheet"), ("st-vorb", "Vorbereitung planen", "Schedule preparation")],
  "einsprechen": [("eingang", "Inbox", "Inbox"), ("talks", "Gespräch aufnehmen", "Record a conversation"), ("vorschlag", "Vorschläge bestätigen", "Confirm suggestions"), ("tage", "Daily Notes", "Daily notes")],
  "unterwegs": [("handy-heute", "Heute", "Today"), ("handy-projekte", "Projekte", "Projects"), ("handy-kunden", "Kunden", "Clients"), ("handy-personen", "Personen", "People")],
  "fristen": [("board", "Aufgaben", "Tasks"), ("woche", "Kalender", "Calendar"), ("aufm", "Aufmerksamkeit", "Attention")],
@@ -105,7 +105,7 @@ S = {
         h="Dokumente in deinem Stil.", b="Jedes Dokument beginnt mit einem leeren Blatt.",
         p="Neue Texte und Präsentationen entstehen aus deinen Notizen, mit deinen Vorlagen oder denen deines Kunden.",
         fx=[("Dokument erstellen", "Du nennst Thema und Umfang. Gelungene frühere Dokumente dienen als Vorbild.", "werk"),
-            ("Eigene Vorlagen und Kundenvorlagen", "Du wählst je Dokument, welches Design gilt.", "werk"),
+            ("Eigene Vorlagen und Kundenvorlagen", "Vorlagen lädst du beim Kunden oder direkt im Projekt hoch. Je Dokument wählst du, welches Design gilt.", "werk"),
             ("Aus deinen Quellen", "Notizen, Gespräche und Dateien des Projekts dienen als Grundlage.", "werk")]),
    dict(id="beziehungen", i="personen", k="Kunden und Kontakte gepflegt",
         h="Du merkst früh, wenn ein Kunde still wird.", b="Ein Kunde meldet sich nicht mehr und es fällt zu spät auf.",
@@ -233,7 +233,7 @@ S = {
         h="Documents in your style.", b="Every document starts with a blank page.",
         p="New texts and presentations are built from your notes, with your templates or your client's.",
         fx=[("Create a document", "You name the topic and length. Good earlier documents serve as a model.", "werk"),
-            ("Your templates and client templates", "For each document you choose which design applies.", "werk"),
+            ("Your templates and client templates", "Upload templates with the client or directly in the project. For each document you choose which design applies.", "werk"),
             ("From your sources", "Notes, conversations and files of the project serve as the basis.", "werk")]),
    dict(id="beziehungen", i="personen", k="Clients and contacts looked after",
         h="You notice early when a client goes quiet.", b="A client stops getting in touch and it is noticed too late.",

@@ -37,6 +37,9 @@ const B = {
   vorschlag: ["", async () => { KT.tab = "l"; GAP.f = "alle"; go("kontakte"); await new Promise(r => setTimeout(r, 2500)); const i = [...document.querySelectorAll('.gapr[data-typ="person"]')].slice(0, 2).map(z => z.dataset.id); await API("/api/v2/stamm", {nur: i});
     for(let n = 0; n < 40 && !document.querySelector(".gapr .vor"); n++){ await new Promise(r => setTimeout(r, 1000)); ACT.gapReload() } }],
   bilanz: ["bilanz"],
+  /* Termin vorbereiten: der Text steht nur im Fenster, beauftragt wird nichts */
+  meetingprep: ["woche", async t => { const e = [...(S.todays || []), ...Object.values(S.weekev).flat()].find(x => x.kind === "prep" && x.project === "Datenplattform") || Object.values(S.weekev).flat().find(x => x.kind === "prep"); await mpOpen(e.key); const f = $("#mpT"); f.value = t; f.dispatchEvent(new Event("input", {bubbles: true})); await new Promise(r => setTimeout(r, 1500)) },
+    L === "de" ? "Wir stellen den Zwischenstand der Datenplattform vor. Ich brauche eine Präsentation mit höchstens acht Folien, in der Kundenvorlage." : "We present the interim status of the Datenplattform. I need a PowerPoint with at most 8 slides (Kundenvorlage)."],
   updates: ["heute", () => relShow(false)],   // Fenster mit den Neuerungen der laufenden Version
   handbuch: ["handbuch", () => ACT.hbSel("heute")], status: ["heute", () => ACT.status()],
   wp: ["", () => WPACT.wpGo("Datenplattform")], werk: ["werk", t => { const b = document.querySelector("#wk_brief"); b.value = t; b.dispatchEvent(new Event("input", {bubbles: true}));
