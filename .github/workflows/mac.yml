@@ -8,7 +8,7 @@ on:
         description: "Mac-Rechner, falls der übliche gerade nicht frei ist (z. B. macos-14, macos-15-intel)"
         default: "macos-latest"
   pull_request:
-    paths: ["app_mac.py", "install.sh", "requirements.txt", "server.py", "github_update.py", "cockpit.py", "dokfenster.py", "office.py", "workplace.py", "neu.py", "einsortieren.py", "calendar_feed.py", "mail_file.py", "conversation.py", "web/**", ".github/workflows/mac.yml"]
+    paths: ["app_mac.py", "install.sh", "requirements.txt", "server.py", "github_update.py", "cockpit.py", "dokfenster.py", "office.py", "workplace.py", "neu.py", "einsortieren.py", "calendar_feed.py", "mail_file.py", "conversation.py", "dictation.py", "web/**", ".github/workflows/mac.yml"]
   push:
     branches: ["claude/mac-*"]
 jobs:

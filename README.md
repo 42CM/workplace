@@ -25,7 +25,7 @@ A desktop app for Windows and macOS (preview) that reads your Obsidian vault and
 ## What it does
 
 - **Prepares meetings:** goal, people, open points and the last conversation are ready before the meeting. A small window (the cheat sheet) shows them while you talk.
-- **Takes dictation:** you speak after a conversation, and speech recognition runs on your computer. Claude files minutes, tasks and commitments under the right project.
+- **Takes dictation:** one button for everything, and speech recognition runs on your computer. Claude turns it into tasks, meetings, notes and orders for documents in the right project. Only what you confirm is saved.
 - **Records conversations:** with the consent of everybody involved, a transcript with separate voices is created on your computer. Claude summarises and suggests tasks, meetings and notes, and only what you accept is saved. If you like, a conversation stays entirely without AI.
 - **Tracks tasks and commitments:** the open items of all projects on one page. Ticks made in Obsidian, on the phone and in the app are kept in sync.
 - **Gathers projects:** situation, open items, documents, meetings and people of a project on one page, plus planning with work packages, board, team and evaluation.

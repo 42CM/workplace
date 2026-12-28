@@ -19,6 +19,7 @@
       wide        false: kein Weg zur Seite mit Quellenwahl
       go          async (body, st) => …, statt den Auftrag selbst zu starten. body ist fertig für /api/v2/werk/start.
       done        out => …, nachdem der Auftrag gestartet ist
+      back        Aktion für „Abbrechen“, wenn das Fenster aus einem anderen heraus geöffnet wurde
    Gelesen vor dem Programm in cockpit.html. */
 "use strict";
 const AUF_RE = /\b(erstell|mach(e|t)? mir|bau(e)? mir|entwirf|entwickl|schreib(e)? mir|bereite? .* vor)\w*.*\b(präsentation|powerpoint|folien|word|dokument|papier|konzept|angebot|arbeitsplan|bericht|brief|memo|protokoll|handout|steckbrief)|\b(präsentation|powerpoint|folien|word-dokument|dokument|papier|konzept|angebot|arbeitsplan|bericht|memo|protokoll|handout|steckbrief)\w*\b.{0,60}\b(erstell|vorbereit|vor\b|schreib|entwerf|entwirf|bau|fertig|mach)/i;   /* Verb vorn oder am Satzende */
@@ -82,7 +83,7 @@ function aufRender(full){ const x = aufCtx(), I = AUF.info, st = aufState(), lt 
   <div class="auft"><textarea id="aufT" rows="5" placeholder="${esc(x.example || "z. B. Erstelle mir eine Präsentation mit höchstens 10 Folien für die Lenkungsgruppe. Nimm meine Vorlage, das letzte Gespräch und den Arbeitsplan. Ziel: Entscheidung über Phase 2.")}">${esc(AUF.text)}</textarea>
    <button class="aufmic" id="aufMic" data-act="aufRec">${mic}</button></div>
   <div class="aufg" id="aufG">${G}</div>
-  <div class="bb">${x.wide === false || DW_SOLO ? "" : '<a class="lnk small auflk" data-act="wpDocWerk" style="margin-right:auto;align-self:center">Ausführlich mit Quellenwahl …</a>'}<button class="hbtn" data-act="dlgClose">Abbrechen</button><button class="bigbtn" id="aufGoB" data-act="aufGo">${ic("spark")}KI beauftragen</button></div>`);
+  <div class="bb">${x.wide === false || DW_SOLO ? "" : '<a class="lnk small auflk" data-act="wpDocWerk" style="margin-right:auto;align-self:center">Ausführlich mit Quellenwahl …</a>'}<button class="hbtn" data-act="${x.back || "dlgClose"}">Abbrechen</button><button class="bigbtn" id="aufGoB" data-act="aufGo">${ic("spark")}KI beauftragen</button></div>`);
   const ta = $("#aufT"); ta.oninput = () => { AUF.text = ta.value; clearTimeout(AUF.tm); AUF.tm = setTimeout(() => { if(!$("#aufT")) return; aufRender(); if(!AUF.of.project && !AUF.of.from) aufPlace() }, 400) }; ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length)
  } else { $("#aufG").innerHTML = G; const ta = $("#aufT"); if(ta && ta.value !== AUF.text) ta.value = AUF.text }
  const mb = $("#aufMic"); mb.innerHTML = mic; mb.classList.toggle("live", !!AUF.rec); mb.title = AUF.rec ? "Aufnahme beenden" : "Einsprechen (Whisper auf deinem Rechner)";
