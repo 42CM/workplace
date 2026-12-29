@@ -43,7 +43,7 @@ Logos von Kunden und Organisationen holt work/place jetzt auf Wunsch von deren W
 
 Der Kopf der Kundenseite ist neu geordnet und braucht weniger Platz.
 
-- **Kunde links, Überblick rechts:** Links stehen Name, Status und Kontaktdaten. Rechts stehen die Knöpfe, darunter Projekte, Aufgaben, Termine und Personen in einer Reihe und die Schlagwörter.
+- **Kunde links, Überblick rechts:** Links stehen Name, Status und Kontaktdaten. Rechts stehen Projekte, Aufgaben, Termine und Personen in einer Reihe, darunter die Schlagwörter und die Knöpfe.
 - **Kontaktdaten ohne Wiederholung:** Der Ort steht nur noch einmal da, wenn er schon zur Adresse gehört.
 - **Schmale Fenster:** Reicht die Breite nicht, rückt der rechte Teil geschlossen unter den Namen.
 
