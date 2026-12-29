@@ -7,7 +7,7 @@ const MP = {info: null, briefing: true};
 async function mpOpen(key){ let I; try { I = await API("/api/prep/info", {key}) } catch(e){ return fail(e) }
  if(!I.claude) return toast("Das KI-Programm ist nicht installiert. Einrichten unter Einstellungen › KI & Aufnahme.");
  Object.assign(MP, {info: I, briefing: true}); const e = I.event, p = I.projects.find(x => x.name === I.project);
- docOrder({title: "Termin vorbereiten", name: e.title, client: I.kunde, project: I.project, dir: p ? p.dir : "", names: [e.title, I.project, I.kunde], none: "Nur Briefing", empty: true, wide: false, lines: mpLines, go: mpGo,
+ docOrder({title: "Termin vorbereiten", name: e.title, client: I.kunde, project: I.project, dir: p ? p.dir : "", names: [e.title, I.project, I.kunde], none: "Nur Briefing", empty: true, lines: mpLines, go: mpGo,
   hint: "Erklär kurz, worum es geht, was du brauchst und was am Ende herauskommen soll. Die KI bereitet den Termin auf dieser Grundlage vor.",
   example: "z. B. „Wir stellen den Zwischenstand vor. Ich brauche eine Präsentation mit höchstens acht Folien, Ziel ist die Entscheidung über Phase 2.“"}) }
 /* Rows of the meeting above those of the document */

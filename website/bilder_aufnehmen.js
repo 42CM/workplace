@@ -45,8 +45,7 @@ const B = {
     L === "de" ? "Wir stellen den Zwischenstand der Datenplattform vor. Ich brauche eine Präsentation mit höchstens acht Folien, in der Kundenvorlage." : "We present the interim status of the Datenplattform. I need a PowerPoint with at most 8 slides (Kundenvorlage)."],
   updates: ["heute", () => relShow(false)],   // Fenster mit den Neuerungen der laufenden Version
   handbuch: ["handbuch", () => ACT.hbSel("heute")], status: ["heute", () => ACT.status()],
-  wp: ["", () => WPACT.wpGo("Datenplattform")], werk: ["werk", t => { const b = document.querySelector("#wk_brief"); b.value = t; b.dispatchEvent(new Event("input", {bubbles: true}));
-    const k = document.querySelector("#wk_kunde"); k.value = "Muster Logistik GmbH"; k.dispatchEvent(new Event("change", {bubbles: true})) },
+  wp: ["", () => WPACT.wpGo("Datenplattform")], werk: ["heute", async t => { go("werk"); const b = document.querySelector("#aufT"); b.value = t; b.dispatchEvent(new Event("input", {bubbles: true})); await new Promise(r => setTimeout(r, 2500)) },
     L === "de" ? "Projektstand Datenplattform für den Vorstand, 10 Folien, in der Vorlage von Muster Logistik" : "Project status Datenplattform for the board, 10 slides, in the template of Muster Logistik"]};
 /* So sieht ein Bereich auf einem eingerichteten Rechner aus: KI und Aufnahme bereit, Beispielkurve, neutrale Ordner, keine Autorenzeile */
 const BEREIT = {claude: async () => { await ACT.kiCheck(); for(let n = 0; n < 30 && (SET.claude || {}).status !== "ok"; n++) await new Promise(r => setTimeout(r, 1000)); SET.rec_ok = true; R.einstellungen() }, energie: () => ACT.enPre("Morgenmensch"),
@@ -113,7 +112,7 @@ fs.mkdirSync(ZIEL, {recursive: true});
   for(const [n, [s, f, a]] of Object.entries(B)) if(will(n)){ if(s) await p.evaluate(x => go(x), s); await ruhe(p); if(f){ await p.evaluate(f, a); await ruhe(p) } if(n === "heute" || n === "bilanz") await p.waitForFunction(() => hvB(), null, {timeout: 60000}).then(() => p.waitForTimeout(400));
     if(n === "start"){ await start(p); await p.waitForFunction(() => hvB(), null, {timeout: 60000}); await foto(p, n); await p.evaluate(async () => { ACT.rgEnde(); await API("/api/v2/setup/beispiel/ende", {}); await load(true) }); continue }
     if(n === "datenbank") await p.waitForFunction(() => document.querySelectorAll("#v-einstellungen tbody tr").length > 3, null, {timeout: 20000}).catch(() => console.log("Datenbank ohne Zeilen"));
-    if(n.startsWith("st-")){ const f = BEREIT[n.slice(3)]; if(f){ await p.evaluate(f, L === "de"); await ruhe(p) } await p.evaluate(NEUTRAL, L === "de") } if(n === "datenbank") await p.evaluate(NEUTRAL, L === "de"); await foto(p, n); if(n === "status"){ await p.evaluate(() => ACT.aktClose()) } if(["updates", "meetingprep"].includes(n)) await p.evaluate(() => dlgCloseNow()) }
+    if(n.startsWith("st-")){ const f = BEREIT[n.slice(3)]; if(f){ await p.evaluate(f, L === "de"); await ruhe(p) } await p.evaluate(NEUTRAL, L === "de") } if(n === "datenbank") await p.evaluate(NEUTRAL, L === "de"); await foto(p, n); if(n === "status"){ await p.evaluate(() => ACT.aktClose()) } if(["updates", "meetingprep", "werk"].includes(n)) await p.evaluate(() => dlgCloseNow()) }
   for(const [n, [tab, at]] of Object.entries(PLAN)) if(will(n)){ await p.evaluate(([t, a]) => { go("heute"); planOpen("Datenplattform", a); if(WP.tab !== t) throw new Error(a + " steht im Reiter " + WP.tab) }, [tab, at]); await ruhe(p); await p.waitForTimeout(1500);
     if(n === "reporting") for(const f of p.frames()) await f.evaluate(() => { const b = document.querySelector("#bookform"); b && b.scrollIntoView({block: "start"}) }).catch(() => {});
     await foto(p, n) }

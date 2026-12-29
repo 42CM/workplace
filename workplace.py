@@ -1218,17 +1218,17 @@ def wp_person_remove(vault, cfg, kunde, name, project=""):
             _, hit = k.find(name, "person")
             if not hit:
                 raise c.Conflict("Person nicht gefunden")
+            last = lambda: k.db.execute("SELECT max(nr) FROM protokoll").fetchone()[0] or 0
+            before, org = last(), None if project else k.find(kunde, "organisation")[1]
             if project:
                 k.link(project, hit["id"], add=False)
-                return {"ok": True}
-            _, org = k.find(kunde, "organisation")
-            if org and org["id"] in [hit["organisation_id"]] + [x[0] for x in k.weitere(hit["id"])]:
+            elif org and org["id"] in [hit["organisation_id"]] + [x[0] for x in k.weitere(hit["id"])]:
                 k.zuordnen(hit["id"], org["id"], add=False)
-                return {"ok": True}
-            for pr in k.rows("projekt"):     # nur beteiligt: aus allen Projekten dieses Kunden nehmen
-                if org and pr["kunde_id"] == org["id"] and hit["id"] in k.beteiligte(pr["id"]):
-                    k.link(pr["id"], hit["id"], add=False)
-            return {"ok": True}
+            else:
+                for pr in k.rows("projekt"):     # nur beteiligt: aus allen Projekten dieses Kunden nehmen
+                    if org and pr["kunde_id"] == org["id"] and hit["id"] in k.beteiligte(pr["id"]):
+                        k.link(pr["id"], hit["id"], add=False)
+            return {"ok": True, "log": list(range(before + 1, last() + 1))}      # für „Rückgängig“
         return kern_write(vault, cfg, act)
     ix = c.LAST.get("ix")
     hit = ix.find(name, "person") if ix else None
@@ -1260,7 +1260,7 @@ def wp_kunde_new(vault, cfg, name, f=None):
 def wp_org_save(vault, cfg, name, f, create=False):
     if kern_on(vault):
         def act(k):
-            d = {kk: v for kk, v in f.items() if kk in ("art", "kurz", "region", "ort", "adresse", "website", "telefon", "email", "notiz", "alias")}
+            d = {kk: v for kk, v in f.items() if kk in ("art", "kurz", "region", "ort", "adresse", "website", "telefon", "email", "notiz", "alias", "kundenstatus", "wiedervorlage")}
             if create:
                 d["name"] = re.sub(r"\s+", " ", str(name or "")).strip()   # Prüfung macht die Datenbank (Punkt am Ende bleibt)
                 rid = k.save("organisation", d)

@@ -530,5 +530,6 @@ def table(k, deleted=False):
     out = []
     for t in tasks.rows(k, deleted, bin=deleted):
         out.append({"id": "A-%d" % t["nr"], "nr": "A-%d" % t["nr"], "text": t["text"], "projekt": t["projekt"], "macht": tasks.names(t, "does"), "bekommt": tasks.names(t, "gets"), "betrifft": tasks.names(t, "about"), "frist": t["frist"], "geplant": t["geplant"],
-                    "spalte": t["spalte"], "geloescht": t["geloescht"], "status": "gelöscht" if t["geloescht"] else t["status"], "erledigt": (t["erledigt"] or "")[:10], "pfad": t["pfad"]})
+                    "spalte": t["spalte"], "geloescht": t["geloescht"], "status": "gelöscht" if t["geloescht"] else t["status"], "erledigt": (t["erledigt"] or "")[:10], "pfad": t["pfad"],
+                    "priority": t["priority"] or "", "strand": t["strand_id"] or "", "package": k.db.execute("SELECT name FROM work_package WHERE id = ?", (t["package_id"],)).fetchone()[0] if t["package_id"] else ""})
     return out
