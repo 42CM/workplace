@@ -1133,6 +1133,8 @@ def task_match_act(cfg, req):
             _notes["sig"] = None
     elif op == "different":
         task_db(cfg, lambda k: task_match.refuse(k, str(req.get("drop")), same_as=str(req.get("keep"))))
+    if out or op in ("take", "leave", "different"):      # die Liste holt sich das Fenster danach selbst, sie braucht in großen Vaults mehrere Sekunden
+        return out
     note_tasks(cfg)
     return dict(out, **workplace.kern_read(vault, lambda k: dict(task_match.view(k, _notes["rows"]), notes=note_findings.open_items(vault, k, _notes["asks"]))))
 
