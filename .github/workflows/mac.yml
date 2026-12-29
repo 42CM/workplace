@@ -42,6 +42,12 @@ jobs:
           echo "---- app.log ----"; tail -n 80 "$D/logs/app.log"
           curl -s -m 20 -X POST -H "X-Cockpit: 1" -H "Content-Type: application/json" -d '{"action":"show_float","arg":"dock"}' http://127.0.0.1:8765/api/app
           ! grep -E "ImportError|ModuleNotFoundError|NameError|AttributeError|TypeError|SyntaxError" "$D/logs/app.log"
+      - name: Größe der Oberfläche
+        run: |
+          curl -s -m 20 -X POST -H "X-Cockpit: 1" -H "Content-Type: application/json" -d '{"action":"zoom","arg":130}' http://127.0.0.1:8765/api/app; sleep 4
+          screencapture -x /tmp/mac-zoom.png || true
+          grep "Oberfläche: 130 %" "$HOME/Library/Application Support/Workplace/logs/app.log"
+          curl -s -m 20 -X POST -H "X-Cockpit: 1" -H "Content-Type: application/json" -d '{"action":"zoom","arg":"reset"}' http://127.0.0.1:8765/api/app
       - name: Editor öffnet ein Fenster und wechselt darin das Dokument
         run: |
           D="$HOME/Library/Application Support/Workplace"
@@ -95,6 +101,7 @@ jobs:
           name: mac-ergebnis
           path: |
             /tmp/mac-bildschirm.png
+            /tmp/mac-zoom.png
             /tmp/mac-editor.png
             /tmp/mac-editor2.png
             ~/Library/Application Support/Workplace/logs/app.log

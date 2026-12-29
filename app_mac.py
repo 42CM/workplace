@@ -561,6 +561,7 @@ def settings_changed(cfg):
     apply_main_flags()
     EDITOR._zeigen()
     PROJECT._zeigen()
+    apply_zoom()
     hotkeys(cfg["app"].get("hotkeys_on", True))
 
 
@@ -640,7 +641,7 @@ def after_start():
 
 # ---------------------------------------------------------------- Editor in eigenem Fenster (ab 2.0.87: ein Fenster für alle Dokumente)
 def _editor_neu(url, titel):
-    return webview.create_window(titel, url, width=1440, height=900, min_size=(980, 620), text_select=True, background_color="#F4F7FB")
+    return zoomed(webview.create_window(titel, url, width=1440, height=900, min_size=(980, 620), text_select=True, background_color="#F4F7FB"))
 
 
 def _editor_vorn(w):
@@ -672,6 +673,33 @@ EDITOR = dokfenster.Editorfenster(_editor_neu, _editor_vorn, lambda: S.load_cfg(
 PROJECT = dokfenster.ProjectWindow(_editor_neu, _editor_vorn, lambda: S.load_cfg()["port"], lambda: STATE["quitting"], _editor_schutz)
 
 
+# ---------------------------------------------------------------- Größe der Oberfläche (ab 2.23.0): der Zoom von WebKit (ab macOS 11)
+def zoom_window(win):
+    def run():
+        from webview.platforms.cocoa import BrowserView
+        b = BrowserView.instances.get(win.uid)
+        if b is None or not b.webview.respondsToSelector_("setPageZoom:"):
+            return
+        want = S.load_cfg()["app"]["ui_zoom"] / 100.0
+        if abs(b.webview.pageZoom() - want) > 0.001:
+            b.webview.setPageZoom_(want)
+            print("Größe der Oberfläche: %d %%" % round(b.webview.pageZoom() * 100))
+    on_main(run)
+
+
+def zoomed(win):
+    """Neues Fenster gleich in der gespeicherten Größe zeigen, auch nach jedem Neuladen."""
+    win.events.shown += lambda *a: zoom_window(win)
+    win.events.loaded += lambda *a: zoom_window(win)
+    return win
+
+
+def apply_zoom():
+    for w in (main_win, EDITOR.fenster, PROJECT.fenster):
+        if w is not None:
+            zoom_window(w)
+
+
 def main():
     global main_win, float_win
     for k, f in {"show_main": show_main, "toggle_float": toggle_float, "show_float": show_float, "notify": notify,
@@ -683,6 +711,7 @@ def main():
     S.HOOKS["autostart_state"] = lambda: LAUNCH_AGENT.exists()
     S.HOOKS["hotkeys_state"] = lambda: STATE["hotkeys"]
     S.HOOKS["pick_folder"] = pick_folder
+    S.HOOKS["zoom"] = apply_zoom
     S.HOOKS["doc_window"] = EDITOR.oeffnen
     S.HOOKS["doc_window_close"] = EDITOR.schliessen
     S.HOOKS["doc_full"] = EDITOR.vollbild
@@ -700,6 +729,7 @@ def main():
     float_win = webview.create_window(FLOAT_TITLE, url + "/float", width=340, height=470, x=w - 352, y=36, frameless=True,
                                       easy_drag=False, on_top=True, transparent=False, resizable=True, hidden=True,
                                       min_size=(120, 30), shadow=True, background_color="#F8FBFF")
+    zoomed(main_win)
     main_win.events.closing += on_closing_main
     float_win.events.closing += on_closing_float
     dock_reopen()

@@ -23,6 +23,17 @@ function undoToast(msg, fn, tip, key){ const up = outerPage(); if(up) return up.
  el.innerHTML = `${esc(msg)} <button class="undo"${tip ? ` title="${esc(tip)}"` : ""}>Rückgängig</button>`; box.appendChild(el); setTimeout(() => el.remove(), 9000);
  el.querySelector("button").onclick = async () => { el.remove(); try { if(await fn() !== false) toast("Zurückgenommen.") } catch(e){ fail(e) } } }
 
+/* ---------- Größe der Oberfläche ---------- */
+/* Strg + und Strg −, auf dem Mac Cmd, dazu Strg mit dem Mausrad. Strg+0 stellt zurück. Das Fenster vergrößert die Hülle (app.py, app_mac.py), die Größe
+   steht nur in der Einstellung ui_zoom. Ohne Hülle bleibt es beim Zoom des Browsers. how: "in", "out", "reset" oder eine Zahl in Prozent. */
+const inShell = () => { try { return !!(window.pywebview || parent.pywebview) } catch(_){ return false } };
+let zoomRun = Promise.resolve(), zoomAt = 0;
+const uiZoom = how => zoomRun = zoomRun.then(async () => { try { const r = await API("/api/app", {action: "zoom", arg: how}); toast(`Größe ${r.zoom} %`, "live"); (outerPage() || window).dispatchEvent(new CustomEvent("uizoom", {detail: r.zoom})) } catch(e){ fail(e) } });
+const zoomKey = e => !(e.ctrlKey || e.metaKey) || e.altKey ? "" : e.key === "+" || (e.key === "=" && e.code === "Equal") ? "in" : e.key === "-" ? "out" : e.key === "0" ? "reset" : "";
+document.addEventListener("keydown", e => { const how = zoomKey(e); if(!how || e.defaultPrevented || !inShell()) return; e.preventDefault(); uiZoom(how) });
+/* Kleine Schritte kommen vom Touchpad (zwei Finger spreizen) und bleiben dem Fenster überlassen */
+document.addEventListener("wheel", e => { if(!(e.ctrlKey || e.metaKey) || e.defaultPrevented || Math.abs(e.deltaY) < 40 || !inShell()) return; e.preventDefault(); if(Date.now() - zoomAt < 120) return; zoomAt = Date.now(); uiZoom(e.deltaY < 0 ? "in" : "out") }, {passive: false});
+
 /* ---------- Fenster ---------- */
 /* html beginnt mit <h3> und endet mit <div class="bb">: links Abbrechen, rechts der Hauptknopf */
 function dlg(html){ const box = $("#dlg"); if(!$("#ovl").classList.contains("on")) DLG_FROM = document.activeElement !== document.body ? document.activeElement : Date.now() - lastClick < 10000 ? lastBtn : null;
