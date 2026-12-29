@@ -289,11 +289,12 @@ def _row(at, what, rel):
 GROUPS = {"f": ("pptx", "ppt", "odp", "key"), "t": ("docx", "doc", "odt", "rtf", "pdf", "txt"), "n": ("md",)}         # the filter of the project page: slides, texts, notes
 
 
-def recent(files, known, days=1, folder="", q="", today=None, group=""):
-    """The list in the middle and the numbers at the folders. files: from scan(), known: from events(). days 0: everything, the numbers then count since yesterday."""
+def recent(files, known, days=1, folder="", q="", today=None, group="", news=None):
+    """The list in the middle and the numbers at the folders. files: from scan(), known: from events(). days 0: everything.
+    news: the numbers count so many days, without it as many as the list shows, and since yesterday when it shows everything."""
     today, folder = today or dt.date.today(), filing._tidy(folder)
     midnight = lambda d: dt.datetime.combine(d, dt.time()).timestamp()
-    since, news = midnight(today - dt.timedelta(days=days)) if days else 0, midnight(today - dt.timedelta(days=days or 1))
+    since, fresh = midnight(today - dt.timedelta(days=days)) if days else 0, midnight(today - dt.timedelta(days=news or days or 1))
     inside_own = bool(folder) and own(folder + "/x")
 
     if group in GROUPS:
@@ -305,17 +306,18 @@ def recent(files, known, days=1, folder="", q="", today=None, group=""):
         mine = own(rel)
         if want:
             every.append((at, what, rel))
-        if at >= since and not mine:
+        if at >= min(since, fresh) and not mine:
             rows.append((at, what, rel))
     rows.sort(key=lambda r: -r[0])
-    single, many = bulks([r for r in rows if r[0] >= news])
+    new = bulks([r for r in rows if r[0] >= fresh])[0]
+    rows = [r for r in rows if r[0] >= since]
     counts = {}
-    for _, _, rel in single:
+    for _, _, rel in new:
         d = rel
         while "/" in d:
             d = d.rsplit("/", 1)[0]
             counts[d] = counts.get(d, 0) + 1
-    out = {"counts": counts, "all": len(single), "asked": None, "elsewhere": 0, "bulk": []}
+    out = {"counts": counts, "all": len(new), "new": [r[2] for r in new], "asked": None, "elsewhere": 0, "bulk": []}
 
     if want:
         a, b = want["since"] and midnight(want["since"]), want["until"] and midnight(want["until"] + dt.timedelta(days=1))
@@ -331,11 +333,12 @@ def recent(files, known, days=1, folder="", q="", today=None, group=""):
         here = [r for r in rows if _under(r[2], folder)]
         out.update(asked={"kind": want["kind"], "words": want["words"], "since": want["since"] and want["since"].isoformat(), "until": want["until"] and want["until"].isoformat(),
                           "part": bool(words) and 0 < best < len(words)}, elsewhere=len(rows) - len(here))
-    elif inside_own:                                # someone looks into a folder of work/place itself: then show it
+    elif inside_own or folder and not days:         # a folder of work/place itself, or everything a folder holds: then nothing is left out
         here = sorted((x for x in ((*last(rel, m, known), rel) for rel, m in files if _under(rel, folder)) if x[0] >= since), key=lambda r: -r[0])
     elif not days:
-        here = [r for r in rows if _under(r[2], folder)]
+        here = rows
     else:
+        single, many = bulks(rows)
         here = [r for r in single if _under(r[2], folder)]
         for run in many:
             run = [r for r in run if _under(r[2], folder)]
