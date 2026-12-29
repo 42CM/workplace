@@ -10,6 +10,7 @@ window.I18N.en = {
 "„Logos holen“ über der Liste macht das für alle Organisationen ohne Logo auf einmal. Fehlt die Website, trägst du sie im Fenster ein oder lässt die KI danach suchen. „Eigene Datei“ nimmt ein Bild von deinem Rechner. Gibt es schon ein Logo, tauschst du es im selben Fenster aus oder entfernst es, das alte liegt danach im Papierkorb.": "“Get logos” above the list does this for all organisations without a logo at once. If the website is missing, you enter it in the window or let the AI look for it. “Own file” takes an image from your computer. If there is a logo already, you replace or remove it in the same window; the old one is then in the bin.",
 "Sehr breite Logos stehen nur groß auf der Karte, in Listen bleibt der Anfangsbuchstabe, weil sie dort nicht lesbar wären. Logos gehören der jeweiligen Organisation. In work/place dienen sie dir zur Übersicht, für Dokumente nach außen brauchst du deren Erlaubnis.": "Very wide logos only appear in large size on the card; lists keep the initial letter, because the logo would not be readable there. Logos belong to the organisation concerned. In work/place they give you an overview; for documents that leave your office you need their permission.",
 "Logos holen": "Get logos",
+"Logos von den Websites deiner Kunden und Organisationen holen": "Get logos from the websites of your clients and organisations",
 "Logo holen": "Get logo",
 "Logo aus dem Internet holen": "Get logo from the internet",
 "Logo ändern oder entfernen": "Change or remove logo",
