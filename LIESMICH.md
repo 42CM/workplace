@@ -40,6 +40,14 @@ Die Zeitreise zeigt jetzt den ganzen Weg, und nichts stockt mehr, wenn ein Schil
 - **Start am Anfang:** Jede Ansicht beginnt am Anfang des Zeitraums, nicht bei heute.
 - **Tempo im Projektweg:** Auch dort stellst du jetzt ein, wie schnell der Weg läuft.
 
+## Neu in 2.32.1
+
+Der Kalender zeigt, in welchem Monat du bist, und das Board hat besser lesbare Spaltenköpfe.
+
+- **Monat im Kalender:** Neben den Pfeilen stehen Monat und Jahr, dahinter die Kalenderwoche. Reicht die Ansicht über einen Monatswechsel, stehen beide Monate da.
+- **Größere Pfeile:** Die Pfeile zum Blättern im Kalender sind größer und leichter zu treffen.
+- **Spaltenköpfe im Board:** Aufgabe, Projekt, Kunde, Frist und Geplant für stehen in den Listen fett. Die Spalte, nach der sortiert ist, ist farbig.
+
 ## Neu in 2.32.0
 
 Vorschläge zu Aufgaben und Projekten stehen jetzt auf einer eigenen Seite unter Board. Das kleine Fenster dafür entfällt.
