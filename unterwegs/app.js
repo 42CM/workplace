@@ -795,13 +795,20 @@ function report(k, title, shown, spoken, talk) {
     <div class="knoepfe two"><button class="knopf white" data-act="zweck" ${talk}>${MIC}Einsprechen</button>${canRead() ? `<button class="knopf line" data-act="read" data-k="${esc(k)}" aria-pressed="${on}"><span class="inl">${on ? IC.stop : IC.play}</span>${on ? "Stopp" : `Vorlesen, ${sec} s`}</button>` : ""}</div></section>`;
 }
 function stopReading() { if (S.listening) S.listening.abort(); if (!S.reading) return; S.reading = null; try { speechSynthesis.cancel(); } catch (e) {} }
+/* Güte einer Stimme nach Name und Kennung: 4 natürlich, 3 erweitert, 2 üblich, 1 stark verkleinert, 0 Kunststimme (auf dem iPhone Eddy, Flo und andere) */
+const ROBOT = /eloquence|^(eddy|flo|grandma|grandpa|großmutter|großvater|oma|opa|reed|rocko|sandy|shelley)(?![a-zäöüß])/i;
+const voiceRank = v => { const id = v.name + " " + v.voiceURI; return ROBOT.test(v.name) || ROBOT.test(v.voiceURI) ? 0 : /premium|natural|neural/i.test(id) ? 4 : /enhanced|erweitert/i.test(id) ? 3 : /super-compact/i.test(id) ? 1 : 2; };
+/* beste Stimme zuerst; bei gleicher Güte Hochdeutsch, dann die am Handy eingestellte */
+const bestVoice = L => [...L].sort((a, b) => voiceRank(b) - voiceRank(a) || /^de[-_]DE/i.test(b.lang) - /^de[-_]DE/i.test(a.lang) || !!b.default - !!a.default)[0];
 function readAloud(k) {
   if (S.reading) { stopReading(); S.halteScroll = true; return zeigeHaupt(); }
-  const voices = speechSynthesis.getVoices().filter(v => /^de/i.test(v.lang)), voice = voices.find(v => v.localService);
+  const voices = speechSynthesis.getVoices().filter(v => /^de/i.test(v.lang)), best = bestVoice(voices.filter(v => v.localService));
+  /* iPhone und iPad nennen nachgeladene Stimmen oft nicht. Ohne feste Stimme wählt das System selbst, auch dabei spricht nur das Gerät. */
+  const system = ios() && !(best && voiceRank(best) > 2), voice = system ? null : best;
   /* Nur Stimmen, die auf dem Handy selbst sprechen: Bei anderen ginge der Text an einen fremden Dienst */
-  if (voices.length && !voice || !voices.length && speechSynthesis.getVoices().length) return toast("Auf diesem Handy ist keine deutsche Stimme installiert. Du findest sie in den Einstellungen des Handys unter Sprachausgabe.", true);
-  if (!voice) return toast("Die Stimmen des Handys laden noch. Bitte gleich noch einmal tippen.");
-  const u = new SpeechSynthesisUtterance(READ[k]); u.lang = "de-DE"; u.voice = voice;
+  if (!system && (voices.length && !voice || !voices.length && speechSynthesis.getVoices().length)) return toast("Auf diesem Handy ist keine deutsche Stimme installiert. Du findest sie in den Einstellungen des Handys unter Sprachausgabe.", true);
+  if (!system && !voice) return toast("Die Stimmen des Handys laden noch. Bitte gleich noch einmal tippen.");
+  const u = new SpeechSynthesisUtterance(READ[k]); u.lang = "de-DE"; if (voice) u.voice = voice;
   u.onend = u.onerror = () => { if (S.reading !== k) return; S.reading = null; if (S.sp) { S.halteScroll = true; zeigeHaupt(); } };
   S.reading = k; speechSynthesis.cancel(); speechSynthesis.speak(u); S.halteScroll = true; zeigeHaupt();
 }

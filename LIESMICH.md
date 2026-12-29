@@ -39,6 +39,14 @@ Im Aufstieg und im Projektweg läufst du jetzt mit der Pfeiltaste nach oben vorw
 - **Fernrohr auch im Aufstieg:** Auf dem Gipfel siehst du die Ziele der fünf Projekte, an denen du zuletzt gearbeitet hast, jedes als eigene Insel, dazu die nächsten Meilensteine und Arbeitspakete.
 - **Fernrohr ohne Ziel:** Im Projektweg öffnet es sich auch dann von selbst, wenn noch kein Ziel notiert ist, und sagt dir, wo du es einträgst.
 
+## Neu in 2.33.1
+
+Die Handy-App wählt zum Vorlesen von selbst die beste Stimme, die auf deinem Handy verfügbar ist.
+
+- **Vorlesen in der Handy-App:** Bisher nahm die App die erste deutsche Stimme, auch wenn das eine einfache war. Jetzt nimmt sie die beste, auf dem iPhone überlässt sie die Wahl dem System. Gesprochen wird weiterhin nur auf dem Handy.
+- **Bessere Stimme laden:** Unter Einstellungen › Handy und im Handbuch steht, wie du auf iPhone und Android eine natürlichere Stimme lädst.
+- **Webspace neu hochladen:** Die neue Stimmenwahl wirkt erst, wenn du unter Einstellungen › Handy das Webspace-Paket neu erstellst und hochlädst. Die Kopplung bleibt.
+
 ## Neu in 2.33.0
 
 Die Zeitreise zeigt jetzt den ganzen Weg, und nichts stockt mehr, wenn ein Schild erscheint.
