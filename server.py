@@ -262,7 +262,7 @@ def state_update(fn):
         return st
 
 
-KANBAN_COLS = [{"id": "backlog", "name": "Backlog", "role": "", "wip": 0}, {"id": "woche", "name": "Diese Woche", "role": "", "wip": 0},
+KANBAN_COLS = [{"id": "backlog", "name": "Backlog", "role": "", "wip": 0}, {"id": "woche", "name": "Diese Woche", "role": "", "wip": 0}, {"id": "next_week", "name": "Nächste Woche", "role": "", "wip": 0},
                {"id": "arbeit", "name": "In Arbeit", "role": "arbeit", "wip": 3}, {"id": "wartet", "name": "Wartet auf", "role": "wartet", "wip": 0}]
 KANBAN_ROLES = ("", "arbeit", "wartet")
 
@@ -280,7 +280,10 @@ def _kb_col(x):
 def kanban_get():
     """Spalten des Boards (im Datenordner). Welche Aufgabe wo steht, rechnet tasks.column, die Kennzahlen tasks.board_numbers."""
     k = state_get().get("kanban") or {}
-    cols = [_kb_col(x) for x in (k.get("cols") or []) if isinstance(x, dict) and x.get("id") and x.get("name")] or [dict(x) for x in KANBAN_COLS]
+    kept = [x for x in (k.get("cols") or []) if isinstance(x, dict) and x.get("id") and x.get("name")]
+    cols, ids = [_kb_col(x) for x in kept if not x.get("off")] or [dict(x) for x in KANBAN_COLS], [x["id"] for x in kept]
+    if "woche" in ids and "next_week" not in ids and len(cols) < 12:        # Boards aus der Zeit vor „Nächste Woche“. Wer die Spalte entfernt, behält sie als „off“.
+        cols.insert([x["id"] for x in cols].index("woche") + 1, dict(next(x for x in KANBAN_COLS if x["id"] == "next_week")))
     out, vault = {"cols": cols, "week": 0, "before": 0, "days": None}, Path(load_cfg().get("vault_path") or "")
     if workplace.kern_on(vault):
         out.update(workplace.kern_read(vault, lambda k: tasks.board_numbers(k, dt.date.today())))
@@ -299,6 +302,8 @@ def kanban_set(cfg, req):
                 cols.append(_kb_col({"id": cid, "name": nm, "role": (x or {}).get("role"), "wip": (x or {}).get("wip")}))
         if not cols:
             raise c.Conflict("Mindestens eine Spalte nötig")
+        if "next_week" not in seen:
+            cols.append({"id": "next_week", "name": "Nächste Woche", "off": True})
         state_update(lambda st: st.__setitem__("kanban", {"cols": cols}))
     out, moves = {}, [m for m in (req.get("move") or [])[:500] if isinstance(m, dict)]
     if moves:
@@ -795,7 +800,7 @@ def build_ui():
             if t["zusage"] and not t["done"] and not re.search(r"(?<!\S)#archiv\b", t["raw"]):
                 who = ", ".join(t["does"] or t["gets"]) if "does" in t else name(t["person"])
                 zus.append({"id": t["id"], "tid": t.get("tid"), "person": who or "", "text": t["text"], "since": t.get("since"), "mine": t["mine"], "src": t["path"], "path": t["path"], "line": t["line"], "raw": t["raw"],
-                            "due": t["due"], "due_raw": t["due"], "project": name(t["projekt"]), "kunde": name(t["org"]) or cinst.get((who or "").lower())})
+                            "due": t["due"], "due_raw": t["due"], "sched": t.get("sched") or "", "project": name(t["projekt"]), "kunde": name(t["org"]) or cinst.get((who or "").lower())})
     for z in zus:
         z.update(task_split.view(z["text"]))
     tf = lambda t: {k: t.get(k) for k in ("id", "text", "path", "line", "raw", "project", "col", "sched", "due", "source")} | \
@@ -850,6 +855,7 @@ def build_ui():
     data = {
         "version": VERSION, "today": today.isoformat(), "generated": now.isoformat(timespec="seconds"),
         "vault_name": cfg["vault_name"], "vault_path": cfg["vault_path"], "calendar": d["calendar"],
+        "periods": tasks.periods(today), "plan_days": {k: v.isoformat() for k, v in tasks_note.plan_days(today).items() if v},
         "days": [x.isoformat() for x in wd], "planev": plan_days(Path(cfg["vault_path"])), "weekev": weekev, "allday": allday, "calev": calev, "calad": calad, "cap": cap,
         "todays": todays, "belegt": belegt, "upcoming": upcoming, "upcoming_p": upcoming_p,
         "kunden": kunden, "newsK": [nf(n) for n in items if n["level"] == "kunde"][:40],
@@ -3178,8 +3184,8 @@ def ampel():
                 yellow.append({"text": "In %s: %s%s" % (("%d Min" % mins) if mins < 60 else ("%d:%02d h" % (mins // 60, mins % 60)), e["title"][:60],
                                                          "" if e["prep"] else ", Vorbereitung folgt"), "action": "event:" + e["key"], "label": "Spickzettel"})
         zs = [z for z in data["zusall"] if z["mine"]]
-        due_today = [z for z in zs if z["due"] == today.isoformat()]
-        over = [z for z in zs if z["due"] and z["due"] < today.isoformat()]
+        due_today = [z for z in zs if tasks.due_now(z, today.isoformat())]
+        over = [z for z in zs if tasks.late(z, today.isoformat())]
         for z in due_today[:2]:
             yellow.append({"text": "Heute fällig: %s (an %s)" % (z["text"][:70], z["person"]), "action": "task:" + z["id"], "label": "Öffnen"})
         if over:
@@ -3268,7 +3274,7 @@ def float_data():
                        "prep_plan": next(({"have": p["have_h"], "need": p["need_h"], "status": p["status"]} for p in (data.get("prepplan") or [])
                                           if p["key"] == main["key"]), None)}
     out["rest"] = [{"start": e["start"], "title": e["title"][:60], "kind": e["kind"]} for e in evs if not main or e["key"] != main["key"]][:3]
-    zs = [z for z in data["zusall"] if z["mine"] and z["due"] and z["due"] <= dt.date.today().isoformat()]
+    zs = [z for z in data["zusall"] if z["mine"] and (tasks.late(z, dt.date.today().isoformat()) or tasks.due_now(z, dt.date.today().isoformat()))]
     zs.sort(key=lambda z: z["due"], reverse=True)
     if zs:
         out["due"] = {"text": zs[0]["text"][:90], "person": zs[0]["person"], "id": zs[0]["id"], "today": zs[0]["due"] == dt.date.today().isoformat(),
@@ -3283,8 +3289,8 @@ def meldung_text(art, data, now):
     today = now.date().isoformat()
     if art == "zusagen":
         zs = [z for z in data["zusall"] if z["mine"]]
-        dt_ = [z for z in zs if z["due"] == today]
-        ov = [z for z in zs if z["due"] and z["due"] < today]
+        dt_ = [z for z in zs if tasks.due_now(z, today)]
+        ov = [z for z in zs if tasks.late(z, today)]
         if dt_ or ov:
             return ("Zusagen: %d heute fällig, %d überfällig" % (len(dt_), len(ov)),
                     "\n".join("· %s (an %s)" % (z["text"][:70], z["person"]) for z in (dt_ + ov)[:3]))

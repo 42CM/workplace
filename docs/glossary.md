@@ -120,6 +120,7 @@ The rule covers names only. Interface texts are still needed in German and Engli
 | storage rule | „Speicherregel“ | every value in one field, every file in one place, see [storage.md](storage.md) |
 | `strands.py`, `strand` | strand (UI: „Strang“) | a thread within a project with role, status, packages and tasks |
 | `facts_now`, kind `frame` of a `log_entry` | what applies now (UI: „Was jetzt gilt“, „Rahmen“) | decisions, terms and open questions of the log without an end date |
+| `periods`, `taskDay`, `taskLate` | period (UI: „Diese Woche“, „Nächste Woche“ …), day a task is worked on, overdue | the planned day comes first, then the due date; limits only in `tasks.periods` |
 | `board.py`, `web/project-board.js` | board (UI: „Board“) | packages or tasks as cards in columns |
 | `consistency.py` | consistency check (UI: „Prüfung“) | finds references, sums and statuses that do not match, and repairs them after a click |
 | `project_metrics.py` | figures of a project | progress and planned progress from the work packages |

@@ -197,7 +197,7 @@ Titel, Zeit und Ort eines Termins aus dem Kalender gibt der Kalender vor. work/p
 
 | Angabe | Quelle | Bedeutung |
 |---|---|---|
-| Stand einer Aufgabe | `aufgabe.status` | offen, in Arbeit, wartet, erledigt, freigegeben oder entfallen. Die Spalte „Diese Woche“ wird aus Frist und geplantem Tag gerechnet |
+| Stand einer Aufgabe | `aufgabe.status` | offen, in Arbeit, wartet, erledigt, freigegeben oder entfallen. Die Spalten „Diese Woche“ und „Nächste Woche“ und die Zeiträume im Board werden aus geplantem Tag und Frist gerechnet (`tasks.periods`) |
 | Personen einer Aufgabe | `task_person.role` | `does` macht es, `gets` bekommt es, `about` ist im Text genannt. Ohne `does` macht es der Nutzer selbst |
 | Maßnahme aus dem Logbuch | `aufgabe.log_id` | Frist und Text stehen in der Aufgabe, das Logbuch zeigt sie an |
 | Projekte eines Termins | `meeting_project` | eines mit `main`, weitere ohne |

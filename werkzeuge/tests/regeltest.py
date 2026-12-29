@@ -53,6 +53,8 @@ import unterwegs  # noqa: E402
 import vorlagen  # noqa: E402
 import vorschlag  # noqa: E402
 import task_match  # noqa: E402
+import tasks  # noqa: E402
+import tasks_note  # noqa: E402
 import workplace  # noqa: E402
 
 server.ui_refresh_soon = lambda: None          # no page is built in the background, it would load a configuration in the middle of a test
@@ -3543,6 +3545,54 @@ class TaskMatch(Basis):
         self.task("Bericht senden", projekt_id=self.p["Leitbild"])
         self.task("Bericht senden", projekt_id=self.p["Datenplattform"])
         self.assertEqual(self.view()["same"], [])
+
+
+class Periods(unittest.TestCase):
+    """Board, „Heute“ und Handy ordnen eine Aufgabe nach demselben Tag und denselben Grenzen."""
+    COLS = [dict(x) for x in server.KANBAN_COLS]
+
+    def test_every_day_belongs_to_one_period(self):
+        for start in ("2026-12-29", "2027-01-02", "2027-01-03", "2027-01-28", "2026-12-10", "2028-02-28"):
+            today = dt.date.fromisoformat(start)
+            P = tasks.periods(today)
+            self.assertEqual([p["id"] for p in P], ["week", "next", "month", "year"])
+            day = today
+            for p in P:
+                self.assertEqual(p["from"], (day + dt.timedelta(days=1)).isoformat(), (start, p))
+                self.assertLessEqual(p["from"], p["to"], (start, p))
+                day = dt.date.fromisoformat(p["to"])
+        self.assertEqual([p["to"] for p in tasks.periods(dt.date(2026, 12, 29))], ["2027-01-03", "2027-01-10", "2027-01-31", "2027-12-31"])
+
+    def test_planned_day_comes_before_due_date(self):
+        today, base = dt.date(2026, 12, 29), {"status": "offen", "spalte": "", "geplant": "", "frist": "2026-12-28"}
+        self.assertEqual(tasks.column(base, self.COLS, today), "woche")
+        moved = dict(base, geplant=tasks_note.plan_days(today)["next"].isoformat())
+        self.assertEqual((moved["geplant"], tasks.column(moved, self.COLS, today)), ("2027-01-08", "next_week"))
+        self.assertEqual(tasks.column(moved, [x for x in self.COLS if x["id"] != "next_week"], today), "backlog")
+        for col in ("woche", "next_week"):              # hineingezogen steht die Karte auch dort, die Frist bleibt
+            out = tasks.to_column(base if col == "next_week" else moved, col, self.COLS, today)
+            self.assertNotIn("frist", out)
+            self.assertEqual(tasks.column(dict(base, **out), self.COLS, today), col)
+
+    def test_overdue_means_the_same_everywhere(self):
+        import mobil
+        now, z = dt.datetime(2026, 12, 29, 9), {"mine": True, "text": "Entwurf schicken", "person": "Alex Beispiel", "due": "2026-12-20", "id": "A-1"}
+        for sched, late in (("", True), ("2026-12-28", True), ("2026-12-29", False), ("2027-01-08", False)):
+            data = {"zusall": [dict(z, sched=sched)]}
+            self.assertEqual(tasks.late(data["zusall"][0], "2026-12-29"), late, sched)
+            self.assertEqual(bool(server.meldung_text("zusagen", data, now)), late, sched)
+            self.assertEqual("seit 20.12." in mobil.status_md(data, None, [], [], now), late, sched)
+        self.assertFalse(tasks.due_now(dict(z, due="2026-12-29", sched="2027-01-08"), "2026-12-29"))
+
+    def test_next_week_joins_an_older_board_and_stays_removed(self):
+        st = {"kanban": {"cols": [{"id": "backlog", "name": "Backlog"}, {"id": "woche", "name": "Woche"}, {"id": "eigene", "name": "Eigene"}]}}
+        with mock.patch.object(server, "state_get", lambda: st), mock.patch.object(server, "state_update", lambda f: f(st)), mock.patch.object(server.workplace, "kern_on", lambda v: False), mock.patch.object(server, "load_cfg", lambda: {}):
+            ids = lambda: [x["id"] for x in server.kanban_get()["cols"]]
+            self.assertEqual(ids(), ["backlog", "woche", "next_week", "eigene"])
+            server.kanban_set({}, {"cols": [x for x in server.kanban_get()["cols"] if x["id"] != "next_week"]})
+            self.assertEqual(ids(), ["backlog", "woche", "eigene"])
+            server.kanban_set({}, {"cols": server.kanban_get()["cols"] + [{"id": "next_week", "name": "Nächste Woche"}]})
+            self.assertEqual(ids(), ["backlog", "woche", "eigene", "next_week"])
 
 
 class TaskPeople(Basis):

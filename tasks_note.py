@@ -242,7 +242,7 @@ def read(vault, cfg, k, rows=None, columns=None, quiet=QUIET, own=None):
         col = (columns or {}).get(t["path"] + "|" + t["text"])
         if len(v["text"]) < 2:
             v["text"] = t["text"][:500] + " …"
-        tid = tasks.save(k, dict(v, pfad=t["path"], projekt_id=places.project(t), people=folk, spalte=col if col not in (None, "backlog", "woche", "arbeit", "wartet", "hold") else ""), say="Aufgabe aus einer Notiz übernommen: " + v["text"])
+        tid = tasks.save(k, dict(v, pfad=t["path"], projekt_id=places.project(t), people=folk, spalte=col if col not in (None, "arbeit", "wartet", "hold") + tasks.COMPUTED else ""), say="Aufgabe aus einer Notiz übernommen: " + v["text"])
         nr = tasks.number(tid)
         db[nr] = dict(tasks.snapshot(k, nr))
         at[nr] = [t]
@@ -332,12 +332,11 @@ def card(t, today):
     sched, due = t["geplant"] or None, t["frist"] or None
     hint = None if sched or due else c.date_hint(t["text"], today)
     stale = bool(hint and hint < today - dt.timedelta(days=1))
-    end = c.plan_week_end(today)
     ref = sched or due
     if t["status"] == "wartet":
         col = "hold"
     elif ref:
-        col = "today" if ref <= today.isoformat() else "week" if ref <= end.isoformat() else "next" if ref <= (end + dt.timedelta(days=7)).isoformat() else "later"
+        col = {"month": "later", "year": "later"}.get(tasks.period(ref, today), tasks.period(ref, today))
     else:
         col = "cleanup" if stale else "inbox"
     m = re.search(r"(\d{4})-(\d{2})-(\d{2})\.md$", t["pfad"]) if t["pfad"].startswith(c.PATHS["daily"] + "/") else None
@@ -354,6 +353,12 @@ def cards(k, today, closed=False):
 
 
 # ------------------------------------------------------------------ actions
+def plan_days(today):
+    """The day each button „Verschieben nach“ plans."""
+    end = c.plan_week_end(today)
+    return {"today": today, "tomorrow": today + dt.timedelta(days={4: 3, 5: 2}.get(today.weekday(), 1)), "week": max(end - dt.timedelta(days=2), today), "next": end + dt.timedelta(days=5), "later": end + dt.timedelta(days=12), "inbox": None}
+
+
 def target(task, to, today, due=False):
     """What a button does to a task (done, today, week …), as data for tasks.save()."""
     if to == "done":
@@ -362,12 +367,11 @@ def target(task, to, today, due=False):
         return {"status": "entfallen"}
     if to == "hold":
         return {"status": "wartet", "geplant": "", "spalte": ""}
-    end = c.plan_week_end(today)
     if due and to in ("tomorrow", "week", "plus7"):
         friday = today + dt.timedelta(days=(4 - today.weekday()) % 7 or 7)
         day = c.next_workday(today) if to == "tomorrow" else friday if to == "week" else today + dt.timedelta(days=7)
         return {"frist": day.isoformat(), "geplant": ""}
-    days = {"today": today, "tomorrow": today + dt.timedelta(days={4: 3, 5: 2}.get(today.weekday(), 1)), "week": max(end - dt.timedelta(days=2), today), "next": end + dt.timedelta(days=5), "later": end + dt.timedelta(days=12), "inbox": None}
+    days = plan_days(today)
     if to not in days:
         raise c.Conflict("Unbekanntes Ziel")
     out = {"geplant": days[to].isoformat() if days[to] else ""}
