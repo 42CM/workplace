@@ -4792,7 +4792,7 @@ def stamm_einordnen(cfg, res, payload):
     n_neu, leer, am = 0, 0, dt.date.today().isoformat()
 
     def org_heisst(w):         # die Schreibweise aus der Datenbank, wenn es die Organisation schon gibt
-        t = workplace.kern_read(vault, lambda k: (k.find(w, "organisation")[1] or {}).get("name"))
+        t = workplace.kern_read(vault, lambda k: (k.find(w, "organisation")[1] or {}).get("name") or next(iter(k.like_org(w)), None))
         return t or next((o for o in orgs if vorschlag._norm(o) == vorschlag._norm(w)), w)
     fertig = []
     for rid, (typ, x, alias) in jetzt.items():
@@ -4802,7 +4802,9 @@ def stamm_einordnen(cfg, res, payload):
                 continue
             w = vorschlag.wert_ok(typ, feld, a["wert"], (res[rid].get("name") or {}).get("wert") or x["name"])
             if w and feld == "organisation":
-                w = org_heisst(w)
+                found, w = w, org_heisst(w)
+                if K.fold(found) != K.fold(w):
+                    a = dict(a, hinweis=" · ".join(x for x in (a["hinweis"], "Name auf der Internetseite: " + found) if x))
             alt = x["name"] if feld == "name" else str(x["stand"].get(feld) or "").strip()
             if not w:
                 continue
@@ -4833,7 +4835,13 @@ def angaben_setzen(k, typ, rid, d, text, neu_ok=()):
         raise K.KernFehler("Diesen Eintrag gibt es nicht mehr.")
     d, info = dict(d), []
     on = str(d.get("organisation") or "").strip()
-    if typ == "person" and on and not k.find(on, "organisation")[1]:
+    like = k.like_org(on) if typ == "person" and on else []
+    if len(like) == 1 and on in neu_ok:             # der Vorschlag nennt eine vorhandene Organisation anders: keine zweite anlegen
+        info.append("„%s“ ist vermutlich %s, dort zugeordnet" % (on, like[0]))
+        d["organisation"] = like[0]
+    elif typ == "person" and on and not k.find(on, "organisation")[1]:
+        if like:
+            raise K.KernFehler("„%s“ gibt es nicht. Gemeint ist vielleicht „%s“." % (on, "“ oder „".join(like[:3])))
         if on not in neu_ok:
             nah = difflib.get_close_matches(vorschlag._norm(on), [vorschlag._norm(o["name"]) for o in k.rows("organisation")], 1, .82)
             if nah:
@@ -4914,8 +4922,13 @@ def luecken(cfg):
         on = {o["id"]: o["name"] for o in O}
         zeig = lambda p: {"id": p["id"], "name": p["name"], "organisation": on.get(p["organisation_id"], ""), "funktion": p["funktion"], "email": p["email"]}
         D = [{"weg": zeig(a), "bleibt": zeig(b)} for a, b in k.doppelte() if tuple(sorted((a["id"], b["id"]))) not in weg]
-        return P, O, J, D
-    P, O, J, D = workplace.kern_read(vault, rd)
+        count = lambda sql, o: k.db.execute(sql, (o["id"],)).fetchone()[0]
+        show = lambda o: {"id": o["id"], "name": o["name"], "art": o["art"], "ort": o["ort"], "kurz": o["kurz"],
+                          "projects": count("SELECT count(*) FROM projekt WHERE kunde_id = ? AND geloescht IS NULL", o),
+                          "people": count("SELECT count(*) FROM zugehoerig z JOIN person p ON p.id = z.person_id WHERE z.organisation_id = ? AND z.ends_on IS NULL AND p.geloescht IS NULL", o)}
+        DO = [{"drop": show(a), "keep": show(b), "why": why} for a, b, why in k.duplicate_orgs() if tuple(sorted((a["id"], b["id"]))) not in weg]
+        return P, O, J, D, DO
+    P, O, J, D, DO = workplace.kern_read(vault, rd)
     ix = {x["id"]: ("person", x) for x in P}
     ix.update({x["id"]: ("organisation", x) for x in O})
     pn = {x["name"]: x["id"] for x in P}
@@ -4957,7 +4970,7 @@ def luecken(cfg):
     for x in P + O:
         x["vs"], x["geprueft"] = vs.get(x["id"], []), T.get(x["id"])
         x.pop("notiz", None)
-    return {"person": P, "organisation": O, "projekt": J, "doppelt": D, "ki": stamm_plan(cfg)}
+    return {"person": P, "organisation": O, "projekt": J, "doppelt": D, "duplicate_orgs": DO, "ki": stamm_plan(cfg)}
 
 
 def luecken_save(cfg, req):
@@ -5053,6 +5066,27 @@ def person_merge(cfg, weg, bleibt):
     db_tidy(vault)
     _an_stale()
     log_protocol("Workplace: Kontakte zusammengeführt")
+    ui_refresh_soon()
+    return r
+
+
+def org_merge(cfg, one, other, name):
+    """Merge two entries of the same organisation. name: which of the two names holds from now on."""
+    vault = Path(cfg["vault_path"])
+    if not workplace.kern_on(vault):
+        raise c.Conflict("Zusammenführen geht nur mit Datenbank (Einstellungen › Datenbank)")
+    names = workplace.kern_read(vault, lambda k: [(k.find(x, "organisation")[1] or {}).get("name") or x for x in (one, other)])
+    base = vault / c.PATHS["projects"]
+
+    def act(k):
+        rid = k.merge_orgs(one, other, name)
+        return {"ok": True, "id": rid, "name": k.get("organisation", rid)["name"], "nr": k.db.execute("SELECT max(nr) FROM protokoll").fetchone()[0]}
+    r = workplace.kern_write(vault, cfg, act, "Zusammengeführt: %s" % " und ".join(names))
+    used = workplace.kunde_dir(vault, r["name"])           # templates are read from one folder only
+    r["templates_left"] = next((d for d in dict.fromkeys(workplace.clean_name(n) for n in names) if d != used and (base / d / "Vorlagen").is_dir() and any((base / d / "Vorlagen").iterdir())), "")
+    db_tidy(vault)
+    _an_stale()
+    log_protocol("Workplace: Organisationen zusammengeführt")
     ui_refresh_soon()
     return r
 
@@ -10344,9 +10378,13 @@ class Handler(c.Handler):
             cfg = load_cfg()
             vault = Path(cfg["vault_path"])
             today = dt.date.today()
-            if entries.new_names(path, req) and workplace.kern_on(vault):       # nobody is created twice, whatever button it came from
-                workplace.kern_read(vault, lambda k: entries.check_names(k, path, req))
             ok = lambda extra=None: self.send(200, json.dumps(dict({"ok": True}, **(extra or {})), ensure_ascii=False))
+            if (entries.new_names(path, req) or entries.new_orgs(path, req)) and workplace.kern_on(vault):       # nobody is created twice, whatever button it came from
+                workplace.kern_read(vault, lambda k: entries.check_names(k, path, req))
+                known = workplace.kern_write(vault, cfg, lambda k: entries.known_org(k, path, req)) if req.get("same_as") and entries.new_orgs(path, req) else None
+                if known:
+                    ui_refresh_soon()
+                    return ok(known)
             if path == "/api/v2/talk/view":
                 return ok(talk_view(cfg, req))
             if path.startswith("/api/v2/talk/"):
@@ -10558,7 +10596,9 @@ class Handler(c.Handler):
                 return ok(luecken_save(cfg, req))
             if path == "/api/v3/person/merge":
                 return ok(person_merge(cfg, str(req.get("weg") or ""), str(req.get("bleibt") or "")))
-            if path == "/api/v3/person/anders":      # „Sind verschiedene Personen“: nicht wieder vorschlagen
+            if path == "/api/v3/organisation/merge":
+                return ok(org_merge(cfg, str(req.get("a") or ""), str(req.get("b") or ""), str(req.get("name") or "")))
+            if path == "/api/v3/person/anders":      # „Sind verschiedene Personen“ oder Organisationen: nicht wieder vorschlagen
                 paar = sorted(str(x)[:40] for x in (req.get("a"), req.get("b")) if x)
                 if len(paar) != 2:
                     raise c.Conflict("Ungültige Angabe")

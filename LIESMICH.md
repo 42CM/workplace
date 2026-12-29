@@ -41,6 +41,16 @@ Verschobene Aufgaben stehen im Board jetzt dort, wo du sie hingelegt hast, und d
 - **Überfällig heißt überall dasselbe:** Eine Aufgabe mit verstrichener Frist, die du auf einen späteren Tag gelegt hast, zählt nicht mehr als überfällig. Das gilt auch für Zusagen, Erinnerungen, die Kundenampel und das Handy. Die Frist selbst bleibt stehen und ist rot.
 - **Aufgabe ändern:** Frist und „Geplant für“ stehen nebeneinander, mit einer kurzen Erklärung.
 
+## Neu in 2.27.0
+
+work/place erkennt, wenn dieselbe Organisation zweimal unter Kunden steht, und führt beide Einträge zusammen.
+
+- **Vielleicht dieselbe Organisation:** Unter Kontakte › Zu ergänzen stehen Paare mit sehr ähnlichem Namen oder gleichem Kürzel. „Zusammenführen …“ holt Projekte, Personen, Aufträge, Logo und Notiz in einen Eintrag.
+- **Du wählst den gültigen Namen:** Das hilft auch, wenn sich eine Organisation umbenannt hat. Der andere Name bleibt unter „Auch bekannt als“ stehen.
+- **Löschen auf der Kundenseite:** Neben „Dokument erstellen“ steht jetzt das Papierkorb-Symbol. Hängen noch Projekte oder Personen am Kunden, bietet work/place das Zusammenführen an.
+- **Nachfrage vor dem Anlegen:** Gibt es eine Organisation schon unter ähnlichem Namen, fragt work/place vorher nach. Auch Vorschläge der KI legen keinen zweiten Eintrag mehr an.
+- **Nichts geht verloren:** Zusammenführen und Löschen nimmst du mit „Rückgängig“ zurück.
+
 ## Neu in 2.26.0
 
 Logos von Kunden und Organisationen holt work/place jetzt auf Wunsch von deren Website.

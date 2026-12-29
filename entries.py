@@ -6,10 +6,11 @@ import project_plan
 
 
 class SimilarNames(c.Conflict):
-    """The request would create somebody whose name is close to a known one. names: [{"name": typed, "like": [known names]}]"""
+    """The request would create a person or an organisation whose name is close to a known one.
+    names: [{"name": typed, "like": [known names]}], for an organisation with "typ": "organisation"."""
 
     def __init__(self, names):
-        super().__init__("Gibt es diese Person schon? " + "; ".join("%s: %s" % (x["name"], ", ".join(x["like"])) for x in names))
+        super().__init__("Gibt es diese %s schon? " % ("Organisation" if names[0].get("typ") else "Person") + "; ".join("%s: %s" % (x["name"], ", ".join(x["like"])) for x in names))
         self.names = names
 
 
@@ -28,6 +29,18 @@ def new_names(path, req):
     return list(dict.fromkeys(K.clean(n, 120) for n in out if isinstance(n, str) and n.strip()))
 
 
+def new_orgs(path, req):
+    """Names of the organisations a request may create, the one list of ways like new_names."""
+    d, name = req.get("data") if isinstance(req.get("data"), dict) else {}, None
+    if path == "/api/v3/org/save" and req.get("create") or path == "/api/v2/wp/act" and req.get("op") == "kunde_new":
+        name = req.get("name")
+    elif path == "/api/v3/kern/do" and req.get("op") == "save" and req.get("typ") == "organisation" and not req.get("id"):
+        name = d.get("name")
+    elif path == "/api/v3/person/save" and req.get("create") and req.get("side"):        # save_person creates it with its side
+        name = req.get("organisation")
+    return [K.clean(name, 160)] if isinstance(name, str) and name.strip() else []
+
+
 def similar(k, names, sure=()):
     """Who of these is new and nearly called like somebody known? sure: names the user confirmed as somebody else."""
     sure, people, out = {K.fold(str(n)) for n in sure}, None, []
@@ -42,9 +55,34 @@ def similar(k, names, sure=()):
 
 
 def check_names(k, path, req):
-    found = similar(k, new_names(path, req), req.get("names_ok") if isinstance(req.get("names_ok"), list) else ())
+    ok = req.get("names_ok") if isinstance(req.get("names_ok"), list) else ()
+    found = similar(k, new_names(path, req), ok)
+    for n in new_orgs(path, req):
+        like = [] if K.fold(n) in {K.fold(str(x)) for x in ok} else k.like_org(n)
+        if like:
+            found.append({"name": n, "like": like[:4], "typ": "organisation"})
     if found:
         raise SimilarNames(found)
+
+
+# ---------------------------------------------------------------- organisation
+def known_org(k, path, req):
+    """The answer to "is it this one?" was yes: the known organisation is meant, only its empty fields are filled. None if that was not asked."""
+    same = req.get("same_as") if isinstance(req.get("same_as"), dict) else {}
+    if path == "/api/v3/person/save":
+        return None
+    name = next((n for n in new_orgs(path, req) if n in same.values()), None)
+    hit = name and k.find(name, "organisation")[1]
+    if not hit:
+        return None
+    d = next((req[x] for x in ("data", "fields") if isinstance(req.get(x), dict)), req)
+    add = {f: d[f] for f in K.ORG_FILL if str(d.get(f) or "").strip() and not str(hit[f] or "").strip()}
+    art = d.get("art") or ("kunde" if req.get("op") == "kunde_new" else "")
+    if hit["art"] == "kontakt" and art not in ("", "kontakt"):
+        add["art"] = art
+    if add:
+        k.save("organisation", add, hit["id"])
+    return {"ok": True, "id": hit["id"], "name": hit["name"], "kunde": hit["name"], "created": False}
 
 
 # ---------------------------------------------------------------- person
