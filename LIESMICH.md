@@ -31,6 +31,15 @@ Eng begrenzt und mit Sicherungskopie: Aufgaben abhaken, verschieben oder ins Arc
 
 work/place ist kostenlos und wird ohne Gewähr bereitgestellt. Es gibt keinen Support. Die Nutzung geschieht auf eigene Verantwortung. Soweit gesetzlich zulässig, haftet der Herausgeber nicht für Schäden oder Datenverluste. Bitte sichere deine Daten selbst. Mehr unter „Rechtliche Hinweise“. Lizenz: EUPL-1.2 (Datei LICENSE). Die ausführliche Version steht in der README und im Handbuch.
 
+## Neu in 2.33.0
+
+Die Zeitreise zeigt jetzt den ganzen Weg, und nichts stockt mehr, wenn ein Schild erscheint.
+
+- **Aufstieg mit ganzem Weg:** Die Zeitreise auf Heute führt wie der Projektweg erst durch die Landschaft und dann auf den Gipfel, über alle Projekte.
+- **Ohne Stocken:** Zeitreise und Projektweg laufen gleichmäßig weiter, auch an den Schildern. Alle Bilder werden vor dem Start vorbereitet, und ein Schild hält den Lauf nur noch an, wenn du die Maus darauf bewegst.
+- **Start am Anfang:** Jede Ansicht beginnt am Anfang des Zeitraums, nicht bei heute.
+- **Tempo im Projektweg:** Auch dort stellst du jetzt ein, wie schnell der Weg läuft.
+
 ## Neu in 2.32.0
 
 Vorschläge zu Aufgaben und Projekten stehen jetzt auf einer eigenen Seite unter Board. Das kleine Fenster dafür entfällt.
