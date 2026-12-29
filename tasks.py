@@ -11,6 +11,7 @@ import re
 OPEN, CLOSED = ("offen", "in Arbeit", "wartet"), ("erledigt", "freigegeben")
 STATES = OPEN + CLOSED + ("entfallen",)
 ROLES = ("does", "gets", "about")
+COMPUTED = ("backlog", "woche", "next_week")          # columns of the board that follow from the dates and are never stored with a task
 ME = []                              # names of the user (setting "self_names", filled by cockpit.load_config). Who does a task alone waits for nobody.
 FIELDS = ("text", "status", "projekt_id", "package_id", "strand_id", "parent_nr", "log_id", "document_id", "frist", "geplant", "spalte", "board_position", "priority", "erledigt", "geloescht")
 QUIET = ("board_position", "document_id", "geaendert", "spalte")          # a change of these alone is no news
@@ -80,6 +81,36 @@ def week_end(day):
     return day + dt.timedelta(days=(4 - day.weekday()) % 7)
 
 
+def periods(today):
+    """The periods after today, each beginning where the one before ends: this week, next week, the rest of the month, the rest of the year.
+    Board, "Heute" and the cards read them from here. At the weekend "this week" is the coming one."""
+    day, out = today, []
+    for name in ("week", "next", "month", "year"):
+        first = day + dt.timedelta(days=1)
+        if name in ("week", "next"):
+            last = week_end(today) + dt.timedelta(days=2 if name == "week" else 9)
+        else:
+            last = dt.date(first.year + (name == "year" or first.month == 12), 1 if name == "year" else first.month % 12 + 1, 1) - dt.timedelta(days=1)
+        out.append({"id": name, "from": first.isoformat(), "to": last.isoformat()})
+        day = last
+    return out
+
+
+def period(day, today):
+    """Period of a day (ISO): "today" (also what is past), one of periods() or "later"."""
+    return "today" if day <= today.isoformat() else next((p["id"] for p in periods(today) if day <= p["to"]), "later")
+
+
+def late(t, today):
+    """Overdue: the due date has passed and no planned day from today on is set. The same rule as taskLate in the interface."""
+    return bool(t.get("due")) and t["due"] < today and (t.get("sched") or "") < today
+
+
+def due_now(t, today):
+    """The due date is today and the task was not moved to a later day."""
+    return t.get("due") == today and (t.get("sched") or "") <= today
+
+
 def column(task, cols, today):
     """Column of the board with all tasks. It follows from the state and the dates; only a column of one's own is kept in "spalte"."""
     ids = {c["id"]: c for c in cols}
@@ -91,8 +122,11 @@ def column(task, cols, today):
     if role and of_role(role):
         return of_role(role)
     day = task["geplant"] or task["frist"]
-    if day and day <= (week_end(today) + dt.timedelta(days=2)).isoformat() and "woche" in ids:
+    near = period(day, today) if day else ""
+    if near in ("today", "week") and "woche" in ids:
         return "woche"
+    if near == "next" and "next_week" in ids:
+        return "next_week"
     return "backlog" if "backlog" in ids else cols[0]["id"]
 
 
@@ -101,11 +135,13 @@ def to_column(task, col, cols, today):
     c = next((x for x in cols if x["id"] == col), None)
     if not c:
         return {}
-    out = {"status": {"arbeit": "in Arbeit", "wartet": "wartet"}.get(c.get("role"), "offen"), "spalte": "" if col in ("woche", "backlog") else col}
-    limit = (week_end(today) + dt.timedelta(days=2)).isoformat()
+    out = {"status": {"arbeit": "in Arbeit", "wartet": "wartet"}.get(c.get("role"), "offen"), "spalte": "" if col in COMPUTED else col}
     day = task["geplant"] or task["frist"]
-    if col == "woche" and not (day and day <= limit):
+    near = period(day, today) if day else ""
+    if col == "woche" and near not in ("today", "week"):
         out["geplant"] = week_end(today).isoformat()
+    elif col == "next_week" and near != "next":
+        out["geplant"] = (week_end(today) + dt.timedelta(days=7)).isoformat()
     elif col == "backlog" and task["geplant"]:
         out["geplant"] = ""                     # a due date stays: it is a fact, the planned day is a decision
     return out

@@ -31,6 +31,16 @@ Eng begrenzt und mit Sicherungskopie: Aufgaben abhaken, verschieben oder ins Arc
 
 work/place ist kostenlos und wird ohne Gewähr bereitgestellt. Es gibt keinen Support. Die Nutzung geschieht auf eigene Verantwortung. Soweit gesetzlich zulässig, haftet der Herausgeber nicht für Schäden oder Datenverluste. Bitte sichere deine Daten selbst. Mehr unter „Rechtliche Hinweise“. Lizenz: EUPL-1.2 (Datei LICENSE). Die ausführliche Version steht in der README und im Handbuch.
 
+## Neu in 2.29.0
+
+Verschobene Aufgaben stehen im Board jetzt dort, wo du sie hingelegt hast, und du siehst Frist und geplanten Tag nebeneinander.
+
+- **Spalte „Geplant für“:** Nach Datum, Nach Kunden und Nach Projekten zeigen neben der Frist den Tag, für den eine Aufgabe geplant ist. Liegt er nach der Frist, steht das dabei.
+- **Zeiträume in „Nach Datum“:** Heute, Diese Woche, Nächste Woche, der Rest des Monats und des Jahres stehen immer da, mit den Tagen am Abschnitt.
+- **Kanban-Spalte „Nächste Woche“:** Sie füllt sich von selbst. Wer sie nicht braucht, entfernt sie unter „Spalten einstellen“.
+- **Überfällig heißt überall dasselbe:** Eine Aufgabe mit verstrichener Frist, die du auf einen späteren Tag gelegt hast, zählt nicht mehr als überfällig. Das gilt auch für Zusagen, Erinnerungen, die Kundenampel und das Handy. Die Frist selbst bleibt stehen und ist rot.
+- **Aufgabe ändern:** Frist und „Geplant für“ stehen nebeneinander, mit einer kurzen Erklärung.
+
 ## Neu in 2.25.0
 
 Unter Kontakte › Zu ergänzen lässt sich jetzt jeder Eintrag abschließen, auch wenn Angaben fehlen.

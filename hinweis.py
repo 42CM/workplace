@@ -12,6 +12,8 @@ aktuellen Stand, und wenn der Anlass erledigt ist, kommt der nächste Hinweis (a
 import datetime as dt
 import hashlib
 
+import tasks
+
 V = 3        # Stand der Regeln; ändert er sich, wird der Hinweis des Tages neu berechnet (falls noch nicht beantwortet)
 FEHLER = []   # Regeln, die beim letzten Lauf mit einem Fehler abgebrochen sind (für das Protokoll)
 CLOUD = ("onedrive", "nextcloud", "dropbox", "icloud", "google drive", "owncloud")
@@ -62,7 +64,7 @@ def kandidaten(data, today, bk=None):
     try:
         for z in data.get("zusall") or []:
             due = _d(z.get("due"))
-            if not z.get("mine") or not due or (today - due).days < 7:
+            if not z.get("mine") or not due or (today - due).days < 7 or not tasks.late(z, today.isoformat()):
                 continue
             n = (today - due).days
             wer = z.get("person") or "jemandem"

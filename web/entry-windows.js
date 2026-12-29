@@ -29,9 +29,10 @@ const TASK_FIELDS = [["text", "text", true, ""], ["projekt", "verweis:projekt", 
 const PLAIN_FIELDS = {aufgabe: [TASK_FIELDS[0], TASK_FIELDS[5]], projekt: [["kunde", "verweis:organisation", true, ""], ["name", "text", true, ""]], organisation: [["name", "text", true, "z. B. Landkreis Beispiel"]]};
 const NEW_PROJECT = [["kunde", "verweis:organisation", true, "Name des Kunden"], ["name", "text", true, "z. B. Datenstrategie"], ["ziel", "text", false, "Woran merkst du, dass das Projekt gelungen ist?"]];
 /* These stand behind „Weitere Angaben“, which is open as soon as one of them is filled. A new entry has more of them. */
-const MORE_FIELDS = {aufgabe: ["bekommt", "betrifft", "geplant", "spalte", "strand"], termin: ["weitere_projekte", "mitbringen", "erwarten", "hinweise"], projekt: ["erkennung", "alias"], organisation: ["alias", "kundenstatus", "wiedervorlage"]};
+const MORE_FIELDS = {aufgabe: ["bekommt", "betrifft", "spalte", "strand"], termin: ["weitere_projekte", "mitbringen", "erwarten", "hinweise"], projekt: ["erkennung", "alias"], organisation: ["alias", "kundenstatus", "wiedervorlage"]};
 const MORE_NEW = {organisation: ["adresse", "telefon", "email", "website"]};
 const ENTRY_LABEL = {priority: "Priorität", strand: "Strang", spalte: "Spalte im Board", alias: "Auch bekannt als", region: "Bundesland", ziel: "Ziel (freiwillig)"}, ENTRY_HINT = {"organisation.name": "z. B. Landkreis Beispiel", "organisation.kurz": "z. B. LK Beispiel", "organisation.region": "z. B. Niedersachsen", "organisation.adresse": "Straße, PLZ Ort", "termin.titel": "z. B. Abstimmung Konzept", "termin.ort": "online, vor Ort …"};
+const DAY_HINT = {frist: "Bis dahin muss es fertig sein.", geplant: "An diesem Tag willst du daran arbeiten. Danach ordnen „Heute“ und Board."};
 const PRIORITY = [["", "Keine Priorität"], ["high", "Hoch"], ["medium", "Mittel"], ["low", "Gering"]], LONG_FIELDS = ["notiz", "adresse", "text", "mitbringen", "erwarten", "hinweise"], WIDE_FIELDS = ["alias", "erkennung", "weitere_projekte", "titel", "ort", "ziel"], CALENDAR_FIELDS = ["titel", "beginn", "ende", "ort"];
 const ENTRY_NEW = {aufgabe: "Neue Aufgabe", termin: "Neuer Termin", projekt: "Neues Projekt", organisation: "Neue Organisation"};
 const ENTRY_FOOT = {
@@ -49,7 +50,7 @@ function entryField([f, kind, req, hint]){ const {typ, D} = EW, row = D.row, isN
  if(f === "spalte") return `<label>${lab}<select id="${id}">${optHTML(D.spalten.map(x => [x.id, x.name]), v || D.spalten[0].id)}</select></label>`;
  if(f === "strand") return row && row.package ? `<div class="dbfest"><small>Arbeitspaket</small><span data-noi18n>${esc(row.package)}</span></div>` : `<label id="db_strand_row" hidden>${lab}<select id="${id}"></select></label>`;
  if(kind.startsWith("auswahl:")) return `<label>${lab}<select id="${id}">${optHTML((req ? [] : [["", ""]]).concat(kind.slice(8).split("|").map(o => [o, (D.art_labels || {})[o] || o])), v)}</select></label>`;
- if(kind === "datumzeit") return `<label>${lab}<input id="${id}" type="${v.length === 10 || typ === "aufgabe" || f === "wiedervorlage" ? "date" : "datetime-local"}" value="${esc(v.slice(0, 16))}"></label>`;
+ if(kind === "datumzeit") return `<label>${lab}<input id="${id}" type="${v.length === 10 || typ === "aufgabe" || f === "wiedervorlage" ? "date" : "datetime-local"}" value="${esc(v.slice(0, 16))}">${typ === "aufgabe" && !D.plain && DAY_HINT[f] && row ? `<small class="mute">${DAY_HINT[f]}</small>` : ""}</label>`;
  if(LONG_FIELDS.includes(f)) return `<label style="grid-column:span 2">${f === "adresse" ? lab : `<span class="micl">${lab} ${micBtn(id)}</span>`}<textarea id="${id}" rows="${f === "notiz" ? 4 : 2}" placeholder="${ph}">${esc(v)}</textarea></label>`;
  const ref = kind.startsWith("verweis") ? kind.split(":")[1] : "", guess = !v && row && row.vermutet ? fieldText(row.vermutet[f]) : "";
  if(kind === "verweisliste:person") return `<div class="lblf" style="grid-column:span 2"><label for="${id}-t">${lab}</label>${pwHTML(id, v, guess ? pwTeile(guess).map(n => ({name: n, grund: "vermutet"})) : [])}</div>`;

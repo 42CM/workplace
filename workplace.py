@@ -30,6 +30,7 @@ import neu
 import project_plan
 import project_status as ps
 import quellen
+import tasks
 import upgrade
 
 INST_FILE = lambda: c.PATHS["cockpit"] + "/Institutionen.md"
@@ -1956,7 +1957,7 @@ def signals(p, todos, secs, events, zus, pv, today, plan=None):
         if days <= 3:
             out.append({"k": "prep", "t": "Termin %s ohne Vorbereitung" % ("heute" if days == 0 else "morgen" if days == 1 else "in %d Tagen" % days),
                         "s": nxt["title"], "act": "prep", "arg": nxt["key"], "label": "Vorbereiten lassen"})
-    over = [t for t in todos if (t.get("due") or "9") < ti]
+    over = [t for t in todos if tasks.late(t, ti)]
     if over:
         out.append({"k": "due", "t": "%d %s mit Frist vorbei" % (len(over), "Aufgabe" if len(over) == 1 else "Aufgaben"),
                     "s": over[0]["text"][:90], "act": "", "arg": "", "label": ""})

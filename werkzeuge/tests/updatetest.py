@@ -192,7 +192,7 @@ def tasks_270(d, old, new):
         return "Abweichung steht in der Datenprüfung"
     if col == "person_id" and (not a or any((r["aufgabe_nr"], r["person_id"]) == (row["nr"], a) for r in new["task_person"].values())):
         return "Person einer Aufgabe mit ihrer Rolle"
-    if col == "spalte" and not b and (a in ("arbeit", "wartet", "hold", "woche", "heute", "backlog") or now.get("status") in T.CLOSED or role):
+    if col == "spalte" and not b and (a in ("arbeit", "wartet", "hold", "woche", "next_week", "heute", "backlog") or now.get("status") in T.CLOSED or role):
         return "Spalte folgt aus Stand und Datum"
     if col == "geplant" and not a and row.get("spalte") == "woche":
         return "„Diese Woche“ ist ein geplanter Tag"

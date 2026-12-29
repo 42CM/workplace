@@ -13,6 +13,8 @@ import re
 import time
 from pathlib import Path
 
+import tasks
+
 STATUS_NAME = "Workplace Status.md"
 EINGANG = "Eingang"
 DONE = "Übernommen"
@@ -90,8 +92,8 @@ def status_md(data, ampel, projects, pinned, now, log=(), jobs=()):
         L.append("")
 
     zs = [z for z in data.get("zusall") or [] if z.get("mine")]
-    over = sorted([z for z in zs if z.get("due") and z["due"] < today], key=lambda z: z["due"])
-    due_today = [z for z in zs if z.get("due") == today]
+    over = sorted([z for z in zs if tasks.late(z, today)], key=lambda z: z["due"])
+    due_today = [z for z in zs if tasks.due_now(z, today)]
     week_end = (now.date() + dt.timedelta(days=7)).isoformat()
     soon = sorted([z for z in zs if z.get("due") and today < z["due"] <= week_end], key=lambda z: z["due"])
     if over or due_today or soon:

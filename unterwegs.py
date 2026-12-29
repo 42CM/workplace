@@ -540,7 +540,7 @@ def spiegel(data, vorschlaege, ampel, log, jobs, now, vorname="", hint=None, kun
                         "projekt": "" if str(t.get("project") or "").startswith("Daily") else _kurz(t.get("project"), 40),
                         "ref": {"path": t["path"], "line": t["line"], "raw": t["raw"]}})
     week_end = (now.date() + dt.timedelta(days=7)).isoformat()
-    fr = [z for z in data.get("zusall") or [] if z.get("mine") and z.get("due") and z["due"] <= week_end and z.get("raw") and z["raw"] not in {a["ref"]["raw"] for a in auf}]
+    fr = [z for z in data.get("zusall") or [] if z.get("mine") and z.get("due") and (z.get("sched") or z["due"]) <= week_end and z.get("raw") and z["raw"] not in {a["ref"]["raw"] for a in auf}]
     fr.sort(key=lambda z: z["due"])
     fristen = [{"art": "zusage", "text": _kurz(z.get("text"), 120), "faellig": z["due"], "person": _kurz(z.get("person"), 40),
                 "ref": {"path": z["path"], "line": z["line"], "raw": z["raw"]}} for z in fr[:8]]
