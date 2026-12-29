@@ -27,9 +27,9 @@ def loose():
 def shut(rel):
     """True for a folder nothing is put into by hand: inbox, daily notes, the folders of work/place and hidden ones."""
     parts = _tidy(rel).split("/")
-    if not parts[0] or any(p.startswith((".", "_")) or p in HIDDEN for p in parts) or parts[0] in OWN:
-        return True
     under = lambda top: bool(top) and (_tidy(rel) + "/").startswith(top + "/")
+    if not parts[0] or any(p.startswith((".", "_")) or p in HIDDEN for p in parts) or parts[0] in OWN and not under(loose()):
+        return True
     return under(c.PATHS.get("inbox")) or under(c.PATHS.get("daily")) or under(c.PATHS.get("cockpit")) and not under(loose()) or _tidy(rel) == c.PATHS.get("projects")
 
 

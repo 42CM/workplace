@@ -77,7 +77,11 @@ The rule covers names only. Interface texts are still needed in German and Engli
 | `web/files-page.js`, `fpMount` | folders, history and preview (UI: „Dateien“, „Projekte › Dokumente“) | the one view for finding files, used wherever files of a folder are shown |
 | `frozen`, `written` in `filing.py` | files that stay as they are | an issued invoice, a sent offer, a file written from the database |
 | `web/folders.js`, `folMount` | folders of the vault as a tree (UI: „Alle Ordner“, „Anderer Ort …“) | the same tree for choosing, moving and browsing |
-| `web/document-order.js`, `docOrder`, `docOrderSet` | order for a document (UI: „Dokument erstellen“) | the one window for every document made by the AI |
+| `web/document-order.js`, `docOrder`, `docOrderSet`, `docMenu`, `wpOrder` | order for a document (UI: „Dokument erstellen“) | the one window for every document made by the AI, from the menu (`docMenu`) or for the open project (`wpOrder`) |
+| `web/entry-windows.js`, `entryWin`, `personWin`, `ENTRY` | window of an entry (UI: „Neue Aufgabe“, „Neuer Termin“, „Neue Person“ …) | one window each for person, task, appointment, organisation and project; `ENTRY` holds what differs per page |
+| `entries.py`, `similar`, `names_ok`, `same_as` | similar names (UI: „Gibt es diese Person schon?“) | asks before a person is created who is nearly called like somebody known |
+| `web/people-picker.js` | field for several people (UI: „Beteiligte“) | the same field with suggestions wherever people are chosen |
+| `web/parts.js`, `fileRow`, `fileMenu`, `FILE`, `uploadFiles`, `noteField`, `suggestBtns` | shared parts (UI: row of a file with ⋯, upload, „Notiz“, buttons of a suggestion) | drawn in one place for all pages; `FILE` holds what differs per page |
 | `web/templates.js`, `tplChoice`, `tplRowHTML` | choice of a template (UI: „Vorlage“) | the same choice wherever a document is ordered |
 | `web/meeting-prep.js`, `prep_info`, `prep_start` | meeting preparation (UI: „Termin vorbereiten“) | what is said about a meeting becomes a briefing, a document or both |
 | `client_folder`, `client_templates` | template folder of an organisation (UI: „Vorlagen“) | exactly one folder for each organisation, reached from every page |

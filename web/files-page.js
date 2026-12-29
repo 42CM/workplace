@@ -9,7 +9,6 @@
       tag    Ordner => HTML hinter dem Namen
       below  () => HTML unter den Ordnern
       tools  HTML neben der Suche
-      menu   Aktion für „Mehr“ an der gewählten Datei
       text   Aktion, die im Text der Dateien sucht
    Die Ansicht merkt sich nichts über Dateien. Ordner und Zeiten kommen bei jedem Aufruf aus dem Vault, was geschah aus dem Protokoll.
    Ändern läuft über „Dokument erstellen“ (docOrder), Verschieben über denselben Dialog wie im Editor (dwMove), der Baum ist folMount.
@@ -33,7 +32,7 @@ function fpGoto(dir, rel){ Object.assign(fpState("all"), {sel: rel || "", one: n
 
 const fpPage = () => { const v = $("#v-dateien"); if(!$("#fphost")) v.innerHTML = '<div id="fphost"></div>'; return fpMount("fphost", "all", {root: "", all: "Alle Dateien", days: 1, hint: "Zum Beispiel: die Präsentation von gestern zur Datenplattform"}) };
 function fpMount(id, key, o){ const host = document.getElementById(id), old = $("#fp"), F = fpState(key); if(!host) return; if(FP !== F){ clearTimeout(FP.t); clearTimeout(FP.tq) }
- FP = Object.assign(F, {group: F.group, root: "", all: "", hint: "", kinds: false, tag: null, below: null, tools: "", menu: "", text: ""}, o, {days: F.days, group: F.group, kinds: !!o.group}); if(F.days == null) F.days = store.get("fp.days." + (o.root ? "project" : "all"), o.days);
+ FP = Object.assign(F, {group: F.group, root: "", all: "", hint: "", kinds: false, tag: null, below: null, tools: "", text: ""}, o, {days: F.days, group: F.group, kinds: !!o.group}); if(F.days == null) F.days = store.get("fp.days." + (o.root ? "project" : "all"), o.days);
  if(old && (!host.contains(old) || old.dataset.k !== key)) old.closest(".fpx").remove();
  if(!$("#fp")){ host.innerHTML = `<div class="fpx${FP.root ? " in" : ""}"><div class="fpt">${micBtn("fpq")}<label class="q2 fpq">${ic("search")}<input id="fpq" data-voice="fpGo" value="${esc(FP.q)}" placeholder="${esc(FP.hint)}" aria-label="Datei suchen" autocomplete="off"><button class="ibtn" id="fpx" data-act="fpClear" aria-label="Suche leeren" title="Suche leeren" hidden>✕</button></label>${FP.tools}</div>
   <div class="fp" id="fp" data-k="${esc(key)}"><section class="pnl fpl" aria-label="Ordner"><div class="ph">${ic("folder")}Ordner${FP.root ? `<button class="lnk" data-act="fpWhole" title="Auf der Seite „Dateien“ den ganzen Vault zeigen, dieser Ordner ist dort gewählt">Alle Ordner</button>` : ""}</div><div class="folbox" id="fpfol"></div><div id="fpbe"></div></section>
@@ -57,7 +56,7 @@ function fpHead(){ const be = $("#fpbe"), B = FP.below ? FP.below() : ""; if(be 
   ${fpDir() ? `<button class="ibtn" data-act="deskDirOpen" data-arg="${esc(fpDir())}" title="Diesen Ordner im Explorer oder Finder zeigen" aria-label="Ordner öffnen">${ic("open")}</button>` : ""}${FP.kinds ? docSeg(FP.group, "fpGroup", true) : ""}${q ? "" : `<div class="fpc" role="group" aria-label="Zeitraum">${FP_DAYS.map(([d, t]) => `<button class="aufc${FP.days === d ? " on" : ""}" aria-pressed="${FP.days === d}" data-act="fpDays" data-arg="${d}">${t}</button>`).join("")}</div>`}`; if(h.dataset.h !== H){ h.dataset.h = H; h.innerHTML = H } }
 /* In a project the way starts at its folder */
 const fpAt = rel => { const d = folUp(rel); return FP.root && d.startsWith(FP.root + "/") ? d.slice(FP.root.length + 1).split("/").join(" › ") : FP.root === d ? "" : fpWay(d) };
-const fpRow = f => `<a class="wpd fpd${FP.sel === f.rel ? " on" : ""}" role="button" tabindex="0" draggable="true" data-rel="${esc(f.rel)}" data-act="fpPick" data-arg="${esc(f.rel)}"${FP.sel === f.rel ? ' aria-current="true"' : ""}>${extB(f.ext)}<span><b data-noi18n title="${esc(f.rel)}">${esc(f.name)}</b><small><span>${esc(f.what)}</span>${fpAt(f.rel) ? ` · <span data-noi18n>${esc(fpAt(f.rel))}</span>` : ""}</small></span><time>${f.at.slice(11, 16)}</time></a>`;
+const fpRow = f => fileRow({rel: f.rel, name: f.name, ext: f.ext, note: `<span>${esc(f.what)}</span>${fpAt(f.rel) ? ` · <span data-noi18n>${esc(fpAt(f.rel))}</span>` : ""}`, time: f.at.slice(11, 16)}, {act: "fpPick", on: FP.sel === f.rel, cls: "fpd", attr: ' draggable="true"'});
 const fpBulk = (b, i) => { const id = b.at + "|" + b.dir, o = FP.open.has(id); return `<div class="fpb"><div><b>${b.n} Dateien auf einmal geändert</b><small><span>${b.from.slice(11, 16)} bis ${b.at.slice(11, 16)} Uhr</span> · <span data-noi18n>${esc(fpWay(b.dir))}</span></small><small>Das passiert zum Beispiel beim Abgleich mit einer Cloud oder beim Kopieren eines Ordners. Sie zählen nicht als neu.</small></div><button class="hbtn" data-act="fpBulk" data-arg="${esc(id)}" aria-expanded="${o}">${o ? "Zuklappen" : "Einzeln zeigen"}</button></div>${o ? b.items.map(fpRow).join("") + (b.n > b.items.length ? `<p class="mute small">Und ${b.n - b.items.length} weitere.</p>` : "") : ""}` };
 function fpList(){ const el = $("#fpi"), D = FP.data; if(!el) return; let H = "";
  if(!D || !D.ready) H = `<div class="empty"><span class="aspin"></span> Lese die Ordner …</div>`; else if(D.err) H = `<p class="err">${esc(D.err)}</p>`;
@@ -83,13 +82,13 @@ function fpSide(){ const el = $("#fpr"); if(!el) return; $("#fp").classList.togg
  if(!rel){ el.innerHTML = `<div class="empty">${ic("note")}<br>Klick auf eine Datei. Hier siehst du dann Vorschau, Ort und Verlauf.</div>`; el.dataset.h = ""; return }
  const back = `<button class="hbtn fpz" data-act="fpBack">‹ Zurück zum Verlauf</button>`, name = rel.split("/").pop();
  const pic = !p ? `<div class="fpp wait"><span class="aspin"></span></div>` : p.h ? `<button class="fpp${p.txt ? " txt" : ""}" data-act="fpOpen" title="Öffnen" aria-label="Öffnen">${p.h}</button>${p.n > 1 ? `<small class="mute fpnn">${p.art === "folie" ? p.n + " Folien" : p.n + " Seiten"}</small>` : ""}` : p.err ? `<div class="fpp none">${extB(wpExt(rel))}<span>${esc(p.err)}</span></div>` : "";
- const H = o && o.err ? `${back}<h2 data-noi18n>${esc(name)}</h2><p class="err">${esc(o.err)}</p>` : `${back}${pic}<div class="fpn2"><h2 data-noi18n>${esc(name)}</h2><button class="ibtn" data-act="${FP.menu || "fpMore"}" data-arg="${esc(rel)}" title="Mehr" aria-label="Mehr">⋯</button></div><button class="fpo" data-act="fpFolder" title="Diesen Ordner links wählen">${ic("folder")}<span data-noi18n>${esc(fpWay(folUp(rel)))}</span></button>
+ const H = o && o.err ? `${back}<h2 data-noi18n>${esc(name)}</h2><p class="err">${esc(o.err)}</p>` : `${back}${pic}<div class="fpn2"><h2 data-noi18n>${esc(name)}</h2><button class="ibtn" data-act="fileMenu" data-arg="${esc(rel)}" title="Mehr" aria-label="Mehr">⋯</button></div><button class="fpo" data-act="fpFolder" title="Diesen Ordner links wählen">${ic("folder")}<span data-noi18n>${esc(fpWay(folUp(rel)))}</span></button>
   <div class="fpa">${o && o.run ? `<div class="fpw"><span class="aspin"></span><span>Die KI arbeitet an dieser Datei.</span></div>` : `<button class="bigbtn" data-act="fpChange" ${o ? "" : "disabled"}>${ic("spark")}Mit KI ändern</button>`}<button class="hbtn" data-act="fpOpen">${ic("note")}Öffnen</button><button class="hbtn" data-act="fpMove" ${!o || o.hold || o.run ? "disabled" : ""}>${ic("folder")}An anderen Ort legen</button>${o && o.hold ? `<small class="mute">${esc(o.hold)}</small>` : ""}${o && o.frozen ? `<small class="mute">${esc(o.frozen)}</small>` : ""}</div>
   <h3>Verlauf dieser Datei</h3>${o ? `<ol class="fps">${o.story.map(e => `<li><b>${esc(e.what)}</b><small>${fpWhen(e.at)}</small>${e.note ? `<small class="nt">${e.what === "Verschoben" && e.note.startsWith("aus ") ? "<span>aus</span> " : ""}<span data-noi18n>${esc((n => n.length > 160 ? n.slice(0, 160) + "…" : n)(e.what === "Verschoben" ? e.note.replace(/^aus /, "") : e.note))}</span></small>` : ""}</li>`).join("")}</ol>${o.story.some(e => e.what !== "Verschoben") && /^(md|txt|docx|pptx)$/.test(o.ext) ? `<p class="mute small">Frühere Stände holst du im Editor zurück.</p>` : ""}` : '<p class="mute small">Lade Verlauf …</p>'}`;
  if(el.dataset.h !== H){ el.dataset.h = H; el.innerHTML = H } }
 /* The same window as everywhere. „Diese Datei ändern“ is an order for this file, „Neue Datei daraus“ a new document made from it. */
 function fpChange(rel){ const o = FP.one; if(!o || o.rel !== rel) return; const ed = /^(docx|pptx|md|txt)$/.test(o.ext), stem = o.name.replace(/\.[^.]+$/, "");
- docOrder({title: "Dokument ändern", name: stem, client: o.client, project: o.project, dir: o.pdir, names: [stem, o.project, o.client], files: [rel], from: rel, folder: false, wide: false,
+ docOrder({title: "Dokument ändern", name: stem, client: o.client, project: o.project, dir: o.pdir, names: [stem, o.project, o.client], files: [rel], from: rel, folder: false,
   hint: "Sag oder schreib, was sich ändern soll. Vorher legt work/place eine Kopie an.", example: "z. B. Kürze die Einleitung auf drei Sätze und ergänze am Ende die nächsten Schritte.",
   result: {rel, why: o.frozen || (ed ? "" : "Diese Art von Datei kann die KI nicht selbst ändern. Sie legt eine neue Datei daneben.")},
   done: (out, change) => { if(change){ if(FP.sel === rel && FP.one) FP.one.run = true; fpSide(); fpWatch(rel) } else wpJobAdd(out) }}) }
@@ -109,10 +108,9 @@ const FPACT = {
  fpAll: () => { if(!FP.dir && FP.root){ const q = FP.q; fpGoto(""); FP.q = q; $("#fpq").value = q; return fpLoad() } FP.dir = ""; fpTree(); return fpLoad() },
  fpWhole: () => fpGoto(fpDir()),
  fpGroup: a => { FP.group = a; fpHead(); return fpLoad() },
- fpMore: (a, el) => wpPopup(el, `<b data-noi18n>${esc(a.split("/").pop())}</b><a data-act="wpExt" data-arg="${esc(a)}">${ic("open")}Im Programm öffnen</a><a data-act="wpShow" data-arg="${esc(a)}">${ic("folder")}Im Ordner zeigen</a>`),
  fpBulk: a => { FP.open.has(a) ? FP.open.delete(a) : FP.open.add(a); fpList() },
  fpFolder: () => { const d = folUp(FP.sel); if(!fpIn(d)) return fpGoto(d, FP.sel); FP.dir = d === FP.root ? "" : d; FP.q = ""; $("#fpq").value = ""; fpTree(); fpHead(); return fpLoad() },
- fpOpen: () => { const r = FP.sel, o = FP.one; if(o && o.plan && o.project) return planOpen(o.project, "board"); return DOKX.test(r) || /\.(md|txt)$/i.test(r) ? dokOpen(r) : API("/api/v2/office/oeffnen", {path: r}).catch(fail) },
+ fpOpen: () => { const r = FP.sel, o = FP.one; if(o && o.plan && o.project) return planOpen(o.project, "board"); return FILEACT.fileOpen(r) },
  fpMove: () => dwMove(FP.sel, ""),
  fpChange: () => fpChange(FP.sel)
 };

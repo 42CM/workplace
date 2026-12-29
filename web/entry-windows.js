@@ -40,7 +40,7 @@ const ENTRY_FOOT = {
  projekt: n => n ? "Legt den Projektordner an, mit Hauptnotiz und den Ordnern Artefakte, Gespräche und Dokumente." : "Bei einem neuen Namen behalten der Ordner und die Überschrift der Projektnotiz den bisherigen Namen, damit alte Verweise weiter stimmen. Listen mit ; trennen.",
  organisation: n => n ? "Legt nur die Organisation an. Ansprechpartner und Projekte kommen danach dazu, wenn es sie gibt." : "Bei einem neuen Namen bleibt der bisherige unter „Auch bekannt als“ stehen, damit alte Verweise weiter stimmen. Zurücknehmen: Einstellungen › Datenbank › Protokoll."};
 
-const entryFields = () => { const {typ, D} = EW, isNew = !D.row; return (D.plain ? PLAIN_FIELDS[typ] : typ === "aufgabe" ? TASK_FIELDS : typ === "projekt" && isNew ? NEW_PROJECT : D.fields).filter(([f]) => !["id", "notiz_pfad", "kalender_id"].includes(f) && !(isNew && (typ === "aufgabe" && ["geplant", "status"].includes(f) || typ === "organisation" && ["alias", "kundenstatus", "wiedervorlage"].includes(f)))) };
+const entryFields = () => { const {typ, D} = EW, isNew = !D.row; return (D.plain ? PLAIN_FIELDS[typ] : typ === "aufgabe" ? TASK_FIELDS : typ === "projekt" && isNew ? NEW_PROJECT : D.fields).filter(([f]) => !["id", "notiz_pfad", "kalender_id"].includes(f) && !(isNew && typ === "aufgabe" && ["geplant", "status"].includes(f))) };
 const entryOld = f => { const {D, o} = EW; return D.row ? fieldText(D.row[f]) : fieldText((o.set || {})[f]) };
 const optHTML = (L, v) => L.map(([k, t, own]) => `<option value="${esc(k)}"${own ? " data-noi18n" : ""}${k === v ? " selected" : ""}>${esc(t)}</option>`).join("");
 function entryField([f, kind, req, hint]){ const {typ, D} = EW, row = D.row, isNew = !row, v = entryOld(f), id = "db_" + f, name = ENTRY_LABEL[f] || (D.labels || {})[f] || f, lab = req ? `<span><span>${esc(name)}</span> *</span>` : `<span>${esc(name)}</span>`, ph = esc(ENTRY_HINT[typ + "." + f] || hint || "");
@@ -57,7 +57,7 @@ function entryField([f, kind, req, hint]){ const {typ, D} = EW, row = D.row, isN
  const wide = WIDE_FIELDS.includes(f) || typ === "organisation" && f === "name" || f === "projekt", mic = f === "titel" || f === "name" && isNew ? micBtn(id) : "";
  return `<label${wide ? ' style="grid-column:span 2"' : ""}>${mic ? `<span class="micl">${lab} ${mic}</span>` : lab}<input id="${id}" value="${esc(v)}" placeholder="${ph}"${typ === "projekt" && f === "name" && isNew ? ' maxlength="80"' : ""} autocomplete="off"${pick}>${typ === "projekt" && f === "name" && isNew ? '<small class="mute" id="db_name_max" hidden>Mehr als 80 Zeichen sind nicht möglich.</small>' : ""}${choices}${guess ? `<button type="button" class="act lite hbtn" data-act="entryGuess" data-arg="${f}" data-v="${esc(guess)}" title="Vermutung übernehmen">${ic("check")}Vermutet: ${esc(guess)}</button>` : ""}</label>` }
 
-async function entryWin(typ, o = {}){ if(typ === "person") return personWin({...o, name: o.name || o.id}); let D;
+async function entryWin(typ, o = {}){ if(typ === "person") return personWin({...o, name: o.name === undefined ? o.id : o.name}); let D;
  try { D = await API("/api/v3/entry", {typ, id: o.id || "", ...(o.ref ? {raw: o.ref.raw || "", tid: o.ref.tid || ""} : {})}) } catch(e){ return fail(e) }
  if(D.plain && o.ref) D.row = {text: o.ref.text || "", frist: o.ref.due || ""}; EW = {typ, o, D}; const F = entryFields(), row = D.row, isNew = !row;
  if(F.some(f => /person|organisation/.test(f[1]))) await sugLoad().catch(() => {});

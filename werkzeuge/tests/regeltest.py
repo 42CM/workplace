@@ -3242,6 +3242,34 @@ class FilesOnce(Basis):
             self.assertIn("Zeile ohne Namen", q("SELECT v FROM meta WHERE k = 'files_taken_over'")[0][0])
 
 
+class IssuedFilesStay(Basis):
+    """2.24.0: Jede Dateizeile hat dasselbe Menü. Eine gestellte Rechnung und ein verschicktes Angebot kommen darüber nicht in den Papierkorb."""
+    def test_trash_refuses_what_the_client_has(self):
+        self.notiz("Projekte/Stadt Musterstadt/Dokumente/Rechnung.pdf", "x")
+        self.notiz("Projekte/Stadt Musterstadt/Dokumente/Entwurf.pdf", "x")
+        cfg = {"vault_path": str(self.v), "app": {}}
+        with K.Kern(self.v, create=True) as k:
+            issued = lambda k, rel: "Das ist eine gestellte Rechnung." if rel.endswith("Rechnung.pdf") else ""
+            with mock.patch.object(server.workplace, "kern_on", lambda v: True), mock.patch.object(server.workplace, "kern_read", lambda v, f: f(k)), mock.patch.object(server.filing, "frozen", issued), \
+                    mock.patch.object(server.workplace, "trash_move", side_effect=lambda v, c, rel, label: {"trash": rel}) as moved:
+                with self.assertRaises(server.c.Conflict):
+                    server.wp_act(cfg, {"op": "trash", "path": "Projekte/Stadt Musterstadt/Dokumente/Rechnung.pdf"})
+                self.assertFalse(moved.called)
+                server.wp_act(cfg, {"op": "trash", "path": "Projekte/Stadt Musterstadt/Dokumente/Entwurf.pdf"})
+                self.assertTrue(moved.called)
+
+
+class PlaceWithoutProject(Basis):
+    """2.24.0: The folder suggested for a document without a project must also be accepted. It lies in the folder of work/place, everything beside it stays shut."""
+    def test_suggested_folder_is_accepted(self):
+        for paths in (server.c.WP_PATHS, server.c.DEFAULT_PATHS):
+            with mock.patch.dict(server.c.PATHS, paths):
+                place = server.filing.guess(self.v, [], "Kurzes Papier")["dir"]
+                self.assertEqual(server.filing.check(self.v, place), place)
+                self.assertTrue(server.filing.shut(paths["cockpit"]))
+                self.assertTrue(server.filing.shut(paths["cockpit"] + "/Papierkorb"))
+
+
 class SimilarNames(Basis):
     """Every way to a new person asks first when somebody is nearly called the same (entries.py)."""
     WAYS = [("/api/v3/person/save", {"create": True, "name": "Anna Webr"}), ("/api/v2/wp/act", {"op": "person_add", "name": "Anna Webr"}),

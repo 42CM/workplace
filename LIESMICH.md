@@ -31,6 +31,18 @@ Eng begrenzt und mit Sicherungskopie: Aufgaben abhaken, verschieben oder ins Arc
 
 work/place ist kostenlos und wird ohne Gewähr bereitgestellt. Es gibt keinen Support. Die Nutzung geschieht auf eigene Verantwortung. Soweit gesetzlich zulässig, haftet der Herausgeber nicht für Schäden oder Datenverluste. Bitte sichere deine Daten selbst. Mehr unter „Rechtliche Hinweise“. Lizenz: EUPL-1.2 (Datei LICENSE). Die ausführliche Version steht in der README und im Handbuch.
 
+## Neu in 2.24.0
+
+Gleiche Aufgabe, gleiches Fenster: Personen, Aufgaben, Termine, Organisationen, Projekte und Dokumente bearbeitest du jetzt überall auf dieselbe Weise.
+
+- **Ein Fenster je Eintrag:** Eine Person, eine Aufgabe, ein Termin, eine Organisation und ein Projekt öffnen sich überall im selben Fenster, im Projekt, beim Kunden, auf Heute und in der Datenbank. Selten gebrauchte Felder stehen unter „Weitere Angaben“.
+- **Weniger doppelte Personen:** Heißt jemand fast genauso, fragt work/place auf jedem Weg nach, bevor ein neuer Kontakt entsteht. Bisher geschah das nur im Projektteam.
+- **„Dokument erstellen“ ist ein Fenster:** Es ersetzt die eigene Seite und die kleinen Fenster für Protokoll, Frage und Zusammenfassung. Du sagst, was du brauchst, work/place erkennt Kunde, Projekt, Format, Umfang und Vorlage. Der Reiter bleibt und öffnet das Fenster.
+- **Vorbilder wählst du selbst:** Frühere Dokumente werden vorgeschlagen, aber nicht mehr von selbst verwendet. Du findest sie unter „Weitere Angaben“.
+- **Jede Datei mit demselben Menü:** ⋯ bietet überall dieselben Schritte, vom Öffnen bis zum Papierkorb. Gestellte Rechnungen und verschickte Angebote sind davor geschützt.
+- **Person von einem Kunden lösen:** Das geht ohne Rückfrage, „Rückgängig“ steht in der Meldung. Der Kontakt bleibt erhalten.
+- **Behoben:** Ein Dokument ohne Projekt wurde mit dem vorgeschlagenen Ordner abgelehnt. Jetzt entsteht es dort.
+
 ## Neu in 2.23.1
 
 Aufgaben mit anderen Personen stehen jetzt auf Heute, im Board und in der Datenbank immer gleich da.

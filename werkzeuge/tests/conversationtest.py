@@ -405,7 +405,7 @@ def steps(A):
     # change, accept, unknown person first asks
     ok(A.talk("edit", sid=one("Raum für"), data={"text": "Raum 2 buchen", "due": "2027-01-15"}, **q))
     a = A.talk("accept", ids=[one("Zahlen")], **q)
-    assert a == {"ask": "people", "names": ["Paul Unbekannt"]} and count() == was, a
+    assert a == {"ask": "people", "names": ["Paul Unbekannt"], "names_ok": []} and count() == was, a
     a = ok(A.talk("accept", ids=[one("Liste"), one("Raum für"), one("Auftakt Pilot"), one("Der Pilot")], **q))
     assert len(a["done"]) == 4 and not a["failed"], a
     assert count() == (was[0] + 2, was[1] + 1, was[2] + 1, was[3]), (was, count())

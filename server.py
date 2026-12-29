@@ -6655,6 +6655,9 @@ def wp_act(cfg, req):
     elif op == "kunde_new":
         r = workplace.kunde_new(vault, cfg, s("name"), req.get("fields"))
     elif op == "trash":
+        why = "" if s("path").startswith(("Personen/", "Organisationen/")) else file_frozen(vault, s("path"))      # Kontakte löscht die Seite über ihre Datei
+        if why:
+            raise c.Conflict("Bleibt liegen: " + why)
         r = workplace.trash_move(vault, cfg, s("path"), s("label"))
     elif op == "project_delete":
         r = workplace.project_delete(vault, cfg, s("project"))
@@ -10077,7 +10080,7 @@ class Handler(c.Handler):
                 page = lang_page("project-window.html" if path == "/project" else "project-picture.html").decode("utf-8").replace("<html ", '<html data-theme="%s"%s ' % (
                     re.sub(r"[^a-z]", "", str(A_.get("theme") or "klassisch")), " data-dark" if A_.get("theme_dark") else ""), 1)
                 return self.send(200, page.encode("utf-8"), "text/html; charset=utf-8")
-            if path in ("/shared.js", "/shared.css", "/people-picker.js", "/entry-windows.js", "/project-window.js", "/project-window.css", "/project-board.js", "/project-desk.js", "/project-actions.js", "/templates.js", "/folders.js", "/document-order.js", "/files-page.js", "/files-page.css", "/meeting-prep.js", "/project-desk.css", "/contracts.js", "/reporting.js", "/billing.js", "/project-picture.js", "/project-picture.css"):
+            if path in ("/shared.js", "/shared.css", "/people-picker.js", "/parts.js", "/entry-windows.js", "/project-window.js", "/project-window.css", "/project-board.js", "/project-desk.js", "/project-actions.js", "/templates.js", "/folders.js", "/document-order.js", "/files-page.js", "/files-page.css", "/meeting-prep.js", "/project-desk.css", "/contracts.js", "/reporting.js", "/billing.js", "/project-picture.js", "/project-picture.css"):
                 return self.send(200, (c.WEB_DIR / path[1:]).read_bytes(), ("text/css" if path.endswith("css") else "application/javascript") + "; charset=utf-8")
             if path == "/contract-name.js":
                 return self.send(200, ("window.CONTRACT_NAME = %s; window.STATES = %s; window.PAUSED = %s;" % tuple(json.dumps(x, ensure_ascii=False) for x in (contracts.PAGE_NAMES_EN if ui_lang() == "en" else contracts.PAGE_NAMES, project_status.STATES, project_status.PAUSED))).encode("utf-8"), "application/javascript; charset=utf-8")
@@ -10689,8 +10692,7 @@ class Handler(c.Handler):
                 return ok({"tpl": vorlagen.status(vault, cfg, str(req.get("kunde") or "")),
                            "sources": werk_sources(cfg, str(req.get("kunde") or ""), str(req.get("project_dir") or "")),
                            "recent": vorlagen.recent_docs(vault), "claude": bool(c.find_claude()),
-                           "kdocs": vorlagen.kunde_docs(vault, str(req.get("kunde") or ""), (c.LAST or {}).get("projects") or []),
-                           "jobs": [j for k, j in c.JOBS.items() if k.startswith("doc:")][-6:]})
+                           "kdocs": vorlagen.kunde_docs(vault, str(req.get("kunde") or ""), (c.LAST or {}).get("projects") or [])})
             if path == "/api/v2/eingang/zeile":
                 return ok(eingang_zeile(load_cfg(), req))
             if path == "/api/v2/werk/vorbilder":
