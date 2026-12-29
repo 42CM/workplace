@@ -1,7 +1,7 @@
 {
  "about": "Datenkatalog von work/place: jede Angabe mit Bedeutung und einzigem Ort. Geprüft von werkzeuge/catalog_check.py. Änderungen nur mit Freigabe des Inhabers.",
  "baseline": {"version": "2.6.0", "fields": 498},
- "approval": {"date": "2026-12-29", "what": "Neue Einstellung ui_zoom: Größe der Oberfläche in Prozent, eine Zahl in config.json (Fassung 2.23.0)", "fingerprint": "fb0b37e84398db7c"},
+ "approval": {"date": "2026-12-29", "what": "Eintrag gaps_accepted in state.json für „Passt so“ auf „Zu ergänzen“ (2.25.0)", "fingerprint": "5bfacceb37173abc"},
  "tables": {
   "absence": {
    "name": "Abwesenheit",
