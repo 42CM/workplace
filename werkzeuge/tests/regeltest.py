@@ -3486,5 +3486,31 @@ class NoteSaveTest(unittest.TestCase):
         self.assertEqual(self.read(), foreign)
 
 
+
+class InterfaceSize(unittest.TestCase):
+    """Strg + / Strg −: eine Einstellung, feste Stufen, nie außerhalb von 80 bis 150 %"""
+
+    def setUp(self):
+        self.app, self.calls = dict(server.APP_DEFAULTS), []
+        for p in (mock.patch.object(server, "load_cfg", lambda: {"app": dict(self.app)}), mock.patch.object(server, "save_cfg_patch", self.app.update),
+                  mock.patch.dict(server.HOOKS, {"zoom": lambda: self.calls.append(self.app["ui_zoom"])})):
+            p.start()
+            self.addCleanup(p.stop)
+
+    def test_steps_and_limits(self):
+        self.assertEqual([server.zoom_set("in") for _ in range(7)], [110, 120, 130, 140, 150, 150, 150])
+        self.assertEqual(server.zoom_set("reset"), 100)
+        self.assertEqual([server.zoom_set("out") for _ in range(3)], [90, 80, 80])
+        self.assertEqual(server.zoom_set(125), 125)
+        self.assertEqual(server.zoom_set(999), 150)
+        self.assertEqual(self.calls[-1], 150)           # die Fenster folgen der gespeicherten Größe
+
+    def test_nonsense_changes_nothing(self):
+        for bad in ("groß", None, "", [], {}):
+            with self.assertRaises(c.Conflict):
+                server.zoom_set(bad)
+        self.assertEqual((self.app["ui_zoom"], self.calls), (100, []))
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=1)

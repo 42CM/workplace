@@ -14,6 +14,7 @@ Danach liegt das Programm in `%LOCALAPPDATA%\Programs\Workplace`, deine Daten (E
 
 - **Symbol unten rechts:** Klick zeigt das Schwebefenster über der Taskleiste, Rechtsklick öffnet das Menü. Die Ampel am Symbol: grün alles gut, gelb etwas braucht dich heute, rot etwas läuft nicht, blau Aufnahme läuft.
 - **Tastenkürzel** in jedem Programm: `Strg+Alt+Leertaste` Aufnahme, `Strg+Alt+N` Gedanke festhalten, `Strg+Alt+C` Cockpit öffnen, `Strg+Alt+H` Schwebefenster ein und aus.
+- **Größe der Oberfläche:** `Strg` und `+` oder `−`, `Strg+0` stellt zurück (Mac: `Cmd`). Regler unter Einstellungen › Darstellung.
 - **Hauptfenster schließen** blendet es nur aus. Beenden über das Menü am Symbol.
 - **Einstellungen** im Hauptfenster über das Zahnrad: Vorbereitung, Routinen und Uhrzeiten, Erinnerungen, Schwebefenster, Sprachmodell, Update.
 
@@ -38,6 +39,14 @@ Aufgaben mit anderen Personen stehen jetzt auf Heute, im Board und in der Datenb
 - **Du wartest nicht mehr auf dich selbst:** Mit deinem eigenen Namen unter „Macht“ bleibt die Aufgabe auf Heute. Bisher verschwand sie dort.
 - **Gleiche Zahlen:** „Von anderen erwartet“ nennt auf Heute und im Board genau so viele Aufgaben, wie in der Liste „Wartet“ stehen, auch wenn keine Person eingetragen ist.
 - **Neue Person direkt in der Aufgabe:** Ein Name, den es noch nicht gibt, wird beim Speichern der Aufgabe als Kontakt angelegt. Bisher kam eine Fehlermeldung.
+
+## Neu in 2.23.0
+
+Die ganze Oberfläche lässt sich jetzt größer und kleiner stellen, mit der Tastatur, dem Mausrad oder einem Regler.
+
+- **Mit den Tasten:** Strg und + vergrößert, Strg und − verkleinert, Strg+0 stellt 100 % ein. Auf dem Mac nimmst du Cmd statt Strg.
+- **Mit der Maus:** Strg und das Mausrad, oder der Regler unter Einstellungen › Darstellung. Möglich sind 80 bis 150 %.
+- **Bleibt gespeichert:** Die Größe gilt in allen Fenstern und auch nach dem Neustart. Der Spickzettel behält seine eigene Größe.
 
 ## Neu in 2.22.0
 
