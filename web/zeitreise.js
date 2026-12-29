@@ -464,7 +464,7 @@ let HOLD = 0;
 function tagEvents(E){ const G_ = $z("#zrtg"), leave = () => { if(!tagHover) return; tagHover.b.classList.remove("on"); tagHover.w = 0; tagHover = null; HOLD = 0 };
  /* Only a mouse that moves opens a sign and holds the walk. A sign that glides under a resting mouse must not, or the walk would stop at every one. */
  let at = []; const enter = e => { const same = !at.length || (e.clientX === at[0] && e.clientY === at[1]), b = e.target.closest(".zrtag"), m = b && TAGS[+b.dataset.tag]; at = [e.clientX, e.clientY]; if(same || m === tagHover || !m) return; leave(); m.w0 = m.w; m.h0 = m.h; tagHover = m; HOLD = 1; b.classList.add("on") };
- $z("#zr").addEventListener("pointermove", enter); G_.addEventListener("pointerover", enter); G_.addEventListener("pointerleave", leave); G_.addEventListener("pointerout", e => { if(!e.relatedTarget || !e.relatedTarget.closest || !e.relatedTarget.closest(".zrtag")) leave() });
+ E.addEventListener("pointermove", enter); G_.addEventListener("pointerover", enter); G_.addEventListener("pointerleave", leave); G_.addEventListener("pointerout", e => { if(!e.relatedTarget || !e.relatedTarget.closest || !e.relatedTarget.closest(".zrtag")) leave() });
  G_.addEventListener("focusin", e => { const b = e.target.closest(".zrtag"); if(b && b.matches(":focus-visible")){ leave(); tagHover = TAGS[+b.dataset.tag]; b.classList.add("on") } }); G_.addEventListener("focusout", leave);
  G_.addEventListener("click", e => { const b = e.target.closest(".zrtag"), m = b && TAGS[+b.dataset.tag]; if(!m) return; e.stopPropagation(); if(m.e.r) openPath(m.e.r) }) }
 
