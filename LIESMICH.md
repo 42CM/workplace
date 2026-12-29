@@ -41,6 +41,14 @@ Verschobene Aufgaben stehen im Board jetzt dort, wo du sie hingelegt hast, und d
 - **Überfällig heißt überall dasselbe:** Eine Aufgabe mit verstrichener Frist, die du auf einen späteren Tag gelegt hast, zählt nicht mehr als überfällig. Das gilt auch für Zusagen, Erinnerungen, die Kundenampel und das Handy. Die Frist selbst bleibt stehen und ist rot.
 - **Aufgabe ändern:** Frist und „Geplant für“ stehen nebeneinander, mit einer kurzen Erklärung.
 
+## Neu in 2.25.1
+
+Der Kopf der Kundenseite ist neu geordnet und braucht weniger Platz.
+
+- **Kunde links, Überblick rechts:** Links stehen Name, Status und Kontaktdaten. Rechts stehen Projekte, Aufgaben, Termine und Personen in einer Reihe, darunter die Schlagwörter und die Knöpfe.
+- **Kontaktdaten ohne Wiederholung:** Der Ort steht nur noch einmal da, wenn er schon zur Adresse gehört.
+- **Schmale Fenster:** Reicht die Breite nicht, rückt der rechte Teil geschlossen unter den Namen.
+
 ## Neu in 2.25.0
 
 Unter Kontakte › Zu ergänzen lässt sich jetzt jeder Eintrag abschließen, auch wenn Angaben fehlen.
