@@ -49,7 +49,8 @@ def seite():
     return ruf("/api/ui?force=1")["eingang"]
 
 
-def aufraeumen(was="alles"):
+def aufraeumen(was="alles", until=lambda run: True):
+    """Startet das Aufräumen und liefert den ersten Lauf, der until erfüllt, spätestens nach zwei Minuten den neuesten."""
     vorher = (json.loads((STAND / "data" / "state.json").read_text(encoding="utf-8")).get("inbox_log") or [{}])[0]
     r = ruf("/api/v2/eingang", {"what": was})
     for _ in range(240):
@@ -61,7 +62,11 @@ def aufraeumen(was="alles"):
                 time.sleep(0.4)
                 ruhe = 0 if ruf("/api/ui")["ampel"].get("jobs") else ruhe + 1
             L = json.loads((STAND / "data" / "state.json").read_text(encoding="utf-8"))["inbox_log"]
-            return r, next(x for x in L if x.get("art") == "dateien")
+            lauf = next(x for x in L if x.get("art") == "dateien")
+            if until(lauf):
+                return r, lauf
+    if L[0] != vorher:
+        return r, lauf
     raise SystemExit("Der Lauf ist nicht fertig geworden: %s" % r)
 
 
@@ -145,7 +150,8 @@ ist("Alles liegt noch da und ist gezählt", sorted(E["upload"]), ["Gescannt.pdf"
 ist("Von der KI vergessene Datei ist gekennzeichnet", (E["vorschlag"]["Vergessen.txt"]["gelesen"], "nichts zurückgemeldet" in E["vorschlag"]["Vergessen.txt"]["grund"]), (False, True))
 ist("Nur der Kunde reicht nicht als Ziel, die Alternative ist ein Projekt", bool(E["vorschlag"]["Nur Kunde.txt"]["projekt"]))
 (UP / "Vergessen.txt").write_text("TESTABBRUCH", encoding="utf-8")
-_, lauf = aufraeumen()
+# Auf langsamen Rechnern endet hier zuerst noch der selbst gestartete zweite Versuch von oben. Gemeint ist der Lauf mit dem Abbruch
+_, lauf = aufraeumen(until=lambda run: not run["ok"])
 ist("Abbruch wird als Fehler gemeldet, Dateien unverändert", (lauf["ok"], bool(lauf["fehler"]), len(ordner())), (False, True, 3))
 
 # 7. Unter Windows gesperrte Datei: verständliche Meldung, keine Kopie am Ziel
