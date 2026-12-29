@@ -29,6 +29,7 @@ python werkzeuge/tests/storagetest.py
 python werkzeuge/tests/sharedtest.py
 python werkzeuge/tests/upgradetest.py
 python werkzeuge/tests/importtest.py
+python werkzeuge/tests/orglogotest.py
 python werkzeuge/tests/calendartest.py
 python werkzeuge/tests/mailtest.py
 python werkzeuge/tests/contactstest.py
@@ -100,6 +101,7 @@ node werkzeuge/tests/inboxtest.js http://127.0.0.1:8801 <arbeitsordner> <ergebni
 | `projectbillingtest.js` | Dasselbe über die Oberfläche: Angaben für Rechnungen, Stunden einsprechen und buchen, Änderung mit Zustimmung, Rechnung mit Dateien, Zahlung, Storno, Nachweis, verglichen mit Datenbank und Dateien (unter zwei Minuten) |
 | `projectboardtest.js` | Board mit Maus und Tastatur, Karte mit Kriterien, Stränge, Team mit Nachfrage bei ähnlichen Namen, Auftrag mit Ordner, Dateien und Fristen (unter einer Minute) |
 | `projectlinktest.js` | Projekt und Board unter „Tag“ in beide Richtungen: anlegen, umbenennen, Stand, Frist, erledigen, löschen, zurücknehmen, pausieren, bei Aufgaben und Arbeitspaketen. Dazu Löschen unter „Ausgewählt“, Eintippen auf jeder Seite des Projekts und Vorschläge für Messwerte (rund zwei Minuten) |
+| `orglogotest.py`, `orglogotest.js` | Logos von Kunden und Organisationen. Ohne Oberfläche: welches Bild einer Website als Logo gilt, Weiterleitungen, zu große und fremde Dateien. Mit Oberfläche: Fenster für eine und für alle, Auswahl, eigene Datei, Entfernen mit „Rückgängig“. Die Suche auf der Website ist eine Attrappe (unter einer Minute) |
 | `importtest.py` | Vorhandene Notizen übernehmen, ohne Oberfläche: fremder Notizordner, Quellen, Rückfragen, zweiter Lauf ohne Doppelte, Abgelehntes, gelöschte Einträge, abgebrochene Übernahme (wenige Sekunden) |
 | `calendartest.py` | Kalender lesen, ohne Oberfläche: Serientermine, verlegte und abgesagte Einzeltermine, Zeitzonen, beschädigte Dateien, Veranstaltungs-Feeds, fehlender Baustein (unter einer Sekunde) |
 | `mailtest.py` | Mails aus der Inbox lesen, ohne Oberfläche: Kodierungen, HTML, Anhänge, Outlook-Dateien, Beschädigtes, fehlender Baustein (unter einer Sekunde) |
