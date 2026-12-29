@@ -26,6 +26,7 @@ import calendar_feed
 import certificates
 import daten
 import project_status
+import tasks
 import topics
 
 certificates.use_system()
@@ -44,7 +45,7 @@ WP_PATHS = {"cockpit": "System", "daily": "Tage", "inbox": "Inbox", "projects": 
 WORKPLACE = False
 EV_FILE = NEWS_FILE = NEWS_EXPORT = ""
 NO_CLIENT_FOLDERS = ["eigene projekte", "intern", "privat"]    # erste Projektebene, die kein Kunde ist (Einstellungen)
-SELF_NAMES = []                                                # eigener Name in Notizen (Einstellungen)
+SELF_NAMES = tasks.ME                                                # eigener Name in Notizen (Einstellungen)
 
 
 def apply_paths(cfg, base=None):

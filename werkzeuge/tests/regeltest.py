@@ -3285,6 +3285,57 @@ class TaskMatch(Basis):
         self.assertEqual(self.view()["same"], [])
 
 
+class TaskPeople(Basis):
+    """2.22.0: Wer eine Aufgabe erledigt, entscheidet über „Wartet“, gleich an welcher Stelle die Person eingetragen wird."""
+    def setUp(self):
+        super().setUp()
+        self.k = K.Kern(self.v, create=True)
+        self.addCleanup(self.k.close)
+        self.kim, self.me = (self.k.save("person", {"name": n}) for n in ("Kim Muster", "Alex Beispiel"))
+        before = list(c.SELF_NAMES)
+        c.SELF_NAMES[:] = ["Alex Beispiel"]
+        self.addCleanup(lambda: c.SELF_NAMES.__setitem__(slice(None), before))
+
+    def save(self, tid=None, **data):
+        return server.tasks.save(self.k, data, tid)
+
+    def seen(self, tid):
+        t = server.tasks.get(self.k, tid)
+        x = server.tasks_note.card(t, dt.date.today())
+        return t["status"], x["mine"], x["does"], x["col"] == "hold"
+
+    def test_somebody_else_does_it(self):
+        a = self.save(text="Liste schicken")
+        self.save(a, people={"does": [self.kim]})
+        self.assertEqual(self.seen(a), ("wartet", False, ["Kim Muster"], True))
+        self.save(a, people={"does": []})
+        self.assertEqual(self.seen(a), ("offen", True, [], False))
+        self.assertEqual(self.seen(self.save(text="Bericht", people={"does": [self.kim]}))[0], "wartet")
+
+    def test_the_user_waits_for_nobody(self):
+        a = self.save(text="Liste schicken", people={"does": [self.me]})
+        self.assertEqual(self.seen(a), ("offen", True, [], False))
+        self.save(a, people={"does": [self.kim]})
+        self.save(a, people={"does": [self.me]})
+        self.assertEqual(self.seen(a), ("offen", True, [], False))
+        self.assertFalse(server.tasks.is_promise(server.tasks.get(self.k, self.save(text="Bericht", people={"gets": [self.me]}))))
+
+    def test_a_chosen_state_wins(self):
+        a = self.save(text="Liste schicken", people={"does": [self.kim]}, status="in Arbeit")
+        self.assertEqual(self.seen(a)[0], "in Arbeit")
+        self.save(a, people={"does": [self.me]})
+        self.assertEqual(self.seen(a)[0], "in Arbeit")
+        b = self.save(text="Bericht", status="wartet")
+        self.save(b, people={"about": [self.kim]})
+        self.assertEqual(self.seen(b)[0], "wartet")
+
+    def test_undo_brings_state_and_people_back(self):
+        a = self.save(text="Liste schicken")
+        self.save(a, people={"does": [self.kim]})
+        server.tasks.undo(self.k, dict(self.k.db.execute("SELECT * FROM protokoll ORDER BY nr DESC LIMIT 1").fetchone()))
+        self.assertEqual(self.seen(a), ("offen", True, [], False))
+
+
 class TaskSplit(unittest.TestCase):
     """2.5.2: Eine Zeile mit mehreren Aufgaben ließ sich nur im Ganzen abhaken."""
     LUMP = "- [ ] #zusage an [[Erika Musterfrau]] Botschaft ausarbeiten (Diktat vom 20.12., dazu Strategie für Musterstadt und E-Mail an Muster; Wortlaut nicht mehr belegt) 📅 2026-12-24"

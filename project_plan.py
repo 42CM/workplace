@@ -603,14 +603,16 @@ def _measure(k, e, pid, x, old, given):
     v = {"text": text, "frist": due}
     if old is None or old["status"] != x["status"]:
         done = x["status"] == "closed"
-        v.update(status="erledigt" if done else "in Arbeit" if x["status"] == "active" else "offen", erledigt=(t or {}).get("erledigt") or _now() if done else None)
+        v.update(status="erledigt" if done else "in Arbeit" if x["status"] == "active" else tasks.open_state(k, [x["owner_id"]]), erledigt=(t or {}).get("erledigt") or _now() if done else None)
+    elif t and old["owner_id"] != x["owner_id"] and t["status"] == tasks.open_state(k, [old["owner_id"]]):
+        v["status"] = tasks.open_state(k, [x["owner_id"]])
     if old is None or old["strand_id"] != x["strand_id"]:
         if not (t or {}).get("package_id"):
             v["strand_id"] = x["strand_id"]
     if t:
         nr = t["nr"]
     else:
-        nr, v = tasks.new_numbers(k, 1)[0], dict({"status": "offen", "strand_id": x["strand_id"]}, projekt_id=pid, log_id=x["id"], erstellt=_now(), **v)
+        nr, v = tasks.new_numbers(k, 1)[0], dict({"status": tasks.open_state(k, [x["owner_id"]]), "strand_id": x["strand_id"]}, projekt_id=pid, log_id=x["id"], erstellt=_now(), **v)
     e.put("aufgabe", {"nr": nr}, v)
     if t is None or (old or {}).get("owner_id") != x["owner_id"]:
         for who, put in (((old or {}).get("owner_id"), None), (x["owner_id"], {})):
@@ -1697,7 +1699,7 @@ def _accept_task(k, e, pid, d):
         if top and old:
             e.put("aufgabe", {"nr": nr}, {"frist": old["frist"] or d["due"]})
         else:
-            e.put("aufgabe", {"nr": nr}, {"text": text, "projekt_id": pid, "frist": d["due"] if top else "", "status": "wartet" if top and who else "offen", "erstellt": _now()})
+            e.put("aufgabe", {"nr": nr}, {"text": text, "projekt_id": pid, "frist": d["due"] if top else "", "status": tasks.open_state(k, [who["id"]] if top and who else []), "erstellt": _now()})
         if home:
             _put_task(k, e, nr, home, None if top else nrs[0])
         elif top and d.get("strand"):

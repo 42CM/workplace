@@ -11,6 +11,7 @@ import re
 OPEN, CLOSED = ("offen", "in Arbeit", "wartet"), ("erledigt", "freigegeben")
 STATES = OPEN + CLOSED + ("entfallen",)
 ROLES = ("does", "gets", "about")
+ME = []                              # names of the user (setting "self_names", filled by cockpit.load_config). Who does a task alone waits for nobody.
 FIELDS = ("text", "status", "projekt_id", "package_id", "strand_id", "parent_nr", "log_id", "document_id", "frist", "geplant", "spalte", "board_position", "priority", "erledigt", "geloescht")
 QUIET = ("board_position", "document_id", "geaendert", "spalte")          # a change of these alone is no news
 ABOUT_EXISTING = "(target_table IN ('aufgabe','termin') AND target_id IS NOT NULL)"        # suggestions that do not create anything: the same task, a project for a task or meeting
@@ -44,10 +45,11 @@ def get(k, tid):
 
 
 def people(k, nr=None):
-    """People of one task, without a number of all tasks as {number: [...]}."""
-    out = {}
+    """People of one task, without a number of all tasks as {number: [...]}. The user is left out as "does" and "gets": nobody named means the user."""
+    out, me = {}, {n.casefold() for n in ME}
     for r in k.db.execute("SELECT t.aufgabe_nr, t.person_id, t.role, p.name FROM task_person t JOIN person p ON p.id = t.person_id AND p.geloescht IS NULL %s ORDER BY t.role, p.name" % ("WHERE t.aufgabe_nr = ?" if nr else ""), (nr,) if nr else ()):
-        out.setdefault(r["aufgabe_nr"], []).append({"person_id": r["person_id"], "name": r["name"], "role": r["role"]})
+        if r["role"] == "about" or r["name"].casefold() not in me:
+            out.setdefault(r["aufgabe_nr"], []).append({"person_id": r["person_id"], "name": r["name"], "role": r["role"]})
     return out.get(nr, []) if nr else out
 
 
@@ -197,9 +199,16 @@ def from_names(k, data):
     return out
 
 
+def open_state(k, does):
+    """State of an open task by who does it (ids of people): somebody else means waiting."""
+    me = {"", *(n.casefold() for n in ME)}
+    return "wartet" if any(k.name_of("person", p).casefold() not in me for p in does if p) else "offen"
+
+
 def save(k, data, tid=None, say=""):
     """Create (tid=None) or change a task, in one transaction with its entry in the change log. data: FIELDS, "pfad" (path of the note) and
-    "people" {role: [ids]}, where a role that is missing stays. Returns „A-12“."""
+    "people" {role: [ids]}, where a role that is missing stays. Without a state in data an open task that somebody else does from now on is
+    waited for, and one that comes back to the user is open again. Returns „A-12“."""
     data = dict(data)
     folk = data.pop("people", None)
     nr = number(tid)
@@ -219,6 +228,10 @@ def save(k, data, tid=None, say=""):
         if folk is not None:
             have = [x for x in (old or {}).get("_people") or [] if x[1] not in folk]
             folk = have + [[p, r] for r in ROLES for p in dict.fromkeys(folk.get(r) or ())]
+            if "status" not in data:
+                was, new = (open_state(k, [p for p, role in L if role == "does"]) for L in ((old or {}).get("_people") or [], folk))
+                if was != new and (old or {}).get("status", "offen") == was:
+                    cols.update(status=new, spalte="")
         _write(k, nr, {f: v for f, v in cols.items() if old is None or old[f] != v}, folk)
         log(k, nr, old, snapshot(k, nr), say)
     return "A-%d" % nr

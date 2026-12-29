@@ -30,6 +30,15 @@ Eng begrenzt und mit Sicherungskopie: Aufgaben abhaken, verschieben oder ins Arc
 
 work/place ist kostenlos und wird ohne Gewähr bereitgestellt. Es gibt keinen Support. Die Nutzung geschieht auf eigene Verantwortung. Soweit gesetzlich zulässig, haftet der Herausgeber nicht für Schäden oder Datenverluste. Bitte sichere deine Daten selbst. Mehr unter „Rechtliche Hinweise“. Lizenz: EUPL-1.2 (Datei LICENSE). Die ausführliche Version steht in der README und im Handbuch.
 
+## Neu in 2.23.1
+
+Aufgaben mit anderen Personen stehen jetzt auf Heute, im Board und in der Datenbank immer gleich da.
+
+- **Andere Person, richtige Spalte:** Trägst du unter Einstellungen › Datenbank bei einer Aufgabe jemand anderen unter „Macht“ ein, steht sie sofort unter „Wartet auf“. Nimmst du den Namen heraus, ist sie wieder deine.
+- **Du wartest nicht mehr auf dich selbst:** Mit deinem eigenen Namen unter „Macht“ bleibt die Aufgabe auf Heute. Bisher verschwand sie dort.
+- **Gleiche Zahlen:** „Von anderen erwartet“ nennt auf Heute und im Board genau so viele Aufgaben, wie in der Liste „Wartet“ stehen, auch wenn keine Person eingetragen ist.
+- **Neue Person direkt in der Aufgabe:** Ein Name, den es noch nicht gibt, wird beim Speichern der Aufgabe als Kontakt angelegt. Bisher kam eine Fehlermeldung.
+
 ## Neu in 2.22.0
 
 Fenster, Knöpfe und Meldungen sehen jetzt in der ganzen App gleich aus und verhalten sich gleich, auch in den Reitern eines Projekts.
