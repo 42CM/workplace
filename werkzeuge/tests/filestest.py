@@ -38,8 +38,8 @@ def vault(files):
     return root
 
 
-def look(root, days=1, folder="", q="", log="", chat=None, group="", today=None):
-    return H.recent(H.scan(root, H.skipped(root, CFG)), H.events(log, chat), days, folder, q, today, group)
+def look(root, days=1, folder="", q="", log="", chat=None, group="", today=None, news=None):
+    return H.recent(H.scan(root, H.skipped(root, CFG)), H.events(log, chat), days, folder, q, today, group, news)
 
 
 def names(r):
@@ -167,7 +167,19 @@ def big():
     assert len(L) == 13250 and x["items"] and y["asked"] and first < 30 and took < 3, (first, took)
 
 
-CASES = (counted, happened, transfer, asked, reads_only, follows, big)
+def whole():
+    """A folder shows everything it holds, old files and those of work/place too. The numbers keep their own period."""
+    r = vault({P + "Neu.docx": ago(hours=1), P + "Dokumente/Alt.pdf": ago(days=200), P + "Dokumente/Woche.pdf": ago(days=4), P + "Zusagen.md": ago(days=50), "Projekte/Anderswo.txt": ago(hours=2)})
+    x = look(r, 0, P, news=1)
+    assert names(x) == ["Neu.docx", "Woche.pdf", "Zusagen.md", "Alt.pdf"] and x["total"] == 4, names(x)
+    assert x["new"] == [P + "Neu.docx", "Projekte/Anderswo.txt"] and x["all"] == 2, x["new"]
+    x = look(r, 0, P, news=7)
+    assert x["counts"][P[:-1]] == 2 and P + "Dokumente/Woche.pdf" in x["new"], x
+    x = look(r, 1, P, news=30)
+    assert names(x) == ["Neu.docx"] and x["counts"][P[:-1]] == 2, (names(x), x["counts"])
+
+
+CASES = (whole, counted, happened, transfer, asked, reads_only, follows, big)
 if __name__ == "__main__":
     bad = 0
     for f in CASES:
