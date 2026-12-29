@@ -14,6 +14,7 @@ Danach liegt das Programm in `%LOCALAPPDATA%\Programs\Workplace`, deine Daten (E
 
 - **Symbol unten rechts:** Klick zeigt das Schwebefenster über der Taskleiste, Rechtsklick öffnet das Menü. Die Ampel am Symbol: grün alles gut, gelb etwas braucht dich heute, rot etwas läuft nicht, blau Aufnahme läuft.
 - **Tastenkürzel** in jedem Programm: `Strg+Alt+Leertaste` Aufnahme, `Strg+Alt+N` Gedanke festhalten, `Strg+Alt+C` Cockpit öffnen, `Strg+Alt+H` Schwebefenster ein und aus.
+- **Größe der Oberfläche:** `Strg` und `+` oder `−`, `Strg+0` stellt zurück (Mac: `Cmd`). Regler unter Einstellungen › Darstellung.
 - **Hauptfenster schließen** blendet es nur aus. Beenden über das Menü am Symbol.
 - **Einstellungen** im Hauptfenster über das Zahnrad: Vorbereitung, Routinen und Uhrzeiten, Erinnerungen, Schwebefenster, Sprachmodell, Update.
 
@@ -29,6 +30,14 @@ Eng begrenzt und mit Sicherungskopie: Aufgaben abhaken, verschieben oder ins Arc
 ## Rechtliche Hinweise
 
 work/place ist kostenlos und wird ohne Gewähr bereitgestellt. Es gibt keinen Support. Die Nutzung geschieht auf eigene Verantwortung. Soweit gesetzlich zulässig, haftet der Herausgeber nicht für Schäden oder Datenverluste. Bitte sichere deine Daten selbst. Mehr unter „Rechtliche Hinweise“. Lizenz: EUPL-1.2 (Datei LICENSE). Die ausführliche Version steht in der README und im Handbuch.
+
+## Neu in 2.23.0
+
+Die ganze Oberfläche lässt sich jetzt größer und kleiner stellen, mit der Tastatur, dem Mausrad oder einem Regler.
+
+- **Mit den Tasten:** Strg und + vergrößert, Strg und − verkleinert, Strg+0 stellt 100 % ein. Auf dem Mac nimmst du Cmd statt Strg.
+- **Mit der Maus:** Strg und das Mausrad, oder der Regler unter Einstellungen › Darstellung. Möglich sind 80 bis 150 %.
+- **Bleibt gespeichert:** Die Größe gilt in allen Fenstern und auch nach dem Neustart. Der Spickzettel behält seine eigene Größe.
 
 ## Neu in 2.22.0
 

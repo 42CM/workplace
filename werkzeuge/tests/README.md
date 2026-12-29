@@ -58,6 +58,7 @@ node werkzeuge/tests/projectbillingtest.js http://127.0.0.1:8801 <arbeitsordner>
 node werkzeuge/tests/controllingtest.js http://127.0.0.1:8801 <arbeitsordner> <ergebnisordner>
 node werkzeuge/tests/projectpicturetest.js http://127.0.0.1:8801 <arbeitsordner> <ergebnisordner>
 node werkzeuge/tests/todaytest.js http://127.0.0.1:8801 <arbeitsordner> <ergebnisordner>
+node werkzeuge/tests/zoomtest.js http://127.0.0.1:8801 <arbeitsordner> <ergebnisordner>
 node werkzeuge/tests/releasetest.js http://127.0.0.1:8803 <arbeitsordner-update> <ergebnisordner>      # Teststand mit --seen 2.2.0
 node werkzeuge/tests/ersterstart.js http://127.0.0.1:8802 <arbeitsordner-neu> <ergebnisordner>      # Teststand mit --neu
 python werkzeuge/tests/inboxlauf.py http://127.0.0.1:8801 <arbeitsordner>
@@ -90,6 +91,7 @@ node werkzeuge/tests/inboxtest.js http://127.0.0.1:8801 <arbeitsordner> <ergebni
 | `trialrun.py` | Probe einer neuen Version mit einer Kopie echter Daten, vor der Auslieferung auf dem eigenen Rechner: liest nur, stellt die Kopie um und vergleicht jede Tabelle. Der Bericht enthält nur Zahlen |
 | `catalogtest.py` | baut 16 Fehler ein, etwa ein Feld ohne Eintrag oder eine zweite Datenbank, und erwartet, dass `werkzeuge/catalog_check.py` jeden bemerkt |
 | `storagetest.py` | Speicherregel für Projekte, Kontakte, Termine, Aufgaben, Veranstaltungen und Beiträge: ändert jede Quelle einmal und vergleicht alle Ausgaben, ändert die geschriebenen Notizen und Dateien von Hand und erwartet, dass die Datenbank gleich bleibt, sucht doppelte Angaben in der ganzen Datenbank, prüft festgehaltene Stände und Spalten älterer Versionen, vergleicht mit `docs/storage.md` (unter einer Minute) |
+| `zoomtest.js` | Größe der Oberfläche: Strg + und Strg −, Strg+0, Mausrad, Regler, auch im Reiter eines Projekts und im Projektfenster. Im Browser ohne Hülle bleibt der Zoom des Browsers (unter einer Minute) |
 | `sharedtest.py` | Gleiche Aufgabe, gleiches Bauteil: Fenster, Meldungen, Einsprechen und Löschen mit „Rückgängig“ gibt es in der Oberfläche nur einmal (`web/shared.js`, `web/shared.css`). Liest nur den Quelltext (unter einer Sekunde) |
 | `filestest.py` | Seite „Dateien“ ohne Oberfläche: was als neu zählt, was mit einer Datei geschah, viele Dateien auf einmal, Fragen in eigenen Worten, 13.250 Dateien auf 17 Ebenen, Ansehen ändert nichts (unter einer Minute). Die Bedienung prüft `fields/files.js` |
 | `controllingtest.js` | Der ganze Weg über die Oberfläche: Einstellungen, Angebot, Zusage, drei Zwischenrechnungen, Schlussrechnung, Controlling mit Dokumenten und Ordnern, Zwischenbericht, internes Projekt. Dazu die Suche nach doppelten Dateien (unter zwei Minuten) |

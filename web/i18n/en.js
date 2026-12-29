@@ -2,6 +2,17 @@
 window.I18N = window.I18N || {};
 window.I18N.en = {
 "full": {
+"Die ganze Oberfläche lässt sich jetzt größer und kleiner stellen, mit der Tastatur, dem Mausrad oder einem Regler.": "The whole interface can now be made larger and smaller, with the keyboard, the mouse wheel or a slider.",
+"**Mit den Tasten:** Strg und + vergrößert, Strg und − verkleinert, Strg+0 stellt 100 % ein. Auf dem Mac nimmst du Cmd statt Strg.": "**With the keys:** Ctrl and + makes everything larger, Ctrl and − smaller, Ctrl+0 returns to 100 %. On a Mac, use Cmd instead of Ctrl.",
+"**Mit der Maus:** Strg und das Mausrad, oder der Regler unter Einstellungen › Darstellung. Möglich sind 80 bis 150 %.": "**With the mouse:** Ctrl and the mouse wheel, or the slider under Settings › Appearance. You can choose from 80 to 150 %.",
+"**Bleibt gespeichert:** Die Größe gilt in allen Fenstern und auch nach dem Neustart. Der Spickzettel behält seine eigene Größe.": "**Stays saved:** The size applies in all windows and after a restart too. The cheat sheet keeps its own size.",
+"Größe der Oberfläche: Von 80 bis 150 %, für Schrift, Knöpfe und Bilder zusammen. Der Regler wirkt sofort. Schneller geht es mit Strg und + oder −, auch mit Strg und dem Mausrad. Strg+0 stellt 100 % ein. Auf dem Mac nimmst du Cmd statt Strg. Die Größe gilt in allen Fenstern und bleibt nach dem Neustart. Der Spickzettel behält seine eigene Größe.": "Interface size: From 80 to 150 %, for text, buttons and pictures together. The slider takes effect immediately. It is quicker with Ctrl and + or −, or with Ctrl and the mouse wheel. Ctrl+0 returns to 100 %. On a Mac, use Cmd instead of Ctrl. The size applies in all windows and stays after a restart. The cheat sheet keeps its own size.",
+"In work/place: Strg und + vergrößert alles, Strg und − verkleinert, Strg+0 stellt 100 % ein. Auf dem Mac Cmd statt Strg": "In work/place: Ctrl and + makes everything larger, Ctrl and − smaller, Ctrl+0 returns to 100 %. On a Mac, Cmd instead of Ctrl",
+"Größe der Oberfläche": "Interface size",
+"Schrift, Knöpfe und Bilder zusammen, in allen Fenstern außer dem Spickzettel. Schneller geht es mit Strg und + oder −, auf dem Mac mit Cmd. Strg+0 stellt 100 % ein.": "Text, buttons and pictures together, in all windows except the cheat sheet. It is quicker with Ctrl and + or −, on a Mac with Cmd. Ctrl+0 returns to 100 %.",
+"Im Browser stellst du die Größe über den Zoom des Browsers ein.": "In the browser, set the size with the browser’s own zoom.",
+"Zurücksetzen": "Reset",
+"Schriftgröße": "Font size",
 "Die KI hat keine lesbare Antwort geliefert. Bitte noch einmal versuchen.": "The AI did not return a readable answer. Please try again.",
 "Einsprechen: Der Knopf steht auf jeder Seite oben rechts. Sag in einem Zug alles, was ansteht: eine Notiz, eine Aufgabe, einen Termin, einen Auftrag für ein Dokument oder einen Hinweis zu einem Projekt. „Fertig“ beendet die Aufnahme. „Lieber tippen“ öffnet ein Textfeld für denselben Weg.": "Dictate: The button is at the top right of every page. Say everything that is on your mind in one go: a note, a task, a meeting, an order for a document or a hint for a project. “Done” ends the recording. “Type instead” opens a text field for the same way.",
 "Was danach geschieht: Dein Rechner schreibt den Text auf und trägt ihn wörtlich in die Daily Note von heute ein. Die KI macht daraus einzelne Vorschläge. Das Fenster darfst du schließen, offene Vorschläge stehen unter „Braucht dich“.": "What happens then: Your computer writes down the text and adds it word for word to today's daily note. The AI turns it into single suggestions. You may close the window, open suggestions are listed under “Needs you”.",
@@ -3464,7 +3475,7 @@ window.I18N.en = {
 "Avatar als App-Symbol: Dein Bild steht statt des Logos in der Taskleiste, im Infobereich neben der Uhr und im Spickzettel.": "Avatar as app icon: Your picture replaces the logo in the taskbar, in the notification area next to the clock and in the cheat sheet.",
 "Bild und Logo liegen nur auf diesem Rechner.": "Picture and logo are stored on this computer only.",
 "Einstellungen › Darstellung": "Settings › Appearance",
-"Sprache, Design und Farben. Änderungen gelten hier sofort, ohne „Speichern“.": "Language, design and colours. Changes apply immediately here, without “Save”.",
+"Sprache, Design, Farben und Größe. Änderungen gelten hier sofort, ohne „Speichern“.": "Language, design, colours and size. Changes apply immediately here, without “Save”.",
 "Sprache · Language: Automatisch (wie dein Betriebssystem), Deutsch oder Englisch. Die Wahl gilt für die Oberfläche, die Spracherkennung und die Texte der KI. Deine Notizen bleiben, wie sie sind. Sprachbefehle wie „alle übernehmen“ oder „erledigt“ versteht work/place bisher nur auf Deutsch, auf Englisch nimmst du dafür die Knöpfe.": "Language: Automatic (like your operating system), German or English. The choice applies to the interface, speech recognition and the texts of the AI. Your notes stay as they are. work/place currently understands voice commands such as “alle übernehmen” or “erledigt” in German only. In English, use the buttons instead.",
 "Design-Set: Acht fertige Erscheinungsbilder mit eigenen Farben, Kanten und Piktogrammen: Klassisch, Comic, Sanft, Nüchtern, Natur, Weltraum, Pixel-Retro und Bunt 3D. Ein Klick stellt alles um, auch die Avatare.": "Design set: Eight ready-made looks with their own colours, edges and icons: Classic, Comic, Soft, Sober, Nature, Space, Pixel retro and Colourful 3D. One click changes everything, including the avatars.",
 "Farben: Fertige Vorschläge mit einem Klick, oder Hintergrund und Hauptfarbe einzeln. Jedes Set merkt sich seine eigene Wahl, „Wie im Set“ stellt sie zurück.": "Colours: Ready-made suggestions with one click, or background and main colour separately. Each set remembers its own choice, “As in the set” resets it.",
@@ -9649,6 +9660,7 @@ window.I18N.en = {
 "Weitere # zeigen": "Show # more"
 },
 "rx": [
+["Größe (\\d+) %", "Size $1 %"],
 ["(\\d+) Vorschläge aus Diktaten", "$1 suggestions from dictations"],
 ["(\\d+) Vorschläge warten auf dein Ja\\.", "$1 suggestions are waiting for your yes."],
 ["(\\d+) Vorlagen? liegen? jetzt bei (.+) › Vorlagen\\.", "$1 template(s) now with $2 › Templates."],

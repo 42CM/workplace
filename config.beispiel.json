@@ -27,6 +27,7 @@
     "theme": "klassisch",
     "theme_dark": false,
     "theme_farben": {},
+    "ui_zoom": 100,
     "logo_anim": true,
     "stamm_web": true,
     "quellen_auto": false,

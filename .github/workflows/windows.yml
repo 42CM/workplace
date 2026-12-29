@@ -94,6 +94,25 @@ jobs:
           "---- app.log ----"; Get-Content $log -Tail 80
           if (-not (Test-Path "$env:LOCALAPPDATA\Programs\Workplace\Workplace.exe")) { throw "Workplace.exe fehlt." }
           if (Select-String -Path $log -Pattern "ImportError|ModuleNotFoundError|NameError|AttributeError|TypeError|SyntaxError" -Quiet) { exit 1 }
+      - name: Größe der Oberfläche (Strg + und Strg −)
+        shell: pwsh
+        run: |
+          $u = "http://127.0.0.1:8765"; $h = @{ "X-Cockpit" = "1" }; $log = "$env:LOCALAPPDATA\Workplace\logs\app.log"
+          function App($b) { Invoke-RestMethod "$u/api/app" -Method Post -Headers $h -ContentType "application/json" -Body $b -TimeoutSec 20 }
+          function Size { (Invoke-RestMethod "$u/api/settings" -Headers $h -TimeoutSec 20).app.ui_zoom }
+          App '{"action":"zoom","arg":130}' | Out-Null; Start-Sleep 4
+          if (-not (Select-String -Path $log -Encoding utf8 -Pattern "Oberfläche: 130 %" -Quiet)) { Get-Content $log -Tail 40; throw "Das Fenster hat die Größe nicht übernommen." }
+          App '{"action":"show_main"}' | Out-Null; Start-Sleep 3
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          [System.Windows.Forms.SendKeys]::SendWait("^{+}"); Start-Sleep 3; $plus = Size
+          [System.Windows.Forms.SendKeys]::SendWait("^-"); Start-Sleep 3; $minus = Size
+          $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds; $p = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+          try { [System.Drawing.Graphics]::FromImage($p).CopyFromScreen(0, 0, 0, 0, $p.Size); $p.Save("$env:RUNNER_TEMP\windows-zoom.png") } catch { "Kein Bildschirmfoto: $_" }
+          [System.Windows.Forms.SendKeys]::SendWait("^0"); Start-Sleep 3; $null_ = Size
+          "Nach Strg +: $plus, nach Strg -: $minus, nach Strg 0: $null_"
+          Get-Content $log -Encoding utf8 | Select-String "Oberfläche"
+          if ("$plus $minus $null_" -ne "140 130 100") { "::warning::Die Tasten kamen auf dem Prüfrechner nicht wie erwartet an ($plus $minus $null_)." }
+          App '{"action":"zoom","arg":"reset"}' | Out-Null
       - name: Sprechertrennung nachladen und vier Stimmen erkennen
         shell: pwsh
         run: |
@@ -144,7 +163,7 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force ergebnis | Out-Null
-          Copy-Item "$env:RUNNER_TEMP\windows-bildschirm.png", "$env:RUNNER_TEMP\installation.txt", "$env:LOCALAPPDATA\Workplace\logs\app.log" ergebnis -ErrorAction SilentlyContinue
+          Copy-Item "$env:RUNNER_TEMP\windows-bildschirm.png", "$env:RUNNER_TEMP\windows-zoom.png", "$env:RUNNER_TEMP\installation.txt", "$env:LOCALAPPDATA\Workplace\logs\app.log" ergebnis -ErrorAction SilentlyContinue
           Copy-Item "$env:RUNNER_TEMP\fenster\*", "$env:TEMP\workplace-installation*" ergebnis -Recurse -ErrorAction SilentlyContinue
           exit 0
       - name: Ergebnis sichern

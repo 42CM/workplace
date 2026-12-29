@@ -105,7 +105,7 @@ for sub in ("data", "logs", "backup", "models"):
 # Die Desktop-Hülle (app.py) hängt hier ihre Funktionen ein. Ohne Hülle passiert nichts.
 HOOKS = {k: (lambda *a, **kw: None) for k in (
     "show_main", "toggle_float", "show_float", "notify", "float_opacity", "float_flags", "float_size", "float_hover", "float_drag", "quit", "reload",
-    "settings_changed", "status_changed", "set_autostart", "apply_update", "icon_changed")}
+    "settings_changed", "status_changed", "set_autostart", "apply_update", "icon_changed", "zoom")}
 HOOKS["autostart_state"] = lambda: None
 HOOKS["hotkeys_state"] = lambda: {}
 HOOKS["pick_folder"] = lambda start="": None      # Ordner-Auswahl der Desktop-Hülle
@@ -123,6 +123,7 @@ APP_DEFAULTS = {
     "setup_done": False,
     "theme": "klassisch", "theme_dark": False,     # Design-Set (Einstellungen › Darstellung)
     "theme_farben": {},     # je Set „hintergrund+hauptfarbe“, leer = wie im Set
+    "ui_zoom": 100,         # Größe der Oberfläche in Prozent (Strg + / Strg −), gilt für alle Fenster außer dem Spickzettel
     "logo_anim": True,                             # Bewegtes Logo (Einstellungen › Darstellung)
     "stamm_web": True,
     "quellen_auto": False,                         # einmal im Monat selbst nach neuen News- und Event-Quellen suchen
@@ -9573,7 +9574,8 @@ def ws_switch(path):
 THEMES = ("klassisch", "siebdruck", "sanft", "nuechtern", "natur", "weltraum", "pixel", "bunt")
 THEME_FARBE_RE = re.compile(r"(?:weiss|grau|blau|mint|flieder|rose|sand)?\+(?:blau|tuerkis|gruen|violett|pink|orange|rot|anthrazit)?")   # Hintergrund+Hauptfarbe, siehe FB_B und FB_H in cockpit.html
 HM_RE = re.compile(r"(?:[01]?\d|2[0-3]):[0-5]\d")
-NUM_RANGES = {"float_opacity": (0.2, 1.0), "remind_before_min": (0, 240), "avatar_every": (1, 3600),
+ZOOM_STEP = 10
+NUM_RANGES = {"float_opacity": (0.2, 1.0), "ui_zoom": (80, 150), "remind_before_min": (0, 240), "avatar_every": (1, 3600),
               "backup_day": (0, 6), "backup_keep_full": (1, 3650), "backup_keep_notes": (1, 3650), "backup_keep_min": (1, 50), "backup_max_gb": (0, 100000), "mobil_every": (2, 60), "float_x": (-10000, 10000), "float_y": (-10000, 10000)}
 
 
@@ -9583,7 +9585,7 @@ def as_bool(v):
     return bool(v)
 
 
-NUM_LABELS = {"remind_before_min": "Vor Gesprächen erinnern", "mobil_every": "Status neu schreiben alle", "avatar_every": "Wie oft", "float_opacity": "Deckkraft",
+NUM_LABELS = {"remind_before_min": "Vor Gesprächen erinnern", "mobil_every": "Status neu schreiben alle", "avatar_every": "Wie oft", "float_opacity": "Deckkraft", "ui_zoom": "Größe der Oberfläche",
               "backup_day": "Wochentag der Sicherung", "backup_max_gb": "Höchstens belegen", "invoice_start": "Laufende Nummer beginnt bei"}
 
 
@@ -9600,6 +9602,21 @@ def as_num(k, v, typ):
     if lo is not None:
         n = typ(min(max(n, lo), hi))
     return n
+
+
+_zoom_lock = threading.Lock()
+
+
+def zoom_set(how):
+    """Größe der Oberfläche: „in“ und „out“ gehen eine Stufe weiter, „reset“ stellt 100 % ein, eine Zahl gilt direkt. Die Hülle stellt danach ihre Fenster um."""
+    with _zoom_lock:
+        now = as_num("ui_zoom", load_cfg()["app"]["ui_zoom"], int)
+        new = {"in": now + ZOOM_STEP, "out": now - ZOOM_STEP, "reset": APP_DEFAULTS["ui_zoom"]}.get(str(how), how)
+        new = as_num("ui_zoom", new, int)
+        if new != now:
+            save_cfg_patch({"ui_zoom": new})
+        HOOKS["zoom"]()
+        return new
 
 
 def settings_save(req):
@@ -10032,7 +10049,7 @@ class Handler(c.Handler):
                 if data is None:
                     return self.send(500, json.dumps({"error": _ui["error"] or "Daten nicht verfügbar"}, ensure_ascii=False))
                 CFG = load_cfg(); A = CFG["app"]; ST = named_state(Path(CFG.get("vault_path") or ""))
-                return self.send(200, json.dumps(dict(data, eingang=inbox_jetzt(data), aufr={"diff": len(_notes["diff"]), "match": _notes["match"]}, ver=_ui.get("have", 0), built_at=int(_ui.get("built", 0) * 1000), ampel=ampel(), workday=[CFG.get("workday_start", 8), CFG.get("workday_end", 18)], app=dict({k: A[k] for k in ("prep_evening", "prep_auto", "claude_target", "user_name", "user_role", "doc_hint_pptx", "doc_hint_docx", "avatar", "avatar_anim", "avatar_every", "avatar_eyes", "avatar_icon", "avatar_me", "photo_anim", "photo_ring", "setup_done", "energy", "theme", "theme_dark", "theme_farben", "lang", "stamm_web", "logo_anim")}, web_filled=ST.get("web_filled", {}), lang_eff=ui_lang(A), photo=(DATA_DIR / "profilbild.jpg").exists(), photo_rand=(DATA_DIR / "profilbild-rand.jpg").exists(), face=(DATA_DIR / "gesicht.png").exists(), logo=firmenlogo_stand(), setup_needed=setup_needed(), release_notes=release_notes_pending(), ws=ws_badge(CFG), beispiel=beispiel_info(CFG), open_with=open_with(CFG), obsidian=obsidian_installed(), lunch=A.get("lunch", ""), kunde_status=ST.get("kunde_status", {}), kunde_wv={k: v for k, v in ST.get("kunde_wv", {}).items() if v > dt.date.today().isoformat()}, workplace=c.WORKPLACE, company=A.get("company", ""), kanban=kanban_get(), wp_recent=[n for n in ST.get("wp_recent", []) if n in {p["name"] for p in workplace.project_list(data)}][:5], ft=FILE_TOKEN)), ensure_ascii=False))
+                return self.send(200, json.dumps(dict(data, eingang=inbox_jetzt(data), aufr={"diff": len(_notes["diff"]), "match": _notes["match"]}, ver=_ui.get("have", 0), built_at=int(_ui.get("built", 0) * 1000), ampel=ampel(), workday=[CFG.get("workday_start", 8), CFG.get("workday_end", 18)], app=dict({k: A[k] for k in ("prep_evening", "prep_auto", "claude_target", "user_name", "user_role", "doc_hint_pptx", "doc_hint_docx", "avatar", "avatar_anim", "avatar_every", "avatar_eyes", "avatar_icon", "avatar_me", "photo_anim", "photo_ring", "setup_done", "energy", "theme", "theme_dark", "theme_farben", "lang", "stamm_web", "logo_anim", "ui_zoom")}, web_filled=ST.get("web_filled", {}), lang_eff=ui_lang(A), photo=(DATA_DIR / "profilbild.jpg").exists(), photo_rand=(DATA_DIR / "profilbild-rand.jpg").exists(), face=(DATA_DIR / "gesicht.png").exists(), logo=firmenlogo_stand(), setup_needed=setup_needed(), release_notes=release_notes_pending(), ws=ws_badge(CFG), beispiel=beispiel_info(CFG), open_with=open_with(CFG), obsidian=obsidian_installed(), lunch=A.get("lunch", ""), kunde_status=ST.get("kunde_status", {}), kunde_wv={k: v for k, v in ST.get("kunde_wv", {}).items() if v > dt.date.today().isoformat()}, workplace=c.WORKPLACE, company=A.get("company", ""), kanban=kanban_get(), wp_recent=[n for n in ST.get("wp_recent", []) if n in {p["name"] for p in workplace.project_list(data)}][:5], ft=FILE_TOKEN)), ensure_ascii=False))
             if path == "/api/float":
                 return self.send(200, json.dumps(float_data(), ensure_ascii=False))
             if path == "/api/status":
@@ -10889,6 +10906,8 @@ class Handler(c.Handler):
                     return ok({"opened": bool(HOOKS[act](workplace.project(str(req.get("arg") or ""))["name"], str(req.get("place") or "")))})
                 if act in ("doc_full", "project_full"):
                     return ok({"opened": bool(HOOKS[act](str(req.get("arg") or "")))})
+                if act == "zoom":
+                    return ok({"zoom": zoom_set(req.get("arg"))})
                 if act not in ("show_main", "toggle_float", "show_float", "float_opacity", "float_flags", "float_size", "float_hover", "float_drag", "quit", "reload"):
                     raise c.Conflict("Unbekannte Aktion")
                 if act == "float_opacity":
