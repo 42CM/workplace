@@ -145,6 +145,69 @@ def notes_of(vault: Path, pdir: str):
     return out[:60]
 
 
+_UPDATED = re.compile(r"\s*\(aktualisiert[^)]*\)\s*$", re.I)
+
+
+def _named(vault, rel, kind, **more):
+    """One line of the list of notes. The day comes from the name of the file, otherwise from the day of its last change."""
+    f = vault / rel
+    m, at = c.DATE_IN_NAME.match(f.name), f.stat().st_mtime
+    return {"rel": rel, "title": re.sub(r"^\d{4}-\d{2}-\d{2}\s*[–-]?\s*", "", f.stem) or f.stem, "date": m.group(1) if m else dt.date.fromtimestamp(at).isoformat(), "kind": kind, "mtime": at} | more
+
+
+def related_notes(vault: Path, p, every=None):
+    """Notes about a project that lie elsewhere: conversations and notes its main note or the note itself points to, and preparations of its appointments.
+    Only pointers, the files stay where they are. home: the project a note belongs to. Notes of private projects stay out."""
+    every, out, used = every if every is not None else projects(), {}, {p.get("path")}
+    homes = sorted(((x["dir"], x) for x in every if x.get("is_dir") and x["name"] != p["name"]), key=lambda x: -len(x[0]))
+    own, ix = (p["dir"] + "/" if p.get("is_dir") else None), c.LAST.get("ix") if c.WORKPLACE else None
+
+    def take(rel, kind, **more):
+        if rel in used or own and rel.startswith(own) or not c.inside(vault, vault / rel):
+            return
+        used.add(rel)
+        home = next((x for d, x in homes if rel.startswith(d + "/")), None)
+        if home and label_of(vault, home["path"]) == "privat" and label_of(vault, p["path"]) != "privat":
+            return
+        try:
+            out[rel] = _named(vault, rel, kind, home=home["name"] if home else "", **more)
+        except OSError:
+            pass
+
+    note = c.read(vault / p["path"]) if p.get("path") else ""
+    links = {m.group(1).strip().lstrip("/").removesuffix(".md") for m in c.WIKI_RE.finditer(note)}
+    if links:
+        talks = {}
+        for _, x in homes:
+            for n in notes_of(vault, x["dir"]):
+                talks.setdefault(n["rel"].removesuffix(".md"), n)
+        names = {}
+        for rel in talks:
+            names.setdefault(Path(rel).name, []).append(rel)
+        for l in sorted(links):
+            hit = l if l in talks else (names.get(l) or [""])[0] if len(names.get(l) or []) == 1 else ""
+            if hit:
+                take(hit + ".md", talks[hit]["kind"])
+    pi = ix.find(p["name"], "projekt") if ix else None
+    for rel, it in ix.items.items() if pi else ():
+        if it["typ"] in ("gespraech", "notiz") and it.get("projekt") == pi["rel"]:
+            take(rel, "gespraech" if it["typ"] == "gespraech" else "artefakt")
+    names, preps = {str(x).casefold() for x in (p["name"], p.get("title")) if x}, {}
+    for f in (vault / c.PATHS["cockpit"] / "Briefings").rglob("*.md"):
+        fm = c.frontmatter(c.read(f)[:3000])[0] or {}
+        said = re.sub(r"^\[\[|\]\]$", "", str(fm.get("projekt") or "").strip().strip("\"'")).split("|")[0].split("/")[-1].lstrip("! ").casefold()
+        if said and said in names:
+            preps.setdefault((f.parent, _UPDATED.sub("", f.stem)), []).append(f)
+    for L in preps.values():                 # an updated preparation replaces the one before
+        take(max(L, key=lambda f: f.stat().st_mtime).relative_to(vault).as_posix(), "prep")
+    return sorted(out.values(), key=lambda n: (n["date"], n["mtime"]), reverse=True)
+
+
+def sections_of(ix, rel):
+    """Sections of the daily notes about a project, the latest first: those that belong to it and those that point to it."""
+    return sorted((x for x in ix.sections if x["projekt"] == rel or rel in x["mentions"]), key=lambda x: x["datum"], reverse=True)
+
+
 def _mention_rx(p):
     keys = {p["name"]}
     if p.get("title") and len(p["title"]) > 6:
@@ -161,10 +224,10 @@ def daily_sections(p, limit=12):
         if not pi:
             return []
         out = []
-        for sc in sorted((x for x in ix.sections if x["projekt"] == pi["rel"]), key=lambda x: x["datum"], reverse=True)[:limit]:
+        for sc in sections_of(ix, pi["rel"])[:limit]:
             pts = [c.clean_md(re.sub(r"^([-*>]|\d+\.)\s+", "", t))[:260] for t in sc["text"] if not re.match(r"^[-*]\s+\[.\]", t)]
             out.append({"date": sc["datum"], "path": sc["daily"], "h": sc["h"][:100], "p": pts if len(pts) <= 6 else pts[:3] + pts[-3:],
-                        "people": [ix.items[x]["name"] for x in sc["personen"]]})
+                        "own": sc["projekt"] == pi["rel"], "people": [ix.items[x]["name"] for x in sc["personen"]]})
         return out
     rx = _mention_rx(p)
     out = []
@@ -1923,6 +1986,13 @@ def _week(d):
     return (d - dt.timedelta(days=d.weekday())).isoformat()
 
 
+def _changed(vault, rel):
+    try:
+        return dt.datetime.fromtimestamp((vault / rel).stat().st_mtime).isoformat(timespec="minutes")
+    except OSError:
+        return ""
+
+
 def pulse(vault, p, secs, notes, files, today):
     weeks = [(today - dt.timedelta(days=today.weekday() + 7 * i)) for i in range(11, -1, -1)]
     idx = {w.isoformat(): i for i, w in enumerate(weeks)}
@@ -2017,7 +2087,8 @@ def view(vault: Path, cfg, name, ui, last_visit, me=()):
     files = files_tree(vault, p["dir"]) if p.get("is_dir") else [{"rel": main_rel, "name": Path(main_rel).name, "dir": False, "depth": 0,
                                                                   "ext": "md", "mtime": p.get("mtime", "") + "T00:00", "size": 0}]
     notes = notes_of(vault, p["dir"]) if p.get("is_dir") else []
-    secs = daily_sections(p, 14)
+    related = related_notes(vault, p)
+    secs = daily_sections(p, 40)
     evs = [e for e in (ui.get("todays") or []) + (ui.get("upcoming") or []) + (ui.get("upcoming_p") or []) if e.get("project") == name]
     seen, events = set(), []
     for e in sorted(evs, key=lambda e: e["start"]):
@@ -2050,7 +2121,7 @@ def view(vault: Path, cfg, name, ui, last_visit, me=()):
     # Gespräche und Artefakte stehen als Notiz im Verlauf, die Hauptnotiz gar nicht. Alle anderen Dateien, auch Notizen in „Dokumente“, zählen als Datei.
     in_notes = {n["rel"] for n in notes} | {main_rel, plan_file}        # der Projektplan ist ein Export der Datenbank, keine neue Unterlage
     timeline = [{"d": s["date"], "t": s["h"].lstrip("! ") or "Daily Note", "k": "daily", "rel": s["path"]} for s in secs] + \
-               [{"d": n["date"], "t": n["title"], "k": n["kind"], "rel": n["rel"]} for n in notes[:40]] + \
+               [{"d": n["date"], "t": n["title"], "k": n["kind"], "rel": n["rel"]} for n in notes[:40] + [n for n in related if n["kind"] != "prep"][:20]] + \
                [{"d": e["start"][:10], "t": e["title"], "k": "termin", "key": e["key"]} for e in events[:6]] + \
                [{"d": f["mtime"][:10], "t": f["name"], "k": "datei", "rel": f["rel"]} for f in sorted((f for f in files if not f["dir"] and f["rel"] not in in_notes), key=lambda f: f["mtime"], reverse=True)[:40]]
     timeline += [{"d": x["d"], "t": x["t"], "k": "erledigt", "rel": main_rel} for x in erledigte(text)[:8]] + \
@@ -2061,7 +2132,7 @@ def view(vault: Path, cfg, name, ui, last_visit, me=()):
     # Eckdaten für den Kopf: seit wann, letzter Kontakt, nächste Frist
     marks = [s["date"] for s in secs] + [n["date"] for n in notes] + [f["mtime"][:10] for f in files if not f["dir"] and f.get("mtime")]
     seit = min([x for x in marks if x] + [str((c.frontmatter(text)[0] or {}).get("erstellt") or "")[:10] or "9999"])
-    contact = [s["date"] for s in secs] + [n["date"] for n in notes if n["kind"] == "gespraech"]
+    contact = [s["date"] for s in secs if s.get("own", True)] + [n["date"] for n in notes if n["kind"] == "gespraech"]
     dues = sorted([(t["due"], t["text"], "aufgabe") for t in todos if t.get("due")] + [(z["due"], z["text"], "zusage") for z in zus if z.get("due")])
     facts = {"seit": "" if seit == "9999" else seit, "kontakt": max(contact) if contact else "",
              "frist": {"d": dues[0][0], "t": dues[0][1][:80], "k": dues[0][2]} if dues else None}
@@ -2070,7 +2141,7 @@ def view(vault: Path, cfg, name, ui, last_visit, me=()):
             "label": label_of(vault, p["path"]),
             "rolle": c.projekt_rolle(c.frontmatter(text)[0] or {}),
             "path": main_rel, "dir": p["dir"], "is_dir": p.get("is_dir"), "tags": p.get("tags", [])[:6], "kontakte": p.get("kontakte") or [],
-            "pin": pin_of(vault, name, text), "files": files, "notes": notes, "secs": secs, "events": events, "todos": todos,
+            "pin": pin_of(vault, name, text), "files": files, "notes": notes, "related": related, "changed": _changed(vault, main_rel), "secs": secs, "events": events, "todos": todos,
             "zus": zus, "vereinbart": verein, "people": ppl["people"], "codes": ppl.get("codes", []), "kunde_art": ppl.get("kunde_art", ""),
             "pulse": pv, "since": since, "timeline": timeline[:120], "recent": recent_docs,
             "signals": signals(p, todos, secs, events, zus, pv, today, plan), "plan": plan, "mtime": p.get("mtime"),
