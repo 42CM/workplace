@@ -202,6 +202,7 @@ Titel, Zeit und Ort eines Termins aus dem Kalender gibt der Kalender vor. work/p
 | Maßnahme aus dem Logbuch | `aufgabe.log_id` | Frist und Text stehen in der Aufgabe, das Logbuch zeigt sie an |
 | Projekte eines Termins | `meeting_project` | eines mit `main`, weitere ohne |
 | Ort einer Datei oder eines Ordners | `document.path` | andere Tabellen verweisen auf `document.id`. Zieht die Datei um, ändert sich nur diese Zeile |
+| Favorit und Farbe auf der Seite „Dateien“ | `document.favorite`, `document.color` | stehen beim Pfad der Datei oder des Ordners und ziehen beim Verschieben und Umbenennen in work/place mit. Benennt jemand die Datei in einem anderen Programm um, zeigt die Seite den Favoriten als „liegt nicht mehr hier“ und ändert nichts |
 | Vorschlag und Nein dazu | `suggestion` | Vorschläge der KI für einen Projektplan, aus einem Gespräch und aus einem Diktat stehen hier mit Quelle, bis sie übernommen oder verworfen sind. Der Text eines Diktats steht nur in der Daily Note. Erst das Übernehmen schreibt in die Felder. Vorschläge für Projekte und doppelte Aufgaben werden gerechnet. Gespeichert wird das Nein, damit dieselbe Frage nicht wiederkommt. Das gilt auch für abgelehnte Einträge aus vorhandenen Notizen (`vault_import.py`) und aus dem Adressbuch (`contacts_import.py`, dort nur als Prüfwert ohne Namen). Alles andere daraus wird bei jedem Lesen neu ermittelt, die Datei und die Kontakte aus der Nextcloud (`contacts_sync.py`) werden nicht aufgehoben |
 
 Der Vermerk „intern“ oder „privat“ steht nur im Kopf der Projektnotiz. Freier Text steht nur in der Notiz.
@@ -210,4 +211,4 @@ Der Vermerk „intern“ oder „privat“ steht nur im Kopf der Projektnotiz. F
 
 ## Umzug älterer Datenbanken
 
-`upgrade.py` ordnet eine Datenbank aus einer älteren Version einmal um. Vorher entsteht unter `System/` eine vollständige Kopie. Felder und Tabellen, die dabei wegfallen, gibt es danach nicht mehr. Eine ältere Version öffnet die neue Datenbank nicht und verändert sie nicht.
+`upgrade.py` ordnet eine Datenbank aus einer älteren Version einmal um. Vorher entsteht unter `System/` eine vollständige Kopie. Felder und Tabellen, die dabei wegfallen, gibt es danach nicht mehr. Eine ältere Version öffnet die neue Datenbank nicht und verändert sie nicht. Mit 2.28.0 kommen nur die beiden Spalten für Favorit und Farbe dazu (Kopie `System/kern vor 2.28.0.db`), alle übrigen Einträge bleiben, wie sie sind.

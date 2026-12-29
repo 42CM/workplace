@@ -414,7 +414,34 @@ def files():
         assert take_over.run(k.db, find, src) is None and q("SELECT count(*) FROM aufgabe") == before
 
 
-CASES = (values, two_states, same_shape, way_back, old_words, tasks, files)
+def marks():
+    """2.28.0 only adds two columns to a database from 2.7.0 on. Records, log and the report of the big move stay, so earlier changes can still be taken back."""
+    with folder(sample) as d:
+        p = d / "System" / "kern.db"
+        with K.Kern(d) as k:
+            k.document("Projekte/Beispiel/Plan.docx")
+            k.save("person", {"notiz": "Neu"}, "per-1")
+            note, last = upgrade.note(k.db), k.db.execute("SELECT max(nr) FROM protokoll").fetchone()[0]
+        db = sqlite3.connect(str(p), isolation_level=None)
+        db.execute("ALTER TABLE document DROP COLUMN favorite")
+        db.execute("ALTER TABLE document DROP COLUMN color")
+        db.execute("PRAGMA user_version = 270")
+        db.close()
+        before = content(p)
+        with K.Kern(d) as k:
+            assert content(d / "System" / "kern vor 2.28.0.db") == before, "die Kopie ist der Stand vorher"
+            assert upgrade.note(k.db) == note and k.marks() == {}
+            assert [tuple(r) for r in k.db.execute("SELECT path, favorite, color FROM document WHERE path LIKE '%Plan.docx'")] == [("Projekte/Beispiel/Plan.docx", 0, "")]
+            k.undo(last)
+            assert (k.get("person", "per-1")["notiz"] or "") != "Neu", "eine Änderung von vor der Umstellung lässt sich zurücknehmen"
+            new = sqlite3.connect(":memory:", isolation_level=None)
+            schema.build(new)
+            assert shape(k.db) == shape(new)
+        K.Kern(d).close()
+        assert len(list((d / "System").glob("kern vor 2.28.0*"))) == 1
+
+
+CASES = (values, two_states, same_shape, way_back, old_words, tasks, files, marks)
 
 
 if __name__ == "__main__":

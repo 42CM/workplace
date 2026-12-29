@@ -1,12 +1,13 @@
 """Brings a database of an older version to the state of schema.py. Runs once, when this version opens it for the first time.
 
 The whole way happens in one transaction: with an error the database is exactly what it was. Before the first step a copy is stored
-next to it ("kern vor 2.7.0.db"). Afterwards the numbers of records before and after are compared. A value that has no field any more and
+next to it ("kern vor 2.7.0.db", from 2.7.0 on "kern vor 2.28.0.db"). Afterwards the numbers of records before and after are compared. A value that has no field any more and
 is not empty comes back in report["left"], so that nothing disappears without being named.
 
   1. older()       versions up to 2.5: missing tables and columns, contracts, strands, minutes, the one status of a project
   2. foundation()  2.6.0: employers with a period, one team, one log, one place for the terms of a contract
   3. upgrade_tasks 2.7.0: one state for a task, people with their part, meetings, files
+  4. marks()       2.28.0: a file or folder can be a favourite, a folder can have a colour
 
 The text of the old tables is frozen here on purpose, nothing else in the app knows them. Uses only Python and SQLite.
 """
@@ -23,7 +24,7 @@ import project_status
 import schema
 import upgrade_tasks
 
-BACKUP = "kern vor 2.7.0"
+BACKUP, BACKUP_MARKS = "kern vor 2.7.0", "kern vor 2.28.0"
 LOOK = "look_"                    # meta: what a project note held when it was last compared, one entry for each project
 NOTE = "upgrade_270"                 # meta: when it ran, the name of the copy, what was brought together, last entry of the log before it
 new_id, minutes_of, MINUTES_PER_DAY = project_basics.new_id, project_basics.minutes_of, project_basics.MINUTES_PER_DAY
@@ -635,12 +636,21 @@ def needed(db):
     return v < schema.VERSION
 
 
-def backup(path):
+def marks(db):
+    """2.28.0: favourite and colour stand at the path of the file or folder. Every entry keeps what it has."""
+    have = {r["name"] for r in rows(db, "PRAGMA table_info(document)")}
+    for name, what in (("favorite", "INTEGER NOT NULL DEFAULT 0 CHECK (favorite IN (0,1))"),
+                       ("color", "TEXT NOT NULL DEFAULT '' CHECK (color IN ('','red','orange','yellow','green','teal','blue','purple'))")):
+        if name not in have:
+            db.execute("ALTER TABLE document ADD COLUMN %s %s" % (name, what))
+
+
+def backup(path, name=BACKUP):
     """A complete copy before the first change. An existing copy stays, the next one gets the time as part of its name."""
     path = Path(path)
-    target = path.with_name(BACKUP + ".db")
+    target = path.with_name(name + ".db")
     if target.exists():
-        target = path.with_name("%s (%s).db" % (BACKUP, dt.datetime.now().strftime("%Y-%m-%d %H%M%S")))
+        target = path.with_name("%s (%s).db" % (name, dt.datetime.now().strftime("%Y-%m-%d %H%M%S")))
     tmp = target.with_name(target.name + ".teil")
     a, b = sqlite3.connect(str(path), timeout=15), sqlite3.connect(str(tmp))
     try:
@@ -656,10 +666,10 @@ def run(db, path=""):
     """db: open connection with row names. path: file of the database, empty for a trial in memory. Gives the report, None if nothing was to do."""
     if not needed(db):
         return None
-    copy = ""
+    copy, small = "", one(db, "PRAGMA user_version") >= 270          # small: only step 4, the report of the big move stays as it is
     if path:
         try:
-            copy = backup(path)
+            copy = backup(path, BACKUP_MARKS if small else BACKUP)
         except (OSError, sqlite3.Error) as ex:
             raise Failed("Die Sicherung der Datenbank vor der Umstellung hat nicht geklappt (%s). Es wurde nichts geändert." % ex)
     db.execute("PRAGMA foreign_keys = OFF")
@@ -670,6 +680,11 @@ def run(db, path=""):
             if not needed(db):                            # another process was faster
                 db.execute("ROLLBACK")
                 return None
+            if small:
+                marks(db)
+                schema.lock(db)
+                db.execute("COMMIT")
+                return {"left": [], "copy": copy}
             for r in rows(db, "SELECT name, type FROM sqlite_master WHERE type IN ('index','trigger') AND sql IS NOT NULL"):
                 db.execute("DROP %s %s" % (r["type"].upper(), r["name"]))
             rep = {"double": {}, "new": {}, "left": []}
@@ -677,6 +692,7 @@ def run(db, path=""):
                 older(db)
                 rep = foundation(db)
             upgrade_tasks.move(db, sys.modules[__name__], rep, _now())
+            marks(db)
             for sql in statements(re.sub(r"(?m)^--.*\n", "", schema.SCHEMA)):          # the tables are there, indexes and triggers come anew
                 if not sql.startswith("CREATE TABLE"):
                     db.execute(sql)

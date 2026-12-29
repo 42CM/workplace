@@ -10,7 +10,7 @@ each column stands in werkzeuge/data_catalog.json, the rules in docs/storage.md.
 - A path of a note or file stands once, in document.
 """
 
-VERSION = 270                       # PRAGMA user_version. Goes up with every change of a table, together with a step in upgrade.py
+VERSION = 280                       # PRAGMA user_version. Goes up with every change of a table, together with a step in upgrade.py
 
 SCHEMA = """
 -- People, organisations, projects, meetings, tasks
@@ -68,7 +68,9 @@ CREATE TABLE spiegel (
   pfad TEXT PRIMARY KEY, hash TEXT NOT NULL, ref_id TEXT NOT NULL);
 -- One place for every path, lists that stood in notes until 2.6
 CREATE TABLE document (
-  id TEXT PRIMARY KEY, path TEXT NOT NULL UNIQUE CHECK (length(trim(path)) > 0), created TEXT);
+  id TEXT PRIMARY KEY, path TEXT NOT NULL UNIQUE CHECK (length(trim(path)) > 0), created TEXT,
+  favorite INTEGER NOT NULL DEFAULT 0 CHECK (favorite IN (0,1)),
+  color TEXT NOT NULL DEFAULT '' CHECK (color IN ('','red','orange','yellow','green','teal','blue','purple')));
 CREATE TABLE event (
   id TEXT PRIMARY KEY, title TEXT NOT NULL CHECK (length(trim(title)) >= 2),
   starts_on TEXT CHECK (starts_on GLOB '[0-9][0-9][0-9][0-9]-[0-1][0-9]' OR starts_on GLOB '[0-9][0-9][0-9][0-9]-[0-1][0-9]-[0-3][0-9]'), ends_on TEXT,

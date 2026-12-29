@@ -75,6 +75,8 @@ The rule covers names only. Interface texts are still needed in German and Engli
 | `made_from`, `listing` | files made from a conversation; all conversations | a translation moves along with its conversation |
 | `filing.py`, `place`, `guess`, `relink`, `hold` | where a file lies (UI: „Speichern in“, „Verschieben …“) | suggests a folder, moves a file and lets the links follow; some files stay where they are |
 | `file_history.py`, `events`, `bulks`, `understand` | what happened to files (UI: „Verlauf“, „neu“) | reads folders, times and the log, stores nothing; many files at once are one transfer; a spoken question becomes kind, day and words |
+| `favorite`, `color` of `document`; `marks`, `mark`, `MARK` | favourite of a file, colour of a folder (UI: „Favoriten“, „Farbe“) | stand in the database at the path of the file or folder and move along with it |
+| `give_name`, `folder_keep`, `link_forms`, `former` | rename (UI: „Umbenennen“) | gives a file or folder another name and lets the links follow; says why a folder keeps its name; knows the earlier paths of a file |
 | `web/files-page.js`, `fpMount` | folders, history and preview (UI: „Dateien“, „Projekte › Dokumente“) | the one view for finding files, used wherever files of a folder are shown |
 | `frozen`, `written` in `filing.py` | files that stay as they are | an issued invoice, a sent offer, a file written from the database |
 | `web/folders.js`, `folMount` | folders of the vault as a tree (UI: „Alle Ordner“, „Anderer Ort …“) | the same tree for choosing, moving and browsing |
