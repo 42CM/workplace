@@ -277,7 +277,7 @@ pre.vo{white-space:pre-wrap;font:13.5px/1.5 "Segoe UI",system-ui;margin:0;max-he
 .bi.cur,.kbcd.cur{box-shadow:0 0 0 1.5px var(--g2) inset;background:color-mix(in srgb,var(--g2) 9%,var(--card,#fff))}.bi small{display:block;color:var(--leise);font-size:12px;margin-top:2px}
 .bcol{background:#fff;border-radius:12px;box-shadow:0 0 0 1px var(--ring);padding:0 12px 10px;max-height:max(560px,calc(100vh - 300px));overflow:auto}
 .bcol .ph{position:sticky;top:0;background:#fff;z-index:1;display:flex;align-items:center;gap:7px;padding:10px 0 8px;font-weight:600}.bcol .ph .cnt{margin-left:0}.bcol .bi{display:block;padding:6px 0;border-radius:0;cursor:default}.bcol .bi:hover{background:none}
-.bi.bhd{border:0;padding:0 10px 2px;cursor:default}.bi.bhd:hover{background:none}.bhd button{all:unset;cursor:pointer;font-size:12.5px;color:var(--mut)}.bhd button.on{color:var(--ink);font-weight:700}.bhd button:hover{text-decoration:underline}.bhd i{font-style:normal;margin-left:4px}
+.bi.bhd{border:0;padding:0 10px 2px;cursor:default}.bi.bhd:hover{background:none}.bhd button{all:unset;cursor:pointer;font-size:12.5px;font-weight:700;color:var(--ink)}.bhd button.on{color:var(--blue)}.bhd button:hover{text-decoration:underline}.bhd i{font-style:normal;margin-left:4px}
 .selbar{position:sticky;bottom:0;margin-top:12px;background:var(--ink);color:#fff;border-radius:12px;padding:10px 14px;display:none;align-items:center;gap:8px;flex-wrap:wrap;z-index:5}
 .selbar.on{display:flex}.selbar em{font-style:normal;font-size:12px;opacity:.8;margin-left:8px}.selbar .act{background:transparent;color:#fff;border-color:#4b5c7a}
 /* Listen */
@@ -1021,7 +1021,7 @@ html.wmstill .wpword .wwk{animation:none!important}html.wmstill .wpword.abend .w
 .wpmenu{position:absolute;right:18px;top:52px;width:max-content;max-width:340px;background:#fff;border-radius:12px;box-shadow:0 20px 40px -16px #0f1b3366,0 0 0 1px #e3eaf4;padding:6px;z-index:20;min-width:230px}
 .wpmenu a{display:flex;gap:8px;align-items:center;padding:7px 10px;border-radius:8px;font-size:13px;cursor:pointer;color:#24365a}.wpmenu a:hover{background:#f1f5fb}.wpmenu a.dan{color:#b42318}.wpmenu hr{border:0;border-top:1px solid #eef2f8;margin:4px 0}
 .wpempty{display:grid;place-items:center;height:100%;text-align:center;color:var(--mut);padding:40px}
-.calkw{font-size:14px;color:var(--blue);min-width:70px}.cmg{display:grid;grid-template-columns:52px repeat(5,minmax(0,1fr));gap:6px}.cmkw{font-size:12px;color:var(--mut);padding-top:8px}
+.calkw{font-size:14px;color:var(--blue)}.calhint{flex:1 1 250px;min-width:0}.calmo{font-size:19px;line-height:1.25;color:var(--ink)}.seg.calnav{align-items:stretch}.seg.calnav button{display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;min-height:34px}.seg.calnav .calar{min-width:42px;padding:0 0 4px;font-size:28px;line-height:1;font-weight:600;color:var(--blue)}.seg.calnav .calar:not(:disabled):hover{background:#fff}.seg.calnav .calar:disabled{opacity:.35;cursor:default}.cmg{display:grid;grid-template-columns:52px repeat(5,minmax(0,1fr));gap:6px}.cmkw{font-size:12px;color:var(--mut);padding-top:8px}
 .cmd{background:#fff;border-radius:10px;box-shadow:0 0 0 1px var(--ring);padding:6px;min-height:118px;display:flex;flex-direction:column;gap:3px;min-width:0}.cmd.td{box-shadow:0 0 0 2px var(--g2)}.cmd.past{opacity:.72}
 .cmh{display:flex;gap:6px;align-items:baseline;font-size:12px;color:var(--mut)}.cmh b{color:var(--ink,#0f1b33);font-size:13px}
 .cme,.cma{font-size:12px;line-height:1.3;border-radius:5px;padding:2px 5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer;background:#e7ecff;color:var(--blue)}.cme span{font-variant-numeric:tabular-nums;opacity:.75;margin-right:4px}
@@ -3354,6 +3354,9 @@ const dayMs = d => (S.planev || {})[d] || [], msChip = (m, cls) => `<div class="
 let calN = store.get("caln", 1);
 const BLKC = e => e.talk ? "w" : e.kind === "priv" ? "u" : e.kind === "ser" ? "i" : e.kind === "blk" ? (/vorbereit|blocker|arbeitsblock|fokuszeit|erstellen|überarbeiten|konzept/i.test(e.title) ? "f" : "a") : "k";
 function kwOf(d){ const x = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())); x.setUTCDate(x.getUTCDate() + 4 - (x.getUTCDay() || 7)); const y = new Date(Date.UTC(x.getUTCFullYear(), 0, 1)); return Math.ceil(((x - y) / 864e5 + 1) / 7) }
+/* Monat über dem Kalender, bei einem Wechsel beide: „Dezember 2026 – Januar 2027“. Das Jahr steht nur einmal, wenn es gleich bleibt */
+function calMonths(from, to){ const a = d0(from), b = d0(to), y = a.getFullYear() !== b.getFullYear(), m = (d, year) => `<span>${ML[d.getMonth()]}${year ? " " + d.getFullYear() : ""}</span>`;
+ return y || a.getMonth() !== b.getMonth() ? `${m(a, y)} – ${m(b, true)}` : m(a, true) }
 const CAL_MIN = -3, CAL_MAX = 12;     // Kalenderdaten reichen drei Wochen zurück und gut drei Monate voraus
 /* Termine am Wochenende: der Kalender zeigt Montag bis Freitag, sie stehen deshalb als Zeile darüber */
 function calWe(W){ const L = [1, 2].flatMap(i => { const d = d0(W[W.length - 1]); d.setDate(d.getDate() + i); const t = isoD(d); return dayEv(t).concat((S.slots || []).filter(x => x.date === t).map(x => ({own: x.id, start: t + "T" + x.start, title: x.title}))) });
@@ -3409,12 +3412,13 @@ R.woche = () => {
  const axis = `<div><div class="tdh ax">KW ${kwOf(d0(W[0]))}</div>${adH ? `<div class="adrow" style="height:${adH}px;justify-content:center;align-items:flex-end;font-size:12px;color:var(--leise)">ganztägig</div>` : ""}<div class="tax" style="height:${H}px">${Array.from({length: (hi - lo) / 60}, (_, i) => { const l = EN[lo / 60 + i]; return l ? `<i class="${l}" style="top:${i * PX + 2}px;height:${PX - 4}px" title="Energie: ${{h: "hoch", m: "mittel", l: "niedrig"}[l]}"></i>` : "" }).join("")}${Array.from({length: (hi - lo) / 60 + 1}, (_, i) => `<span style="top:${i * PX}px">${String(lo / 60 + i).padStart(2, "0")}:00</span>`).join("")}</div></div>`;
  const grid = `<div class="tgrid" style="--px:${PX}px">${axis}${cols}</div>`;
  const PP = (S.prepplan || []);
- const calTools = `<div class="seg"><button data-act="wk" data-arg="${wkOff - calN}" title="Zurück" ${wkOff - calN < CAL_MIN ? "disabled" : ""}>‹</button><button class="${wkOff === 0 ? "on" : ""}" data-act="wk" data-arg="0">Heute</button><button data-act="wk" data-arg="${wkOff + calN}" title="Vor" ${wkOff + calN > CAL_MAX ? "disabled" : ""}>›</button></div>
-   <b class="calkw">KW ${kwOf(d0(W[0]))}${calN > 1 ? "–" + kwOf(d0(wkDays(wkOff + calN - 1)[0])) : ""}</b>
+ const last = wkDays(wkOff + calN - 1), calTools = `<div class="seg calnav"><button class="calar" data-act="wk" data-arg="${wkOff - calN}" title="Zurück" ${wkOff - calN < CAL_MIN ? "disabled" : ""}>‹</button><button class="${wkOff === 0 ? "on" : ""}" data-act="wk" data-arg="0">Heute</button><button class="calar" data-act="wk" data-arg="${wkOff + calN}" title="Vor" ${wkOff + calN > CAL_MAX ? "disabled" : ""}>›</button></div>
+   <b class="calmo">${calMonths(W[0], last[last.length - 1])}</b>
+   <b class="calkw">KW ${kwOf(d0(W[0]))}${calN > 1 ? "–" + kwOf(d0(last[0])) : ""}</b>
    <div class="seg">${[[1, "1 Woche"], [4, "4 Wochen"]].map(([k, t]) => `<button class="${calN === k ? "on" : ""}" data-act="calN" data-arg="${k}">${t}</button>`).join("")}</div>`;
  if(calN > 1) return calMulti(calTools);
  $("#v-woche").innerHTML = `<div class="tools">${calTools}
-   <span class="mute small">${ic("spark")} gestrichelt: in work/place eingeplant (nicht in Outlook) · gestreift: Vorschlag für freie Zeit</span><span style="flex:1"></span>
+   <span class="mute small calhint">${ic("spark")} gestrichelt: in work/place eingeplant (nicht in Outlook) · gestreift: Vorschlag für freie Zeit</span>
    ${hasEN ? `<span class="elg">Energie <span><i style="background:#34d399"></i>hoch</span><span><i style="background:#fbbf24"></i>mittel</span><span><i style="background:#f87171"></i>niedrig</span></span>` : `<button class="hbtn" data-act="energySet" title="Zu welchen Uhrzeiten du konzentriert arbeitest. Der Kalender färbt die Stunden danach.">Energiekurve einstellen</button>`}</div>
   ${calWe(W)}<div class="wk">${grid}
   <div style="display:flex;flex-direction:column;gap:14px">
@@ -6611,7 +6615,7 @@ const HB = [
    "Suchen: Das Suchfeld hebt passende Punkte hervor, Enter fährt zu ihnen. „Einpassen“ zeigt wieder alles.",
    "Neu auswerten: Liest die Notizen neu ein, zum Beispiel nach vielen Änderungen."],
   v: "Verbindungen entstehen aus Verweisen in den Notizen und aus den Feldern im Kopf der Notiz. Das Netz ändert keine Datei."},
- {id: "woche", t: "Kalender", i: "cal", img: "woche", w: "Eine oder vier Wochen als Zeitraster, mit den Pfeilen vor und zurück. Termine sind so lang wie ihre Dauer, ganztägige Blöcke stehen oben.",
+ {id: "woche", t: "Kalender", i: "cal", img: "woche", w: "Eine oder vier Wochen als Zeitraster, mit den Pfeilen vor und zurück. Daneben stehen Monat, Jahr und Kalenderwoche. Termine sind so lang wie ihre Dauer, ganztägige Blöcke stehen oben.",
   s: ["Fährst du mit der Maus über einen kurzen Termin, klappt er auf und zeigt den ganzen Text.",
    "Rechts siehst du große Termine der nächsten drei Wochen und wie viel Vorbereitung schon im Kalender steht.",
    "Gestreifte Felder sind Vorschläge für freie Zeit. „Einplanen“ trägt sie in work/place ein, nicht in Outlook.",
