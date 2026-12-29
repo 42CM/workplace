@@ -1100,22 +1100,53 @@ def note_tasks(cfg, force=False):
 
 
 def task_match_act(cfg, req):
-    """Aufgaben ohne Projekt und doppelte Aufgaben: ansehen, bestätigen oder ablehnen."""
+    """Seite „Zu ordnen“ unter Board: Vorschläge ansehen, übernehmen oder ablehnen, auch viele auf einmal.
+    Antwort: undo = Einträge für „Rückgängig“ (Aufgaben), said = gemerkte Antworten, die op „again“ wieder zur Frage macht."""
     vault, op = Path(cfg["vault_path"]), str(req.get("op") or "")
-    out = {}
+    L = lambda f: [x for x in (req.get(f) or [])[:1000]]
+    out, tids = {}, [str(x) for x in L("tids")]
     if op == "assign":
-        items = [(str(x.get("tid")), str(x.get("project") or "")) for x in req.get("items") or [] if isinstance(x, dict)][:1000]
+        items = [(str(x.get("tid")), str(x.get("project") or "")) for x in L("items") if isinstance(x, dict)]
+        out["said"] = []
 
         def run(k):
-            for tid, pid in items:
-                if not pid:
-                    task_match.refuse(k, tid)
-            return task_match.assign(vault, cfg, k, [x for x in items if x[1]])
+            undo = task_match.assign(vault, cfg, k, [x for x in items if x[1]])
+            out["said"] = [task_match.refuse(k, tid) for tid, pid in items if not pid]
+            return undo
         out["undo"] = task_db(cfg, run)
+    elif op == "refuse":                        # dieses Projekt ist es nicht
+        out["said"] = task_db(cfg, lambda k: [task_match.refuse(k, str(x.get("tid")), str(x.get("project") or "")) for x in L("items") if isinstance(x, dict)])
     elif op == "merge":
-        out["undo"] = task_db(cfg, lambda k: task_match.merge(vault, cfg, k, str(req.get("keep")), str(req.get("drop"))))
+        pairs = [(str(x.get("keep")), str(x.get("drop"))) for x in L("pairs") if isinstance(x, dict)] or [(str(req.get("keep")), str(req.get("drop")))]
+
+        def run(k):
+            undo, failed = [], 0
+            for keep, drop in pairs:
+                try:
+                    undo += task_match.merge(vault, cfg, k, keep, drop)
+                except k.Error:
+                    if len(pairs) == 1:
+                        raise
+                    failed += 1                 # die übrigen Paare hängen nicht davon ab, das Paar steht danach wieder in der Liste
+            return undo, failed
+        out["undo"], out["failed"] = task_db(cfg, run)
+    elif op == "different":
+        pairs = [(str(x.get("keep")), str(x.get("drop"))) for x in L("pairs") if isinstance(x, dict)] or [(str(req.get("keep")), str(req.get("drop")))]
+        out["said"] = task_db(cfg, lambda k: [task_match.refuse(k, drop, same_as=keep) for keep, drop in pairs])
+    elif op == "delete":
+        out["undo"] = task_db(cfg, lambda k: tasks_note.delete(vault, cfg, k, tids))
+    elif op == "done":
+        out["undo"] = task_db(cfg, lambda k: tasks_note.change(vault, cfg, k, [(tid, {"status": "erledigt"}) for tid in tids]))
+    elif op == "again":
+        task_db(cfg, lambda k: task_match.ask_again(k, [str(x) for x in L("said")]))
+        with _notes_lock:
+            _notes["sig"] = None
+    elif op == "context":                       # die Zeilen um eine Aufgabe herum, nur zum Lesen
+        return note_findings.around(vault, str(req.get("path") or ""), tid=str(req.get("tid") or ""), line=int(req.get("line") or 0))
     elif op in ("take", "leave"):               # was Notizen sagen: übernehmen oder nicht
-        want = {str(x) for x in (req.get("keys") or [])[:1000]}
+        want = {str(x) for x in L("keys")}
+        chosen = {str(x): str(y or "") for x, y in (req.get("projects") or {}).items()} if isinstance(req.get("projects"), dict) else {}
+        out["said"] = []
         with _notes_lock:
             items = [x for x in workplace.kern_read(vault, lambda k: note_findings.open_items(vault, k, _notes["asks"])) if x["key"] in want]
             if len(items) < len(want):
@@ -1126,24 +1157,28 @@ def task_match_act(cfg, req):
                 if op == "take":
                     if lines:
                         tasks_note.read(vault, cfg, k, quiet=0, own=lambda t: tasks_note.line_key(t["path"], t["raw"]) in lines)
+                        other = {x["key"]: chosen[x["key"]] for x in items if x["kind"] == "task" and chosen.get(x["key"], x["projekt_id"]) != x["projekt_id"]}
+                        if other:               # auf der Seite wurde ein anderes Projekt gewählt, als die Notiz nahelegt
+                            made = {note_findings.key("task", t["pfad"], t["text"]): "A-%d" % t["nr"] for t in tasks.rows(k)}
+                            task_match.assign(vault, cfg, k, [(made[x], pid or None) for x, pid in other.items() if x in made])
                     for x in items:
                         if x["kind"] == "value":
                             note_findings.take_value(k, x)
                 for x in items:
                     if op == "leave" or x["kind"] == "value":
-                        task_match.answer_line(k, x, "accepted" if op == "take" else "rejected")
+                        rid = task_match.answer_line(k, x, "accepted" if op == "take" else "rejected")
+                        if op == "leave":
+                            out["said"].append(rid)
             if op == "take" and any(x["kind"] == "value" for x in items):
                 workplace.kern_write(vault, cfg, run)       # auch Projektnotiz und Seiten nachführen
                 ui_refresh_soon()
             else:
                 task_db(cfg, run)
             _notes["sig"] = None
-    elif op == "different":
-        task_db(cfg, lambda k: task_match.refuse(k, str(req.get("drop")), same_as=str(req.get("keep"))))
-    if out or op in ("take", "leave", "different"):      # die Liste holt sich das Fenster danach selbst, sie braucht in großen Vaults mehrere Sekunden
+    if out or op == "again":        # die Liste holt sich die Seite danach selbst, sie braucht in großen Vaults mehrere Sekunden
         return out
     note_tasks(cfg)
-    return dict(out, **workplace.kern_read(vault, lambda k: dict(task_match.view(k, _notes["rows"]), notes=note_findings.open_items(vault, k, _notes["asks"]))))
+    return dict(workplace.kern_read(vault, lambda k: dict(task_match.view(k, _notes["rows"]), notes=note_findings.open_items(vault, k, _notes["asks"]))))
 
 
 def notes_from_db(cfg):

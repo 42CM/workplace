@@ -94,7 +94,7 @@ The rule covers names only. Interface texts are still needed in German and Engli
 | `assign`, `talk_assign`, `revise` | put a conversation into a project (UI: „Projekt“ im Gespräch) | moves the note, its link in the daily note and the open suggestions |
 | `meet`, `group` | symbol for a conversation with several people | at least two people in every design set; the microphone means speaking alone |
 | `install_sherpa`, `fetch` | component for telling speakers apart | loaded once when the first conversation is transcribed |
-| `task_match.py`, `suggestion` | sort tasks (UI: „Aufgaben ordnen“) | suggests projects and tasks to merge; stores only what was rejected |
+| `task_match.py`, `suggestion` | sort tasks (UI: Board › „Zu ordnen“, view `sort`) | suggests projects and tasks to merge; stores only what was rejected |
 | `events_posts.py`, `event`, `post` | events (UI: „Veranstaltungen“), posts („Beiträge“) | events and social media posts in the database, and the notes written from them |
 | `take_over.py`, `upgrade_tasks.py` | take over, upgrade | one-time move of tasks, promises, events and posts to 2.7.0 |
 | `meeting_project`, `document` | projects of a meeting, path of a file | one main project and further ones; one row per file or folder others point to |

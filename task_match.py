@@ -57,9 +57,17 @@ def answered_lines(k):
 
 def answer_line(k, item, status):
     """Keep the answer, so that the same question does not come back."""
-    now = tasks.now()
+    now, rid = tasks.now(), "sug-" + uuid.uuid4().hex[:8]
     k.db.execute("INSERT INTO suggestion (id, projekt_id, target_table, target_id, payload, text, source_path, status, created, changed) VALUES (?,NULL,?,NULL,?,?,?,?,?,?)",
-                 ("sug-" + uuid.uuid4().hex[:8], "aufgabe" if item["kind"] == "task" else "projekt", json.dumps({"line": item["key"]}), item["text"], item["path"], status, now, now))
+                 (rid, "aufgabe" if item["kind"] == "task" else "projekt", json.dumps({"line": item["key"]}), item["text"], item["path"], status, now, now))
+    return rid
+
+
+def ask_again(k, said):
+    """„Rückgängig“ after a no: the question comes back. said: what refuse() and answer_line() returned."""
+    now = tasks.now()
+    with k.lock, k._tx():
+        k.db.executemany("UPDATE suggestion SET deleted = ?, changed = ? WHERE id = ? AND status = 'rejected' AND deleted IS NULL", [(now, now, x) for x in said])
 
 
 def _projects(k):
@@ -121,7 +129,7 @@ def projects_for(k, L, rows):
         best = sorted(found.items(), key=lambda x: -x[1][0])
         clear = bool(best) and (len(best) == 1 or best[0][1][0] > best[1][1][0])
         pid, (points, why) = best[0] if clear else (None, (0, []))
-        out.append({"tid": tid, "text": t["text"], "frist": t["frist"], "path": t["pfad"], "projekt_id": pid, "projekt": known[pid]["name"] if pid else "", "sure": points >= STRONG,
+        out.append({"tid": tid, "text": t["text"], "frist": t["frist"], "path": t["pfad"], "people": [p["name"] for p in t["people"]], "projekt_id": pid, "projekt": known[pid]["name"] if pid else "", "sure": points >= STRONG,
                     "why": " ".join(dict.fromkeys(why)) or ("Mehrere Projekte kommen infrage: %s." % ", ".join(known[x]["name"] for x, _ in best[:3]) if best else "")})
     return sorted(out, key=lambda x: (not x["sure"], not x["projekt_id"], x["projekt"].casefold(), x["frist"] or "9999", tasks.number(x["tid"])))
 
@@ -170,7 +178,7 @@ def same_tasks(k, L):
             drop = b if keep is a else a
             gone.add(drop["nr"])
             out.append((keep, drop))
-    show = lambda t: {"tid": "A-%d" % t["nr"], "text": t["text"], "frist": t["frist"], "path": t["pfad"], "projekt": t["projekt"], "people": [p["name"] for p in t["people"]], "done": t["status"] in tasks.CLOSED}
+    show = lambda t: {"tid": "A-%d" % t["nr"], "text": t["text"], "frist": t["frist"], "path": t["pfad"], "projekt": t["projekt"], "projekt_id": t["projekt_id"], "people": [p["name"] for p in t["people"]], "done": t["status"] in tasks.CLOSED}
     return [{"keep": show(a), "drop": show(b)} for a, b in out]
 
 
@@ -219,11 +227,12 @@ def merge(vault, cfg, k, keep, drop):
 
 
 def refuse(k, tid, project=None, same_as=None):
-    """Do not ask again: this project for this task (project=""), no project at all, or these two as one."""
+    """Do not ask again: this project for this task, no project at all (project=""), or these two as one. Returns the id of the answer for ask_again()."""
     t = tasks.get(k, tid)
     if not t:
         raise k.Error("Aufgabe nicht gefunden. Bitte neu laden.")
-    now, payload = tasks.now(), {"same_as": tasks.number(same_as)} if same_as else {"projekt_id": project or ""}
+    now, rid, payload = tasks.now(), "sug-" + uuid.uuid4().hex[:8], {"same_as": tasks.number(same_as)} if same_as else {"projekt_id": project or ""}
     with k.lock, k._tx():
         k.db.execute("INSERT INTO suggestion (id, projekt_id, target_table, target_id, payload, text, status, created, changed) VALUES (?,?,'aufgabe',?,?,?,'rejected',?,?)",
-                     ("sug-" + uuid.uuid4().hex[:8], project or None, tid, json.dumps(payload), t["text"], now, now))
+                     (rid, project or None, tid, json.dumps(payload), t["text"], now, now))
+    return rid

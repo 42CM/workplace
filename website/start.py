@@ -62,7 +62,7 @@ S = {
         h="Zusagen und Fristen melden sich rechtzeitig.", b="Zusagen stehen verstreut in Notizen und gehen unter.",
         p="work/place sammelt, was offen ist, und sagt dir, was diese Woche deine Aufmerksamkeit braucht.",
         fx=[("Aufgaben", "Alle Aufgaben auf einer Seite: als Kanban oder als Liste nach Zeiträumen, Kunden oder Projekten, mit Frist und geplantem Tag. Einmal abgehakt, überall erledigt.", "board"),
-            ("Aufgaben ordnen", "Vorschläge, zu welchem Projekt eine Aufgabe gehört und welche zwei dasselbe meinen. Du bestätigst.", "board"),
+            ("Aufgaben ordnen", "Vorschläge, zu welchem Projekt eine Aufgabe gehört und welche zwei dasselbe meinen, auf einer Seite nach Projekten. Du bestätigst, einzeln oder viele auf einmal.", "board"),
             ("Aufmerksamkeit", "Projekte, die diese Woche haken, mit dem nächsten Schritt als Knopf.", "aufm"),
             ("Kalender und freie Zeit", "Große Termine bekommen Vorbereitungszeit. Wird es vor einer Frist eng, kommt ein Vorschlag für Schreibzeit.", "woche"),
             ("Tageshinweis", "Einmal am Tag etwas, woran du noch nicht gedacht hast.", "automatik")]),

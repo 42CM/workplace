@@ -31,6 +31,16 @@ Eng begrenzt und mit Sicherungskopie: Aufgaben abhaken, verschieben oder ins Arc
 
 work/place ist kostenlos und wird ohne Gewähr bereitgestellt. Es gibt keinen Support. Die Nutzung geschieht auf eigene Verantwortung. Soweit gesetzlich zulässig, haftet der Herausgeber nicht für Schäden oder Datenverluste. Bitte sichere deine Daten selbst. Mehr unter „Rechtliche Hinweise“. Lizenz: EUPL-1.2 (Datei LICENSE). Die ausführliche Version steht in der README und im Handbuch.
 
+## Neu in 2.32.0
+
+Vorschläge zu Aufgaben und Projekten stehen jetzt auf einer eigenen Seite unter Board. Das kleine Fenster dafür entfällt.
+
+- **Neuer Reiter „Zu ordnen“:** Aufgaben ohne Projekt, mögliche Doppelte und Hinweise aus Notizen in einer Liste, nach Projekten geordnet. Der Hinweis oben rechts führt direkt dorthin.
+- **Sehen, worum es geht:** Ein Klick auf eine Zeile zeigt rechts Projekt, Kunde, Frist, den Grund und die Zeilen aus der Notiz.
+- **In einem Zug bearbeiten:** Projekt wählen, übernehmen, ablehnen, abhaken oder löschen, einzeln, je Projekt oder für alle angekreuzten Zeilen. „Rückgängig“ nimmt jeden Schritt zurück.
+- **Neues Projekt und Kunde:** Beides legst du von der Seite aus an. Der Kunde gehört zum Projekt und gilt dann für alle seine Aufgaben.
+- **Einsprechen:** Sag zur ausgewählten Zeile „übernehmen“, „ablehnen“, „weiter“ oder den Namen des Projekts.
+
 ## Neu in 2.31.0
 
 KI-Ausfüllen liest jetzt alles, was es zu einem Projekt gibt, und die Seite „Notizen“ zeigt den Verlauf nach Datum.

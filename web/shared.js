@@ -120,7 +120,7 @@ function undoable(r, msg, after){ r = r || {}; const back = r.undo && r.undo.len
  if(!back) return toast(msg); undoToast(msg, async () => { await back(); if(after) await after() }) }
 
 /* ---------- Liste in einem Zug abarbeiten ---------- */
-/* Für Listen, deren Neuladen lange dauert (Prüfung der Datenbank, „Aufgaben ordnen“). Ein Klick nimmt die Zeile sofort weg, der Schritt läuft im
+/* Für Listen, deren Neuladen lange dauert (Prüfung der Datenbank, Board › „Zu ordnen“). Ein Klick nimmt die Zeile sofort weg, der Schritt läuft im
    Hintergrund, einer nach dem anderen. Neu geladen wird erst, wenn eine Weile nichts mehr geklickt wurde, und die Liste bleibt dabei stehen.
    Scheitert ein Schritt, steht die Zeile wieder da. d ist die Antwort des Servers, gone merkt nur, was seit ihrem Beginn erledigt wurde.
    o: fetch() holt die Liste, take(d, first) übernimmt sie, draw() zeichnet, here() ist sie zu sehen, hold() gerade nicht neu zeichnen, after() nach jedem Schritt
