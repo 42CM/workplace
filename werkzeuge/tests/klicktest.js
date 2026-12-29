@@ -66,7 +66,8 @@ const stand = () => page.evaluate(() => { const o = (document.querySelector("#ov
 async function pruefen(knopf){ status.tick();
  for(const e of js.splice(0)) await fund("JavaScript", e, {knopf});
  const pflicht = await page.evaluate(() => [...document.querySelectorAll("#toast .err")].map(e => e.textContent)).then(L => L.some(x => PFLICHT.test(x)));
- for(const e of http.splice(0)) if(!(pflicht && /^4/.test(e))) await fund(/^5/.test(e) ? "Serverfehler" : "Abgelehnt", e, {knopf});
+ /* Logo suchen: Die erfundene Website des Teststands antwortet nicht, die Absage ist richtig */
+ for(const e of http.splice(0)) if(!(pflicht && /^4/.test(e)) && !/^409 \/api\/v3\/org-logo .*"op":"find"/.test(e)) await fund(/^5/.test(e) ? "Serverfehler" : "Abgelehnt", e, {knopf});
  const s = await stand();
  if(await page.$("#zr")){   /* Zeitreise und Projektweg liegen über allem: aufbauen lassen, schließen, danach ist die App wieder da */
   await page.waitForFunction(() => !window.ZR || !ZR.offen() || ZR.stand().da || /3D/.test((document.querySelector("#zrld") || {}).textContent || ""), null, {timeout: 60000}).catch(() => fund("Zeitreise", "baut sich nicht auf", {knopf}));
@@ -106,7 +107,7 @@ async function wege(){
  for(const a of seiten) for(const b of seiten){ if(a === b) continue; if(NUR.length && !NUR.includes(a)) continue; seite = a; schritt = a + " → " + b;
   await klick(await page.$(knopf(a)), "Seitenleiste " + a); await schlaf(120); const e = await klick(await page.$(knopf(b)), "Seitenleiste " + b); zahl.wege++; if(e) await fund("Klick", e, {knopf: "Seitenleiste " + b});
   await schlaf(200); const s = await pruefen("Seitenleiste " + b); if(s.page !== b && !(b === "wp" && s.page === "wp")) await fund("Falsches Ziel", `Klick auf ${b} landet auf ${s.page}`, {knopf: b});
-  if(a === seiten[0]){ await fertig("Seitenleiste " + b); const tabs = await liste("#head"); for(const t of tabs.filter(t => ["page", "subTab", "radView", "thV", "bView"].includes(t.act))){ schritt = b + " › Reiter " + t.txt; const h = await griff("#head", t); if(!h) continue; await klick(h, name(t)); zahl.wege++; await ruhe(); await fertig(name(t)); await pruefen(name(t)) } } } 
+  if(a === seiten[0]){ await fertig("Seitenleiste " + b); const tabs = await liste("#head"); for(const t of tabs.filter(t => ["page", "subTab", "radView", "thV", "bView"].includes(t.act))){ schritt = b + " › Reiter " + t.txt; const h = await griff("#head", t); if(!h) continue; await klick(h, name(t)); zahl.wege++; await ruhe(); await fertig(name(t)); await pruefen(name(t)); await page.evaluate(() => { if($("#ovl").classList.contains("on")) dlgCloseNow() }) } } }   // „Dokument erstellen“ öffnet ein Fenster statt einer Seite
  /* Zurück und Vor müssen dieselbe Folge rückwärts und vorwärts zeigen */
  await laden("heute"); schritt = "Zurück/Vor"; const folge = ["eingang", "wp", "board", "woche", "kunden", "tage", "radar", "bilanz"].filter(p => seiten.includes(p)); for(const p of folge){ await klick(await page.$(knopf(p)), p); await schlaf(350) }
  for(let i = folge.length - 2; i >= 0; i--){ await page.evaluate(() => history.back()); await schlaf(450); const s = await stand(); if(s.page !== folge[i]) await fund("Zurück", `erwartet ${folge[i]}, gezeigt ${s.page}`, {knopf: "Zurück"}) }

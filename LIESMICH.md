@@ -41,6 +41,14 @@ Verschobene Aufgaben stehen im Board jetzt dort, wo du sie hingelegt hast, und d
 - **Überfällig heißt überall dasselbe:** Eine Aufgabe mit verstrichener Frist, die du auf einen späteren Tag gelegt hast, zählt nicht mehr als überfällig. Das gilt auch für Zusagen, Erinnerungen, die Kundenampel und das Handy. Die Frist selbst bleibt stehen und ist rot.
 - **Aufgabe ändern:** Frist und „Geplant für“ stehen nebeneinander, mit einer kurzen Erklärung.
 
+## Neu in 2.26.0
+
+Logos von Kunden und Organisationen holt work/place jetzt auf Wunsch von deren Website.
+
+- **Logo aus dem Internet:** Klick beim Kunden oder bei der Organisation auf das Zeichen vor dem Namen. work/place öffnet die Website, zeigt die gefundenen Logos und speichert das, was du übernimmst. Danach steht das Logo überall, wo bisher der Anfangsbuchstabe stand.
+- **Alle auf einmal:** „Logos holen“ über der Liste sucht für alle Organisationen ohne Logo, bei denen eine Website eingetragen ist. Du siehst die Funde untereinander und übernimmst sie mit einem Klick.
+- **Website fehlt:** Trag die Adresse ein oder lass die KI danach suchen. Übernimmst du ein Logo, steht die Adresse danach als Website in den Kontakten. Eine eigene Bilddatei geht auch.
+
 ## Neu in 2.25.1
 
 Der Kopf der Kundenseite ist neu geordnet und braucht weniger Platz.
