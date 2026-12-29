@@ -300,8 +300,8 @@ def _xml_text(xml, para_tag):
     return out
 
 
-def outline(f: Path):
-    """[{nr, titel, text}] je Folie (pptx) bzw. je Abschnitt mit Überschrift (docx)."""
+def outline(f: Path, limit=4000):
+    """[{nr, titel, text}] je Folie (pptx) bzw. je Abschnitt mit Überschrift (docx), je Eintrag höchstens limit Zeichen."""
     ext = f.suffix.lower()
     try:
         z = zipfile.ZipFile(f)
@@ -324,7 +324,7 @@ def outline(f: Path):
                     if re.search(r'<p:ph\b[^>]*type="(?:title|ctrTitle)"', sp):
                         kopf = " ".join(_xml_text(sp, "a:p"))
                         break
-                res.append({"nr": i, "titel": (kopf or (paras[0] if paras else ""))[:120], "text": "\n".join(paras)[:4000], "kopf": bool(kopf)})
+                res.append({"nr": i, "titel": (kopf or (paras[0] if paras else ""))[:120], "text": "\n".join(paras)[:limit], "kopf": bool(kopf)})
             return res
         if ext == ".docx":
             try:
@@ -342,7 +342,7 @@ def outline(f: Path):
                     res.append(cur)
                     if head:
                         continue
-                cur["text"] = (cur["text"] + "\n" + t).strip()[:4000]
+                cur["text"] = (cur["text"] + "\n" + t).strip()[:limit]
             return res
     return []
 

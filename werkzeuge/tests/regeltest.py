@@ -135,6 +135,81 @@ class Einrichten(unittest.TestCase):
             einrichtung.scan(str(self.v / "a" / "b" / "c"))
 
 
+class FillingReadsEverything(Basis):
+    """2.31.0: „Aus Notizen füllen“ reads all there is about a project and says what it left out. The page „Notizen“ lists the same notes by day."""
+    P = "Projekte/Stadt Musterstadt/Datenplattform"
+    O = "Projekte/Stadt Musterstadt/Leitbild"
+
+    def setUp(self):
+        super().setUp()
+        self.last, self.mode = dict(c.LAST), c.WORKPLACE
+        c.WORKPLACE = True
+        self.notiz(self.P + "/Datenplattform.md", "---\ntyp: projekt\n---\n# Datenplattform\n\nSiehe [[2026-11-02 – Runde]] und [[2026-11-03 – Vertraulich]], dazu [[Stoffsammlung]] und [[Tagebuch]].\n")
+        self.notiz(self.O + "/Leitbild.md", "---\ntyp: projekt\n---\n# Leitbild\n")
+        self.notiz("Projekte/Stadt Musterstadt/Eigenes/Eigenes.md", "---\ntyp: projekt\nkennzeichen: privat\n---\n# Eigenes\n")
+        self.notiz("Projekte/Stadt Musterstadt/Eigenes/Gespräche/2026-11-03 – Vertraulich.md", "---\ntyp: gespraech\n---\nGEHEIM\n")
+        self.notiz(self.O + "/Gespräche/2026-11-02 – Runde.md", "---\ntyp: gespraech\n---\nDie Plattform beginnt im Januar.\n")
+        self.notiz("Bücher/Stoffsammlung.md", "---\ntyp: notiz\n---\nMATERIAL\n")
+        self.notiz("Privates/Tagebuch.md", "---\ntyp: notiz\n---\nGEHEIM\n")
+        self.notiz(self.O + "/Gespräche/2026-11-04 – Andere Runde.md", "---\ntyp: gespraech\n---\nANDERES THEMA\n")
+        self.notiz("Tage/2026-12-08.md", "---\ntyp: daily\ndatum: 2026-12-08\n---\n# Tag\n\n## [[Leitbild]]\n\nDie Stadt will Ziele für [[Datenplattform]] sehen.\n\n## [[Datenplattform]]\n\nEigener Abschnitt.\n")
+        for name in ("Lenkungskreis", "Lenkungskreis (aktualisiert 15.12. 10 Uhr)"):
+            p = self.notiz(c.PATHS["cockpit"] + "/Briefings/2026-12/2026-12-16 – %s.md" % name, "---\nprojekt: \"[[Datenplattform]]\"\n---\nVorbereitung %s\n" % name)
+            os.utime(p, (1, 2) if "(" in name else (1, 1))
+        self.deck("Dokumente/Konzept.pptx", 24)
+        self.deck("Dokumente/_Archiv/Konzept alt.pptx", 2)
+        (self.v / self.P / "Dokumente/Plan.ppt").write_bytes(b"alt")
+        ix = c.LAST["ix"] = daten.Index(self.v, "2026-12-29")
+        c.LAST["projects"] = [{"name": i["name"], "title": i["name"], "path": rel, "dir": i["dir"], "is_dir": True} for rel, i in ix.items.items() if i["typ"] == "projekt"]
+
+    def tearDown(self):
+        c.LAST.clear()
+        c.LAST.update(self.last)
+        c.WORKPLACE = self.mode
+        super().tearDown()
+
+    def deck(self, rel, n):
+        """A presentation with speaker notes, built by hand: the tests do not need a library for it."""
+        p, R = self.v / self.P / rel, "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+        p.parent.mkdir(parents=True, exist_ok=True)
+        rels = lambda L: "<Relationships>%s</Relationships>" % "".join('<Relationship Id="rId%d" Type="%s/%s" Target="%s"/>' % (i, R, k, t) for i, k, t in L)
+        with zipfile.ZipFile(p, "w") as z:
+            z.writestr("ppt/presentation.xml", '<p:presentation><p:sldIdLst>%s</p:sldIdLst></p:presentation>' % "".join('<p:sldId id="%d" r:id="rId%d"/>' % (255 + i, i) for i in range(1, n + 1)))
+            z.writestr("ppt/_rels/presentation.xml.rels", rels([(i, "slide", "slides/slide%d.xml" % i) for i in range(1, n + 1)]))
+            for i in range(1, n + 1):
+                body = lambda kind, text: '<p:sp><p:ph type="%s"/><a:p><a:r><a:t>%s</a:t></a:r></a:p></p:sp>' % (kind, text)
+                z.writestr("ppt/slides/slide%d.xml" % i, "<p:sld>%s</p:sld>" % body("title", "Schritt %d. %s" % (i, "Text " * 80)))
+                z.writestr("ppt/slides/_rels/slide%d.xml.rels" % i, rels([(1, "notesSlide", "../notesSlides/notesSlide%d.xml" % i)]))
+                z.writestr("ppt/notesSlides/notesSlide%d.xml" % i, "<p:notes>%s</p:notes>" % body("body", "Gesagt zu %d" % i))
+
+    def test_every_source_is_read_or_named(self):
+        L, missed = server.project_fill.gather(self.v, "Datenplattform")
+        read, all_ = dict(L), "\n".join(x for _, x in L)
+        deck = read["Konzept.pptx"]
+        self.assertTrue("Folie 24: Schritt 24." in deck and "Sprechernotiz: Gesagt zu 24" in deck)               # to the last slide, with what is said to it
+        self.assertIn("Ältere Fassung: Konzept alt.pptx", read)
+        self.assertIn("Die Plattform beginnt im Januar.", all_)                    # linked, but filed with another project
+        self.assertIn("Die Stadt will Ziele", all_)                                # a section of another project that names this one
+        self.assertIn("aktualisiert 15.12.", all_)
+        self.assertEqual(read["Verlinkte Notiz: Stoffsammlung"], "MATERIAL")
+        self.assertEqual(sum("Terminvorbereitung" in t for t in read), 1)          # only the latest version
+        for other in ("ANDERES THEMA", "GEHEIM"):
+            self.assertNotIn(other, all_)
+        self.assertEqual(missed, [("Plan.ppt", "Dateiformat nicht lesbar")])
+
+    def test_what_does_not_fit_is_named(self):
+        L, missed = server.project_fill.gather(self.v, "Datenplattform", total=3000)
+        self.assertLessEqual(sum(len(x) for _, x in L), 3000)
+        self.assertIn(("Konzept.pptx", "nur teilweise gelesen"), missed)
+        self.assertIn("kein Platz mehr", {why for _, why in missed})
+
+    def test_related_notes_point_to_the_files(self):
+        p = workplace.project("Datenplattform")
+        self.assertEqual([(n["date"], n["kind"], n["home"]) for n in workplace.related_notes(self.v, p)], [("2026-12-16", "prep", ""), ("2026-11-02", "gespraech", "Leitbild")])
+        self.assertEqual([(x["date"], x["own"]) for x in workplace.daily_sections(p)], [("2026-12-08", False), ("2026-12-08", True)])
+        self.assertEqual([x["projekt"] for x in c.LAST["ix"].sections], [self.O + "/Leitbild.md", self.P + "/Datenplattform.md"])       # a mention moves nothing
+
+
 class ProjektNeu(Basis):
     def test_schwierige_namen(self):
         for name, sagt in (("NUL", "gesperrt"), ("con.x", "gesperrt")):
@@ -2069,6 +2144,17 @@ class ProjectPlan(Basis):
         row = lambda: next({f: x[f] for f in ("role", "side", "available_days")} for x in self.view()["people"] if x["name"] == "Erika Musterfrau")
         self.assertEqual(row(), {"role": "Projektleitung", "side": "client", "available_days": 5})
         self.assertEqual(self.fill(found), [])
+
+    def test_filling_completes_an_existing_plan(self):
+        self.save("work_package", {"name": "Bestand sichern"})
+        self.fill({"packages": [{"name": "Bestand sichern", "starts_on": "2027-01-01", "ends_on": "2027-01-31", "tasks": [{"text": "Laufende Vorhaben erheben"}, {"text": "Zuständigkeiten klären"}]}],
+                   "milestones": [{"name": "Zuschlag (Ende Mai bis Anfang September)"}], "goals": [{"text": "Das Team wirbt mehr Mittel ein, als es kostet", "level": "outcome", "indicator": {"name": "Eingeworbene Mittel je Euro Teamkosten"}}]})
+        while self.view()["suggestions"]:
+            self.do(lambda k: pp.accept(k, "Strategie", [x["id"] for x in self.view()["suggestions"]]))
+        v = self.view()
+        self.assertEqual([(a["name"], a["starts_on"], a["ends_on"], sorted(t["text"] for t in a["tasks"])) for a in v["packages"]], [("Bestand sichern", "2027-01-01", "2027-01-31", ["Laufende Vorhaben erheben", "Zuständigkeiten klären"])])
+        self.assertEqual([(m["name"], m["due_on"]) for m in v["milestones"]], [("Zuschlag (Ende Mai bis Anfang September)", None)])
+        self.assertEqual([(g["text"], [i["name"] for i in g["indicators"]]) for g in v["goals"]], [("Das Team wirbt mehr Mittel ein, als es kostet", ["Eingeworbene Mittel je Euro Teamkosten"])])
 
     def test_filling_says_what_has_no_date(self):
         titles = ("2026-11-16, Auftakt", "2026-11-20, Nachlese", "2026-12-01, Nachlese")

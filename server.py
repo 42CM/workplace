@@ -2263,6 +2263,7 @@ def eingang_zurueck(cfg, req):
 # ======================================================================= Projektmanagement (ab 2.1.16): Fenster, Vorschläge, Export
 PLAN_LABELS = ("Projektplan aus der Aufnahme vorbereiten", "Projekt aus Notizen und Dokumenten füllen")
 _plan_jobs = {}                     # Projekt-ID → {"state": waiting|error|done, "n", "error", "text"}
+_plan_read = {}                     # project id → {"at", "read": titles, "missed": [name, reason]} of the last filling, until it is closed or the app restarts
 _plan_export = {"timer": None}
 _plan_lock = threading.Lock()
 
@@ -2378,7 +2379,7 @@ def plan_view(cfg, vault, name, look=None):
         x["file"] = bool(x["file_path"]) and (vault / x["file_path"]).is_file()
     for x in v["versions"]:
         x["file"] = bool(x["file_path"]) and (vault / x["file_path"]).is_file()
-    v["job"] = _plan_jobs.get(v["project"]["id"])
+    v["job"], v["reading"] = _plan_jobs.get(v["project"]["id"]), _plan_read.get(v["project"]["id"])
     v["ai"] = bool(c.find_claude()) and _claude["status"] not in ("abgemeldet", "fehlt")
     v["today"] = dt.date.today().isoformat()
     return v
@@ -2709,12 +2710,12 @@ def fill_order(vault, name):
         v = project_plan.view(k, name)
         return v, project_fill.open_tasks(k, v["project"]["id"]), [r["name"] for r in k.rows("person")]
     v, waiting, people = workplace.kern_read(vault, read)
-    L = project_fill.sources(vault, v["project"]["name"], waiting)
+    L, missed = project_fill.gather(vault, v["project"]["name"], waiting)
     text = project_fill.material(L)
     if sum(len(t) for _, t in L) < 80:
         raise c.Conflict("In Notizen und Dokumenten steht noch zu wenig zu diesem Projekt. Sprich es ein oder leg eine Unterlage in die Inbox.")
     low = text.casefold()
-    return {"prompt": plan_ai.prompt(v, text, order=project_fill.ORDER, me=c.SELF_NAMES, limit=len(text), names=[n for n in people if n.casefold() in low][:80]), "origins": [t for t, _ in L]}
+    return {"prompt": plan_ai.prompt(v, text, order=project_fill.ORDER, me=c.SELF_NAMES, limit=len(text), names=[n for n in people if n.casefold() in low][:80]), "origins": [t for t, _ in L], "missed": missed}
 
 
 def plan_fill(vault, names, front=False):
@@ -2757,16 +2758,9 @@ PLAN_DRAFTS = {
 }
 
 
-def project_notes(vault, name, limit=8):
-    """The latest conversations, daily notes and free notes of a project as material for the AI."""
-    p, out = workplace.project(name), []
-    for n in (workplace.notes_of(vault, p["dir"]) if p.get("is_dir") else [])[:limit]:
-        if conversation.is_closed(vault / n["rel"]):
-            continue
-        body = re.sub(r"\A---\n.*?\n---\n", "", c.read(vault / n["rel"]) or "", flags=re.S).strip()
-        out.append((n["date"], n["title"], body[:3000]))
-    out += [(x["date"], "Daily Note: " + x["h"].lstrip("! "), "\n".join(x["p"])) for x in workplace.daily_sections(p, limit)]
-    return ["### %s, %s\n%s" % (d, t, b) for d, t, b in sorted(out, key=lambda x: x[0], reverse=True)[:limit + 4] if b]
+def project_notes(vault, name):
+    """What the vault says about a project as material for a draft, the same sources as for „Aus Notizen füllen“."""
+    return [project_fill.material([x]) for x in project_fill.sources(vault, name, total=55000)]
 
 
 def measure_lines(v):
@@ -2838,6 +2832,8 @@ def plan_job_done(j, p):
                 with workplace.kern_of(vault) as k:
                     n = len(plan_suggest(k, pid, found, "", p.get("place", "Aufnahme vom ") + dt.datetime.now().strftime("%d.%m.%Y, %H:%M Uhr"), p.get("origins") or (), bool(p.get("fill"))))
                 res = {"state": "done", "n": n}
+                if p.get("fill"):
+                    _plan_read[pid] = {"at": dt.datetime.now().isoformat(timespec="minutes"), "read": list(p.get("origins") or ()), "missed": list(p.get("missed") or ())}
                 if not n:
                     res.update(state="error", error="In der Aufnahme stand nichts Neues für den Plan." if p.get("place", "Aufnahme vom ") == "Aufnahme vom " else "Die KI hat nichts Neues gefunden.", text=p["text"])
     except Exception:
@@ -2921,6 +2917,9 @@ def plan_act(cfg, req):
         return plan_view(cfg, vault, name)
     if op in PLAN_DRAFTS:
         plan_draft(cfg, vault, name, op)
+        return plan_view(cfg, vault, name)
+    if op == "reading_seen":
+        _plan_read.pop(workplace.kern_read(vault, lambda k: project_plan.project_id(k, name)), None)
         return plan_view(cfg, vault, name)
     if op == "job_seen":
         _plan_jobs.pop(workplace.kern_read(vault, lambda k: project_plan.project_id(k, name)), None)

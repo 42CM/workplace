@@ -123,8 +123,8 @@ def _text(p: Path):
     return t
 
 
-def lesen(p: Path, limit=9000, bilder: Path = None, nr=1):
-    """Inhalt einer Datei als Text: {text, bilder, hinweis}. Wirft nie; ein Fehler steht als Hinweis dabei."""
+def lesen(p: Path, limit=9000, bilder: Path = None, nr=1, speaker=False):
+    """Inhalt einer Datei als Text: {text, bilder, hinweis}. Wirft nie; ein Fehler steht als Hinweis dabei. speaker: bei Präsentationen auch die Sprechernotizen."""
     ext, res = p.suffix.lower(), {"text": "", "bilder": [], "hinweis": ""}
     try:
         if ext == ".pdf":
@@ -135,8 +135,9 @@ def lesen(p: Path, limit=9000, bilder: Path = None, nr=1):
                 res["bilder"] = _pdf_bilder(p, bilder, nr)
                 res["hinweis"] += ", eingescannt, Text nur als Bild"
         elif ext in (".pptx", ".docx"):
-            L = office.outline(p)
-            res["text"] = _kuerzen("\n\n".join((o["titel"] + "\n" + o["text"]) if ext == ".docx" else "Folie %d: %s" % (o["nr"], o["text"]) for o in L), limit)
+            L = office.outline(p, max(4000, limit))
+            said = {n["nr"]: n["text"] for n in office.notes(p) if n["text"].strip()} if speaker and ext == ".pptx" else {}
+            res["text"] = _kuerzen("\n\n".join((o["titel"] + "\n" + o["text"]) if ext == ".docx" else "Folie %d: %s%s" % (o["nr"], o["text"], "\nSprechernotiz: " + said[o["nr"]] if o["nr"] in said else "") for o in L), limit)
             if ext == ".pptx":
                 res["hinweis"] = "%d Folien" % len(L)
         elif ext == ".xlsx":

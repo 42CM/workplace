@@ -105,3 +105,4 @@ input:disabled,select:disabled,textarea:disabled{background:#f1f4f8;color:var(--
 /* Vorschläge nach Art, Hinweis im leeren Board */
 .note.sug>p{margin:0 0 6px}.sugt{all:unset;box-sizing:border-box;cursor:pointer;flex:1 1 340px;padding:5px 0}.sugt:focus-visible{outline:2px solid var(--ui);outline-offset:2px;border-radius:6px}.sugt em{font-style:normal;color:var(--mut)}.sugt::before{content:"›";display:inline-block;width:16px;color:var(--ui);font-weight:700;transition:transform .15s}.sugt[aria-expanded=true]::before{transform:rotate(90deg);transform-origin:5px 55%}.sugh~li:not(.sugh){padding-left:16px}
 .fillbar{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;background:var(--uis);border-radius:12px;padding:10px 16px;margin-bottom:14px}
+.rdh{display:flex;gap:10px;align-items:center;justify-content:space-between}.rdg .rdm{font-style:normal;font-weight:400;color:var(--mut)}.rdg h3{font-size:14px;margin:12px 0 4px}.rdg ul{max-height:320px;overflow:auto}
