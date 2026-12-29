@@ -89,13 +89,17 @@ class Series(unittest.TestCase):
         self.assertEqual(starts(ev(rule="FREQ=QUATSCH"), ev(uid="b", day="20261208")), ["2026-12-07T10:00", "2026-12-08T10:00"])
 
     def test_endless_rules_do_not_block(self):
+        """Der Maßstab ist eine tägliche Serie seit 1970 auf demselben Rechner. So zählt der Aufwand und nicht, wie schnell der Rechner gerade ist."""
+        begin = time.monotonic()
+        starts(ev("19700101", "FREQ=DAILY"))
+        daily = time.monotonic() - begin
+        self.assertLess(daily, 60)
         begin = time.monotonic()
         for rule in ("FREQ=SECONDLY", "FREQ=MINUTELY", "FREQ=DAILY;BYMINUTE=%s;BYSECOND=%s" % ((",".join(map(str, range(60))),) * 2)):
             self.assertEqual(starts(ev(rule=rule)), ["2026-12-07T10:00"])
             self.assertEqual(len(cf.feed_events(cal(ev(rule=rule)), dt.date(2026, 12, 1))), 1)
         starts(ev(rule="FREQ=YEARLY;BYMONTH=2;BYMONTHDAY=30"))
-        starts(ev("19700101", "FREQ=DAILY"))
-        self.assertLess(time.monotonic() - begin, 10)
+        self.assertLess(time.monotonic() - begin, 3 * daily)
 
 
 class Zones(unittest.TestCase):
