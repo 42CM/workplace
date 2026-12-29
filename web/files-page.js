@@ -39,7 +39,7 @@ function fpMount(id, key, o){ const host = document.getElementById(id), old = $(
  FP = Object.assign(F, {group: F.group, root: "", hint: "", kinds: false, tag: null, below: null, tools: "", text: ""}, o, {days: F.days, group: F.group, kinds: !!o.group}); if(F.days == null) F.days = store.get("fp.days." + (o.root ? "project" : "all"), o.days);
  if(old && (!host.contains(old) || old.dataset.k !== key)) old.closest(".fpx").remove();
  if(!$("#fp")){ host.innerHTML = `<div class="fpx${FP.root ? " in" : ""}"><div class="fpt">${micBtn("fpq")}<label class="q2 fpq">${ic("search")}<input id="fpq" data-voice="fpGo" value="${esc(FP.q)}" placeholder="${esc(FP.hint)}" aria-label="Datei suchen" autocomplete="off"><button class="ibtn" id="fpx" data-act="fpClear" aria-label="Suche leeren" title="Suche leeren" hidden>✕</button></label>${FP.tools}</div>
-  <div class="fp" id="fp" data-k="${esc(key)}"><section class="pnl fpl" aria-label="Ordner"><div class="ph">${ic("folder")}Ordner<em class="nw" id="fpnw" hidden></em>${FP.root ? `<button class="lnk" data-act="fpWhole" title="Auf der Seite „Dateien“ den ganzen Vault zeigen, dieser Ordner ist dort aufgeklappt">Alle Ordner</button>` : ""}</div><div class="fpfd" id="fpfd"></div><div class="folbox" id="fpfol"></div><div id="fpbe"></div></section>
+  <div class="fp" id="fp" data-k="${esc(key)}"><section class="pnl fpl" aria-label="Ordner"><div class="ph">${ic("folder")}Ordner<em class="nw" id="fpnw" hidden></em>${FP.root ? `<button class="lnk" data-act="fpWhole" title="Auf der Seite „Dateien“ den ganzen Vault zeigen, dieser Ordner ist dort aufgeklappt">Alle Ordner</button>` : ""}</div><div class="folbox" id="fpfol"></div><div id="fpbe"></div></section>
    <section class="pnl fpf" id="fpfv" aria-label="Favoriten"></section><section class="pnl fpr" id="fpr" aria-label="Ausgewählte Datei"></section>
    <section class="pnl fpm" aria-label="Verlauf"><div class="fph" id="fph"></div><div class="fpi" id="fpi" aria-live="polite"></div></section></div></div>`;
   $("#fpq").addEventListener("input", e => { FP.q = e.target.value; clearTimeout(FP.tq); FP.tq = setTimeout(fpLoad, 350) });
@@ -48,13 +48,12 @@ function fpMount(id, key, o){ const host = document.getElementById(id), old = $(
   $("#fpi").addEventListener("dblclick", e => { if(e.target.closest(".fpd")) ACT.fpOpen() });
   $("#fpfol").addEventListener("dblclick", e => { if(e.target.closest(".folf")) ACT.fpOpen() });
   $("#fpfv").addEventListener("dblclick", e => { if(e.target.closest(".fpv")) ACT.fpOpen() });
-  $("#fpfd").addEventListener("keydown", e => { if(e.target.matches(".folr") && (e.key === "Enter" || e.key === " ")){ e.preventDefault(); e.target.click() } });
-  $("#fp").addEventListener("contextmenu", e => { const a = e.target.closest(".folr[data-dir]"); if(a && !a.matches(".gone")){ e.preventDefault(); fpDirMenu(a.dataset.dir, menuAt(e, a)) } });
+  $("#fp").addEventListener("contextmenu", e => { const a = e.target.closest(".folr[data-dir]"); if(a){ e.preventDefault(); fpDirMenu(a.dataset.dir, menuAt(e, a)) } });
   FP.key = ""; delete FOL.fpfol; fpTree() }
  else folFresh("fpfol");
  fpHead(); fpList(); fpFavs(); fpSide(); return fpLoad() }
 const fpTree = () => folMount("fpfol", {root: FP.root, any: true, files: true, max: 200, row: fpLeaf, tag: FP.tag, more: fpDirMore, drop: dwMove, count: d => ((FP.data || {}).counts || {})[d] || 0, tip: () => FP_DAYS.find(x => x[0] === fpNews())[1]});
-const fpDirMore = d => `<i class="mm" role="button" tabindex="0" data-act="fpDirMenu" data-arg="${esc(d)}" title="Mehr: Farbe, Favorit, neues Dokument, umbenennen. Auch mit der rechten Maustaste" aria-label="Mehr">⋯</i>`;
+const fpDirMore = d => `<i class="mm" role="button" tabindex="0" data-act="fpDirMenu" data-arg="${esc(d)}" title="Mehr: Farbe, neues Dokument, neuer Ordner, umbenennen. Auch mit der rechten Maustaste" aria-label="Mehr">⋯</i>`;
 /* A file in the tree */
 const fpIsNew = rel => !!FP.data && !!FP.data.ready && (FP.data.new || []).includes(rel), fpTag = `<em class="nw">neu</em>`;
 const fpLeaf = f => fileRow({rel: f.rel, name: f.name, ext: f.ext, tag: fpIsNew(f.rel) ? fpTag : ""}, {act: "fpPick", on: FP.sel === f.rel});
@@ -91,10 +90,9 @@ async function fpPre(rel){ const ext = wpExt(rel), done = p => { if(FP.sel === r
  if(ext === "md") try { const r = await API("/api/v2/note/read", {path: rel}); return done({h: `<div class="nvb" data-noi18n>${mdRender(r.text.slice(0, 4000), "fp")}</div>`, txt: true}) } catch(e){ return done({err: e.message}) }
  if(!/^(docx?|pptx?|odt|odp|rtf|pdf)$/.test(ext)) return done({err: "Für diese Art von Datei gibt es hier keine Vorschau."});
  try { const i = await API("/api/v2/office/info", {path: rel}); done(i.pages ? {h: `<img src="${dwImg(i, 1, 720)}" alt="">`, n: i.pages, art: i.art} : {err: i.error || "Eine Vorschau ist gerade nicht möglich."}) } catch(e){ done({err: e.message}) } }
-/* Favourites: files in the middle, folders above the tree. Both show only what lies in this view. */
-function fpFavs(){ const L = Object.entries(MARK).filter(([rel, m]) => m.fav && (m.dir ? rel !== FP.root && fpIn(rel) : fpIn(folUp(rel)))), name = r => r.split("/").pop(), put = (el, H) => { if(el && el.dataset.h !== H){ el.dataset.h = H; el.innerHTML = H } };
- const gone = r => `<button class="ibtn" data-act="fpUnfav" data-arg="${esc(r)}" title="Aus Favoriten nehmen" aria-label="Aus Favoriten nehmen">✕</button>`, D = L.filter(x => x[1].dir), F = L.filter(x => !x[1].dir);
- put($("#fpfd"), D.length ? `<h3>Favoriten</h3>${D.map(([r, m]) => m.there ? `<div class="folr" role="button" tabindex="0" data-dir="${esc(r)}" data-act="fpDirGo" data-arg="${esc(r)}">${folIcon(r)}<span data-noi18n title="${esc(r)}">${esc(name(r))}</span>${fpDirMore(r)}</div>` : `<div class="folr gone" data-dir="${esc(r)}">${ic("folder")}<span data-noi18n title="${esc(r)}">${esc(name(r))}</span><small>liegt nicht mehr hier</small>${gone(r)}</div>`).join("")}` : "");
+/* Favourites are files. Only those that lie in this view. */
+function fpFavs(){ const F = Object.entries(MARK).filter(([rel, m]) => m.fav && fpIn(folUp(rel))), name = r => r.split("/").pop(), put = (el, H) => { if(el && el.dataset.h !== H){ el.dataset.h = H; el.innerHTML = H } };
+ const gone = r => `<button class="ibtn" data-act="fpUnfav" data-arg="${esc(r)}" title="Aus Favoriten nehmen" aria-label="Aus Favoriten nehmen">✕</button>`;
  put($("#fpfv"), `<div class="ph">${ic("pin")}Favoriten</div><div class="fpvs">${F.length ? F.map(([r, m]) => m.there ? fileRow({rel: r, name: name(r), note: `<span data-noi18n>${esc(fpAt(r) || name(folUp(r)))}</span>`}, {act: "fpPick", on: FP.sel === r, cls: "fpv"}) : `<div class="wpd fpv gone" title="${esc(r)}">${extB(fileExt(r))}<span><b data-noi18n>${esc(name(r))}</b><small>liegt nicht mehr hier</small></span>${gone(r)}</div>`).join("") : `<p class="mute small">Noch keine Favoriten. Rechte Maustaste auf eine Datei, dann „Zu Favoriten“.</p>`}</div>`) }
 function fpSide(){ const el = $("#fpr"); if(!el) return; $("#fp").classList.toggle("sel", !!FP.sel); const rel = FP.sel, o = FP.one, p = FP.pre;
  const fav = !!(MARK[rel] || {}).fav, top = `<div class="ph">${ic("spark")}Ausgewählt${rel ? `<button class="act lite" data-act="fileFav" data-arg="${esc(rel)}" aria-pressed="${fav}">${fav ? "Aus Favoriten nehmen" : "Zu Favoriten"}</button>` : ""}</div>`;
@@ -133,7 +131,7 @@ const FP_COLOR = [["red", "Rot"], ["orange", "Orange"], ["yellow", "Gelb"], ["gr
 async function fpDirMenu(dir, el){ const up = folUp(dir), here = L => ((L || {}).dirs || []).find(x => x.rel === dir); let d = here(((FOL.fpfol || {}).at || {})[up]);
  if(!d) try { d = here(await API("/api/v2/place/level", {dir: up, files: true})) } catch(_){} if(!d) return toast("Diesen Ordner gibt es nicht mehr.", "err");
  const m = MARK[dir] || {}, L = (act, i, t, cls) => `<a${cls ? ` class="${cls}"` : ""} data-act="${act}" data-arg="${esc(dir)}">${ic(i)}${t}</a>`, C = (k, t) => `<button class="${k ? "fcs fc-" + k : "fcn"}${(m.color || "") === k ? " on" : ""}" aria-pressed="${(m.color || "") === k}" data-act="fpColor" data-arg="${k}|${esc(dir)}" title="${t}" aria-label="${t}">${k ? "" : "Keine"}</button>`;
- return wpPopup(el, `<b data-noi18n>${esc(d.name)}</b><h6>Farbe</h6><div class="ph">${FP_COLOR.map(([k, t]) => C(k, t)).join("")}${C("", "Keine")}</div>${L("fpDirFav", "pin", m.fav ? "Aus Favoriten nehmen" : "Zu Favoriten")}${FP.dir === dir ? L("fpEvery", "clock", "Verlauf wieder für alle Ordner") : L("fpOnly", "clock", "Verlauf nur für diesen Ordner")}<hr>${d.no ? `<p>Hier legt work/place selbst ab.</p>` : L("fpDirDoc", "spark", "Dokument hier erstellen") + L("fpDirNew", "plus", "Neuer Unterordner") + L("fpDirUp", "upload", "Dateien hier ablegen")}<hr>${L("deskDirOpen", "open", "Im Explorer oder Finder zeigen")}${L("filePath", "link", "Pfad kopieren")}<hr>${d.keep ? `<p>${esc(d.keep)}</p>` : L("fpDirName", "pen", "Umbenennen") + (d.more ? `<p>In den Papierkorb kommt nur ein leerer Ordner.</p>` : L("fpDirTrash", "trash", "In den Papierkorb", "dan"))}`) }
+ return wpPopup(el, `<b data-noi18n>${esc(d.name)}</b><h6>Farbe</h6><div class="ph">${FP_COLOR.map(([k, t]) => C(k, t)).join("")}${C("", "Keine")}</div>${FP.dir === dir ? L("fpEvery", "clock", "Verlauf wieder für alle Ordner") : L("fpOnly", "clock", "Verlauf nur für diesen Ordner")}<hr>${d.no ? `<p>Hier legt work/place selbst ab.</p>` : L("fpDirDoc", "spark", "Dokument hier erstellen") + L("fpDirNew", "plus", "Neuer Unterordner") + L("fpDirUp", "upload", "Dateien hier ablegen")}<hr>${L("deskDirOpen", "open", "Im Explorer oder Finder zeigen")}${L("filePath", "link", "Pfad kopieren")}<hr>${d.keep ? `<p>${esc(d.keep)}</p>` : L("fpDirName", "pen", "Umbenennen") + (d.more ? `<p>In den Papierkorb kommt nur ein leerer Ordner.</p>` : L("fpDirTrash", "trash", "In den Papierkorb", "dan"))}`) }
 
 /* ---------- Umbenennen und neuer Unterordner ----------
    o: dir (rel ist ein Ordner), inside (in rel entsteht ein neuer Ordner) */
@@ -155,8 +153,7 @@ const FPACT = {
  fpEvery: () => { FP.dir = ""; FP.key = ""; fpHead(); return fpLoad() },
  fpOnly: a => { FP.dir = a; FP.in = 0; FP.key = ""; fpHead(); return fpLoad() },
  fpDirMenu: (a, el) => fpDirMenu(a, el),
- fpDirGo: a => folShow("fpfol", a),
- fpDirFav: a => markSet(a, {fav: !(MARK[a] || {}).fav}), fpUnfav: a => markSet(a, {fav: false}),
+ fpUnfav: a => markSet(a, {fav: false}),
  fpColor: a => { const i = a.indexOf("|"); return markSet(a.slice(i + 1), {color: a.slice(0, i)}) },
  fpDirDoc: async a => { try { const g = await API("/api/v2/place/guess", {path: a + "/Neu"}), n = a.split("/").pop(); docOrder({name: n, project: g.project, client: g.client, dir: g.pdir, names: [n, g.project, g.client], place: a, done: wpJobAdd}) } catch(e){ fail(e) } },
  fpDirNew: a => nameDlg(a, {inside: true}), fpDirName: a => nameDlg(a, {dir: true}),

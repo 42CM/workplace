@@ -36,8 +36,7 @@ html[data-dark] .folr .nw,html[data-dark] .fpl .ph .nw{color:#c7d5ff;background:
 .fpl .folf .wpd:hover,.fpl .folf .wpd:focus-visible{background:color-mix(in srgb,var(--ink) 5%,transparent)}.fpl .folf .wpd.on{background:color-mix(in srgb,var(--blue) 12%,transparent)}.fpl .folf .wpd.on span b{font-weight:600}
 .wpd .nw{flex:none;font-style:normal;font-size:12px;font-weight:700;color:#1d3fb0;background:#e3ebff;border-radius:9px;padding:1px 7px}html[data-dark] .wpd .nw{color:#c7d5ff;background:#28386b}
 /* Favoriten */
-.fpvs{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,190px),1fr));gap:2px 8px;max-height:136px;overflow:auto;margin:0 -6px;padding:0 6px}.fpvs p{grid-column:1/-1;margin:4px 0 6px}.fpv.wpd{min-width:0}.fpv.gone,.folr.gone{cursor:default;color:var(--mut)}.fpv.gone .ext{opacity:.5}.gone .ibtn{flex:none;margin-left:auto;font-size:12px}.folr.gone small{flex:none;font-size:12px}
-.fpfd{flex:none;max-height:35%;overflow:auto;border-bottom:1px solid var(--line);padding-bottom:7px;margin-bottom:7px}.fpfd:empty{display:none}.fpfd h3{margin:0 6px 3px;font-size:12.5px;font-weight:600;color:var(--mut)}
+.fpvs{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,190px),1fr));gap:2px 8px;max-height:136px;overflow:auto;margin:0 -6px;padding:0 6px}.fpvs p{grid-column:1/-1;margin:4px 0 6px}.fpv.wpd{min-width:0}.fpv.gone{cursor:default;color:var(--mut)}.fpv.gone .ext{opacity:.5}.gone .ibtn{flex:none;margin-left:auto;font-size:12px}
 /* Nur ein Ordner im Verlauf */
 .fpon{flex:1 1 100%;display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center;border-radius:9px;padding:6px 8px 6px 10px;font-size:13px;background:color-mix(in srgb,var(--blue) 10%,transparent)}.fpon svg{width:15px;height:15px;flex:none}.fpon>span{flex:1;min-width:0;overflow-wrap:anywhere}.fpon .hbtn{flex:none}
 /* Ordnerfarben, in jedem Baum gleich */

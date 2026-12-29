@@ -8659,7 +8659,7 @@ def file_marks(vault):
 
 
 def file_mark(vault, req):
-    """Eine Datei oder einen Ordner als Favorit merken, einem Ordner eine Farbe geben. Beides steht in der Datenbank beim Pfad."""
+    """Eine Datei als Favorit merken, einem Ordner eine Farbe geben. Beides steht in der Datenbank beim Pfad."""
     rel = str(req.get("path") or "").replace("\\", "/").strip("/")
     fav, color = req.get("fav"), req.get("color")
     p = vault / rel
@@ -8669,6 +8669,8 @@ def file_mark(vault, req):
         raise c.Conflict("Pfad nicht erlaubt")
     if not p.exists() and (fav or color):          # einen Eintrag wegnehmen geht auch, wenn dort nichts mehr liegt
         raise c.Conflict("Das gibt es nicht mehr. Bitte neu wählen.")
+    if fav and p.is_dir():
+        raise c.Conflict("Favoriten gibt es nur für Dateien.")
     if color is not None and (color not in ("", *MARK_COLORS) or color and not p.is_dir()):
         raise c.Conflict("Eine Farbe gibt es nur für Ordner.")
     workplace.kern_read(vault, lambda k: k.mark(rel, None if fav is None else bool(fav), color))
