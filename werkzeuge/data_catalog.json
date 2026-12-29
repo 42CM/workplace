@@ -1,7 +1,7 @@
 {
  "about": "Datenkatalog von work/place: jede Angabe mit Bedeutung und einzigem Ort. Geprüft von werkzeuge/catalog_check.py. Änderungen nur mit Freigabe des Inhabers.",
  "baseline": {"version": "2.6.0", "fields": 498},
- "approval": {"date": "2026-12-29", "what": "2.26.0: Logo je Organisation als eigene Bilddatei unter System/Logos, freigegeben per Karte am 29.12.2026", "fingerprint": "d0fe0e621f1cd3b2"},
+ "approval": {"date": "2026-12-29", "what": "2.28.0: Favorit an Dateien, Farbe an Ordnern (document.favorite, document.color), freigegeben per Karte am 29.12.2026", "fingerprint": "479d554dfa70171d"},
  "tables": {
   "absence": {
    "name": "Abwesenheit",
@@ -740,7 +740,9 @@
    "fields": {
     "id": {"meaning": "eindeutige Kennung", "kind": "technical", "plan": "keep", "since": "2.7.0"},
     "path": {"meaning": "Ablageort der Datei im Arbeitsordner", "kind": "fact", "plan": "keep", "differs": "einziger Ort für den Pfad von Projektnotizen, Nachweisen, Aufgaben und Bildern", "since": "2.7.0"},
-    "created": {"meaning": "angelegt am", "kind": "technical", "plan": "keep", "since": "2.7.0"}
+    "created": {"meaning": "angelegt am", "kind": "technical", "plan": "keep", "since": "2.7.0"},
+    "favorite": {"meaning": "Datei ist ein Favorit auf der Seite „Dateien“", "kind": "fact", "plan": "keep", "differs": "Favoriten von Projekten stehen in state.json (wp_pinned) und meinen das Projekt, nicht seinen Ordner", "since": "2.28.0"},
+    "color": {"meaning": "Farbe eines Ordners", "kind": "fact", "plan": "keep", "differs": "nur eine Markierung, sie sagt nichts über Status oder Projekt", "since": "2.28.0"}
    }
   },
   "event": {

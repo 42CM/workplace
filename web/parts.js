@@ -25,23 +25,30 @@ document.addEventListener("keydown", e => { if(e.key !== "Escape") return; const
 const fileExt = n => ((n || "").match(/\.([^./]+)$/) || ["", ""])[1].toLowerCase();
 const extB = ext => `<b class="ext ${esc(ext)}">${esc(({md: "MD", daily: "TAG", jpeg: "JPG", pptx: "PPT", potx: "PPT", docx: "DOC", dotx: "DOC", dotm: "DOC", xlsx: "XLS"}[ext] || ext || "?").slice(0, 4).toUpperCase())}</b>`;
 const fileRow = (x, o = {}) => `<a class="wpd${o.cls ? " " + o.cls : ""}${o.on ? " on" : ""}" role="button" tabindex="0" data-act="${o.act || "fileOpen"}" data-arg="${esc(x.rel)}"${x.daily ? "" : ` data-rel="${esc(x.rel)}"`}${o.on ? ' aria-current="true"' : ""} title="${esc(x.rel)}"${o.attr || ""}>${extB(x.ext || fileExt(x.rel))}<span><b data-noi18n>${esc(x.name)}</b>${x.note ? `<small>${x.note}</small>` : ""}</span>${x.tag || ""}${x.time ? `<time>${x.time}</time>` : ""}${x.daily || o.menu === false ? "" : fileMore(x.rel)}</a>`;
-const fileMore = rel => `<i class="mm" role="button" tabindex="0" data-act="fileMenu" data-arg="${esc(rel)}" title="Mehr: öffnen, im Ordner zeigen, Dokument daraus erstellen, verschieben, Papierkorb" aria-label="Mehr">⋯</i>`;
+const fileMore = rel => `<i class="mm" role="button" tabindex="0" data-act="fileMenu" data-arg="${esc(rel)}" title="Mehr: öffnen, im Ordner zeigen, Favorit, umbenennen, verschieben, Papierkorb. Auch mit der rechten Maustaste" aria-label="Mehr">⋯</i>`;
 document.addEventListener("keydown", e => { const a = e.target; if((e.key !== "Enter" && e.key !== " ") || e.defaultPrevented || !a.matches || !a.matches("a.wpd, .wpd .mm")) return; e.preventDefault(); e.stopPropagation(); a.click() });
-/* Was nur die Seite weiß: open (im Editor öffnen), make (Dokument daraus), move (anderer Ort), trash, more (weitere Zeilen im Menü), made (eine Datei ist dazugekommen). Eine eingebettete Projektseite nimmt die Wege des Hauptfensters. */
-const FILE = {open: null, make: null, move: null, trash: null, more: () => "", made: () => {}};
+/* Rechte Maustaste auf einer Datei: dasselbe Menü wie „⋯“, neben dem Zeiger. Mit der Menütaste der Tastatur neben der Zeile. */
+const menuAt = (e, el) => ({focus: () => el.focus && el.focus({preventScroll: true}), get isConnected(){ return el.isConnected }, getBoundingClientRect: () => { if(!e.clientX && !e.clientY) return el.getBoundingClientRect(); const x = e.clientX, y = e.clientY; return {left: x, right: x - 6, top: y + 8, bottom: y - 4} }});
+document.addEventListener("contextmenu", e => { const a = e.target.closest && e.target.closest(".wpd[data-rel]"); if(!a || !a.querySelector(".mm") && !a.closest("#fp")) return; e.preventDefault(); FILEACT.fileMenu(a.dataset.rel, menuAt(e, a)) });
+/* In die Zwischenablage, auch wo der Browser sie sperrt */
+function copyText(t){ const old = () => { const x = document.createElement("textarea"); x.value = t; document.body.appendChild(x); x.select(); const ok = document.execCommand("copy"); x.remove(); if(!ok) throw new Error() }, yes = () => toast("Kopiert."), no = () => { try { old(); yes() } catch(_){ toast("Kopieren ging nicht.", "err") } };
+ return navigator.clipboard && navigator.clipboard.writeText ? navigator.clipboard.writeText(t).then(yes, no) : no() }
+/* Was nur die Seite weiß: fav (ist die Datei ein Favorit), favSet (merken oder herausnehmen), path (der ganze Weg auf diesem Rechner), rename (umbenennen), open (im Editor öffnen), make (Dokument daraus), move (anderer Ort), trash, more (weitere Zeilen im Menü), made (eine Datei ist dazugekommen). Eine eingebettete Projektseite nimmt die Wege des Hauptfensters. */
+const FILE = {open: null, make: null, move: null, trash: null, fav: null, favSet: null, path: null, rename: null, more: () => "", made: () => {}};
 const fileWay = k => { const up = outerPage(); return FILE[k] || up && up.fileWay && up.fileWay(k) || null }, FILE_EDIT = /\.(docx?|pptx?|odt|odp|rtf|md|txt)$/i;
 const FILEACT = {
  fileMenu: (a, el) => { const L = (act, i, t, cls) => `<a${cls ? ` class="${cls}"` : ""} data-act="${act}" data-arg="${esc(a)}">${ic(i)}${t}</a>`, W = fileWay;
-  return wpPopup(el, `<b data-noi18n>${esc(a.split("/").pop())}</b>${FILE_EDIT.test(a) ? L("fileOpen", "pen", "Im Editor öffnen") : ""}${L("fileProgram", "open", "Im Programm öffnen")}${L("fileShow", "folder", "Im Ordner zeigen")}${W("make") ? L("fileMake", "spark", "Dokument daraus erstellen") : ""}${W("move") ? L("fileMove", "folder", "An anderen Ort legen") : ""}${/\.(docx|pptx)$/i.test(a) ? L("filePdf", "doc", "Als PDF ablegen") : ""}${FILE.more(a)}${W("trash") ? "<hr>" + L("fileTrash", "trash", "In den Papierkorb", "dan") : ""}`) },
+  return wpPopup(el, `<b data-noi18n>${esc(a.split("/").pop())}</b>${FILE_EDIT.test(a) ? L("fileOpen", "pen", "Im Editor öffnen") : ""}${L("fileProgram", "open", "Im Programm öffnen")}${L("fileShow", "folder", "Im Ordner zeigen")}${W("path") ? L("filePath", "link", "Pfad kopieren") : ""}${W("fav") ? "<hr>" + L("fileFav", "pin", W("fav")(a) ? "Aus Favoriten nehmen" : "Zu Favoriten") : ""}${W("make") ? L("fileMake", "spark", "Dokument daraus erstellen") : ""}${W("move") ? L("fileMove", "folder", "An anderen Ort legen") : ""}${W("rename") ? L("fileRename", "pen", "Umbenennen") : ""}${/\.(docx|pptx)$/i.test(a) ? L("filePdf", "doc", "Als PDF ablegen") : ""}${FILE.more(a)}${W("trash") ? "<hr>" + L("fileTrash", "trash", "In den Papierkorb", "dan") : ""}`) },
  fileOpen: a => FILE_EDIT.test(a) ? fileWay("open")(a) : FILEACT.fileProgram(a),
  fileProgram: a => API("/api/v2/office/oeffnen", {path: a}).then(() => toast(a.split("/").pop() + " öffnet im passenden Programm.")).catch(fail),
  fileShow: a => API("/api/v2/office/zeigen", {path: a}).catch(fail),
+ filePath: a => copyText(fileWay("path")(a)), fileFav: a => fileWay("favSet")(a, !fileWay("fav")(a)), fileRename: a => fileWay("rename")(a),
  fileMake: a => fileWay("make")(a), fileMove: a => fileWay("move")(a), fileTrash: a => fileWay("trash")(a),
  filePdf: async a => { toast("Das PDF entsteht …"); try { const r = await API("/api/v2/pdf", {path: a}); toast("PDF erstellt: " + r.pdf.split("/").pop(), "ok"); FILE.made(); return r } catch(e){ fail(e) } }
 };
 
 /* ---------- Hochladen ----------
-   list: [[Name oder Weg mit Unterordnern, Datei]]. to: kind (tpl, owntpl, contract, shared, evidence, leer = Inbox oder Projekt), dir (Ordner), org (Organisation bei tpl), step(i, n, name).
+   list: [[Name oder Weg mit Unterordnern, Datei]]. to: kind (tpl, owntpl, contract, shared, evidence, folder: genau in dir, leer = Inbox oder Projekt), dir (Ordner), org (Organisation bei tpl), step(i, n, name).
    Ergebnis: {rels, bad}. Nichts wird überschrieben, das regelt der Server. */
 const UP_MAX = 300e6;
 async function uploadFiles(list, to = {}){ const rels = [], bad = [], H = {"X-Cockpit": "1", "Content-Type": "application/octet-stream"}; if(to.kind) H["X-Kind"] = to.kind; if(to.dir) H["X-Dir"] = encodeURIComponent(to.dir); if(to.org) H["X-Org"] = encodeURIComponent(to.org); let i = 0;

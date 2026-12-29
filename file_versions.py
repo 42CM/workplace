@@ -11,6 +11,7 @@ import re
 from pathlib import Path
 
 import cockpit as c
+import file_history
 import neu
 
 TEXT = (".md", ".txt")
@@ -52,12 +53,23 @@ def _backup(vault, rel, name):
                    "when": "%s-%s-%sT%s:%s:%s" % (d[:4], d[4:6], d[6:], t[:2], t[2:4], t[4:])}
 
 
+def _at(when):
+    try:
+        return dt.datetime.fromisoformat(when).timestamp()
+    except ValueError:
+        return 0.0
+
+
 def _found(vault, cfg, rel):
     f = c_file(vault, rel)
     now = f.read_bytes()
     talk = _talk(now) if f.suffix.lower() == ".md" else ""
     seen, out = {_digest(now)}, []
-    for v in sorted(list(_bin(vault, cfg, rel, f.name)) + list(_backup(vault, rel, f.name)), key=lambda v: (v["when"], v["same"]), reverse=True):
+    found = list(_bin(vault, cfg, rel, f.name)) + list(_backup(vault, rel, f.name))
+    for old, until in file_history.former(file_history.log_tail(vault), rel):          # copies from before it was moved or renamed
+        name = Path(old).name
+        found += [v for v in list(_bin(vault, cfg, old, name)) + list(_backup(vault, old, name)) if v["same"] and _at(v["when"]) <= until]
+    for v in sorted(found, key=lambda v: (v["when"], v["same"]), reverse=True):
         try:
             b = v["file"].read_bytes()
         except OSError:

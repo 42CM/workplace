@@ -141,7 +141,7 @@ function deskDocs(v){ const links = deskLinks(v), web = links ? `<section><div c
  if(!v.is_dir) return {k: "", html: `<div class="wpdocs" data-sc="dl"><div class="wpdg" id="wpdl"><section class="wpc wide"><h2>${ic("folder")}Dateien</h2><p class="mute small">Dieses Projekt hat noch keinen eigenen Ordner.</p>${wpDocs(v).map(x => docRow(x, "wpDoc")).join("")}${web}</section></div></div>`};
  const own = new Set(((v.plan || {}).contracts || []).map(c => c.folder).filter(Boolean));
  return {k: "docs|" + v.dir, html: `<div class="wpdocs" data-updir="${esc(v.dir)}" data-upname="${esc(v.name)}"><div id="wpdl"></div></div>`,
-  then: () => fpMount("wpdl", "project|" + v.dir, {root: v.dir, all: "Ganzes Projekt", days: 0, group: true, hint: "In diesem Projekt suchen", text: "wpSearchTxt", tag: d => own.has(d) ? `<em class="nw">${CONTRACT_NAME[1]}</em>` : "", below: () => (v.kunde ? deskTplHTML(v.kunde) : "") + web,
+  then: () => fpMount("wpdl", "project|" + v.dir, {root: v.dir, days: 0, group: true, hint: "In diesem Projekt suchen", text: "wpSearchTxt", tag: d => own.has(d) ? `<em class="nw">${CONTRACT_NAME[1]}</em>` : "", below: () => (v.kunde ? deskTplHTML(v.kunde) : "") + web,
    tools: `<button class="hbtn" data-act="wpUpload" title="Dateien lassen sich auch auf die Seite ziehen">${ic("import")}Datei hinzufügen</button>`})} }
 
 /* ---------- Verlauf am unteren Rand: je Tag die Ereignisse, beim Darüberfahren die ganze Liste des Tages ---------- */
