@@ -31,6 +31,14 @@ Eng begrenzt und mit Sicherungskopie: Aufgaben abhaken, verschieben oder ins Arc
 
 work/place ist kostenlos und wird ohne Gewähr bereitgestellt. Es gibt keinen Support. Die Nutzung geschieht auf eigene Verantwortung. Soweit gesetzlich zulässig, haftet der Herausgeber nicht für Schäden oder Datenverluste. Bitte sichere deine Daten selbst. Mehr unter „Rechtliche Hinweise“. Lizenz: EUPL-1.2 (Datei LICENSE). Die ausführliche Version steht in der README und im Handbuch.
 
+## Neu in 2.32.2
+
+Die Handy-App wählt zum Vorlesen von selbst die beste Stimme, die auf deinem Handy verfügbar ist.
+
+- **Vorlesen in der Handy-App:** Bisher nahm die App die erste deutsche Stimme, auch wenn das eine einfache war. Jetzt nimmt sie die beste, auf dem iPhone überlässt sie die Wahl dem System. Gesprochen wird weiterhin nur auf dem Handy.
+- **Bessere Stimme laden:** Unter Einstellungen › Handy und im Handbuch steht, wie du auf iPhone und Android eine natürlichere Stimme lädst.
+- **Webspace neu hochladen:** Die neue Stimmenwahl wirkt erst, wenn du unter Einstellungen › Handy das Webspace-Paket neu erstellst und hochlädst. Die Kopplung bleibt.
+
 ## Neu in 2.32.1
 
 Der Kalender zeigt, in welchem Monat du bist, und das Board hat besser lesbare Spaltenköpfe.
