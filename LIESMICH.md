@@ -42,6 +42,14 @@ Neu auf der Seite „Dateien“: Favoriten, Ordnerfarben, ein Menü mit der rech
 - **Auch im Projekt:** „Dokumente“ zeigt dieselbe Ansicht mit denselben Favoriten und Farben.
 - **Datenbank:** Beim ersten Start kommen zwei Felder für Favoriten und Farben hinzu. Vorher legt work/place eine Kopie an, „kern vor 2.28.0.db“. Nutzt du mehrere Rechner mit demselben Arbeitsordner, aktualisiere sie alle, ältere Versionen öffnen die Datenbank danach nicht mehr.
 
+## Neu in 2.25.1
+
+Der Kopf der Kundenseite ist neu geordnet und braucht weniger Platz.
+
+- **Kunde links, Überblick rechts:** Links stehen Name, Status und Kontaktdaten. Rechts stehen Projekte, Aufgaben, Termine und Personen in einer Reihe, darunter die Schlagwörter und die Knöpfe.
+- **Kontaktdaten ohne Wiederholung:** Der Ort steht nur noch einmal da, wenn er schon zur Adresse gehört.
+- **Schmale Fenster:** Reicht die Breite nicht, rückt der rechte Teil geschlossen unter den Namen.
+
 ## Neu in 2.25.0
 
 Unter Kontakte › Zu ergänzen lässt sich jetzt jeder Eintrag abschließen, auch wenn Angaben fehlen.
