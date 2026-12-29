@@ -82,6 +82,7 @@ def tag():
     return "\n".join(p.read_text(encoding="utf-8") for p in (V / "Tage").rglob(time.strftime("%Y-%m-%d") + ".md"))
 
 
+UP.mkdir(parents=True, exist_ok=True)         # work/place legt den Ordner erst beim ersten Blick in die Inbox an
 for p in UP.iterdir():
     p.unlink() if p.is_file() else None
 (IB / "Brain Dump.md").write_text("# Brain Dump\n", encoding="utf-8")
