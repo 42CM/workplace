@@ -8643,8 +8643,8 @@ def files_recent(cfg, vault, req):
     files, busy, at = file_history.FILES.get(vault, cfg)
     if files is None:
         return {"ready": False}
-    days = int(req.get("days", 1))
-    r = file_history.recent(files, files_known(vault), days if days in (0, 1, 7, 30) else 1, str(req.get("dir") or ""), str(req.get("q") or "")[:300], group=str(req.get("group") or ""))
+    days, news = int(req.get("days", 1)), int(req.get("news") or 0)
+    r = file_history.recent(files, files_known(vault), days if days in (0, 1, 7, 30) else 1, str(req.get("dir") or ""), str(req.get("q") or "")[:300], group=str(req.get("group") or ""), news=news if news in (1, 7, 30) else None)
     return dict(r, ready=True, busy=busy, read_at=dt.datetime.fromtimestamp(at).isoformat(timespec="seconds"), files=len(files))
 
 

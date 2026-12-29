@@ -32,3 +32,6 @@
 @container (max-width:960px){.fp{grid-template-columns:minmax(190px,240px) minmax(0,1fr)}.fp>.pnl.fpr{display:none}.fp.sel>.pnl.fpr{display:flex}.fp.sel>.fpm{display:none}.fpz{display:inline-flex}.fpr .fpp img{max-height:380px}}
 @container (max-width:600px){.fp{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(300px,1fr)}.fpl .folbox{max-height:220px}.fp.sel>.fpl{display:none}}
 html[data-dark] .folr .nw{color:#c7d5ff;background:#28386b}
+.fpl .folf .wpd{padding:4px 6px;gap:6px;border:0;box-shadow:none;background:transparent}.fpl .folf .wpd .ext{transform:scale(.8);margin:0 -4px}.fpl .folf .wpd span{min-width:0;flex:1}.fpl .folf .wpd span b{display:block;font-size:13px;font-weight:400;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fpl .folf .wpd:hover,.fpl .folf .wpd:focus-visible{background:color-mix(in srgb,var(--ink) 5%,transparent)}.fpl .folf .wpd.on{background:color-mix(in srgb,var(--blue) 12%,transparent)}.fpl .folf .wpd.on span b{font-weight:600}
+.wpd .nw{flex:none;font-style:normal;font-size:12px;font-weight:700;color:#1d3fb0;background:#e3ebff;border-radius:9px;padding:1px 7px}html[data-dark] .wpd .nw{color:#c7d5ff;background:#28386b}
