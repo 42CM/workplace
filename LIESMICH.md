@@ -31,6 +31,14 @@ Eng begrenzt und mit Sicherungskopie: Aufgaben abhaken, verschieben oder ins Arc
 
 work/place ist kostenlos und wird ohne Gewähr bereitgestellt. Es gibt keinen Support. Die Nutzung geschieht auf eigene Verantwortung. Soweit gesetzlich zulässig, haftet der Herausgeber nicht für Schäden oder Datenverluste. Bitte sichere deine Daten selbst. Mehr unter „Rechtliche Hinweise“. Lizenz: EUPL-1.2 (Datei LICENSE). Die ausführliche Version steht in der README und im Handbuch.
 
+## Neu in 2.32.1
+
+Der Kalender zeigt, in welchem Monat du bist, und das Board hat besser lesbare Spaltenköpfe.
+
+- **Monat im Kalender:** Neben den Pfeilen stehen Monat und Jahr, dahinter die Kalenderwoche. Reicht die Ansicht über einen Monatswechsel, stehen beide Monate da.
+- **Größere Pfeile:** Die Pfeile zum Blättern im Kalender sind größer und leichter zu treffen.
+- **Spaltenköpfe im Board:** Aufgabe, Projekt, Kunde, Frist und Geplant für stehen in den Listen fett. Die Spalte, nach der sortiert ist, ist farbig.
+
 ## Neu in 2.32.0
 
 Vorschläge zu Aufgaben und Projekten stehen jetzt auf einer eigenen Seite unter Board. Das kleine Fenster dafür entfällt.
