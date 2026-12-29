@@ -1,16 +1,44 @@
 name: Windows-Prüfung
 # Prüft die Windows-Version auf einem echten Windows-Rechner von GitHub: Regeltests, Kreislauf Datenbank ↔ Notizen
 # (Zeilenenden und Dateisperren wie unter Windows), Installation mit install.ps1, Start der App, Bildschirmfoto als Ergebnis.
+# Pflicht für main ist nur der letzte Job „windows“. Er meldet sich bei jedem Pull Request, auch wenn nur Texte geändert wurden
+# und die Tests deshalb entfallen. Ein Filter „paths“ unter „on“ würde solche Pull Requests dauerhaft blockieren.
 on:
   workflow_dispatch:
   pull_request:
-    paths: ["*.py", "install.ps1", "install_window.ps1", "Installieren.cmd", "requirements.txt", "starter/**", "web/**", "werkzeuge/**", ".github/workflows/windows.yml"]
 permissions:
   contents: read
 env:
   PYTHONUTF8: "1"
 jobs:
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      app: ${{ steps.files.outputs.app }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2     # der Stand ist die Probe-Zusammenführung, ihr erster Vorgänger ist main
+      - name: Ist die App betroffen?
+        id: files
+        run: |
+          app=true
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            git diff --name-only --no-renames HEAD^1 HEAD > /tmp/files.txt
+            cat /tmp/files.txt
+            # Nur diese Dateien kommen ohne Windows-Tests aus. Alles andere, auch jede neue Datei, wird getestet.
+            grep -Evq '^(docs/.*|website/.*\.(html|css|js|json|md|png|jpg|jpeg|webp|svg|ico|gif|mp4|webm|vtt|xml|txt|woff2)|\.github/(ISSUE_TEMPLATE/.*|[^/]+\.md|workflows/(mac|release|sources|datenschutz)\.yml)|(README|README\.de|CLAUDE|CONTRIBUTING|CONTRIBUTING\.de|TRADEMARKS|SECURITY)\.md|LICENSE|NOTICE|CITATION\.cff|\.zenodo\.json)$' /tmp/files.txt || app=false
+          fi
+          echo "App betroffen: $app"
+          echo "app=$app" >> "$GITHUB_OUTPUT"
   tests:
+    needs: changes
+    if: needs.changes.outputs.app == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [rules, data, cycle]     # drei Rechner gleichzeitig, sonst dauert die Prüfung über 15 Minuten
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
@@ -21,13 +49,17 @@ jobs:
       - name: Pakete
         run: python -m pip install -q --disable-pip-version-check numpy Pillow pypdfium2 cryptography segno python-pptx python-docx icalendar recurring-ical-events olefile av keyring
       - name: Regeltests
+        if: matrix.part == 'rules'
         run: python werkzeuge/tests/regeltest.py
       - name: Datenmodell der Projekte
+        if: matrix.part == 'rules'
         run: python werkzeuge/tests/modeltest.py
       - name: Ablauf, Abrechnung, Speicherregel und Umzug
+        if: matrix.part == 'data'
         shell: bash
         run: python werkzeuge/tests/flowtest.py && python werkzeuge/tests/billingtest.py && python werkzeuge/tests/storagetest.py && python werkzeuge/tests/filestest.py && python werkzeuge/tests/sharedtest.py && python werkzeuge/tests/upgradetest.py && python werkzeuge/tests/importtest.py && python werkzeuge/tests/calendartest.py && python werkzeuge/tests/mailtest.py && python werkzeuge/tests/contactstest.py && python werkzeuge/tests/conversationtest.py && python werkzeuge/tests/contactssynctest.py
       - name: Kreislauf Datenbank und Notizen
+        if: matrix.part == 'cycle'
         shell: pwsh
         run: |
           $s = "$env:RUNNER_TEMP\stand"
@@ -38,7 +70,7 @@ jobs:
           Get-Content "$env:RUNNER_TEMP\stand-fehler.log" -Tail 40
           exit $code
       - name: Inbox mit echten Dateien
-        if: always()
+        if: always() && matrix.part == 'rules'
         shell: pwsh
         run: |
           $s = "$env:RUNNER_TEMP\inbox"
@@ -49,6 +81,8 @@ jobs:
           Get-Content "$env:RUNNER_TEMP\inbox-fehler.log" -Tail 40
           exit $code
   installation:
+    needs: changes
+    if: needs.changes.outputs.app == 'true'
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
@@ -172,3 +206,21 @@ jobs:
         with:
           name: windows-ergebnis
           path: ergebnis
+  windows:
+    # Ergebnis für den Schutz von main. Übersprungene Jobs zählen nur dann als bestanden, wenn die App nicht betroffen ist.
+    needs: [changes, tests, installation]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Gesamtergebnis
+        env:
+          CHANGES: ${{ needs.changes.result }}
+          APP: ${{ needs.changes.outputs.app }}
+          TESTS: ${{ needs.tests.result }}
+          INSTALLATION: ${{ needs.installation.result }}
+        run: |
+          echo "Geänderte Dateien: $CHANGES, App betroffen: $APP, Tests: $TESTS, Installation: $INSTALLATION"
+          [ "$CHANGES" = success ] || exit 1
+          if [ "$APP" = false ]; then echo "Nur Texte geändert, keine Windows-Tests nötig."; exit 0; fi
+          [ "$TESTS" = success ] && [ "$INSTALLATION" = success ]
