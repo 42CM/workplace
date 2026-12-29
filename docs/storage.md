@@ -151,7 +151,7 @@ Der Test ändert Namen, Texte, Haken und Fristen in diesen Dateien von Hand und 
 
 | In der Notiz | Was work/place tut |
 |---|---|
-| neue Zeile mit Kästchen | Vorschlag unter „Aufgaben ordnen“, Reiter „Aus Notizen“ (`note_findings.py`) |
+| neue Zeile mit Kästchen | Vorschlag unter Board › „Zu ordnen“ (`note_findings.py`) |
 | anderer Text, Haken oder anderes Datum in der Zeile einer Aufgabe, Zeile gelöscht | Fund in der Prüfung mit zwei Knöpfen (`tasks_note.differences`) |
 | neuer Status, neues Ziel oder neuer Stand, den die KI in einem Text bemerkt | Vorschlag im selben Fenster |
 | Name, Kunde, Beteiligte, Ziel oder Stand im Kopf einer Datei geändert, Datei umbenannt, Projektordner gelöscht | Hinweis in der Prüfung, die Datei wird neu geschrieben oder bleibt, wo sie liegt |

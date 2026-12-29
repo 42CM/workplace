@@ -34,7 +34,7 @@ const umschalter = () => page.evaluate(() => [...document.querySelectorAll(".vie
 
 async function rundgang(){
  const st = await page.evaluate(() => ({set: ST_GROUPS.flatMap(g => g[1]), pages: PAGES.filter(p => p.id !== "wp" && (!p.wp || S.app.workplace)).map(p => p.id), rad: RADV.map(v => v[0])}));
- const Z = []; for(const p of st.pages){ if(p === "kontakte") Z.push([p, "p"], [p, "o"], [p, "l"]); else if(p === "radar") st.rad.forEach(r => Z.push([p, "radView:" + r])); else if(p === "bilanz") ["kern", "zeit", "bilanz"].forEach(r => Z.push([p, "bilV:" + r])); else if(p === "board") Z.push([p, "bView:kanban"], [p, "bView:datum"], [p, "bView:client"], [p, "bView:project"]); else Z.push([p, ""]) }
+ const Z = []; for(const p of st.pages){ if(p === "kontakte") Z.push([p, "p"], [p, "o"], [p, "l"]); else if(p === "radar") st.rad.forEach(r => Z.push([p, "radView:" + r])); else if(p === "bilanz") ["kern", "zeit", "bilanz"].forEach(r => Z.push([p, "bilV:" + r])); else if(p === "board") Z.push([p, "bView:kanban"], [p, "bView:datum"], [p, "bView:client"], [p, "bView:project"], [p, "bView:sort"]); else Z.push([p, ""]) }
  const PR = (await rows("projekt")).sort((a, b) => a.id.localeCompare(b.id)); PR.forEach(r => Z.push(["wp", r.name, r.id])); Z.push(["kmap", "kmLand:Niedersachsen"]);
  st.set.forEach(s => s === "db" ? ["aufgabe", "termin", "projekt", "person", "organisation"].forEach(t => Z.push(["einstellungen", "db:" + t])) : Z.push(["einstellungen", s])); Z.push(["papierkorb", ""]);
  const out = {};

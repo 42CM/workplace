@@ -14,6 +14,7 @@ import cockpit as c
 import project_plan
 import project_status as ps
 import task_match
+import tasks
 import tasks_note
 
 DAYS = 60               # daily notes older than this are not asked again
@@ -29,8 +30,8 @@ def task_items(k, asks):
     """asks: lines of tasks_note.read"""
     places, name, out = tasks_note.Places(k), {p["id"]: p["name"] for p in k.rows("projekt")}, []
     for t in asks:
-        v = tasks_note.said(t["raw"])
-        out.append({"kind": "task", "key": key("task", t["path"], v["text"]), "path": t["path"], "line": t["line"], "text": v["text"], "frist": v["frist"], "geplant": v["geplant"], "projekt": name.get(places.project(t)) or ""})
+        v, pid = tasks_note.said(t["raw"]), places.project(t)
+        out.append({"kind": "task", "key": key("task", t["path"], v["text"]), "path": t["path"], "line": t["line"], "text": v["text"], "frist": v["frist"], "geplant": v["geplant"], "projekt_id": pid if pid in name else None, "projekt": name.get(pid) or ""})
     return out
 
 
@@ -85,3 +86,19 @@ def take_value(k, item):
         project_plan.set_state(k, pid, item["text"], source="note")
     else:
         raise k.Error("Diese Angabe bitte auf der Projektseite eintragen.")
+
+
+def around(vault, rel, tid="", line=0, n=1):
+    """What stands around a task in its note, for reading only: {"head": heading above it, "lines": [{"text", "own"}]}. Found by its number, or by the line (from 1) if it has none yet."""
+    path = c.safe_path(vault, rel)
+    if path.suffix.lower() != ".md" or not path.is_file():
+        return {"head": "", "lines": []}
+    L = c.read(path).splitlines()
+    i = tasks_note.find_line(L, tasks.number(tid)) if tid else line - 1
+    if i is None or not 0 <= i < len(L):
+        return {"head": "", "lines": []}
+    top = next((j for j in range(i, -1, -1) if L[j].startswith("#")), -1)
+    end = next((j for j in range(i + 1, len(L)) if L[j].startswith("#")), len(L))
+    show = lambda j: tasks_note.said(L[j])["text"] if c.TASK_RE.match(L[j]) else c.clean_md(re.sub(r"^\s*[-*+>]\s+", "", L[j]))
+    near = [j for j in range(top + 1, i) if L[j].strip()][-n:] + [i] + [j for j in range(i + 1, end) if L[j].strip()][:n]
+    return {"head": c.clean_md(L[top].lstrip("# ")) if top >= 0 else "", "lines": [{"text": show(j)[:300], "own": j == i} for j in near]}

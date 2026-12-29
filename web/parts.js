@@ -61,6 +61,6 @@ function uploadSaid(r, where, one = "Datei", many = "Dateien"){ const n = r.rels
 function filePick(go, accept, single){ const i = document.createElement("input"); i.type = "file"; i.multiple = !single; if(accept) i.accept = accept; i.onchange = () => i.files.length && go([...i.files].map(f => [f.name, f])); i.click() }
 
 /* ---------- Knöpfe an Vorschlägen: überall dieselben drei, in derselben Reihenfolge ----------
-   yes, edit, no: Name der Aktion. arg: worum es geht. at: „act“ oder „do“. word: anderes Wort als „Übernehmen“, zum Beispiel wenn erst ein Fenster aufgeht. n: Zahl der Vorschläge, wenn der Knopf für mehrere gilt. */
-const suggestBtns = ({yes, edit, no, arg = "", at = "act", word, icon, n = 1, off}) => { const a = at === "do" ? "a" : "arg", B = (act, cls, t, x = "") => `<button class="hbtn${cls}" data-${at}="${act}" data-${a}="${esc(arg)}"${x}>${t}</button>`;
- return `<span class="sgb">${B(yes, " p", `${ic(icon || "check")}<span>${n > 1 ? "Alle übernehmen" : word || "Übernehmen"}</span>`, off ? " disabled" : "")}${edit ? B(edit, "", "Ändern") : ""}${no ? B(no, "", n > 1 ? "Alle ablehnen" : "Ablehnen") : ""}</span>` };
+   yes, edit, no: Name der Aktion. arg: worum es geht. at: „act“ oder „do“. word: anderes Wort als „Übernehmen“, zum Beispiel wenn erst ein Fenster aufgeht. noWord: anderes Wort als „Ablehnen“. n: Zahl der Vorschläge, wenn der Knopf für mehrere gilt. */
+const suggestBtns = ({yes, edit, no, arg = "", at = "act", word, noWord, icon, n = 1, off}) => { const a = at === "do" ? "a" : "arg", B = (act, cls, t, x = "") => `<button class="hbtn${cls}" data-${at}="${act}" data-${a}="${esc(arg)}"${x}>${t}</button>`;
+ return `<span class="sgb">${B(yes, " p", `${ic(icon || "check")}<span>${n > 1 ? "Alle übernehmen" : word || "Übernehmen"}</span>`, off ? " disabled" : "")}${edit ? B(edit, "", "Ändern") : ""}${no ? B(no, "", n > 1 ? "Alle ablehnen" : noWord || "Ablehnen") : ""}</span>` };
