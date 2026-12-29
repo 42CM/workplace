@@ -34,21 +34,21 @@ def shut(rel):
 
 
 def level(vault, rel="", files=False):
-    """One folder of the vault: {"dirs": [{rel, name, more, no}], "files": [...]}. more: there are folders in it, no: nothing can be put there."""
+    """One folder of the vault: {"dirs": [{rel, name, more, no}], "files": [...]}. more: something in it can be shown (with files: folders or files), no: nothing can be put there."""
     root = vault.resolve()
     d = (root / _tidy(rel)).resolve()
     if not c.inside(root, d) or not d.is_dir():
         raise c.Conflict("Diesen Ordner gibt es nicht mehr.")
-    seen = lambda n: not n.startswith((".", "~$")) and n not in HIDDEN
+    seen = lambda n: not n.startswith((".", "~$")) and n not in HIDDEN and not n.endswith(".cockpit-tmp") and n.lower() not in c.SYSTEMDATEIEN
     dirs, out = [], []
     for e in sorted(os.scandir(d), key=lambda e: e.name.casefold()):
-        if not seen(e.name) or e.name.endswith(".cockpit-tmp"):
+        if not seen(e.name):
             continue
         r = (d / e.name).relative_to(root).as_posix()
         try:
             if e.is_dir():
                 with os.scandir(e.path) as inside:
-                    more = any(seen(x.name) and x.is_dir() for x in inside)
+                    more = any(seen(x.name) and (files or x.is_dir()) for x in inside)
                 dirs.append({"rel": r, "name": e.name, "more": more, "no": shut(r)})
             elif files:
                 st = e.stat()

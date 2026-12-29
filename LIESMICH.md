@@ -35,7 +35,7 @@ work/place ist kostenlos und wird ohne Gewähr bereitgestellt. Es gibt keinen Su
 
 Auf der Seite „Dateien“ siehst du jetzt in jedem Ordner, was darin liegt.
 
-- **Dateien im Ordnerbaum:** Unter einem aufgeklappten Ordner stehen auch seine Dateien. Bisher stand dort „Leer“, sobald es keine Unterordner gab, obwohl Dateien darin lagen.
+- **Dateien im Ordnerbaum:** Unter einem aufgeklappten Ordner stehen auch seine Dateien. Der Hinweis „Leer“ entfällt, er stand auch dort, wo Dateien lagen. Das gilt auch im Projekt unter „Dokumente“.
 - **Ein Ordner zeigt alles:** Wählst du einen Ordner, stehen in der Mitte alle Dateien darin, auch ältere. Den Zeitraum grenzt du bei Bedarf darüber ein.
 - **„neu“ an der Datei:** Zählt ein Ordner „1 neu“, erkennst du die Datei jetzt an derselben Marke.
 
