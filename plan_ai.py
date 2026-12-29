@@ -39,7 +39,7 @@ RULES = """- Nur Angaben, die im Text stehen. Nichts erfinden, keine Tage, Termi
 def _known(v):
     """The plan so far, short, so that existing packages are changed and not created twice."""
     lines = []
-    for f, t in (("objective", "Ziel des Projekts"), ("background", "Ausgangslage")):
+    for f, t in (("objective", "Ziel des Projekts"), ("background", "Ausgangslage"), ("out_of_scope", "Gehört nicht dazu"), ("client_input", "Beitrag des Kunden"), ("assumptions", "Annahmen")):
         if v["plan"].get(f):
             lines.append("%s: %s" % (t, re.sub(r"\s+", " ", v["plan"][f])[:400]))
     miles = {m["id"]: m["name"] for m in v["milestones"]}

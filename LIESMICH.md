@@ -41,6 +41,16 @@ Vorschläge zu Aufgaben und Projekten stehen jetzt auf einer eigenen Seite unter
 - **Neues Projekt und Kunde:** Beides legst du von der Seite aus an. Der Kunde gehört zum Projekt und gilt dann für alle seine Aufgaben.
 - **Einsprechen:** Sag zur ausgewählten Zeile „übernehmen“, „ablehnen“, „weiter“ oder den Namen des Projekts.
 
+## Neu in 2.31.0
+
+KI-Ausfüllen liest jetzt alles, was es zu einem Projekt gibt, und die Seite „Notizen“ zeigt den Verlauf nach Datum.
+
+- **Aus Notizen füllen:** Die KI liest Präsentationen mit jeder Folie und Sprechernotiz, dazu Terminvorbereitungen, verlinkte Notizen, ältere Fassungen und Tagesnotizen, die das Projekt nur erwähnen.
+- **Ziele, Zeitplan, Aufgaben:** Sie sucht gezielt nach Zielen mit Messgrößen, Meilensteinen, Zeiträumen und einzelnen Leistungen und ergänzt, was im Plan noch fehlt. Den Knopf gibt es jetzt auch auf der Seite „Zeitplan“.
+- **Gelesen:** Nach dem Füllen steht da, welche Quellen die KI bekommen hat und was nicht oder nur teilweise gelesen wurde.
+- **Notizen nach Datum:** Gespräche, Daily Notes, Projektnotizen und Vorbereitungen stehen nach Monaten geordnet, jede mit Datum. Dazu gehören auch Gespräche bei anderen Projekten, auf die die Projektnotiz verweist.
+- **Projektnotiz:** Sie steht oben mit dem Tag der letzten Änderung. „Frühere Stände“ zeigt ältere Fassungen.
+
 ## Neu in 2.30.0
 
 Am Handy sind Projekte und Kunden neu gebaut. Du siehst alle laufenden Projekte, den Grund, warum eins dich braucht, und den zeitlichen Verlauf.

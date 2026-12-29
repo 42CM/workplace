@@ -393,7 +393,7 @@ class Index:
                     proj, org = self._ctx_of(it, head_link)
                     ziel = self.find(head_link) if head_link else None      # nach einer Umbenennung: aktueller Name, nicht der Wortlaut des Verweises
                     section = {"daily": it["rel"], "datum": it.get("datum", ""), "h": (ziel["name"] if ziel and ziel["typ"] in ("projekt", "organisation") else head_link) or head, "line": no,
-                               "projekt": proj, "org": org, "personen": [], "text": [], "linked": bool(head_link),
+                               "projekt": proj, "org": org, "personen": [], "mentions": [], "text": [], "linked": bool(head_link),
                                "target": head_link}
                     self.sections.append(section)
                     if head_link and not self.find(head_link):
@@ -418,6 +418,9 @@ class Index:
                     t = self.find(m.group(1), "person")
                     if t and t["rel"] not in section["personen"]:
                         section["personen"].append(t["rel"])
+                    t = None if t else self.find(m.group(1), "projekt")      # nur erwähnt: Aufgaben und Zuordnung des Abschnitts ändern sich dadurch nicht
+                    if t and t["rel"] not in section["mentions"]:
+                        section["mentions"].append(t["rel"])
             tm = TASK_RE.match(line) if "[" in line else None
             if tm and it["typ"] in ("projekt", "daily", "notiz", "gespraech", "termin"):
                 raw = tm.group(3)
