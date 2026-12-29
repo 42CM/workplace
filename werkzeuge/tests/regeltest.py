@@ -14,6 +14,7 @@ import re
 import shutil
 import sys
 import tempfile
+import threading
 import unittest
 import zipfile
 from pathlib import Path
@@ -2491,6 +2492,32 @@ class ErsterStart(unittest.TestCase):
         self.assertLess((dt.datetime.now() - t0).total_seconds(), 1)
 
 
+class PagesAfterChange(unittest.TestCase):
+    """2.23.1: Nach einem zurückgenommenen Import stand die Person noch in Kontakte, wenn gerade die Seiten neu gebaut wurden."""
+    def test_change_during_a_build(self):
+        before = dict(server._ui)
+        self.addCleanup(lambda: (server._ui.clear(), server._ui.update(before)))
+        data, started, go = ["old"], threading.Event(), threading.Event()
+
+        def build():
+            seen = data[0]
+            started.set()
+            go.wait(5)
+            return {"seen": seen}
+        with mock.patch.multiple(server, build_ui=build, ampel=lambda: {}):
+            server._ui.update(data=None, built=0, building=False, error=None, want=0, have=0, dirty=False)
+            server.ui_get(wait=False)
+            self.assertTrue(started.wait(5))
+            data[0] = "new"             # the running build has already read the old state
+            threading.Timer(0.3, go.set).start()
+            self.assertEqual(server.ui_get(force=True)["seen"], "new")
+            for _ in range(50):
+                if not server._ui["building"]:
+                    break
+                threading.Event().wait(0.1)
+            self.assertFalse(server._ui["building"])
+
+
 class Handbuch(unittest.TestCase):
     """Das Handbuch ist vollständig: Wer eine Einstellung oder Seite baut, erklärt sie auch dort."""
     @classmethod
@@ -3283,6 +3310,57 @@ class TaskMatch(Basis):
         self.task("Bericht senden", projekt_id=self.p["Leitbild"])
         self.task("Bericht senden", projekt_id=self.p["Datenplattform"])
         self.assertEqual(self.view()["same"], [])
+
+
+class TaskPeople(Basis):
+    """2.22.0: Wer eine Aufgabe erledigt, entscheidet über „Wartet“, gleich an welcher Stelle die Person eingetragen wird."""
+    def setUp(self):
+        super().setUp()
+        self.k = K.Kern(self.v, create=True)
+        self.addCleanup(self.k.close)
+        self.kim, self.me = (self.k.save("person", {"name": n}) for n in ("Kim Muster", "Alex Beispiel"))
+        before = list(c.SELF_NAMES)
+        c.SELF_NAMES[:] = ["Alex Beispiel"]
+        self.addCleanup(lambda: c.SELF_NAMES.__setitem__(slice(None), before))
+
+    def save(self, tid=None, **data):
+        return server.tasks.save(self.k, data, tid)
+
+    def seen(self, tid):
+        t = server.tasks.get(self.k, tid)
+        x = server.tasks_note.card(t, dt.date.today())
+        return t["status"], x["mine"], x["does"], x["col"] == "hold"
+
+    def test_somebody_else_does_it(self):
+        a = self.save(text="Liste schicken")
+        self.save(a, people={"does": [self.kim]})
+        self.assertEqual(self.seen(a), ("wartet", False, ["Kim Muster"], True))
+        self.save(a, people={"does": []})
+        self.assertEqual(self.seen(a), ("offen", True, [], False))
+        self.assertEqual(self.seen(self.save(text="Bericht", people={"does": [self.kim]}))[0], "wartet")
+
+    def test_the_user_waits_for_nobody(self):
+        a = self.save(text="Liste schicken", people={"does": [self.me]})
+        self.assertEqual(self.seen(a), ("offen", True, [], False))
+        self.save(a, people={"does": [self.kim]})
+        self.save(a, people={"does": [self.me]})
+        self.assertEqual(self.seen(a), ("offen", True, [], False))
+        self.assertFalse(server.tasks.is_promise(server.tasks.get(self.k, self.save(text="Bericht", people={"gets": [self.me]}))))
+
+    def test_a_chosen_state_wins(self):
+        a = self.save(text="Liste schicken", people={"does": [self.kim]}, status="in Arbeit")
+        self.assertEqual(self.seen(a)[0], "in Arbeit")
+        self.save(a, people={"does": [self.me]})
+        self.assertEqual(self.seen(a)[0], "in Arbeit")
+        b = self.save(text="Bericht", status="wartet")
+        self.save(b, people={"about": [self.kim]})
+        self.assertEqual(self.seen(b)[0], "wartet")
+
+    def test_undo_brings_state_and_people_back(self):
+        a = self.save(text="Liste schicken")
+        self.save(a, people={"does": [self.kim]})
+        server.tasks.undo(self.k, dict(self.k.db.execute("SELECT * FROM protokoll ORDER BY nr DESC LIMIT 1").fetchone()))
+        self.assertEqual(self.seen(a), ("offen", True, [], False))
 
 
 class TaskSplit(unittest.TestCase):

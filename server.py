@@ -889,16 +889,22 @@ def open_packages(vault, cols, today):
 
 
 def ui_get(force=False, wait=True):
-    """Liefert die zwischengespeicherten Daten; baut neu, wenn sie älter als zwei Minuten sind."""
-    started = False
+    """Liefert die zwischengespeicherten Daten; baut neu, wenn sie älter als zwei Minuten sind.
+    force mit wait heißt „es hat sich etwas geändert“: Läuft gerade ein Bau, kennt er die Änderung noch nicht, dann folgt ein zweiter."""
+    started, want = False, None
     with _ui_lock:
+        if force and wait:
+            want = _ui["want"] = _ui.get("want", 0) + 1
+            _ui["dirty"] = True
         stale = _ui["data"] is None or time.time() - _ui["built"] > 120
         if (force or stale) and not _ui["building"]:
             _ui["building"] = True
             started = True
     if started:
         threading.Thread(target=_ui_build, daemon=True).start()
-    if wait and (_ui["data"] is None or force):
+    if want is not None:
+        return ui_fresh(240, want)
+    if wait and _ui["data"] is None:
         t0 = time.time()
         while _ui["building"] and time.time() - t0 < 240:
             time.sleep(0.2)
@@ -942,11 +948,11 @@ def ui_refresh_soon():
     threading.Thread(target=lambda: ui_get(force=True, wait=False), daemon=True).start()
 
 
-def ui_fresh(limit=60):
-    """Wartet, bis die Daten nach der letzten Änderung neu gebaut sind (für Ansichten direkt nach einer Aktion)."""
+def ui_fresh(limit=60, want=None):
+    """Wartet, bis die Daten nach der letzten Änderung (oder der Änderung Nummer want) neu gebaut sind (für Ansichten direkt nach einer Aktion)."""
     t0 = time.time()
     while time.time() - t0 < limit:
-        stale = _ui.get("have", 0) < _ui.get("want", 0) or not _ui["built"]
+        stale = _ui.get("have", 0) < (_ui.get("want", 0) if want is None else want) or not _ui["built"]
         if not stale:
             break
         if not _ui["building"]:
@@ -2920,8 +2926,7 @@ def plan_act(cfg, req):
                 p = k.find(s("person"), "person")[1]
                 if not p:
                     raise c.Conflict("Person nicht gefunden: %s. Lege sie zuerst an." % s("person"))
-                own = p["name"] in c.SELF_NAMES
-                tasks.save(k, {"people": {"does": [] if own else [p["id"]]}, "status": "offen" if own else "wartet"}, new)
+                tasks.save(k, {"people": {"does": [p["id"]]}}, new)
             if op == "task_new":
                 project_plan.link_task(k, name, new, s("package"), s("parent"))
             elif s("strand"):
@@ -7269,8 +7274,9 @@ def kern_rows(cfg, typ, deleted=False):
     return out
 
 
-def task_form(cfg, tid, data):
-    """Maske unter Einstellungen › Datenbank: eine Aufgabe anlegen oder ändern. Personen stehen je Rolle als Namen."""
+def task_form(cfg, tid, data, new_people=()):
+    """Maske unter Einstellungen › Datenbank: eine Aufgabe anlegen oder ändern. Personen stehen je Rolle als Namen.
+    new_people: Namen aus der Personenauswahl, die es noch nicht gibt. Sie entstehen mit der Aufgabe, ganz oder gar nicht."""
     vault, cols, today = Path(cfg["vault_path"]), kanban_get()["cols"], dt.date.today()
     s = lambda f: re.sub(r"\s+", " ", str(data.get(f) or "")).strip()
     note = daily_today()["path"] if not tid and not s("projekt") else ""
@@ -7281,7 +7287,7 @@ def task_form(cfg, tid, data):
             raise c.Conflict("Aufgabe nicht gefunden: %s" % tid)
         out = tasks.from_names(k, data)
         col = s("spalte")
-        if col and (not old or col != tasks.column(old, cols, today)):
+        if col and col != tasks.column(old or {"status": "offen", "geplant": "", "frist": "", "spalte": ""}, cols, today):
             out.update(tasks.to_column(dict(old or {"geplant": "", "frist": ""}, **{f: v for f, v in out.items() if f in ("geplant", "frist")}), col, cols, today))
         if tid:
             return {"id": tid, "undo": tasks_note.change(vault, cfg, k, [(tid, out)])}
@@ -7290,7 +7296,18 @@ def task_form(cfg, tid, data):
             undo = tasks_note.recorded(vault, cfg, k, lambda: new.append(tasks.save(k, out)))
             return {"id": new[0], "undo": undo}
         return {"id": tasks_note.add(vault, cfg, k, out, note)}
-    return dict(task_db(cfg, run), ok=True)
+
+    def with_people(k):
+        with K._lock, k._tx():
+            created.extend(personen_anlegen(k, new_people))
+            return run(k)
+    created = []
+    r = dict(task_db(cfg, with_people if new_people else run), ok=True)
+    if created:
+        workplace.kern_write(vault, cfg, lambda k: None)        # neue Personen in Kontakte und Dateien nachführen
+        for n in created:
+            stamm_bald(cfg, n)
+    return r
 
 
 def csv_ablegen(vault, typ, text):
@@ -7334,7 +7351,7 @@ def kern_do(cfg, req):
                 return {"ok": True, "undo": task_db(cfg, lambda k: tasks_note.delete(vault, cfg, k, [tid]))}
             if tid and req.get("vorher"):
                 nicht_ueberholt(next((x for x in kern_rows(cfg, "aufgabe", True) if x["nr"] == tid), {}), req["vorher"], d_)
-            return task_form(cfg, tid, d_)
+            return task_form(cfg, tid, d_, req.get("neu"))
     if op == "restore" and typ == "aufgabe":
         return {"ok": True, "undo": task_db(cfg, lambda k: tasks_note.restore(vault, cfg, k, [str(req.get("id"))]))}
     if typ == "aufgabe" and op == "export":
