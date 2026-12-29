@@ -43,6 +43,7 @@ The rule covers names only. Interface texts are still needed in German and Engli
 | `quellen.py` | sources | news sources, event feeds and search terms |
 | `quellenvorschlag.py` | source suggestion | AI suggestions for news and event sources |
 | `vault_import.py`, `web/vault-import.js` | import (UI: „Vorhandene Notizen übernehmen“, „Übernahme“) | reads an existing vault once and suggests organisations, projects and people for the database |
+| `org_logos.py`, `web/org-logos.js` | logos of organisations (UI: „Logos holen“) | reads the website of an organisation, shows the logos found there and keeps the one the user accepts |
 | `contacts_import.py`, `web/contacts-import.js` | contacts import (UI: „Kontakte importieren“) | reads a vCard or CSV file from an address book and suggests new and changed contacts |
 | `contacts_sync.py`, setting `contacts_sync` | contacts sync (UI: „Automatisch aus deiner Nextcloud“) | reads the address book of a Nextcloud over CardDAV, changes nothing there; the result are suggestions |
 | `secret_store.py` | key store (UI: „Schlüsselspeicher“) | keeps passwords in Credential Manager or Keychain, never in a file |

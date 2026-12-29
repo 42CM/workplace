@@ -1,7 +1,7 @@
 {
  "about": "Datenkatalog von work/place: jede Angabe mit Bedeutung und einzigem Ort. Geprüft von werkzeuge/catalog_check.py. Änderungen nur mit Freigabe des Inhabers.",
  "baseline": {"version": "2.6.0", "fields": 498},
- "approval": {"date": "2026-12-29", "what": "Eintrag gaps_accepted in state.json für „Passt so“ auf „Zu ergänzen“ (2.25.0)", "fingerprint": "5bfacceb37173abc"},
+ "approval": {"date": "2026-12-29", "what": "2.26.0: Logo je Organisation als eigene Bilddatei unter System/Logos, freigegeben per Karte am 29.12.2026", "fingerprint": "d0fe0e621f1cd3b2"},
  "tables": {
   "absence": {
    "name": "Abwesenheit",
@@ -894,6 +894,7 @@
   {"file": "Projektnotiz", "holds": "Kopf, Ziel, Stand, Logbuch, Aufgaben, freier Text", "now": "Quelle nur für freien Text, seit 2.6.0 auch Ziel und Stand nur noch Ausgabe der Datenbank", "then": "auch Logbuch und Aufgaben kommen aus der Datenbank"},
   {"file": "Dokumente (Word, PowerPoint, PDF, Excel)", "holds": "Datei", "now": "Quelle", "then": "ein Ort je Datei, Verzeichniseintrag in document"},
   {"file": "Vorlagen, AGB, Nachweise", "holds": "Datei", "now": "Quelle", "then": "bleibt"},
+  {"file": "System/Logos/<Nummer der Organisation>.png", "holds": "Logo einer Organisation", "now": "Quelle, ein Bild je Organisation, abgelegt erst nach Bestätigung (ab 2.26.0)", "then": "bleibt"},
   {"file": "Profil, Quellen, Themen", "holds": "Einstellungen als Text", "now": "Quelle", "then": "bleibt, eine Datei je Thema"},
   {"file": "Zusagen.md", "holds": "Zusagen", "now": "seit 2.7.0 Ausgabe der Datenbank", "then": "bleibt"},
   {"file": "Institutionen.md", "holds": "Personen und Organisationen", "now": "seit 2.6.0 nicht mehr gelesen, sobald es eine Datenbank gibt", "then": "entbehrlich"},
