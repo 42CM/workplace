@@ -41,6 +41,14 @@ Unter Einstellungen › Datenbank arbeitest du die Funde der Prüfung jetzt in e
 - **Kunde vor dem Projekt:** In „Aufgaben ordnen“ steht im Auswahlmenü vor jedem Projekt der Kunde. Hat er ein Kürzel, steht dort das Kürzel.
 - **Auch unter „Einträge“:** Nach dem Löschen, Ändern oder Zurückholen bleibt die Tabelle an derselben Stelle stehen.
 
+## Neu in 2.25.1
+
+Der Kopf der Kundenseite ist neu geordnet und braucht weniger Platz.
+
+- **Kunde links, Überblick rechts:** Links stehen Name, Status und Kontaktdaten. Rechts stehen Projekte, Aufgaben, Termine und Personen in einer Reihe, darunter die Schlagwörter und die Knöpfe.
+- **Kontaktdaten ohne Wiederholung:** Der Ort steht nur noch einmal da, wenn er schon zur Adresse gehört.
+- **Schmale Fenster:** Reicht die Breite nicht, rückt der rechte Teil geschlossen unter den Namen.
+
 ## Neu in 2.25.0
 
 Unter Kontakte › Zu ergänzen lässt sich jetzt jeder Eintrag abschließen, auch wenn Angaben fehlen.
