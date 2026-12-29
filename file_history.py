@@ -24,7 +24,7 @@ LOG_TAIL = 800_000                  # bytes, some thousand lines
 SHOW, SHOW_BULK = 300, 200
 LOG = "Protokoll Routinen.md"
 
-CHANGED, MOVED = "Geändert", "Verschoben"
+CHANGED, MOVED, RENAMED = "Geändert", "Verschoben", "Umbenannt"
 LINES = [(re.compile(p), what) for p, what in (
     (r"Dokument fertig: (?P<rel>.+)$", "Von der KI erstellt"),
     (r"KI-Änderung fertig: (?P<rel>.+?\.\w{2,5})(?: \(.*\))?$", "Von der KI geändert"),
@@ -34,7 +34,9 @@ LINES = [(re.compile(p), what) for p, what in (
     (r"PDF erstellt: (?P<rel>.+)$", "Als PDF gespeichert"),
     (r"Leserbericht abgelegt: (?P<rel>.+)$", "Leserbericht der KI"),
     (r"Folien geordnet: (?P<rel>.+?\.\w{2,5}) \(.*\)$", "Folien geordnet"),
+    (r"Umbenannt: (?P<old>.+) → (?P<rel>.+)$", RENAMED),
     (r"Verschoben: (?P<old>.+) → (?P<rel>.+)$", MOVED))]
+FOLDER_RENAMED = re.compile(r"Ordner umbenannt: (?P<old>.+) → (?P<rel>.+)$")
 FILED = re.compile(r"„(?P<name>[^“]+)“ abgelegt in (?P<rel>[^;]+)")
 STAMP = re.compile(r"^- (\d{4}-\d{2}-\d{2} \d{2}:\d{2}) · (.+)$")
 
@@ -169,11 +171,17 @@ def events(text, chat=None):
             for x in FILED.finditer(said):
                 put(x.group("rel"), at, "Aus der Inbox abgelegt")
             continue
+        x = FOLDER_RENAMED.match(said)
+        if x:                                       # every file in it takes its events along
+            a, b = _nfc(x.group("old").strip()) + "/", _nfc(x.group("rel").strip()) + "/"
+            for rel in [r for r in out if r.startswith(a)]:
+                out[b + rel[len(a):]] = out.pop(rel)
+            continue
         for find, what in LINES:
             x = find.match(said)
             if not x:
                 continue
-            if what == MOVED:
+            if what in (MOVED, RENAMED):
                 a, b = _nfc(x.group("old").strip()), _nfc(x.group("rel").strip())
                 before = out.pop(a, [])
                 out[b] = before
@@ -194,6 +202,25 @@ def events(text, chat=None):
                 mine.append({"at": at, "what": "Von der KI geändert", "note": str(o.get("text") or "")})
     for L in out.values():
         L.sort(key=lambda e: e["at"])
+    return out
+
+
+def former(text, rel):
+    """[(earlier path, until)] of a file that was moved or renamed, the newest first. Its copies lie under the earlier path."""
+    out, now = [], _nfc(rel)
+    for l in reversed(text.splitlines()):
+        m = STAMP.match(l.strip())
+        x = m and re.match(r"(?:(?P<dir>Ordner umbenannt)|Umbenannt|Verschoben): (?P<old>.+) → (?P<rel>.+)$", m.group(2).strip())
+        if not x:
+            continue
+        a, b = _nfc(x.group("old").strip()), _nfc(x.group("rel").strip())
+        if x.group("dir") and now.startswith(b + "/"):
+            now = a + now[len(b):]
+        elif not x.group("dir") and now == b:
+            now = a
+        else:
+            continue
+        out.append((now, _time(m.group(1)) + 60))
     return out
 
 

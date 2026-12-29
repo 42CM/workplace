@@ -8604,11 +8604,11 @@ def talk_assign(cfg, vault, rel, project, folder=""):
     return {"rel": new, "project": project, "left": [r for r in left if r not in moved]}
 
 
-def file_moved(vault, moved):
-    """Nach dem Verschieben: Verweise, Verzeichnis und Verlauf zeigen auf den neuen Ort."""
-    filing.relink(vault, moved, workplace.projects())
+def file_moved(vault, moved, whole=None, short=True):
+    """Nach dem Verschieben oder Umbenennen: Verweise, Verzeichnis und Verlauf zeigen auf den neuen Ort. whole: {alter Ordner: neuer Ordner}, wenn alle Dateien aus ihm stammen."""
+    filing.relink(vault, moved, workplace.projects(), short)
     if workplace.kern_on(vault):
-        for a, b in moved.items():
+        for a, b in (whole or moved).items():
             if a != b:
                 workplace.kern_read(vault, lambda k: k.moved(a, b))
 
@@ -8636,17 +8636,133 @@ def files_known(vault):
 
 
 def files_recent(cfg, vault, req):
-    """Seite „Dateien“: der Verlauf in der Mitte und die Zahlen an den Ordnern. Wartet nie auf die Platte."""
+    """Seite „Dateien“: der Verlauf rechts, die Zahlen an den Ordnern, Favoriten und Farben. Wartet nie auf die Platte."""
     files, busy, at = file_history.FILES.get(vault, cfg)
     if files is None:
-        return {"ready": False}
+        return {"ready": False, "marks": file_marks(vault)}
     days, news = int(req.get("days", 1)), int(req.get("news") or 0)
     r = file_history.recent(files, files_known(vault), days if days in (0, 1, 7, 30) else 1, str(req.get("dir") or ""), str(req.get("q") or "")[:300], group=str(req.get("group") or ""), news=news if news in (1, 7, 30) else None)
-    return dict(r, ready=True, busy=busy, read_at=dt.datetime.fromtimestamp(at).isoformat(timespec="seconds"), files=len(files))
+    return dict(r, marks=file_marks(vault), ready=True, busy=busy, read_at=dt.datetime.fromtimestamp(at).isoformat(timespec="seconds"), files=len(files))
+
+
+MARK_COLORS = ("red", "orange", "yellow", "green", "teal", "blue", "purple")
+
+
+def file_marks(vault):
+    """Favoriten und Ordnerfarben: [{rel, dir, there, fav, color}]. there ist False, wenn an diesem Ort nichts mehr liegt."""
+    out = []
+    for rel, (fav, color) in sorted((workplace.kern_read(vault, lambda k: k.marks()) if workplace.kern_on(vault) else {}).items(), key=lambda x: x[0].rsplit("/", 1)[-1].casefold()):
+        p = vault / rel
+        there = p.exists()
+        out.append({"rel": rel, "dir": p.is_dir() if there else bool(color) or not p.suffix, "there": there, "fav": fav, "color": color})
+    return out
+
+
+def file_mark(vault, req):
+    """Eine Datei oder einen Ordner als Favorit merken, einem Ordner eine Farbe geben. Beides steht in der Datenbank beim Pfad."""
+    rel = str(req.get("path") or "").replace("\\", "/").strip("/")
+    fav, color = req.get("fav"), req.get("color")
+    p = vault / rel
+    if not workplace.kern_on(vault):
+        raise c.Conflict("Favoriten und Farben brauchen die Datenbank. Sie entsteht unter Einstellungen › Datenbank.")
+    if not rel or ".." in rel.split("/") or not c.inside(vault, p):
+        raise c.Conflict("Pfad nicht erlaubt")
+    if not p.exists() and (fav or color):          # einen Eintrag wegnehmen geht auch, wenn dort nichts mehr liegt
+        raise c.Conflict("Das gibt es nicht mehr. Bitte neu wählen.")
+    if color is not None and (color not in ("", *MARK_COLORS) or color and not p.is_dir()):
+        raise c.Conflict("Eine Farbe gibt es nur für Ordner.")
+    workplace.kern_read(vault, lambda k: k.mark(rel, None if fav is None else bool(fav), color))
+    return {"marks": file_marks(vault)}
+
+
+def folder_level(cfg, vault, rel, files):
+    """Ein Ordner des Vaults. keep: Warum ein Ordner seinen Namen behält, sonst leer."""
+    r, P, own = filing.level(vault, rel, files), workplace.projects(), folders_used(cfg, vault)
+    for d in r["dirs"]:
+        d["keep"] = filing.folder_keep(vault, d["rel"], P, own)
+    return r
+
+
+def folders_used(cfg, vault):
+    """Ordner, auf die eine Einstellung oder ein Auftrag zeigt."""
+    out = {vorlagen.own_dir(vault, cfg), vorlagen.shared_dir(vault, cfg), *file_history.skipped(vault, cfg)}
+    if workplace.kern_on(vault):
+        out |= {r[0] for r in workplace.kern_read(vault, lambda k: k.db.execute("SELECT folder FROM contract WHERE folder <> '' AND deleted IS NULL").fetchall())}
+    return {str(x).replace("\\", "/") for x in out if x}
+
+
+def folder_free(cfg, vault, rel):
+    """Prüft vor dem Umbenennen oder Wegräumen, ob der Ordner frei ist, und gibt seine Dateien zurück."""
+    d = vault / rel
+    if not rel or ".." in rel.split("/") or not c.inside(vault, d) or not d.is_dir():
+        raise c.Conflict("Diesen Ordner gibt es nicht mehr.")
+    why = filing.folder_keep(vault, rel, workplace.projects(), folders_used(cfg, vault))
+    if why:
+        raise c.Conflict(why)
+    return filing.inside(vault, rel)
+
+
+def file_rename(cfg, vault, rel, name):
+    """Eine Datei oder einen Ordner umbenennen. Verweise in Daily Notes und Projektnotizen ziehen mit, wie beim Verschieben."""
+    rel = rel.replace("\\", "/").strip("/")
+    if (vault / rel).is_dir() and rel:
+        L = folder_free(cfg, vault, rel)
+        for r in L:
+            why = file_hold(vault, r) or ("Darin liegt ein aufgenommenes Gespräch." if r.endswith(".md") and conversation.ID.fullmatch(conversation.read_note(vault, r).head("aufnahme")) else "") \
+                or ("Die KI arbeitet noch an einer Datei darin." if (_oki.get(r) or {}).get("status") in ("wartet", "läuft") or docs_open(r) else "")
+            if why:
+                raise c.Conflict("Der Ordner behält seinen Namen. %s: %s" % (Path(r).name, why))
+        if any(x.startswith(rel + "/") for x in docs_open()):
+            raise c.Conflict("Die KI legt gerade ein Dokument in diesen Ordner. Bitte danach umbenennen.")
+        new = filing.give_name(vault, rel, name)
+        if new != rel:
+            file_moved(vault, {r: new + r[len(rel):] for r in L}, {rel: new})
+            log_protocol("Ordner umbenannt: %s → %s" % (rel, new))
+        return {"rel": new}
+    rel = office._file(vault, rel).resolve().relative_to(vault.resolve()).as_posix()
+    if rel.endswith(".md") and conversation.ID.fullmatch(conversation.read_note(vault, rel).head("aufnahme")):
+        raise c.Conflict("Das ist die Notiz eines aufgenommenen Gesprächs. Sie behält ihren Namen.")
+    if (_oki.get(rel) or {}).get("status") in ("wartet", "läuft") or docs_open(rel):
+        raise c.Conflict("Die KI arbeitet noch an der Datei. Bitte danach umbenennen.")
+    why = file_hold(vault, rel)
+    if why:
+        raise c.Conflict(why)
+    short = file_alone(cfg, vault, rel)
+    new = filing.give_name(vault, rel, name)
+    if new != rel:
+        file_moved(vault, {rel: new}, short=short)
+        log_protocol("Umbenannt: %s → %s" % (rel, new))
+    return {"rel": new}
+
+
+def file_alone(cfg, vault, rel):
+    """True, wenn keine zweite Datei so heißt. Nur dann meint ein Verweis ohne Ordner sicher diese Datei."""
+    files, name = file_history.FILES.get(vault, cfg)[0], rel.rsplit("/", 1)[-1].casefold()
+    return files is not None and not any(r != rel and r.rsplit("/", 1)[-1].casefold() == name for r, _ in files)
+
+
+def files_linked(cfg, vault, old, new):
+    """Notizen, in denen nach dem Umbenennen noch der alte Name steht. work/place ändert sie nicht, es nennt sie nur."""
+    files = file_history.FILES.get(vault, cfg)[0] or []
+    d = vault / new
+    if not c.inside(vault, d):
+        raise c.Conflict("Pfad nicht erlaubt")
+    moved = {old + r[len(new):]: r for r in filing.inside(vault, new)} if d.is_dir() else {old: new}
+    skip = file_history.skipped(vault, cfg)
+    L = [r for r, _ in files if r.endswith(".md") and not file_history.own(r) and not any(r.startswith(s + "/") for s in skip) and (vault / r).is_file()]
+    return {"notes": filing.still_linked(vault, moved, L, not any(r != old and r != new and r.rsplit("/", 1)[-1].casefold() == old.rsplit("/", 1)[-1].casefold() for r, _ in files))}
+
+
+def folder_trash(cfg, vault, rel):
+    """Einen leeren Ordner in den Papierkorb legen. Liegt noch etwas darin, bleibt er."""
+    rel = rel.replace("\\", "/").strip("/")
+    if [f for f in folder_free(cfg, vault, rel) if Path(f).name.lower() not in JUNK]:
+        raise c.Conflict("In dem Ordner liegen noch Dateien. Nur ein leerer Ordner kommt in den Papierkorb.")
+    return workplace.trash_move(vault, cfg, rel, "Leerer Ordner: " + Path(rel).name)
 
 
 def file_one(cfg, vault, rel):
-    """Seite „Dateien“ rechts: was mit dieser Datei geschah und was mit ihr geht."""
+    """Seite „Dateien“ in der Mitte: was mit dieser Datei geschah und was mit ihr geht."""
     f = office._file(vault, rel)
     rel = f.resolve().relative_to(vault.resolve()).as_posix()
     frozen, ext = file_frozen(vault, rel), f.suffix.lower()
@@ -10264,12 +10380,14 @@ class Handler(c.Handler):
                     base = shared_folder(cfg0, Path(cfg0["vault_path"]), d)
                 elif kind == "evidence":
                     base = evidence_dir(cfg0, Path(cfg0["vault_path"]))
+                elif kind == "folder":          # in genau den Ordner, den jemand auf der Seite „Dateien“ gewählt hat
+                    base = Path(cfg0["vault_path"]) / filing.check(Path(cfg0["vault_path"]), d)
                 else:
                     base = project_docs_dir(cfg0, d) if d else None
                 if base is not None and not c.inside(Path(cfg0["vault_path"]), base):
                     raise c.Conflict("Ablage nur innerhalb des Vaults möglich.")
                 rel = inbox_save(cfg0, unquote(self.headers.get("X-Rel", "")), body, base)
-                if kind == "evidence":          # der Nachweis merkt sich den Pfad im Vault
+                if kind in ("evidence", "folder"):          # der Nachweis merkt sich den Pfad im Vault
                     rel = (base / rel).relative_to(Path(cfg0["vault_path"])).as_posix()
                 ui_refresh_soon()
                 return self.send(200, json.dumps({"ok": True, "rel": rel}, ensure_ascii=False))
@@ -10773,11 +10891,23 @@ class Handler(c.Handler):
             if path == "/api/v2/office/move":
                 return ok(file_move(cfg, vault, str(req.get("path") or ""), str(req.get("dir") or "")))
             if path == "/api/v2/place/level":
-                return ok(filing.level(vault, str(req.get("dir") or ""), bool(req.get("files"))))
+                return ok(folder_level(cfg, vault, str(req.get("dir") or ""), bool(req.get("files"))))
             if path == "/api/v2/files/recent":     # Seite „Dateien“
                 return ok(files_recent(cfg, vault, req))
             if path == "/api/v2/files/one":
                 return ok(file_one(cfg, vault, str(req.get("path") or "")))
+            if path == "/api/v2/files/marks":
+                return ok({"marks": file_marks(vault)})
+            if path == "/api/v2/files/linked":
+                return ok(files_linked(cfg, vault, str(req.get("old") or ""), str(req.get("new") or "")))
+            if path == "/api/v2/file/mark":         # Favorit, Farbe eines Ordners
+                return ok(file_mark(vault, req))
+            if path == "/api/v2/file/rename":
+                return ok(file_rename(cfg, vault, str(req.get("path") or ""), str(req.get("name") or "")))
+            if path == "/api/v2/file/folder":
+                return ok({"rel": filing.folder_new(vault, str(req.get("dir") or ""), str(req.get("name") or ""))})
+            if path == "/api/v2/file/folder_trash":
+                return ok(folder_trash(cfg, vault, str(req.get("path") or "")))
             if path == "/api/v2/place/guess":
                 return ok(place_guess(vault, req))
             if path == "/api/v2/office/versions":

@@ -253,13 +253,27 @@ class Kern:
             for r in self.db.execute("SELECT id, path FROM document WHERE path = ? OR substr(path, 1, ?) = ?", (old, len(old) + 1, old + "/")).fetchall():
                 path = new + r["path"][len(old):]
                 there = self.db.execute("SELECT id FROM document WHERE path = ?", (path,)).fetchone()
-                if there:                   # den neuen Pfad gab es schon: ein Eintrag bleibt
+                if there:                   # den neuen Pfad gab es schon: ein Eintrag bleibt, Favorit und Farbe gehen auf ihn über
+                    self.db.execute("UPDATE document SET favorite = max(favorite, (SELECT favorite FROM document WHERE id = ?1)), color = coalesce(nullif((SELECT color FROM document WHERE id = ?1), ''), color) WHERE id = ?2", (r["id"], there["id"]))
                     for table in ("projekt", "aufgabe", "evidence", "post_image"):
                         self.db.execute("UPDATE %s SET document_id = ? WHERE document_id = ?" % table, (there["id"], r["id"]))
                     self.db.execute("DELETE FROM document WHERE id = ?", (r["id"],))
                 else:
                     self.db.execute("UPDATE document SET path = ? WHERE id = ?", (path, r["id"]))
             project_plan.source_moved(self, old, new)
+
+    def marks(self):
+        """{path: (favourite, colour)} of every file and folder that has one of the two."""
+        return {r["path"]: (bool(r["favorite"]), r["color"]) for r in self.db.execute("SELECT path, favorite, color FROM document WHERE favorite = 1 OR color <> ''")}
+
+    def mark(self, path, favorite=None, color=None):
+        """Favourite or colour of a file or folder. What is None stays as it is."""
+        with _lock, self._tx():
+            rid = self.document(path)
+            if favorite is not None:
+                self.db.execute("UPDATE document SET favorite = ? WHERE id = ?", (int(bool(favorite)), rid))
+            if color is not None:
+                self.db.execute("UPDATE document SET color = ? WHERE id = ?", (color, rid))
 
     # ------------------------------------------------------------------ Kalender
     # Jeder Termin aus dem Kalender bekommt eine Zeile mit fester Nummer (T-…). Zeit, Titel und Ort gibt der Kalender vor,

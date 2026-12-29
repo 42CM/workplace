@@ -31,6 +31,17 @@ Eng begrenzt und mit Sicherungskopie: Aufgaben abhaken, verschieben oder ins Arc
 
 work/place ist kostenlos und wird ohne Gewähr bereitgestellt. Es gibt keinen Support. Die Nutzung geschieht auf eigene Verantwortung. Soweit gesetzlich zulässig, haftet der Herausgeber nicht für Schäden oder Datenverluste. Bitte sichere deine Daten selbst. Mehr unter „Rechtliche Hinweise“. Lizenz: EUPL-1.2 (Datei LICENSE). Die ausführliche Version steht in der README und im Handbuch.
 
+## Neu in 2.28.0
+
+Neu auf der Seite „Dateien“: Favoriten, Ordnerfarben, ein Menü mit der rechten Maustaste und ein Verlauf, der immer alle Ordner zeigt.
+
+- **Aufbau wie auf „Heute“:** Links die Ordner, in der Mitte die Favoriten und darunter die ausgewählte Datei mit Vorschau, rechts der Verlauf.
+- **Verlauf über alle Ordner:** Ein Klick auf einen Ordner klappt ihn nur auf, der Verlauf bleibt stehen. Einen einzelnen Ordner zeigst du über sein Menü, „Wieder alle zeigen“ führt zurück.
+- **Rechte Maustaste:** Dateien und Ordner haben ein Menü, auch über ⋯. Neu darin sind Favorit, Pfad kopieren und Umbenennen, bei Ordnern auch Farbe, Unterordner anlegen, Dokument erstellen und Dateien ablegen.
+- **Umbenennen mit Verweisen:** Verweise in Daily Notes, Projektnotiz und Datenbank ziehen mit, „Rückgängig“ steht in der Meldung. Ordner, die work/place selbst benutzt, behalten ihren Namen.
+- **Auch im Projekt:** „Dokumente“ zeigt dieselbe Ansicht mit denselben Favoriten und Farben.
+- **Datenbank:** Beim ersten Start kommen zwei Felder für Favoriten und Farben hinzu. Vorher legt work/place eine Kopie an, „kern vor 2.28.0.db“. Nutzt du mehrere Rechner mit demselben Arbeitsordner, aktualisiere sie alle, ältere Versionen öffnen die Datenbank danach nicht mehr.
+
 ## Neu in 2.25.0
 
 Unter Kontakte › Zu ergänzen lässt sich jetzt jeder Eintrag abschließen, auch wenn Angaben fehlen.

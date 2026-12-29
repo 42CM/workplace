@@ -3,6 +3,7 @@ A file lies in exactly one place. Lists, the daily note and the project only lin
 import os
 import re
 import sqlite3
+import unicodedata
 from pathlib import Path
 
 import aufgaben
@@ -149,13 +150,110 @@ def hold(vault, rel, k=None):
     return ""
 
 
-def relink(vault, moved, projects):
-    """Links in the daily notes and project notes follow the files. moved: {old path: new path}. Returns the notes that changed."""
+STANDARD = ("Dokumente", "Gespräche", "Artefakte", "Vorlagen", "_Archiv", "Gemeinsam")        # work/place looks for these names in a project, at a client and at the top
+NAME_BAD = re.compile(r'[\\/:*?"<>|\x00-\x1f]')
+RESERVED = re.compile(r"(?i)(con|prn|aux|nul|com[1-9]|lpt[1-9])(\..*)?")
+
+
+def folder_keep(vault, rel, projects, more=()):
+    """Why this folder keeps its name and its place, or "". more: further folders work/place uses, from the settings and the database."""
+    rel = _tidy(rel)
+    holds = lambda x: bool(x) and (_tidy(x) + "/").startswith(rel + "/")
+    if shut(rel) or any(holds(x) for x in (*c.PATHS.values(), loose(), *more)):
+        return "Diesen Ordner benutzt work/place selbst. Name und Ort bleiben."
+    if any(holds(p["dir"]) for p in projects if p.get("is_dir") and p.get("dir")):
+        return "Das ist der Ordner eines Projekts. Umbenennen geht auf der Seite des Projekts." if any(rel == p.get("dir") for p in projects) else "In diesem Ordner liegen Projekte. Name und Ort bleiben."
+    up, name = rel.rsplit("/", 1) if "/" in rel else ("", rel)
+    if up == c.PATHS["projects"]:
+        return "Das ist der Ordner eines Kunden. Name und Ort bleiben."
+    if name == "Vorlagen" or name in STANDARD and (not up or up.rsplit("/", 1)[0] == c.PATHS["projects"] or any(up == p.get("dir") for p in projects)):
+        return "Diesen Ordner benutzt work/place selbst. Name und Ort bleiben."
+    return ""
+
+
+def new_name(name, ext=""):
+    """A name for a file or folder that works on Windows and macOS, or an error that says what is wrong."""
+    name = re.sub(r"\s+", " ", unicodedata.normalize("NFC", str(name or ""))).strip()
+    if not name:
+        raise c.Conflict("Bitte einen Namen eintragen.")
+    if NAME_BAD.search(name):
+        raise c.Conflict('Diese Zeichen gehen in einem Namen nicht: \\ / : * ? " < > |')
+    if name.startswith((".", "_", "~$")) or name.endswith(".") and not ext or RESERVED.fullmatch(name) or name in HIDDEN:
+        raise c.Conflict("„%s“ geht als Name nicht. Bitte einen anderen wählen." % name)
+    if len(name + ext) > 120:
+        raise c.Conflict("Der Name ist zu lang. Es gehen höchstens 120 Zeichen.")
+    return name + ext
+
+
+def inside(vault, rel):
+    """Paths of all files in a folder, also in folders below it."""
+    root = vault.resolve()
+    return sorted(f.relative_to(root).as_posix() for f in (root / _tidy(rel)).rglob("*") if f.is_file())
+
+
+def give_name(vault, rel, name):
+    """Give a file or folder another name in the same place. Never overwrites, returns its new path. A file keeps its ending."""
+    rel = _tidy(rel)
+    f = vault.resolve() / rel
+    if not rel or not c.inside(vault, f) or not f.exists():
+        raise c.Conflict("Das gibt es nicht mehr. Bitte neu wählen.")
+    name = new_name(name, f.suffix if f.is_file() else "")
+    if name == f.name:
+        return rel
+    to = f.parent / name
+    with c._write_lock:
+        if to.exists():
+            if not os.path.samefile(f, to):
+                raise c.Conflict("„%s“ gibt es in diesem Ordner schon." % name)
+            was, f = f.name, einsortieren.verschieben(f, f.parent, "~umbenennen " + name)          # only capital letters change: Windows and macOS see the same name
+            try:
+                return einsortieren.verschieben(f, f.parent, name).relative_to(vault.resolve()).as_posix()
+            except Exception:
+                einsortieren.verschieben(f, f.parent, was)
+                raise
+        return einsortieren.verschieben(f, f.parent, name).relative_to(vault.resolve()).as_posix()
+
+
+def folder_new(vault, up, name):
+    """A new folder inside a folder things may be put into. Returns its path."""
+    rel = check(vault, up) + "/" + new_name(name)
+    d = vault.resolve() / rel
+    if d.exists():
+        raise c.Conflict("„%s“ gibt es in diesem Ordner schon." % d.name)
+    d.mkdir(parents=True)
+    return rel
+
+
+def link_forms(moved, short=True):
+    """[(old text, new text)] of the links to these files. A link may leave out the folder, then only the name counts (short)."""
+    out = []
+    for old, new in moved.items():
+        a, b = old.rsplit("/", 1)[-1], new.rsplit("/", 1)[-1]
+        for x, y in ((old, new), (a, b)) if short and a != b else ((old, new),):
+            marks = [("[[", ("]]", "|", "#"))] + ([("`", ("`",))] if x == old else [])
+            out += [(o + p + e, o + q + e) for p, q in ((x, y), (x[:-3], y[:-3]))[:2 if x.endswith(".md") else 1] for o, ends in marks for e in ends]
+    return out
+
+
+def still_linked(vault, moved, rels, short=True):
+    """Which of these notes still name the old path."""
+    forms, out = [a for a, _ in link_forms(moved, short)], []
+    for rel in rels:
+        try:
+            t = (vault / rel).read_text(encoding="utf-8-sig", errors="ignore")
+        except OSError:
+            continue
+        if any(a in t for a in forms):
+            out.append(rel)
+    return out
+
+
+def relink(vault, moved, projects, short=True):
+    """Links in the daily notes and project notes follow the files. moved: {old path: new path}. short: also links that hold only the name. Returns the notes that changed."""
     moved = {a: b for a, b in moved.items() if a != b}
     if not moved:
         return []
-    forms = [(o + a + e, o + b + e) for old, new in moved.items() for a, b in ((old, new), (old[:-3], new[:-3])) if old.endswith(".md") or a == old
-             for o, ends in (("[[", ("]]", "|", "#")), ("`", ("`",))) for e in ends]
+    forms = link_forms(moved, short)
     base = vault / c.PATHS["daily"]
     notes = [f.relative_to(vault).as_posix() for f in base.rglob("*.md")] if base.is_dir() else []
     out = []

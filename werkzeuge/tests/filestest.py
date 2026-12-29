@@ -1,4 +1,4 @@
-"""The page „Dateien“ (from 2.20.0), without the interface: what counts as new, what happened to a file, questions in one's own words, a big vault.
+"""The page „Dateien“ (from 2.20.0), without the interface: what counts as new, what happened to a file, questions in one's own words, a big vault, renaming, favourites and colours.
 
     python werkzeuge/tests/filestest.py            all cases
     python werkzeuge/tests/filestest.py asked      one case
@@ -19,6 +19,8 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parents[1]))
 import cockpit as c  # noqa: E402
 import file_history as H  # noqa: E402
+import filing as F  # noqa: E402
+import kern as K  # noqa: E402
 
 c.PATHS.update(c.WP_PATHS)
 CFG = {"app": {}, "paths": {}}
@@ -179,7 +181,95 @@ def whole():
     assert names(x) == ["Neu.docx"] and x["counts"][P[:-1]] == 2, (names(x), x["counts"])
 
 
-CASES = (whole, counted, happened, transfer, asked, reads_only, follows, big)
+def says_no(run, part):
+    """The sentence of the refusal has to hold this part."""
+    try:
+        run()
+    except c.Conflict as e:
+        assert part in str(e), str(e)
+        return
+    raise AssertionError("nicht abgelehnt: " + part)
+
+
+def renamed():
+    """A new name keeps the ending and never overwrites. What Windows does not take is refused with a reason."""
+    r = vault({P + "Dokumente/Plan.docx": ago(hours=1), P + "Dokumente/Alt.docx": ago(hours=2), P + "Dokumente/Mappe/Tief/a.txt": ago(hours=3)})
+    D = P + "Dokumente/"
+    assert F.give_name(r, D + "Plan.docx", "  Plan   Mai 2.0 ") == D + "Plan Mai 2.0.docx" and (r / D / "Plan Mai 2.0.docx").is_file() and not (r / D / "Plan.docx").exists()
+    says_no(lambda: F.give_name(r, D + "Plan Mai 2.0.docx", "Alt"), "gibt es in diesem Ordner schon")
+    for bad, part in (("", "einen Namen"), ("a/b", "Diese Zeichen"), ("a:b", "Diese Zeichen"), ("CON", "geht als Name nicht"), ("lpt1", "geht als Name nicht"), (".versteckt", "geht als Name nicht"), ("~$x", "geht als Name nicht"), ("x" * 130, "zu lang")):
+        says_no(lambda: F.give_name(r, D + "Alt.docx", bad), part)
+    says_no(lambda: F.give_name(r, D + "Mappe", "Punkt."), "geht als Name nicht")
+    says_no(lambda: F.give_name(r, D + "Fehlt.docx", "x"), "gibt es nicht mehr")
+    assert F.give_name(r, D + "Alt.docx", "Alt") == D + "Alt.docx"
+    assert F.give_name(r, D + "Alt.docx", "ALT") == D + "ALT.docx" and "ALT.docx" in os.listdir(r / D), os.listdir(r / D)
+    assert F.give_name(r, D + "Mappe", "Größe") == D + "Größe" and F.inside(r, D + "Größe") == [D + "Größe/Tief/a.txt"]
+    assert sorted(os.listdir(r / D)) == ["ALT.docx", "Größe", "Plan Mai 2.0.docx"], os.listdir(r / D)
+    says_no(lambda: F.folder_new(r, D.strip("/"), "Größe"), "gibt es in diesem Ordner schon")
+    assert F.folder_new(r, D.strip("/"), "Neu") == D + "Neu" and (r / D / "Neu").is_dir()
+
+
+def stays():
+    """Folders of clients and projects and those work/place looks for by name keep their name. Everything else is free."""
+    r, L = vault({P + "Dokumente/a.txt": ago(hours=1)}), [{"dir": P.strip("/"), "is_dir": True}]
+    no = lambda rel, *more: F.folder_keep(r, rel, L, more)
+    for rel, part in ((P.strip("/"), "Ordner eines Projekts"), ("Projekte/Stadt Musterstadt", "liegen Projekte"), ("Projekte/Gemeinde Probe", "Ordner eines Kunden"), ("Projekte", "work/place"), ("System", "work/place"), ("Tage", "work/place"), (P + "Dokumente", "work/place"), (P + "Gespräche", "work/place"), ("Projekte/Gemeinde Probe/Vorlagen", "work/place")):
+        assert part in no(rel), (rel, no(rel))
+    for rel in (P + "Dokumente/Mappe", P + "Bilder", "Sammlung", "Sammlung/Dokumente", P + "Dokumente/Dokumente"):
+        assert not no(rel), (rel, no(rel))
+    assert no("Sammlung", "Sammlung/Verträge") and no(P + "Verträge/2026", P + "Verträge/2026")
+
+
+def links():
+    """Links follow with folder and without it, with a label, a heading and without the ending. Other names stay."""
+    r = vault({"Tage/2026-12-01.md": ago(hours=1), "Tage/2026-12-02.md": ago(hours=1)})
+    a, b, day = P + "Dokumente/Plan.md", P + "Dokumente/Plan Mai.md", r / "Tage/2026-12-01.md"
+    text = "[[%s]] [[%s|der Plan]] `%s` [[Plan]] [[Plan#Ziel]] [[Plan.md|x]] [[Planung]] [[Projekte/Anderswo/Plan]] Plan `Plan.md`"
+    day.write_text(text % (a, a[:-3], a), encoding="utf-8")
+    forms = lambda short: [x for x, _ in F.link_forms({a: b}, short) if x in day.read_text(encoding="utf-8")]
+    assert F.still_linked(r, {a: b}, ["Tage/2026-12-01.md", "Tage/2026-12-02.md", "Tage/fehlt.md"]) == ["Tage/2026-12-01.md"]
+    assert not [x for x in forms(False) if x.startswith("[[Plan")], "ohne Ordner bleibt der Verweis stehen, wenn zwei Dateien so heißen"
+    now = day.read_text(encoding="utf-8")
+    for x, y in F.link_forms({a: b}):
+        now = now.replace(x, y)
+    assert now == "[[%s]] [[%s|der Plan]] `%s` [[Plan Mai]] [[Plan Mai#Ziel]] [[Plan Mai.md|x]] [[Planung]] [[Projekte/Anderswo/Plan]] Plan `Plan.md`" % (b, b[:-3], b), now
+
+
+def story_goes_on():
+    """After a new name for the file and for its folder the history is one story, and copies of earlier states are looked for under the earlier paths."""
+    a, b, d = P + "Dokumente/Mappe/Eins.docx", P + "Dokumente/Mappe/Zwei.docx", P + "Dokumente/Ordner neu/Zwei.docx"
+    log = "\n".join("- %s · %s" % (stamp(t), s) for t, s in ((ago(hours=9), "Dokument fertig: " + a), (ago(hours=5), "Umbenannt: %s → %s" % (a, b)), (ago(hours=2), "Ordner umbenannt: %sDokumente/Mappe → %sDokumente/Ordner neu" % (P, P))))
+    S = [(e["what"], e["note"]) for e in H.story(d, ago(hours=9), H.events(log))]
+    assert [x[0] for x in S] == ["Umbenannt", "Von der KI erstellt"] and "Eins.docx" in S[0][1], S
+    assert [x[0] for x in H.former(log, d)] == [b, a] and H.former(log, d)[0][1] > H.former(log, d)[1][1], H.former(log, d)
+    assert not H.former(log, P + "Dokumente/Anders.docx")
+
+
+def marked():
+    """Favourite and colour stand once, at the path. They move along with the file and with its folder."""
+    r = vault({P + "Dokumente/Mappe/a.txt": ago(hours=1), P + "Dokumente/b.txt": ago(hours=1), "System/x.txt": ago(hours=1)})
+    with K.Kern(r, create=True) as k:
+        m, x, b = P + "Dokumente/Mappe", P + "Dokumente/Mappe/a.txt", P + "Dokumente/b.txt"
+        k.mark(m, color="green")
+        k.mark(x, favorite=True)
+        k.mark(x, favorite=True)
+        k.mark(b)
+        assert k.marks() == {m: (False, "green"), x: (True, "")}, k.marks()
+        assert k.db.execute("SELECT count(*) FROM document WHERE path = ?", (x,)).fetchone()[0] == 1
+        k.moved(m, P + "Dokumente/Neu")
+        assert k.marks() == {P + "Dokumente/Neu": (False, "green"), P + "Dokumente/Neu/a.txt": (True, "")}, k.marks()
+        k.moved(P + "Dokumente/Neu/a.txt", b)
+        assert k.marks()[b] == (True, ""), "gab es am neuen Ort schon einen Eintrag, geht der Favorit auf ihn über"
+        k.mark(b, favorite=False)
+        assert list(k.marks()) == [P + "Dokumente/Neu"], k.marks()
+        try:
+            k.mark(b, color="pink")
+            raise AssertionError("eine unbekannte Farbe wird gespeichert")
+        except Exception as e:
+            assert "CHECK" in str(e), e
+
+
+CASES = (whole, counted, happened, transfer, asked, reads_only, follows, renamed, stays, links, story_goes_on, marked, big)
 if __name__ == "__main__":
     bad = 0
     for f in CASES:

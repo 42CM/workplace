@@ -1331,6 +1331,28 @@ def _():
     ist("Zuordnung zurückgenommen", zeile("aufgabe", a)["projekt"] or "", "")
 
 
+@fall("Dateien: Favorit und Farbe, neuer Ordner, umbenennen, leerer Ordner in den Papierkorb")
+def _():
+    marks = lambda: {m["rel"]: (m["dir"], m["fav"], m["color"]) for m in post("/api/v2/files/marks")["marks"]}
+    top = next(d["rel"] for d in post("/api/v2/place/level", dir="Projekte/Stadt Musterstadt/Datenplattform")["dirs"] if d["name"] == "Dokumente")
+    d = post("/api/v2/file/folder", dir=top, name="Probe Mappe")["rel"]
+    (V / d / "Blatt.txt").write_text("x", encoding="utf-8")
+    post("/api/v2/file/mark", path=d, color="teal")
+    post("/api/v2/file/mark", path=d + "/Blatt.txt", fav=True)
+    ist("gemerkt", marks(), {d: (True, False, "teal"), d + "/Blatt.txt": (False, True, "")})
+    new = post("/api/v2/file/rename", path=d, name="Probe neu")["rel"]
+    ist("Ordner umbenannt", (new, (V / new / "Blatt.txt").is_file(), (V / d).exists()), (top + "/Probe neu", True, False))
+    ist("Favorit und Farbe ziehen mit", marks(), {new: (True, False, "teal"), new + "/Blatt.txt": (False, True, "")})
+    leaf = post("/api/v2/file/rename", path=new + "/Blatt.txt", name="Seite")["rel"]
+    ist("Datei umbenannt, Endung bleibt", (leaf, (V / leaf).is_file()), (new + "/Seite.txt", True))
+    post("/api/v2/file/mark", path=leaf, fav=False)
+    post("/api/v2/file/mark", path=new, color="")
+    ist("wieder weg", marks(), {})
+    empty = post("/api/v2/file/folder", dir=new, name="Leer")["rel"]
+    post("/api/v2/file/folder_trash", path=empty)
+    ist("leerer Ordner im Papierkorb", (V / empty).exists(), False)
+
+
 # Alles, was die Oberfläche aufrufen kann, ist entweder oben geprüft oder steht hier mit dem Grund, warum es keinen Eintrag der
 # Datenbank ändert. Kommt ein neuer Aufruf dazu, schlägt der Test an, bis er geprüft oder begründet ist.
 OHNE_EINTRAG = {
