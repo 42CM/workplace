@@ -3,6 +3,7 @@
 The tables themselves stand in schema.py. The functions take an open database connection and never import kern.
 """
 import datetime as dt
+import functools
 import re
 import unicodedata
 import uuid
@@ -28,7 +29,13 @@ def new_id(prefix):
 
 def fold(s):
     """Names are compared like this: no difference between upper and lower case, umlauts included. On the Mac an „ü“ may be u and two dots."""
-    return re.sub(r"\s+", " ", unicodedata.normalize("NFC", str(s or ""))).strip().casefold()
+    return _fold(str(s or ""))
+
+
+@functools.lru_cache(maxsize=65536)
+def _fold(s):
+    # The database calls this for every name in the table whenever it looks one up, so an import of 3000 contacts needs it over ten million times
+    return re.sub(r"\s+", " ", unicodedata.normalize("NFC", s)).strip().casefold()
 
 
 def fold_name(s):
