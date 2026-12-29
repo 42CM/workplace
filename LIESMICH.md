@@ -31,6 +31,16 @@ Eng begrenzt und mit Sicherungskopie: Aufgaben abhaken, verschieben oder ins Arc
 
 work/place ist kostenlos und wird ohne Gewähr bereitgestellt. Es gibt keinen Support. Die Nutzung geschieht auf eigene Verantwortung. Soweit gesetzlich zulässig, haftet der Herausgeber nicht für Schäden oder Datenverluste. Bitte sichere deine Daten selbst. Mehr unter „Rechtliche Hinweise“. Lizenz: EUPL-1.2 (Datei LICENSE). Die ausführliche Version steht in der README und im Handbuch.
 
+## Neu in 2.27.0
+
+work/place erkennt, wenn dieselbe Organisation zweimal unter Kunden steht, und führt beide Einträge zusammen.
+
+- **Vielleicht dieselbe Organisation:** Unter Kontakte › Zu ergänzen stehen Paare mit sehr ähnlichem Namen oder gleichem Kürzel. „Zusammenführen …“ holt Projekte, Personen, Aufträge, Logo und Notiz in einen Eintrag.
+- **Du wählst den gültigen Namen:** Das hilft auch, wenn sich eine Organisation umbenannt hat. Der andere Name bleibt unter „Auch bekannt als“ stehen.
+- **Löschen auf der Kundenseite:** Neben „Dokument erstellen“ steht jetzt das Papierkorb-Symbol. Hängen noch Projekte oder Personen am Kunden, bietet work/place das Zusammenführen an.
+- **Nachfrage vor dem Anlegen:** Gibt es eine Organisation schon unter ähnlichem Namen, fragt work/place vorher nach. Auch Vorschläge der KI legen keinen zweiten Eintrag mehr an.
+- **Nichts geht verloren:** Zusammenführen und Löschen nimmst du mit „Rückgängig“ zurück.
+
 ## Neu in 2.26.0
 
 Logos von Kunden und Organisationen holt work/place jetzt auf Wunsch von deren Website.
