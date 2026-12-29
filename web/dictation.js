@@ -41,7 +41,7 @@ async function dcDokument(x){ await TK.edit; const d = x.data, p = (TK.v.places 
 Object.assign(ACT, {
  dcWieder: () => dcFrisch(),
  dcNochmal: async () => { try { await API("/api/v2/dictation/retry", {id: TK.v.id}) } catch(e){ return fail(e) } return dcFrisch() },
- dcText: async () => { const t = $("#dctx").value.trim(); if(!t) return toast("Bitte erst etwas schreiben.", "err"); dlgSperre(1); let r; try { r = await API("/api/v2/dictation/text", {text: t, meta: PAGE === "wp" && WP.name ? {project: WP.name} : {}}) } catch(e){ dlgSperre(0); return fail(e) }
+ dcText: async () => { const t = $("#dctx").value.trim(); if(!t) return toast("Bitte erst etwas schreiben.", "err"); dlgLock(1); let r; try { r = await API("/api/v2/dictation/text", {text: t, meta: PAGE === "wp" && WP.name ? {project: WP.name} : {}}) } catch(e){ dlgLock(0); return fail(e) }
   dlgCloseNow(); if(r.id) return dcShow(r.id); toast(r.target === "lernen" ? "Gemerkt. Die Regel gilt ab jetzt für die KI." : "Steht in der Daily Note."); return load() },
  dcFrage: async () => { const q = TK.v.ask; dlgCloseNow(); go("radar"); for(let i = 0; i < 60 && !AN; i++) await new Promise(r => setTimeout(r, 300)); return zuAsk(q) }
 });

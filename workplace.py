@@ -900,7 +900,7 @@ def project_delete(vault, cfg, name):
             if not r:
                 raise c.Conflict("Projekt nicht in der Datenbank. Bitte unter Einstellungen › Datenbank abgleichen.")
             k.delete("projekt", r["id"], "Projekt gelöscht: " + r["name"])
-            return {"ok": True, "kern": True, "id": r["id"]}
+            return {"ok": True, "kern": True, "typ": "projekt", "id": r["id"]}
         return kern_write(vault, cfg, act, "Projekt gelöscht: " + p["name"])
     return trash_move(vault, cfg, p["dir"] if p.get("is_dir") else p["path"], "Projekt gelöscht: " + p["name"])
 
@@ -1826,7 +1826,7 @@ def trash_move(vault: Path, cfg, rel, label=""):
             rid = row["ref_id"]
             typ = next(t for t, pre in K.PREFIX.items() if rid.startswith(pre + "-"))
             lab = label or ("Gelöscht: " + p.stem)
-            return kern_write(vault, cfg, lambda k: k.delete(typ, rid, lab) or {"ok": True, "kern": True, "id": rid}, lab)
+            return kern_write(vault, cfg, lambda k: k.delete(typ, rid, lab) or {"ok": True, "kern": True, "typ": typ, "id": rid}, lab)
         # Datei ohne Datensatz (eigene Notiz o. Ä.): ganz normal in den Papierkorb
     with c._write_lock:
         folder = neu._trash_dir(vault, cfg, label or ("Gelöscht: " + p.name))

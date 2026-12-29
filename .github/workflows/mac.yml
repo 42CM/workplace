@@ -65,6 +65,7 @@ jobs:
           python3 werkzeuge/tests/flowtest.py
           python3 werkzeuge/tests/billingtest.py
           python3 werkzeuge/tests/storagetest.py
+          python3 werkzeuge/tests/sharedtest.py
           python3 werkzeuge/tests/upgradetest.py
           python3 werkzeuge/tests/importtest.py
           python3 werkzeuge/tests/calendartest.py

@@ -46,7 +46,7 @@ const AUF_NEW = /(^|[^a-zäöüß])(daraus|neue[ns]? (datei|dokument|fassung|pr�
 const aufScope = (g, fmt) => g.scope && /folien/i.test(g.scope) === (fmt === "pptx") ? g.scope : "";
 /* Without a project the server may recognise one from the text. Then its client, templates and folder count. */
 const aufCtx = () => AUF.of.project || !AUF.hit ? AUF.of : {...AUF.of, ...AUF.hit};
-function docOrder(o){ clearInterval(AUF.poll); clearTimeout(AUF.tm); Object.assign(AUF, {of: {title: "Dokument erstellen", name: "", client: "", project: "", dir: "", files: [], secs: [], ...o}, info: null, key: "", hit: null, text: o.text || "", rec: 0, place: null, pick: false, set: {}});
+function docOrder(o){ clearTimeout(AUF.tm); Object.assign(AUF, {of: {title: "Dokument erstellen", name: "", client: "", project: "", dir: "", files: [], secs: [], ...o}, info: null, key: "", hit: null, text: o.text || "", place: null, pick: false, set: {}});
  ["fmt", "kind"].forEach(k => { if(o[k]) AUF.set[k] = o[k] }); if(o.place) AUF.set.place = o.place; const old = $("#aufT"); if(old) old.remove(); aufRender(true); aufLoad(); aufPlace() }
 function docOrderSet(o){ if(!$("#aufT")) return; Object.assign(AUF.of, o); AUF.hit = null; delete AUF.set.src; delete AUF.set.tpl; if(o.place !== undefined || o.project !== undefined) AUF.set.place = o.place || undefined; aufRender(); aufLoad(); aufPlace() }
 /* From a project page: everything about the order comes from the open project */
@@ -81,17 +81,15 @@ function aufRender(full){ const x = aufCtx(), I = AUF.info, st = aufState(), lt 
     ${chip(st.vault, "aufSet", "vault|" + (st.vault ? "0" : "1"), ic("search") + "Ganzer Vault", "Die KI darf im ganzen Vault nach Hintergrund suchen: andere Projekte, Ressourcen, Profil. Dauert etwas länger.")}
     ${x.files.map((r, i) => `<span class="aufc on fix" title="${esc(r)}">${ic("doc")}<span data-noi18n>${esc(r.split("/").pop().slice(0, 40))}</span>${r === x.from ? "" : `<a data-act="aufDrop" data-arg="${i}" title="Nicht als Grundlage nehmen">✕</a>`}</span>`).join("")}</div>`}
    ${st.none ? "" : `<label>Speichern in</label><div>${st.place ? placeHTML(st.place, AUF.pick, "aufOrt") : P ? "" : '<span class="mute small">Suche den passenden Ort …</span>'}${why ? `<span class="mute small aufwhy">${esc(why)}</span>` : ""}${AUF.pick ? '<div class="folbox" id="aufFol"></div>' : ""}</div>`}`;
- const mic = `${ic("mic")}<span>${AUF.rec === 2 ? "Schreibe mit …" : AUF.rec ? "Fertig" : "Einsprechen"}</span>`;
  if(full || !$("#aufG")){
   dlg(`<h3>${ic("spark")} <span>${esc(x.title)}</span>${x.name ? ` · <span data-noi18n>${esc(x.name)}</span>` : ""}</h3>
   <p class="mute small" style="margin-top:-4px">${x.hint || "Sag oder schreib, was entstehen soll. work/place liest Format, Umfang und Vorlage aus deinem Text, darunter kannst du alles korrigieren. Die KI arbeitet im Hintergrund."}</p>
   <div class="auft"><textarea id="aufT" rows="5" placeholder="${esc(x.example || "z. B. Erstelle mir eine Präsentation mit höchstens 10 Folien für die Lenkungsgruppe. Nimm meine Vorlage, das letzte Gespräch und den Arbeitsplan. Ziel: Entscheidung über Phase 2.")}">${esc(AUF.text)}</textarea>
-   <button class="aufmic" id="aufMic" data-act="aufRec">${mic}</button></div>
+   ${micBtn("aufT", {big: true})}</div>
   <div class="aufg" id="aufG">${G}</div>
   <div class="bb">${x.result ? `<a class="lnk small" data-act="aufEdit" style="margin-right:auto;align-self:center">Im Editor öffnen</a>` : x.wide === false || DW_SOLO ? "" : '<a class="lnk small auflk" data-act="wpDocWerk" style="margin-right:auto;align-self:center">Ausführlich mit Quellenwahl …</a>'}<button class="hbtn" data-act="${x.back || "dlgClose"}">Abbrechen</button><button class="bigbtn" id="aufGoB" data-act="aufGo">${ic("spark")}KI beauftragen</button></div>`);
   const ta = $("#aufT"); ta.oninput = () => { AUF.text = ta.value; clearTimeout(AUF.tm); AUF.tm = setTimeout(() => { if(!$("#aufT")) return; aufRender(); if(!AUF.of.project && !AUF.of.from) aufPlace() }, 400) }; ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length)
  } else { $("#aufG").innerHTML = G; const ta = $("#aufT"); if(ta && ta.value !== AUF.text) ta.value = AUF.text }
- const mb = $("#aufMic"); mb.innerHTML = mic; mb.classList.toggle("live", !!AUF.rec); mb.title = AUF.rec ? "Aufnahme beenden" : "Einsprechen (Whisper auf deinem Rechner)";
  const gb = $("#aufGoB"); if(gb) gb.disabled = !st.change && (!I || !!I.err || I.key !== AUF.key || !st.none && !AUF.place && !AUF.set.place);
  const sk = $("#aufK"); if(sk) sk.onchange = () => { AUF.set.kind = sk.value; aufRender() };
  const ss = $("#aufS"); if(ss) ss.oninput = () => { AUF.set.scope = ss.value };
@@ -110,13 +108,6 @@ const AUFACT = ({
  aufDrop: a => { AUF.of.files.splice(+a, 1); aufRender() },
  aufEdit: () => { const r = AUF.of.result.rel; dlgClose(); return DOKX.test(r) || /\.(md|txt)$/i.test(r) ? dokOpen(r) : API("/api/v2/office/oeffnen", {path: r}).catch(fail) },
  aufOrt: () => { AUF.pick = !AUF.pick; aufRender() },
- aufRec: async () => { if(AUF.rec === 2) return;
-  if(!AUF.rec){ try { await API("/api/rec/start", {target: "auto", meta: {}}); AUF.rec = 1; aufRender() } catch(e){ fail(e) } return }
-  AUF.rec = 2; aufRender(); try { await API("/api/rec/stop", {}) } catch(e){ AUF.rec = 0; return fail(e) }
-  const t0 = Date.now(); clearInterval(AUF.poll); AUF.poll = steadyPoll(async () => { let s; try { s = await API("/api/rec") } catch(e){ return }
-   if(s.state === "done" || s.state === "error" || Date.now() - t0 > 300000){ clearInterval(AUF.poll); AUF.rec = 0;
-    if(s.state === "done" && s.text){ const ta = $("#aufT"); AUF.text = ((ta ? ta.value : AUF.text).trim() + " " + s.text.trim()).trim(); if(ta) ta.value = AUF.text } else if(s.state === "error") toast(s.error || "Aufnahme fehlgeschlagen.");
-    API("/api/rec/reset", {}).catch(() => {}); if($("#aufT")){ aufRender(); if(!AUF.of.project && !AUF.of.from) aufPlace() } } }, 400) },
  aufGo: async () => { const st = aufState(), o = AUF.of; if(!AUF.text.trim() && !o.empty) return toast(st.change ? "Sag oder schreib kurz, was sich ändern soll." : "Sag oder schreib kurz, was die KI erstellen soll.");
   if(st.change){ const rel = o.result.rel; if(await dlgSave(async () => { try { return await API("/api/v2/office/ki", {path: rel, auftrag: AUF.text, modus: "aendern"}) } catch(e){ fail(e) } })){ toast("Die KI ändert die Datei im Hintergrund. Eine Kopie von vorher liegt im Papierkorb."); if(o.done) o.done(rel, true) } return }
   if(!st.none && st.src === "") return toast("Bitte zuerst die Vorlage wählen: Kunde oder eigene.");

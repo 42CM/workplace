@@ -70,6 +70,7 @@ def remove(k, rid):
         P._release(k, e, "evidence", rid)
         e.put("evidence", {"id": rid}, {"deleted": P._now()})
         e.log(rid, "gelöscht", "Nachweis gelöscht: %s. Die Datei bleibt." % r["name"])
+        return k.db.execute("SELECT max(nr) FROM protokoll").fetchone()[0]          # Eintrag für „Rückgängig“, er gehört zu keinem Projekt
 
 
 def use(k, project, rid, contract, on=True):

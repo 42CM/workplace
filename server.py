@@ -416,7 +416,9 @@ def board_sug_act(cfg, req):
             nxt = line + 1 if line + 1 < len(lines) and re.match(r"^\s+[-*]\s+(?:Grund|Warum):", lines[line + 1]) else line
             return lines[:line] + lines[nxt + 1:]
         raise c.Conflict("Der Vorschlag hat sich inzwischen geändert. Bitte neu laden.")
-    quellen._edit(vault, cfg, SUG_FILE, "Board-Vorschlag " + ("angenommen" if op == "accept" else "verworfen"), fn)
+    done = quellen._edit(vault, cfg, SUG_FILE, "Board-Vorschlag " + ("angenommen" if op == "accept" else "verworfen"), fn)
+    if op == "drop":
+        res["trash"] = done.get("trash")
     ui_refresh_soon()
     return res
 
@@ -7371,7 +7373,7 @@ def kern_do(cfg, req):
     if op == "forget" and typ == "person":
         return person_forget(cfg, vault, str(req.get("id")))
     if op == "former_remove" and typ == "person":       # an employer that never was one
-        return workplace.kern_write(vault, cfg, lambda k: k.former_remove(str(req.get("id")), str(req.get("entry"))) or {"ok": True})
+        return workplace.kern_write(vault, cfg, lambda k: {"ok": True, "undo": k.former_remove(str(req.get("id")), str(req.get("entry")))})
     if op == "restore":
         return workplace.kern_write(vault, cfg, lambda k: k.restore(typ, str(req.get("id"))) or {"ok": True})
     if op == "undo":
@@ -10016,7 +10018,7 @@ class Handler(c.Handler):
                 page = lang_page("project-window.html" if path == "/project" else "project-picture.html").decode("utf-8").replace("<html ", '<html data-theme="%s"%s ' % (
                     re.sub(r"[^a-z]", "", str(A_.get("theme") or "klassisch")), " data-dark" if A_.get("theme_dark") else ""), 1)
                 return self.send(200, page.encode("utf-8"), "text/html; charset=utf-8")
-            if path in ("/project-window.js", "/project-window.css", "/project-board.js", "/project-desk.js", "/project-actions.js", "/templates.js", "/folders.js", "/document-order.js", "/files-page.js", "/files-page.css", "/meeting-prep.js", "/project-desk.css", "/contracts.js", "/reporting.js", "/billing.js", "/project-picture.js", "/project-picture.css"):
+            if path in ("/shared.js", "/shared.css", "/project-window.js", "/project-window.css", "/project-board.js", "/project-desk.js", "/project-actions.js", "/templates.js", "/folders.js", "/document-order.js", "/files-page.js", "/files-page.css", "/meeting-prep.js", "/project-desk.css", "/contracts.js", "/reporting.js", "/billing.js", "/project-picture.js", "/project-picture.css"):
                 return self.send(200, (c.WEB_DIR / path[1:]).read_bytes(), ("text/css" if path.endswith("css") else "application/javascript") + "; charset=utf-8")
             if path == "/contract-name.js":
                 return self.send(200, ("window.CONTRACT_NAME = %s; window.STATES = %s; window.PAUSED = %s;" % tuple(json.dumps(x, ensure_ascii=False) for x in (contracts.PAGE_NAMES_EN if ui_lang() == "en" else contracts.PAGE_NAMES, project_status.STATES, project_status.PAUSED))).encode("utf-8"), "application/javascript; charset=utf-8")

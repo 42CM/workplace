@@ -1349,7 +1349,7 @@ OHNE_EINTRAG = {
 @fall("Vollständig: jeder Aufruf der Oberfläche ist geprüft oder begründet")
 def _():
     web = Path(__file__).resolve().parents[2] / "web"
-    q = "".join((web / f).read_text(encoding="utf-8") for f in ("cockpit.html", "float.html", "zeitreise.js", "spiel.js", "project-window.js", "project-picture.js", "project-desk.js", "project-actions.js", "project-board.js", "document-order.js", "conversation.js", "dictation.js", "folders.js", "files-page.js", "meeting-prep.js", "templates.js", "billing.js", "reporting.js", "contracts.js", "contacts-import.js"))
+    q = "".join((web / f).read_text(encoding="utf-8") for f in ("cockpit.html", "shared.js", "float.html", "zeitreise.js", "spiel.js", "project-window.js", "project-picture.js", "project-desk.js", "project-actions.js", "project-board.js", "document-order.js", "conversation.js", "dictation.js", "folders.js", "files-page.js", "meeting-prep.js", "templates.js", "billing.js", "reporting.js", "contracts.js", "contacts-import.js"))
     frei = [x for s in OHNE_EINTRAG.values() for x in s.split()]
     teil = tuple(benutzt)      # im Quelltext steht manchmal nur der Anfang eines Wegs, der Rest wird angehängt
     wege = {p.rstrip("/") for p in re.findall(r"[\"'`](/api/[A-Za-z0-9/_-]+)", q)}
