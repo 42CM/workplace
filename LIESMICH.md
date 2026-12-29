@@ -67,6 +67,14 @@ Unter Kontakte › Zu ergänzen lässt sich jetzt jeder Eintrag abschließen, au
 - **Nichts geht verloren:** Der neue Filter „Bestätigt“ zeigt alle bestätigten Einträge. Findet die KI später etwas Neues, erscheint der Eintrag wieder mit dem Vorschlag.
 - **Per Sprache:** „Alex Beispiel speichern“ schließt den Eintrag ab.
 
+## Neu in 2.24.1
+
+Auf der Seite „Dateien“ siehst du jetzt in jedem Ordner, was darin liegt.
+
+- **Dateien im Ordnerbaum:** Unter einem aufgeklappten Ordner stehen auch seine Dateien. Der Hinweis „Leer“ entfällt, er stand auch dort, wo Dateien lagen. Das gilt auch im Projekt unter „Dokumente“.
+- **Ein Ordner zeigt alles:** Wählst du einen Ordner, stehen in der Mitte alle Dateien darin, auch ältere. Den Zeitraum grenzt du bei Bedarf darüber ein.
+- **„neu“ an der Datei:** Zählt ein Ordner „1 neu“, erkennst du die Datei jetzt an derselben Marke.
+
 ## Neu in 2.24.0
 
 Gleiche Aufgabe, gleiches Fenster: Personen, Aufgaben, Termine, Organisationen, Projekte und Dokumente bearbeitest du jetzt überall auf dieselbe Weise.
