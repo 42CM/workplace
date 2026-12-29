@@ -498,6 +498,28 @@ def _():
     ist("Anhalten ohne Auftrag", post("/api/v2/stamm", op="stop")["n"], 0)
 
 
+@fall("Dieselbe Organisation unter zwei Namen: vorschlagen, zusammenführen, zurücknehmen")
+def _():
+    old, new = "Musteramt für Verkehr und Bauen", "Musteramt für Verkehr, Bauen und Digitales"
+    do("save", typ="organisation", data={"name": old, "art": "kunde", "kurz": "MVB", "ort": "Musterstadt"})
+    do("save", typ="organisation", data={"name": new, "art": "kunde", "website": "example.org"}, names_ok=[new])
+    act("project_new", kunde=new, name="Fachverfahren Bauen", ziel="")
+    pair = lambda: [(x["drop"]["name"], x["keep"]["name"]) for x in post("/api/v3/luecken")["duplicate_orgs"] if new in (x["drop"]["name"], x["keep"]["name"])]
+    ist("als mögliche Doppelte genannt", len(pair()), 1)
+    m = post("/api/v3/organisation/merge", a=old, b=new, name=new)
+    namen = [x["name"] for x in rows("organisation")]
+    ist("nur noch ein Eintrag", (new in namen, old in namen), (True, False))
+    ist("Angaben beider Einträge", (zeile("organisation", new)["kurz"], zeile("organisation", new)["website"]), ("MVB", "example.org"))
+    ist("Projekt gehört dazu", zeile("projekt", "Fachverfahren Bauen")["kunde"], new)
+    ist("alter Name führt zur Organisation", post("/api/v3/org", name=old)["name"], new)
+    abgleich()
+    do("undo", nr=m["nr"])
+    ist("nach Rückgängig", ({old, new} <= {x["name"] for x in rows("organisation")}, zeile("projekt", "Fachverfahren Bauen")["kunde"], zeile("organisation", old)["website"]), (True, new, ""))
+    abgleich()
+    post("/api/v3/person/anders", a=zeile("organisation", old)["id"], b=zeile("organisation", new)["id"])
+    ist("„Verschiedene Organisationen“ gemerkt", pair(), [])
+
+
 @fall("Zu ergänzen: viele Beteiligte auf einmal, darunter neue Personen")
 def _():
     r = zeile("projekt", "Datenplattform")
@@ -1331,11 +1353,33 @@ def _():
     ist("Zuordnung zurückgenommen", zeile("aufgabe", a)["projekt"] or "", "")
 
 
+@fall("Dateien: Favorit und Farbe, neuer Ordner, umbenennen, leerer Ordner in den Papierkorb")
+def _():
+    marks = lambda: {m["rel"]: (m["dir"], m["fav"], m["color"]) for m in post("/api/v2/files/marks")["marks"]}
+    top = next(d["rel"] for d in post("/api/v2/place/level", dir="Projekte/Stadt Musterstadt/Datenplattform")["dirs"] if d["name"] == "Dokumente")
+    d = post("/api/v2/file/folder", dir=top, name="Probe Mappe")["rel"]
+    (V / d / "Blatt.txt").write_text("x", encoding="utf-8")
+    post("/api/v2/file/mark", path=d, color="teal")
+    post("/api/v2/file/mark", path=d + "/Blatt.txt", fav=True)
+    ist("gemerkt", marks(), {d: (True, False, "teal"), d + "/Blatt.txt": (False, True, "")})
+    new = post("/api/v2/file/rename", path=d, name="Probe neu")["rel"]
+    ist("Ordner umbenannt", (new, (V / new / "Blatt.txt").is_file(), (V / d).exists()), (top + "/Probe neu", True, False))
+    ist("Favorit und Farbe ziehen mit", marks(), {new: (True, False, "teal"), new + "/Blatt.txt": (False, True, "")})
+    leaf = post("/api/v2/file/rename", path=new + "/Blatt.txt", name="Seite")["rel"]
+    ist("Datei umbenannt, Endung bleibt", (leaf, (V / leaf).is_file()), (new + "/Seite.txt", True))
+    post("/api/v2/file/mark", path=leaf, fav=False)
+    post("/api/v2/file/mark", path=new, color="")
+    ist("wieder weg", marks(), {})
+    empty = post("/api/v2/file/folder", dir=new, name="Leer")["rel"]
+    post("/api/v2/file/folder_trash", path=empty)
+    ist("leerer Ordner im Papierkorb", (V / empty).exists(), False)
+
+
 # Alles, was die Oberfläche aufrufen kann, ist entweder oben geprüft oder steht hier mit dem Grund, warum es keinen Eintrag der
 # Datenbank ändert. Kommt ein neuer Aufruf dazu, schlägt der Test an, bis er geprüft oder begründet ist.
 OHNE_EINTRAG = {
     "Einstellungen, Einrichtung und Technik": """/api/app /api/settings /api/status /api/update /api/update/apply /api/dnd /api/open /api/float /api/claude/*
-        /api/routine/run /api/v2/aktiv /api/v2/analyse /api/v2/stand /api/v2/avatar /api/v2/face /api/v2/firmenlogo /api/v2/release_notes /api/v2/release_notes/seen /api/v2/pick_folder /api/v2/setup/* /api/v2/struct/*
+        /api/routine/run /api/v2/aktiv /api/v2/analyse /api/v2/stand /api/v2/avatar /api/v2/face /api/v2/firmenlogo /api/v3/org-logo /api/v2/release_notes /api/v2/release_notes/seen /api/v2/pick_folder /api/v2/setup/* /api/v2/struct/*
         /api/v2/ws/* /api/v2/backup/clean /api/v2/backup/plan /api/v2/quellen/* /api/v2/tpl/status /api/prep/info /api/v2/inbox/desktop /api/rec/start /api/rec/stop""",
     "Zeigt nur an oder sucht": "/api/v3/entry /api/v2/files/* /api/v2/place/* /api/v2/talk/list /api/v3/daily/suche /api/v3/daily/today /api/v2/trash /api/v2/aufgaben/plan /api/v2/hinweis /api/v3/ids",
     "Dateien und Dokumente, keine Einträge": "/api/v2/office/* /api/v2/file /api/v2/export /api/v2/pdf /api/v2/werk/* /api/v2/inbox/upload /api/v2/eingang/* /api/v2/trash/archive",

@@ -42,6 +42,35 @@ Unter Einstellungen › Datenbank arbeitest du die Funde der Prüfung jetzt in e
 - **Auch unter „Einträge“:** Nach dem Löschen, Ändern oder Zurückholen bleibt die Tabelle an derselben Stelle stehen.
 - **Verschieben ohne falsche Meldung:** Liest work/place eine Datei gerade selbst, wartet das Verschieben kurz. Bisher konnte die Meldung erscheinen, die Datei sei in einem anderen Programm geöffnet.
 
+## Neu in 2.28.0
+
+Neu auf der Seite „Dateien“: Favoriten, Ordnerfarben, ein Menü mit der rechten Maustaste und ein Verlauf, der immer alle Ordner zeigt.
+
+- **Aufbau wie auf „Heute“:** Links die Ordner, in der Mitte die Favoriten und darunter die ausgewählte Datei mit Vorschau, rechts der Verlauf.
+- **Verlauf über alle Ordner:** Ein Klick auf einen Ordner klappt ihn nur auf, der Verlauf bleibt stehen. Einen einzelnen Ordner zeigst du über sein Menü, „Wieder alle zeigen“ führt zurück.
+- **Rechte Maustaste:** Dateien und Ordner haben ein Menü, auch über ⋯. Neu darin sind Pfad kopieren und Umbenennen, bei Dateien auch Favorit, bei Ordnern auch Farbe, Unterordner anlegen, Dokument erstellen und Dateien ablegen.
+- **Umbenennen mit Verweisen:** Verweise in Daily Notes, Projektnotiz und Datenbank ziehen mit, „Rückgängig“ steht in der Meldung. Ordner, die work/place selbst benutzt, behalten ihren Namen.
+- **Auch im Projekt:** „Dokumente“ zeigt dieselbe Ansicht mit denselben Favoriten und Farben.
+- **Datenbank:** Beim ersten Start kommen zwei Felder für Favoriten und Farben hinzu. Vorher legt work/place eine Kopie an, „kern vor 2.28.0.db“. Nutzt du mehrere Rechner mit demselben Arbeitsordner, aktualisiere sie alle, ältere Versionen öffnen die Datenbank danach nicht mehr.
+
+## Neu in 2.27.0
+
+work/place erkennt, wenn dieselbe Organisation zweimal unter Kunden steht, und führt beide Einträge zusammen.
+
+- **Vielleicht dieselbe Organisation:** Unter Kontakte › Zu ergänzen stehen Paare mit sehr ähnlichem Namen oder gleichem Kürzel. „Zusammenführen …“ holt Projekte, Personen, Aufträge, Logo und Notiz in einen Eintrag.
+- **Du wählst den gültigen Namen:** Das hilft auch, wenn sich eine Organisation umbenannt hat. Der andere Name bleibt unter „Auch bekannt als“ stehen.
+- **Löschen auf der Kundenseite:** Neben „Dokument erstellen“ steht jetzt das Papierkorb-Symbol. Hängen noch Projekte oder Personen am Kunden, bietet work/place das Zusammenführen an.
+- **Nachfrage vor dem Anlegen:** Gibt es eine Organisation schon unter ähnlichem Namen, fragt work/place vorher nach. Auch Vorschläge der KI legen keinen zweiten Eintrag mehr an.
+- **Nichts geht verloren:** Zusammenführen und Löschen nimmst du mit „Rückgängig“ zurück.
+
+## Neu in 2.26.0
+
+Logos von Kunden und Organisationen holt work/place jetzt auf Wunsch von deren Website.
+
+- **Logo aus dem Internet:** Klick beim Kunden oder bei der Organisation auf das Zeichen vor dem Namen. work/place öffnet die Website, zeigt die gefundenen Logos und speichert das, was du übernimmst. Danach steht das Logo überall, wo bisher der Anfangsbuchstabe stand.
+- **Alle auf einmal:** „Logos holen“ über der Liste sucht für alle Organisationen ohne Logo, bei denen eine Website eingetragen ist. Du siehst die Funde untereinander und übernimmst sie mit einem Klick.
+- **Website fehlt:** Trag die Adresse ein oder lass die KI danach suchen. Übernimmst du ein Logo, steht die Adresse danach als Website in den Kontakten. Eine eigene Bilddatei geht auch.
+
 ## Neu in 2.25.1
 
 Der Kopf der Kundenseite ist neu geordnet und braucht weniger Platz.

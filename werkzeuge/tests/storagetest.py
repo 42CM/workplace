@@ -251,7 +251,7 @@ OWN = {     # shown on the project page only, or chosen from a list: one field, 
     "termin": "ende kalender_id quelle entfallen kal_key frueher hinweise fuer", "meeting_project": "main", "teilnahme": "", "aufgabe": "status spalte priority erledigt", "task_person": "role",
     "event": "starts_on ends_on relation kind status link", "post": "status occasion topic format reason check_first", "post_image": "by_ai", "absence": "starts_on ends_on",
     "suggestion": "target_table payload text source_path source_place status", "change_item": "target_table field old_value new_value", "evidence_use": "required", "package_dependency": "kind lag_days",
-    "goal_package": "", "package_meeting": "", "package_member": "", "picture_entry": "entry hidden", "landmark": "key kind title weight checked mark other reason"}
+    "goal_package": "", "package_meeting": "", "package_member": "", "picture_entry": "entry hidden", "document": "favorite color", "landmark": "key kind title weight checked mark other reason"}
 NO_FACTS = {"meta": "Zähler und Versionsnummer der Datenbank", "protokoll": "frühere Stände für Rückgängig, wird nie als Quelle gelesen", "spiegel": "Prüfsummen der geschriebenen Dateien"}
 FROZEN = {  # dated states that never change again
     "document_version": "kind number version issued_on valid_until total_cents content file_path status", "invoice": "snapshot xml", "baseline": "version reason fixed_on", "baseline_package": "name starts_on ends_on days cents optional"}

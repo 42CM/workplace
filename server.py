@@ -67,6 +67,7 @@ import tasks_note
 import take_over
 import office
 import offer
+import org_logos
 import plan_ai
 import project_fill
 import project_picture
@@ -4013,21 +4014,68 @@ def firmenlogo_set(data):
     """Firmenlogo ablegen oder entfernen. Erst prüfen, dann das alte beiseitelegen; gelöscht wird nichts."""
     f, raw = DATA_DIR / "firmenlogo.png", None
     if data:
-        m = re.match(r"^data:image/png;base64,([A-Za-z0-9+/=]+)$", data)
-        if not m or len(data) > 2_000_000:
-            raise c.Conflict("Logo bitte als PNG, höchstens etwa 1,5 MB")
-        try:
-            raw = base64.b64decode(m.group(1), validate=True)
-        except ValueError:
-            raise c.Conflict("Logo bitte als PNG, höchstens etwa 1,5 MB")
-        if not raw.startswith(b"\x89PNG\r\n\x1a\n"):
-            raise c.Conflict("Das ist kein PNG-Bild")
+        raw = org_logos.png_bytes(data)
     if f.exists():
         f.replace(_backup_name("firmenlogo-", ".png"))
     if raw:
         f.write_bytes(raw)
     ui_refresh_soon()
     return {"logo": firmenlogo_stand()}
+
+
+# ======================================================================= Logos von Kunden und Organisationen (ab 2.26.0, org_logos.py)
+def org_logo_names(vault):
+    """{Name oder weitere Schreibweise: [Nummer, Kennung, Breite durch Höhe]} für die Oberfläche. Ohne Logos bleibt die Datenbank zu."""
+    L = org_logos.stamps(vault) if workplace.kern_on(vault) else {}
+    if not L:
+        return {}
+
+    def read(k):
+        out = {}
+        for o in k.rows("organisation"):
+            if o["id"] in L:
+                for n in k.aliases(o["id"]):
+                    out.setdefault(n, [o["id"]] + L[o["id"]])
+        out.update({o["name"]: [o["id"]] + L[o["id"]] for o in k.rows("organisation") if o["id"] in L})
+        return out
+    return workplace.kern_read(vault, read)
+
+
+def org_logo_act(cfg, req):
+    """Fenster „Logos“: list zeigt, was fehlt, find sucht auf einer Website, save legt ein bestätigtes Logo ab, remove nimmt es weg."""
+    vault, op = Path(cfg["vault_path"]), str(req.get("op") or "")
+    if not workplace.kern_on(vault):
+        raise c.Conflict("Keine Datenbank in diesem Arbeitsbereich")
+    if op == "find":
+        return org_logos.find(str(req.get("website") or ""))
+    orgs = {o["id"]: o for o in workplace.kern_read(vault, lambda k: k.rows("organisation"))}
+    if op == "list":
+        guess = {v["daten"].get("id"): v["daten"].get("wert") for v in state_get().get("vorschlaege") or []
+                 if v.get("art") == "angabe" and v.get("status") == "offen" and v["daten"].get("feld") == "website"}
+        have, name = org_logos.stamps(vault), str(req.get("name") or "")
+        if name:
+            one = workplace.kern_read(vault, lambda k: k.find(name, "organisation")[1])
+            orgs = {one["id"]: orgs[one["id"]]} if one and one["id"] in orgs else {}
+            if not orgs:
+                raise c.Conflict("„%s“ steht nicht als Organisation in deinen Kontakten." % name)
+        return {"rows": [{"id": i, "name": o["name"], "website": o["website"], "guess": "" if o["website"] else guess.get(i) or "", "logo": have.get(i)}
+                         for i, o in orgs.items() if name or i not in have],
+                "waiting": sorted(set(orgs) & (_stamm_wartend() | _stamm["lauf"]))}
+    oid = str(req.get("id") or "")
+    if op not in ("save", "remove") or oid not in orgs:
+        raise c.Conflict("Ungültige Angabe")
+    f, raw = org_logos.path(vault, oid), org_logos.png_bytes(req.get("data")) if op == "save" else None
+    out = {"ok": True}
+    if f.exists():
+        out["trash"] = workplace.trash_move(vault, cfg, f.relative_to(vault).as_posix(), "Logo: " + orgs[oid]["name"])["trash"]
+    if raw:
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_bytes(raw)
+        site = str(req.get("website") or "").strip()
+        if org_logos.address(site) and not orgs[oid]["website"]:
+            workplace.wp_org_save(vault, cfg, orgs[oid]["name"], {"website": site, "vorher": {"website": ""}}, False)
+    ui_refresh_soon()
+    return dict(out, names=org_logo_names(vault))
 
 
 def _backup_name(prefix, ext):
@@ -4740,7 +4788,7 @@ def stamm_einordnen(cfg, res, payload):
     n_neu, leer, am = 0, 0, dt.date.today().isoformat()
 
     def org_heisst(w):         # die Schreibweise aus der Datenbank, wenn es die Organisation schon gibt
-        t = workplace.kern_read(vault, lambda k: (k.find(w, "organisation")[1] or {}).get("name"))
+        t = workplace.kern_read(vault, lambda k: (k.find(w, "organisation")[1] or {}).get("name") or next(iter(k.like_org(w)), None))
         return t or next((o for o in orgs if vorschlag._norm(o) == vorschlag._norm(w)), w)
     fertig = []
     for rid, (typ, x, alias) in jetzt.items():
@@ -4750,7 +4798,9 @@ def stamm_einordnen(cfg, res, payload):
                 continue
             w = vorschlag.wert_ok(typ, feld, a["wert"], (res[rid].get("name") or {}).get("wert") or x["name"])
             if w and feld == "organisation":
-                w = org_heisst(w)
+                found, w = w, org_heisst(w)
+                if K.fold(found) != K.fold(w):
+                    a = dict(a, hinweis=" · ".join(x for x in (a["hinweis"], "Name auf der Internetseite: " + found) if x))
             alt = x["name"] if feld == "name" else str(x["stand"].get(feld) or "").strip()
             if not w:
                 continue
@@ -4781,7 +4831,13 @@ def angaben_setzen(k, typ, rid, d, text, neu_ok=()):
         raise K.KernFehler("Diesen Eintrag gibt es nicht mehr.")
     d, info = dict(d), []
     on = str(d.get("organisation") or "").strip()
-    if typ == "person" and on and not k.find(on, "organisation")[1]:
+    like = k.like_org(on) if typ == "person" and on else []
+    if len(like) == 1 and on in neu_ok:             # der Vorschlag nennt eine vorhandene Organisation anders: keine zweite anlegen
+        info.append("„%s“ ist vermutlich %s, dort zugeordnet" % (on, like[0]))
+        d["organisation"] = like[0]
+    elif typ == "person" and on and not k.find(on, "organisation")[1]:
+        if like:
+            raise K.KernFehler("„%s“ gibt es nicht. Gemeint ist vielleicht „%s“." % (on, "“ oder „".join(like[:3])))
         if on not in neu_ok:
             nah = difflib.get_close_matches(vorschlag._norm(on), [vorschlag._norm(o["name"]) for o in k.rows("organisation")], 1, .82)
             if nah:
@@ -4862,8 +4918,13 @@ def luecken(cfg):
         on = {o["id"]: o["name"] for o in O}
         zeig = lambda p: {"id": p["id"], "name": p["name"], "organisation": on.get(p["organisation_id"], ""), "funktion": p["funktion"], "email": p["email"]}
         D = [{"weg": zeig(a), "bleibt": zeig(b)} for a, b in k.doppelte() if tuple(sorted((a["id"], b["id"]))) not in weg]
-        return P, O, J, D
-    P, O, J, D = workplace.kern_read(vault, rd)
+        count = lambda sql, o: k.db.execute(sql, (o["id"],)).fetchone()[0]
+        show = lambda o: {"id": o["id"], "name": o["name"], "art": o["art"], "ort": o["ort"], "kurz": o["kurz"],
+                          "projects": count("SELECT count(*) FROM projekt WHERE kunde_id = ? AND geloescht IS NULL", o),
+                          "people": count("SELECT count(*) FROM zugehoerig z JOIN person p ON p.id = z.person_id WHERE z.organisation_id = ? AND z.ends_on IS NULL AND p.geloescht IS NULL", o)}
+        DO = [{"drop": show(a), "keep": show(b), "why": why} for a, b, why in k.duplicate_orgs() if tuple(sorted((a["id"], b["id"]))) not in weg]
+        return P, O, J, D, DO
+    P, O, J, D, DO = workplace.kern_read(vault, rd)
     ix = {x["id"]: ("person", x) for x in P}
     ix.update({x["id"]: ("organisation", x) for x in O})
     pn = {x["name"]: x["id"] for x in P}
@@ -4905,7 +4966,7 @@ def luecken(cfg):
     for x in P + O:
         x["vs"], x["geprueft"] = vs.get(x["id"], []), T.get(x["id"])
         x.pop("notiz", None)
-    return {"person": P, "organisation": O, "projekt": J, "doppelt": D, "ki": stamm_plan(cfg)}
+    return {"person": P, "organisation": O, "projekt": J, "doppelt": D, "duplicate_orgs": DO, "ki": stamm_plan(cfg)}
 
 
 def luecken_save(cfg, req):
@@ -5001,6 +5062,27 @@ def person_merge(cfg, weg, bleibt):
     db_tidy(vault)
     _an_stale()
     log_protocol("Workplace: Kontakte zusammengeführt")
+    ui_refresh_soon()
+    return r
+
+
+def org_merge(cfg, one, other, name):
+    """Merge two entries of the same organisation. name: which of the two names holds from now on."""
+    vault = Path(cfg["vault_path"])
+    if not workplace.kern_on(vault):
+        raise c.Conflict("Zusammenführen geht nur mit Datenbank (Einstellungen › Datenbank)")
+    names = workplace.kern_read(vault, lambda k: [(k.find(x, "organisation")[1] or {}).get("name") or x for x in (one, other)])
+    base = vault / c.PATHS["projects"]
+
+    def act(k):
+        rid = k.merge_orgs(one, other, name)
+        return {"ok": True, "id": rid, "name": k.get("organisation", rid)["name"], "nr": k.db.execute("SELECT max(nr) FROM protokoll").fetchone()[0]}
+    r = workplace.kern_write(vault, cfg, act, "Zusammengeführt: %s" % " und ".join(names))
+    used = workplace.kunde_dir(vault, r["name"])           # templates are read from one folder only
+    r["templates_left"] = next((d for d in dict.fromkeys(workplace.clean_name(n) for n in names) if d != used and (base / d / "Vorlagen").is_dir() and any((base / d / "Vorlagen").iterdir())), "")
+    db_tidy(vault)
+    _an_stale()
+    log_protocol("Workplace: Organisationen zusammengeführt")
     ui_refresh_soon()
     return r
 
@@ -8606,11 +8688,11 @@ def talk_assign(cfg, vault, rel, project, folder=""):
     return {"rel": new, "project": project, "left": [r for r in left if r not in moved]}
 
 
-def file_moved(vault, moved):
-    """Nach dem Verschieben: Verweise, Verzeichnis und Verlauf zeigen auf den neuen Ort."""
-    filing.relink(vault, moved, workplace.projects())
+def file_moved(vault, moved, whole=None, short=True):
+    """Nach dem Verschieben oder Umbenennen: Verweise, Verzeichnis und Verlauf zeigen auf den neuen Ort. whole: {alter Ordner: neuer Ordner}, wenn alle Dateien aus ihm stammen."""
+    filing.relink(vault, moved, workplace.projects(), short)
     if workplace.kern_on(vault):
-        for a, b in moved.items():
+        for a, b in (whole or moved).items():
             if a != b:
                 workplace.kern_read(vault, lambda k: k.moved(a, b))
 
@@ -8638,17 +8720,135 @@ def files_known(vault):
 
 
 def files_recent(cfg, vault, req):
-    """Seite „Dateien“: der Verlauf in der Mitte und die Zahlen an den Ordnern. Wartet nie auf die Platte."""
+    """Seite „Dateien“: der Verlauf rechts, die Zahlen an den Ordnern, Favoriten und Farben. Wartet nie auf die Platte."""
     files, busy, at = file_history.FILES.get(vault, cfg)
     if files is None:
-        return {"ready": False}
+        return {"ready": False, "marks": file_marks(vault)}
     days, news = int(req.get("days", 1)), int(req.get("news") or 0)
     r = file_history.recent(files, files_known(vault), days if days in (0, 1, 7, 30) else 1, str(req.get("dir") or ""), str(req.get("q") or "")[:300], group=str(req.get("group") or ""), news=news if news in (1, 7, 30) else None)
-    return dict(r, ready=True, busy=busy, read_at=dt.datetime.fromtimestamp(at).isoformat(timespec="seconds"), files=len(files))
+    return dict(r, marks=file_marks(vault), ready=True, busy=busy, read_at=dt.datetime.fromtimestamp(at).isoformat(timespec="seconds"), files=len(files))
+
+
+MARK_COLORS = ("red", "orange", "yellow", "green", "teal", "blue", "purple")
+
+
+def file_marks(vault):
+    """Favoriten und Ordnerfarben: [{rel, dir, there, fav, color}]. there ist False, wenn an diesem Ort nichts mehr liegt."""
+    out = []
+    for rel, (fav, color) in sorted((workplace.kern_read(vault, lambda k: k.marks()) if workplace.kern_on(vault) else {}).items(), key=lambda x: x[0].rsplit("/", 1)[-1].casefold()):
+        p = vault / rel
+        there = p.exists()
+        out.append({"rel": rel, "dir": p.is_dir() if there else bool(color) or not p.suffix, "there": there, "fav": fav, "color": color})
+    return out
+
+
+def file_mark(vault, req):
+    """Eine Datei als Favorit merken, einem Ordner eine Farbe geben. Beides steht in der Datenbank beim Pfad."""
+    rel = str(req.get("path") or "").replace("\\", "/").strip("/")
+    fav, color = req.get("fav"), req.get("color")
+    p = vault / rel
+    if not workplace.kern_on(vault):
+        raise c.Conflict("Favoriten und Farben brauchen die Datenbank. Sie entsteht unter Einstellungen › Datenbank.")
+    if not rel or ".." in rel.split("/") or not c.inside(vault, p):
+        raise c.Conflict("Pfad nicht erlaubt")
+    if not p.exists() and (fav or color):          # einen Eintrag wegnehmen geht auch, wenn dort nichts mehr liegt
+        raise c.Conflict("Das gibt es nicht mehr. Bitte neu wählen.")
+    if fav and p.is_dir():
+        raise c.Conflict("Favoriten gibt es nur für Dateien.")
+    if color is not None and (color not in ("", *MARK_COLORS) or color and not p.is_dir()):
+        raise c.Conflict("Eine Farbe gibt es nur für Ordner.")
+    workplace.kern_read(vault, lambda k: k.mark(rel, None if fav is None else bool(fav), color))
+    return {"marks": file_marks(vault)}
+
+
+def folder_level(cfg, vault, rel, files):
+    """Ein Ordner des Vaults. keep: Warum ein Ordner seinen Namen behält, sonst leer."""
+    r, P, own = filing.level(vault, rel, files), workplace.projects(), folders_used(cfg, vault)
+    for d in r["dirs"]:
+        d["keep"] = filing.folder_keep(vault, d["rel"], P, own)
+    return r
+
+
+def folders_used(cfg, vault):
+    """Ordner, auf die eine Einstellung oder ein Auftrag zeigt."""
+    out = {vorlagen.own_dir(vault, cfg), vorlagen.shared_dir(vault, cfg), *file_history.skipped(vault, cfg)}
+    if workplace.kern_on(vault):
+        out |= {r[0] for r in workplace.kern_read(vault, lambda k: k.db.execute("SELECT folder FROM contract WHERE folder <> '' AND deleted IS NULL").fetchall())}
+    return {str(x).replace("\\", "/") for x in out if x}
+
+
+def folder_free(cfg, vault, rel):
+    """Prüft vor dem Umbenennen oder Wegräumen, ob der Ordner frei ist, und gibt seine Dateien zurück."""
+    d = vault / rel
+    if not rel or ".." in rel.split("/") or not c.inside(vault, d) or not d.is_dir():
+        raise c.Conflict("Diesen Ordner gibt es nicht mehr.")
+    why = filing.folder_keep(vault, rel, workplace.projects(), folders_used(cfg, vault))
+    if why:
+        raise c.Conflict(why)
+    return filing.inside(vault, rel)
+
+
+def file_rename(cfg, vault, rel, name):
+    """Eine Datei oder einen Ordner umbenennen. Verweise in Daily Notes und Projektnotizen ziehen mit, wie beim Verschieben."""
+    rel = rel.replace("\\", "/").strip("/")
+    if (vault / rel).is_dir() and rel:
+        L = folder_free(cfg, vault, rel)
+        for r in L:
+            why = file_hold(vault, r) or ("Darin liegt ein aufgenommenes Gespräch." if r.endswith(".md") and conversation.ID.fullmatch(conversation.read_note(vault, r).head("aufnahme")) else "") \
+                or ("Die KI arbeitet noch an einer Datei darin." if (_oki.get(r) or {}).get("status") in ("wartet", "läuft") or docs_open(r) else "")
+            if why:
+                raise c.Conflict("Der Ordner behält seinen Namen. %s: %s" % (Path(r).name, why))
+        if any(x.startswith(rel + "/") for x in docs_open()):
+            raise c.Conflict("Die KI legt gerade ein Dokument in diesen Ordner. Bitte danach umbenennen.")
+        new = filing.give_name(vault, rel, name)
+        if new != rel:
+            file_moved(vault, {r: new + r[len(rel):] for r in L}, {rel: new})
+            log_protocol("Ordner umbenannt: %s → %s" % (rel, new))
+        return {"rel": new}
+    rel = office._file(vault, rel).resolve().relative_to(vault.resolve()).as_posix()
+    if rel.endswith(".md") and conversation.ID.fullmatch(conversation.read_note(vault, rel).head("aufnahme")):
+        raise c.Conflict("Das ist die Notiz eines aufgenommenen Gesprächs. Sie behält ihren Namen.")
+    if (_oki.get(rel) or {}).get("status") in ("wartet", "läuft") or docs_open(rel):
+        raise c.Conflict("Die KI arbeitet noch an der Datei. Bitte danach umbenennen.")
+    why = file_hold(vault, rel)
+    if why:
+        raise c.Conflict(why)
+    short = file_alone(cfg, vault, rel)
+    new = filing.give_name(vault, rel, name)
+    if new != rel:
+        file_moved(vault, {rel: new}, short=short)
+        log_protocol("Umbenannt: %s → %s" % (rel, new))
+    return {"rel": new}
+
+
+def file_alone(cfg, vault, rel):
+    """True, wenn keine zweite Datei so heißt. Nur dann meint ein Verweis ohne Ordner sicher diese Datei."""
+    files, name = file_history.FILES.get(vault, cfg)[0], rel.rsplit("/", 1)[-1].casefold()
+    return files is not None and not any(r != rel and r.rsplit("/", 1)[-1].casefold() == name for r, _ in files)
+
+
+def files_linked(cfg, vault, old, new):
+    """Notizen, in denen nach dem Umbenennen noch der alte Name steht. work/place ändert sie nicht, es nennt sie nur."""
+    files = file_history.FILES.get(vault, cfg)[0] or []
+    d = vault / new
+    if not c.inside(vault, d):
+        raise c.Conflict("Pfad nicht erlaubt")
+    moved = {old + r[len(new):]: r for r in filing.inside(vault, new)} if d.is_dir() else {old: new}
+    skip = file_history.skipped(vault, cfg)
+    L = [r for r, _ in files if r.endswith(".md") and not file_history.own(r) and not any(r.startswith(s + "/") for s in skip) and (vault / r).is_file()]
+    return {"notes": filing.still_linked(vault, moved, L, not any(r != old and r != new and r.rsplit("/", 1)[-1].casefold() == old.rsplit("/", 1)[-1].casefold() for r, _ in files))}
+
+
+def folder_trash(cfg, vault, rel):
+    """Einen leeren Ordner in den Papierkorb legen. Liegt noch etwas darin, bleibt er."""
+    rel = rel.replace("\\", "/").strip("/")
+    if [f for f in folder_free(cfg, vault, rel) if Path(f).name.lower() not in JUNK]:
+        raise c.Conflict("In dem Ordner liegen noch Dateien. Nur ein leerer Ordner kommt in den Papierkorb.")
+    return workplace.trash_move(vault, cfg, rel, "Leerer Ordner: " + Path(rel).name)
 
 
 def file_one(cfg, vault, rel):
-    """Seite „Dateien“ rechts: was mit dieser Datei geschah und was mit ihr geht."""
+    """Seite „Dateien“ in der Mitte: was mit dieser Datei geschah und was mit ihr geht."""
     f = office._file(vault, rel)
     rel = f.resolve().relative_to(vault.resolve()).as_posix()
     frozen, ext = file_frozen(vault, rel), f.suffix.lower()
@@ -10127,7 +10327,7 @@ class Handler(c.Handler):
                 page = lang_page("project-window.html" if path == "/project" else "project-picture.html").decode("utf-8").replace("<html ", '<html data-theme="%s"%s ' % (
                     re.sub(r"[^a-z]", "", str(A_.get("theme") or "klassisch")), " data-dark" if A_.get("theme_dark") else ""), 1)
                 return self.send(200, page.encode("utf-8"), "text/html; charset=utf-8")
-            if path in ("/shared.js", "/shared.css", "/people-picker.js", "/parts.js", "/entry-windows.js", "/project-window.js", "/project-window.css", "/project-board.js", "/project-desk.js", "/project-actions.js", "/templates.js", "/folders.js", "/document-order.js", "/files-page.js", "/files-page.css", "/meeting-prep.js", "/project-desk.css", "/contracts.js", "/reporting.js", "/billing.js", "/project-picture.js", "/project-picture.css"):
+            if path in ("/shared.js", "/shared.css", "/people-picker.js", "/parts.js", "/entry-windows.js", "/project-window.js", "/project-window.css", "/project-board.js", "/project-desk.js", "/project-actions.js", "/templates.js", "/org-logos.js", "/folders.js", "/document-order.js", "/files-page.js", "/files-page.css", "/meeting-prep.js", "/project-desk.css", "/contracts.js", "/reporting.js", "/billing.js", "/project-picture.js", "/project-picture.css"):
                 return self.send(200, (c.WEB_DIR / path[1:]).read_bytes(), ("text/css" if path.endswith("css") else "application/javascript") + "; charset=utf-8")
             if path == "/contract-name.js":
                 return self.send(200, ("window.CONTRACT_NAME = %s; window.STATES = %s; window.PAUSED = %s;" % tuple(json.dumps(x, ensure_ascii=False) for x in (contracts.PAGE_NAMES_EN if ui_lang() == "en" else contracts.PAGE_NAMES, project_status.STATES, project_status.PAUSED))).encode("utf-8"), "application/javascript; charset=utf-8")
@@ -10141,7 +10341,7 @@ class Handler(c.Handler):
                 if data is None:
                     return self.send(500, json.dumps({"error": _ui["error"] or "Daten nicht verfügbar"}, ensure_ascii=False))
                 CFG = load_cfg(); A = CFG["app"]; ST = named_state(Path(CFG.get("vault_path") or ""))
-                return self.send(200, json.dumps(dict(data, eingang=inbox_jetzt(data), aufr={"diff": len(_notes["diff"]), "match": _notes["match"]}, ver=_ui.get("have", 0), built_at=int(_ui.get("built", 0) * 1000), ampel=ampel(), workday=[CFG.get("workday_start", 8), CFG.get("workday_end", 18)], app=dict({k: A[k] for k in ("prep_evening", "prep_auto", "claude_target", "user_name", "user_role", "doc_hint_pptx", "doc_hint_docx", "avatar", "avatar_anim", "avatar_every", "avatar_eyes", "avatar_icon", "avatar_me", "photo_anim", "photo_ring", "setup_done", "energy", "theme", "theme_dark", "theme_farben", "lang", "stamm_web", "logo_anim", "ui_zoom")}, web_filled=ST.get("web_filled", {}), lang_eff=ui_lang(A), photo=(DATA_DIR / "profilbild.jpg").exists(), photo_rand=(DATA_DIR / "profilbild-rand.jpg").exists(), face=(DATA_DIR / "gesicht.png").exists(), logo=firmenlogo_stand(), setup_needed=setup_needed(), release_notes=release_notes_pending(), ws=ws_badge(CFG), beispiel=beispiel_info(CFG), open_with=open_with(CFG), obsidian=obsidian_installed(), lunch=A.get("lunch", ""), kunde_status=ST.get("kunde_status", {}), kunde_wv={k: v for k, v in ST.get("kunde_wv", {}).items() if v > dt.date.today().isoformat()}, workplace=c.WORKPLACE, company=A.get("company", ""), kanban=kanban_get(), wp_recent=[n for n in ST.get("wp_recent", []) if n in {p["name"] for p in workplace.project_list(data)}][:5], ft=FILE_TOKEN)), ensure_ascii=False))
+                return self.send(200, json.dumps(dict(data, eingang=inbox_jetzt(data), aufr={"diff": len(_notes["diff"]), "match": _notes["match"]}, ver=_ui.get("have", 0), built_at=int(_ui.get("built", 0) * 1000), ampel=ampel(), workday=[CFG.get("workday_start", 8), CFG.get("workday_end", 18)], app=dict({k: A[k] for k in ("prep_evening", "prep_auto", "claude_target", "user_name", "user_role", "doc_hint_pptx", "doc_hint_docx", "avatar", "avatar_anim", "avatar_every", "avatar_eyes", "avatar_icon", "avatar_me", "photo_anim", "photo_ring", "setup_done", "energy", "theme", "theme_dark", "theme_farben", "lang", "stamm_web", "logo_anim", "ui_zoom")}, web_filled=ST.get("web_filled", {}), lang_eff=ui_lang(A), photo=(DATA_DIR / "profilbild.jpg").exists(), photo_rand=(DATA_DIR / "profilbild-rand.jpg").exists(), face=(DATA_DIR / "gesicht.png").exists(), logo=firmenlogo_stand(), org_logos=org_logo_names(Path(CFG.get("vault_path") or "")), setup_needed=setup_needed(), release_notes=release_notes_pending(), ws=ws_badge(CFG), beispiel=beispiel_info(CFG), open_with=open_with(CFG), obsidian=obsidian_installed(), lunch=A.get("lunch", ""), kunde_status=ST.get("kunde_status", {}), kunde_wv={k: v for k, v in ST.get("kunde_wv", {}).items() if v > dt.date.today().isoformat()}, workplace=c.WORKPLACE, company=A.get("company", ""), kanban=kanban_get(), wp_recent=[n for n in ST.get("wp_recent", []) if n in {p["name"] for p in workplace.project_list(data)}][:5], ft=FILE_TOKEN)), ensure_ascii=False))
             if path == "/api/float":
                 return self.send(200, json.dumps(float_data(), ensure_ascii=False))
             if path == "/api/status":
@@ -10166,6 +10366,11 @@ class Handler(c.Handler):
             if path == "/api/v2/firmenlogo":
                 f = DATA_DIR / "firmenlogo.png"
                 if not f.exists():
+                    return self.send(404, json.dumps({"error": "kein Logo"}))
+                return self.send(200, f.read_bytes(), "image/png")
+            if path == "/api/v3/org-logo":
+                f = org_logos.path(Path(load_cfg()["vault_path"]), (q.get("id") or [""])[0])
+                if not f.is_file():
                     return self.send(404, json.dumps({"error": "kein Logo"}))
                 return self.send(200, f.read_bytes(), "image/png")
             if path == "/api/v2/face.png":
@@ -10266,12 +10471,14 @@ class Handler(c.Handler):
                     base = shared_folder(cfg0, Path(cfg0["vault_path"]), d)
                 elif kind == "evidence":
                     base = evidence_dir(cfg0, Path(cfg0["vault_path"]))
+                elif kind == "folder":          # in genau den Ordner, den jemand auf der Seite „Dateien“ gewählt hat
+                    base = Path(cfg0["vault_path"]) / filing.check(Path(cfg0["vault_path"]), d)
                 else:
                     base = project_docs_dir(cfg0, d) if d else None
                 if base is not None and not c.inside(Path(cfg0["vault_path"]), base):
                     raise c.Conflict("Ablage nur innerhalb des Vaults möglich.")
                 rel = inbox_save(cfg0, unquote(self.headers.get("X-Rel", "")), body, base)
-                if kind == "evidence":          # der Nachweis merkt sich den Pfad im Vault
+                if kind in ("evidence", "folder"):          # der Nachweis merkt sich den Pfad im Vault
                     rel = (base / rel).relative_to(Path(cfg0["vault_path"])).as_posix()
                 ui_refresh_soon()
                 return self.send(200, json.dumps({"ok": True, "rel": rel}, ensure_ascii=False))
@@ -10287,9 +10494,13 @@ class Handler(c.Handler):
             cfg = load_cfg()
             vault = Path(cfg["vault_path"])
             today = dt.date.today()
-            if entries.new_names(path, req) and workplace.kern_on(vault):       # nobody is created twice, whatever button it came from
-                workplace.kern_read(vault, lambda k: entries.check_names(k, path, req))
             ok = lambda extra=None: self.send(200, json.dumps(dict({"ok": True}, **(extra or {})), ensure_ascii=False))
+            if (entries.new_names(path, req) or entries.new_orgs(path, req)) and workplace.kern_on(vault):       # nobody is created twice, whatever button it came from
+                workplace.kern_read(vault, lambda k: entries.check_names(k, path, req))
+                known = workplace.kern_write(vault, cfg, lambda k: entries.known_org(k, path, req)) if req.get("same_as") and entries.new_orgs(path, req) else None
+                if known:
+                    ui_refresh_soon()
+                    return ok(known)
             if path == "/api/v2/talk/view":
                 return ok(talk_view(cfg, req))
             if path.startswith("/api/v2/talk/"):
@@ -10501,7 +10712,9 @@ class Handler(c.Handler):
                 return ok(luecken_save(cfg, req))
             if path == "/api/v3/person/merge":
                 return ok(person_merge(cfg, str(req.get("weg") or ""), str(req.get("bleibt") or "")))
-            if path == "/api/v3/person/anders":      # „Sind verschiedene Personen“: nicht wieder vorschlagen
+            if path == "/api/v3/organisation/merge":
+                return ok(org_merge(cfg, str(req.get("a") or ""), str(req.get("b") or ""), str(req.get("name") or "")))
+            if path == "/api/v3/person/anders":      # „Sind verschiedene Personen“ oder Organisationen: nicht wieder vorschlagen
                 paar = sorted(str(x)[:40] for x in (req.get("a"), req.get("b")) if x)
                 if len(paar) != 2:
                     raise c.Conflict("Ungültige Angabe")
@@ -10523,6 +10736,8 @@ class Handler(c.Handler):
                 if not hit:
                     raise c.Conflict("„%s“ steht nicht als Organisation in deinen Kontakten." % str(req.get("name") or ""))
                 return ok(ix.org_view(hit["rel"]))
+            if path == "/api/v3/org-logo":
+                return ok(org_logo_act(load_cfg(), req))
             if path == "/api/v3/org/save":
                 if not c.WORKPLACE:
                     raise c.Conflict("Organisationen gibt es nur im work/place-Ordner")
@@ -10775,11 +10990,23 @@ class Handler(c.Handler):
             if path == "/api/v2/office/move":
                 return ok(file_move(cfg, vault, str(req.get("path") or ""), str(req.get("dir") or "")))
             if path == "/api/v2/place/level":
-                return ok(filing.level(vault, str(req.get("dir") or ""), bool(req.get("files"))))
+                return ok(folder_level(cfg, vault, str(req.get("dir") or ""), bool(req.get("files"))))
             if path == "/api/v2/files/recent":     # Seite „Dateien“
                 return ok(files_recent(cfg, vault, req))
             if path == "/api/v2/files/one":
                 return ok(file_one(cfg, vault, str(req.get("path") or "")))
+            if path == "/api/v2/files/marks":
+                return ok({"marks": file_marks(vault)})
+            if path == "/api/v2/files/linked":
+                return ok(files_linked(cfg, vault, str(req.get("old") or ""), str(req.get("new") or "")))
+            if path == "/api/v2/file/mark":         # Favorit, Farbe eines Ordners
+                return ok(file_mark(vault, req))
+            if path == "/api/v2/file/rename":
+                return ok(file_rename(cfg, vault, str(req.get("path") or ""), str(req.get("name") or "")))
+            if path == "/api/v2/file/folder":
+                return ok({"rel": filing.folder_new(vault, str(req.get("dir") or ""), str(req.get("name") or ""))})
+            if path == "/api/v2/file/folder_trash":
+                return ok(folder_trash(cfg, vault, str(req.get("path") or "")))
             if path == "/api/v2/place/guess":
                 return ok(place_guess(vault, req))
             if path == "/api/v2/office/versions":

@@ -3353,6 +3353,127 @@ class SimilarNames(Basis):
         self.assertIsNone(self.k.find("Jonas Musterfeld", "person")[1])
 
 
+class DuplicateOrganisations(Basis):
+    """2.27.0: the same organisation under two names is found, merged and taken apart again. A second entry is not created without asking."""
+    OLD, NEW = "Beispielministerium für Verkehr und Bauen", "Beispielministerium für Verkehr, Bauen und Digitales"
+
+    def setUp(self):
+        super().setUp()
+        self.k = K.Kern(self.v, create=True)
+        self.addCleanup(self.k.close)
+        s = self.k.save
+        s("organisation", {"name": "Musterbüro", "art": "intern"})
+        self.a = s("organisation", {"name": self.OLD, "art": "kunde", "kurz": "BM", "ort": "Musterstadt", "telefon": "0000 1", "notiz": "Pforte Nord."})
+        self.b = s("organisation", {"name": self.NEW, "art": "kunde", "website": "example.org", "notiz": "Neuer Zuschnitt."})
+        s("organisation", {"name": "Stadt Musterstadt", "art": "kunde"})
+        s("organisation", {"name": "Landkreis Musterstadt", "art": "kunde"})
+        self.p = [s("projekt", {"name": n, "kunde": o}) for n, o in (("Strategie", self.OLD), ("Leitbild", self.OLD), ("Register", self.NEW), ("Altprojekt", self.NEW), ("Bauakte", "Stadt Musterstadt"))]
+        self.k.delete("projekt", self.p[3])
+        both = s("person", {"name": "Erika Musterfrau", "organisation": self.NEW, "weitere": [self.OLD + ": Referatsleitung"]})
+        s("person", {"name": "Alex Beispiel", "organisation": self.NEW, "funktion": "Referent"})
+        self.both = both
+        for i, (pid, client) in enumerate(((self.p[0], None), (self.p[2], None), (self.p[4], self.b))):
+            self.k.db.execute("INSERT INTO contract (id, projekt_id, position, name, client_id) VALUES (?,?,1,'Hauptauftrag',?)", ("con-%d" % i, pid, client))
+        self.k.db.execute("INSERT INTO contract (id, projekt_id, position, name, client_id) VALUES ('con-9', ?, 2, 'Zusatz', ?)", (self.p[0], self.b))
+        self.k.db.commit()
+
+    def state(self):
+        t = lambda q: [tuple(r) for r in self.k.db.execute(q)]
+        return [t("SELECT id, name, art, kurz, ort, website, telefon, notiz, geloescht IS NULL FROM organisation ORDER BY id"), t("SELECT id, kunde_id FROM projekt ORDER BY id"),
+                t("SELECT * FROM zugehoerig ORDER BY id"), t("SELECT * FROM alias ORDER BY 1, 3"), t("SELECT id, client_id FROM contract ORDER BY id")]
+
+    def test_finds_only_the_real_pair(self):
+        self.assertEqual([(a["name"], b["name"], why) for a, b, why in self.k.duplicate_orgs()], [(self.NEW, self.OLD, "name")])
+        same, other = K.org_names_alike, self.assertFalse
+        for a, b in (("Musterstadt", "Stadt Musterstadt"), ("Beispiel GmbH", "Beispiel AG"), ("Digitalagentur Nord", "Digitalagentr Nord"), ("Landeshauptstadt Musterstadt", "Stadt Musterstadt")):
+            self.assertTrue(same(a, b), (a, b))
+        for a, b in (("Stadt Musterstadt", "Landkreis Musterstadt"), ("Schule 1 Ost", "Schule 2 Ost"), ("Musterdorf", "Musterstadt"), ("Region Beispiel", "Stadt Beispiel"), ("Verein Muster", "Verein Muster für Kultur Nord")):
+            other(same(a, b), (a, b))
+        x = lambda name, kurz="": {"name": name, "kurz": kurz, "alias": []}
+        self.assertEqual(K.orgs_alike(x("Amt für Statistik", "AfS"), x("Statistikbehörde", "AFS")), "short")
+        self.assertEqual(K.orgs_alike(x("Stadt Beispiel", "BSP"), x("Landkreis Beispiel", "BSP")), "")
+
+    def test_merge_takes_everything_along(self):
+        rid = self.k.merge_orgs(self.NEW, self.OLD, self.NEW)
+        o = self.k.get("organisation", rid)
+        self.assertEqual((rid, o["name"], o["kurz"], o["website"], o["notiz"]), (self.a, self.NEW, "BM", "example.org", "Pforte Nord.\n\nNeuer Zuschnitt."), "the fuller entry stays, the chosen name holds")
+        self.assertEqual(self.k.find(self.OLD, "organisation")[1]["id"], self.a, "the former name still leads there")
+        self.assertEqual({self.k.get("projekt", p)["kunde_id"] for p in self.p[:4]}, {self.a})
+        self.assertEqual([tuple(r) for r in self.k.db.execute("SELECT organisation_id, funktion, main FROM zugehoerig WHERE person_id = ?", (self.both,))], [(self.a, "Referatsleitung", 1)])
+        self.assertEqual({r[0]: r[1] for r in self.k.db.execute("SELECT id, client_id FROM contract")}, {"con-0": None, "con-1": None, "con-2": self.a, "con-9": self.a})
+        self.assertEqual(self.k.duplicate_orgs(), [])
+        with self.assertRaises(K.KernFehler):
+            self.k.save("organisation", {"name": self.OLD})
+
+    def test_undo_restores_everything(self):
+        for name in (self.OLD, self.NEW, ""):
+            before = self.state()
+            self.k.merge_orgs(self.OLD, self.NEW, name)
+            self.k.undo(self.k.protokoll(1)[0]["nr"])
+            self.assertEqual(self.state(), before, name)
+
+    def test_logo_comes_along_and_goes_back(self):
+        kept, gone = (self.k._logo(i) for i in (self.a, self.b))
+        kept.parent.mkdir(parents=True)
+        files = lambda: {f.name: f.read_bytes() for f in kept.parent.iterdir()}
+        merge = lambda: self.k.merge_orgs(self.OLD, self.NEW, self.NEW)
+        undo = lambda: self.k.undo(next(r["nr"] for r in self.k.protokoll(9) if r["aktion"] == "zusammengeführt" and not r["zurueck"]))
+        gone.write_bytes(b"new")
+        merge()
+        self.assertEqual(files(), {kept.name: b"new"}, "only the dropped entry had one: it comes along")
+        undo()
+        self.assertEqual(files(), {gone.name: b"new"})
+        merge()
+        kept.write_bytes(b"changed since")
+        undo()
+        self.assertEqual(files(), {kept.name: b"changed since"}, "a logo chosen after the merge stays where it is")
+        gone.write_bytes(b"new")
+        both = files()
+        merge()
+        self.assertEqual(files(), both, "both had one: the kept entry keeps its own, nothing is lost")
+        undo()
+        self.assertEqual(files(), both)
+        kept.unlink()
+        before = self.state()
+        with mock.patch("os.rename", side_effect=PermissionError("in use")), self.assertRaises(c.Conflict):
+            merge()
+        self.assertEqual((self.state(), files()), (before, {gone.name: b"new"}), "a locked picture leaves everything as it was")
+
+    def test_refuses_own_and_same_and_foreign_name(self):
+        for args in (("Musterbüro", self.OLD, ""), (self.OLD, self.OLD, ""), (self.OLD, "Gibt es nicht", ""), (self.OLD, self.NEW, "Ganz anders")):
+            before = self.state()
+            with self.assertRaises(K.KernFehler):
+                self.k.merge_orgs(*args)
+            self.assertEqual(self.state(), before)
+
+    def test_every_way_asks_before_a_second_entry(self):
+        near = "Beispielministerium für Vekehr und Bauen"
+        ways = [("/api/v3/org/save", {"create": True, "name": near, "art": "kunde", "email": "post@example.org"}), ("/api/v2/wp/act", {"op": "kunde_new", "name": near}),
+                ("/api/v3/kern/do", {"op": "save", "typ": "organisation", "data": {"name": near}}), ("/api/v3/person/save", {"create": True, "name": "Kim Muster", "side": "client", "organisation": near})]
+        for path, req in ways:
+            with self.assertRaises(entries.SimilarNames) as asked:
+                entries.check_names(self.k, path, req)
+            self.assertEqual((asked.exception.names[0]["typ"], self.OLD in asked.exception.names[0]["like"]), ("organisation", True), path)
+            entries.check_names(self.k, path, dict(req, names_ok=[near]))
+        entries.check_names(self.k, "/api/v3/org/save", {"create": True, "name": "Gemeinde Musterstadt"})
+        r = entries.known_org(self.k, "/api/v3/org/save", dict(ways[0][1], name=self.OLD, same_as={near: self.OLD}))
+        self.assertEqual((r["id"], r["created"], self.k.get("organisation", self.a)["email"]), (self.a, False, "post@example.org"))
+        self.assertIsNone(entries.known_org(self.k, "/api/v3/org/save", {"create": True, "name": "Neu"}))
+
+    def test_ai_does_not_create_a_second_entry(self):
+        near = "Beispielministerium Verkehr und Bauen"
+        with self.assertRaises(K.KernFehler):
+            self.k.neu_pruefen("Landeshauptstadt Musterstadt", "organisation")
+        self.k.neu_pruefen("Gemeinde Musterstadt", "organisation")
+        self.k.merge_orgs(self.OLD, self.NEW, self.OLD)
+        kim = self.k.save("person", {"name": "Kim Muster"})
+        with self.assertRaises(K.KernFehler):
+            server.angaben_setzen(self.k, "person", kim, {"organisation": near}, "Ergänzt")
+        _, info = server.angaben_setzen(self.k, "person", kim, {"organisation": near}, "Ergänzt", {near})
+        self.assertEqual((self.k.view("person", self.k.get("person", kim))["organisation"], len(self.k.rows("organisation"))), (self.OLD, 4))
+        self.assertIn(self.OLD, info[0])
+
+
 class TaskMatch(Basis):
     """2.7.0: Projekt für Aufgaben ohne Projekt vorschlagen, doppelte Aufgaben finden."""
     def setUp(self):

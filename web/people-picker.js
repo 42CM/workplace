@@ -1,14 +1,17 @@
 /* Namen, Organisationen und Personen eingeben (ab 2.24.0): Vorschläge ab dem ersten Buchstaben, die Auswahl vieler Personen und das Verstehen
    gesprochener Angaben. Es gibt sie nur hier, web/cockpit.html und web/project-window.html laden diese Datei nach shared.js.
-   Die Seite gibt API und ic() vor. PICK.more liefert weitere bekannte Personen, die eine Seite schon geladen hat. */
+   Die Seite gibt API und ic() vor. PICK.more liefert weitere bekannte Personen, die eine Seite schon geladen hat,
+   PICK.logo das Logo einer Organisation als [Nummer, Kennung, Breite durch Höhe]. */
 "use strict";
-const PICK = {more: () => [], orgs: () => null, made: () => {}};
+const PICK = {more: () => [], orgs: () => null, made: () => {}, logo: () => null};
 /* ---------- Namen vergleichen und zeigen ---------- */
 const kShort = n => (n || "").replace(/\s*\(.*\)/, "");
 const SEALC = {};   // feste Farben je Name, z. B. {"musterstadt": "#0e7490"}; sonst Farbe aus dem Namen
 const PAL = ["#0e7490", "#3b5bdb", "#b45309", "#7c3aed", "#0f766e", "#be185d", "#4d7c0f", "#9a3412", "#1d4ed8", "#6d28d9"];
 function sealColor(n){ const k = (n || "").toLowerCase(); for(const x in SEALC) if(k.includes(x)) return SEALC[x]; let h = 0; for(const ch of k) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return PAL[h % PAL.length] }
-const seal = (n, big) => n ? `<span class="seal" style="background:${sealColor(n)}" title="${esc(n)}">${esc(kShort(n).replace(/^(Stadt|Landkreis|Kreis|Region|Gemeinde|LK)\s+/i, "").slice(0, 1).toUpperCase())}</span>` : "";
+/* Zeichen einer Organisation: ihr Logo, sonst der Anfangsbuchstabe. Klein passt nur ein kompaktes Logo, ein breiter Schriftzug steht nur groß (big). */
+const sealLogo = (n, big) => { const l = PICK.logo(n); return l && (big || l[2] <= 1.7) ? `<img src="/api/v3/org-logo?id=${esc(l[0])}&v=${l[1]}" alt="">` : "" };
+const seal = (n, big) => n ? sealLogo(n, big) ? `<span class="seal slogo${big && PICK.logo(n)[2] > 1.7 ? " wide" : ""}" title="${esc(n)}">${sealLogo(n, big)}</span>` : `<span class="seal" style="background:${sealColor(n)}" title="${esc(n)}">${esc(kShort(n).replace(/^(Stadt|Landkreis|Kreis|Region|Gemeinde|LK)\s+/i, "").slice(0, 1).toUpperCase())}</span>` : "";
 const wpCol = n => PAL[[...(n || "?")].reduce((a, ch) => (a * 31 + ch.charCodeAt(0)) >>> 0, 7) % PAL.length];
 const ktIni = n => esc(n.split(/\s+/).filter(Boolean).map(w => w[0]).slice(0, 2).join("").toUpperCase());
 const ORG_ART = [["kunde", "Kunde"], ["interessent", "Interessent"], ["partner", "Partner"], ["netzwerk", "Netzwerk"], ["kontakt", "Kontakt"], ["intern", "Eigene Organisation"]];
@@ -72,7 +75,7 @@ function sugZeige(el, L, neu, typ, q, leise, sub){ const da = SUG.el === el; SUG
 function sugLage(){ const el = SUG.el, p = $("#sug"); if(!el || !p) return; const r = el.getBoundingClientRect(), h = p.offsetHeight, u = innerHeight - r.bottom; p.style.width = Math.max(r.width, 280) + "px"; p.style.left = Math.min(r.left, innerWidth - Math.max(r.width, 280) - 8) + "px"; p.style.top = (u < h + 8 && r.top > h + 8 ? r.top - h - 4 : r.bottom + 4) + "px" }
 const sugMark = (n, q) => { const i = klNorm(n).length === n.length ? klNorm(n).indexOf(klNorm(q)) : -1; return i < 0 ? esc(n) : esc(n.slice(0, i)) + "<mark>" + esc(n.slice(i, i + q.length)) + "</mark>" + esc(n.slice(i + q.length)) };
 async function sugNimm(i){ const el = SUG.el, x = SUG.L[i], q = el && sugTeil(el); if(!el) return; if(el.dataset.pw) return pwNimm(el, x ? x.name : q); const typ = el.dataset.sug; sugZu(); let n = x ? x.name : q;
- if(!x && typ === "organisation"){ try { const r = await API("/api/v3/org/save", {name: q, create: true, art: el.dataset.art || "kontakt"}); n = r.kunde || q; SUG.t = 0; el.dataset.made = n; PICK.made(); toast(n + " als Organisation angelegt. Beziehung und Ort kannst du dort später ergänzen.") } catch(e){ return fail(e) } }
+ if(!x && typ === "organisation"){ try { const r = await API("/api/v3/org/save", {name: q, create: true, art: el.dataset.art || "kontakt"}); n = r.kunde || q; SUG.t = 0; el.dataset.made = n; PICK.made(); toast(r.created === false ? n + " gibt es schon und ist eingetragen." : n + " als Organisation angelegt. Beziehung und Ort kannst du dort später ergänzen.") } catch(e){ return fail(e) } }
  el.value = n;
  el.focus(); el.dispatchEvent(new CustomEvent("sugpick", {bubbles: true, detail: x || null})) }
 const sugIst = e => e.target && e.target.dataset && e.target.dataset.sug;

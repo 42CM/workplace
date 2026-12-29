@@ -29,6 +29,7 @@ python werkzeuge/tests/storagetest.py
 python werkzeuge/tests/sharedtest.py
 python werkzeuge/tests/upgradetest.py
 python werkzeuge/tests/importtest.py
+python werkzeuge/tests/orglogotest.py
 python werkzeuge/tests/calendartest.py
 python werkzeuge/tests/mailtest.py
 python werkzeuge/tests/contactstest.py
@@ -97,11 +98,12 @@ node werkzeuge/tests/inboxtest.js http://127.0.0.1:8801 <arbeitsordner> <ergebni
 | `storagetest.py` | Speicherregel für Projekte, Kontakte, Termine, Aufgaben, Veranstaltungen und Beiträge: ändert jede Quelle einmal und vergleicht alle Ausgaben, ändert die geschriebenen Notizen und Dateien von Hand und erwartet, dass die Datenbank gleich bleibt, sucht doppelte Angaben in der ganzen Datenbank, prüft festgehaltene Stände und Spalten älterer Versionen, vergleicht mit `docs/storage.md` (unter einer Minute) |
 | `zoomtest.js` | Größe der Oberfläche: Strg + und Strg −, Strg+0, Mausrad, Regler, auch im Reiter eines Projekts und im Projektfenster. Im Browser ohne Hülle bleibt der Zoom des Browsers (unter einer Minute) |
 | `sharedtest.py` | Gleiche Aufgabe, gleiches Bauteil: Fenster, Meldungen, Einsprechen und Löschen mit „Rückgängig“ (`web/shared.js`, `web/shared.css`), die Fenster für Person, Aufgabe, Termin, Organisation und Projekt (`web/entry-windows.js`), „Dokument erstellen“ (`web/document-order.js`) sowie Dateizeile, Hochladen, Notizfeld und Vorschlagsknöpfe (`web/parts.js`) gibt es in der Oberfläche nur einmal. Liest nur den Quelltext (unter einer Sekunde) |
-| `filestest.py` | Seite „Dateien“ ohne Oberfläche: was als neu zählt, was mit einer Datei geschah, viele Dateien auf einmal, Fragen in eigenen Worten, 13.250 Dateien auf 17 Ebenen, Ansehen ändert nichts (unter einer Minute). Die Bedienung prüft `fields/files.js` |
+| `filestest.py` | Seite „Dateien“ ohne Oberfläche: was als neu zählt, was mit einer Datei geschah, viele Dateien auf einmal, Fragen in eigenen Worten, 13.250 Dateien auf 17 Ebenen, Umbenennen mit Verweisen, Favoriten und Farben, Ansehen ändert nichts (unter einer Minute). Die Bedienung prüft `fields/files.js` |
 | `controllingtest.js` | Der ganze Weg über die Oberfläche: Einstellungen, Angebot, Zusage, drei Zwischenrechnungen, Schlussrechnung, Controlling mit Dokumenten und Ordnern, Zwischenbericht, internes Projekt. Dazu die Suche nach doppelten Dateien (unter zwei Minuten) |
 | `projectbillingtest.js` | Dasselbe über die Oberfläche: Angaben für Rechnungen, Stunden einsprechen und buchen, Änderung mit Zustimmung, Rechnung mit Dateien, Zahlung, Storno, Nachweis, verglichen mit Datenbank und Dateien (unter zwei Minuten) |
 | `projectboardtest.js` | Board mit Maus und Tastatur, Karte mit Kriterien, Stränge, Team mit Nachfrage bei ähnlichen Namen, Auftrag mit Ordner, Dateien und Fristen (unter einer Minute) |
 | `projectlinktest.js` | Projekt und Board unter „Tag“ in beide Richtungen: anlegen, umbenennen, Stand, Frist, erledigen, löschen, zurücknehmen, pausieren, bei Aufgaben und Arbeitspaketen. Dazu Löschen unter „Ausgewählt“, Eintippen auf jeder Seite des Projekts und Vorschläge für Messwerte (rund zwei Minuten) |
+| `orglogotest.py`, `orglogotest.js` | Logos von Kunden und Organisationen. Ohne Oberfläche: welches Bild einer Website als Logo gilt, Weiterleitungen, zu große und fremde Dateien. Mit Oberfläche: Fenster für eine und für alle, Auswahl, eigene Datei, Entfernen mit „Rückgängig“. Die Suche auf der Website ist eine Attrappe (unter einer Minute) |
 | `importtest.py` | Vorhandene Notizen übernehmen, ohne Oberfläche: fremder Notizordner, Quellen, Rückfragen, zweiter Lauf ohne Doppelte, Abgelehntes, gelöschte Einträge, abgebrochene Übernahme (wenige Sekunden) |
 | `calendartest.py` | Kalender lesen, ohne Oberfläche: Serientermine, verlegte und abgesagte Einzeltermine, Zeitzonen, beschädigte Dateien, Veranstaltungs-Feeds, fehlender Baustein (unter einer Sekunde) |
 | `mailtest.py` | Mails aus der Inbox lesen, ohne Oberfläche: Kodierungen, HTML, Anhänge, Outlook-Dateien, Beschädigtes, fehlender Baustein (unter einer Sekunde) |
