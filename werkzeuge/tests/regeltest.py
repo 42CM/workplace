@@ -2333,7 +2333,7 @@ class KontaktSuche(Basis):
     def test_passt_so_ohne_alle_angaben(self):
         before = self.person(self.b)
         self.assertEqual(self.row(self.b, accept=True)["accepted"]["fields"], ["organisation", "funktion", "email"])
-        self.assertEqual(self.person(self.b), before, "„Passt so“ ändert keine Angabe")
+        self.assertEqual(self.person(self.b), before, "Bestätigen ändert keine Angabe")
         self.assertEqual(self.gap(self.b)["accepted"]["fields"], ["organisation", "funktion", "email"])
         self.row(self.b, {"funktion": "Referentin"}, accept=True)
         self.assertEqual((self.person(self.b)["funktion"], self.gap(self.b)["accepted"]["fields"]), ("Referentin", ["organisation", "email"]))

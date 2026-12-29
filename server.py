@@ -4625,7 +4625,7 @@ def gaps_open(typ, view):
 
 
 def gaps_accepted(st, typ, view):
-    """Mit „Passt so“ bestätigt: {on, fields} mit den Feldern, die leer bleiben dürfen und noch leer sind, sonst None."""
+    """Unverändert oder nach dem Speichern bestätigt: {on, fields} mit den Feldern, die leer bleiben dürfen und noch leer sind, sonst None."""
     a = (st.get("gaps_accepted") or {}).get(view["id"]) or {}
     fields = [f for f in gaps_open(typ, view) if f in (a.get("fields") or [])]
     return {"on": a.get("on") or "", "fields": fields} if fields else None
@@ -4633,7 +4633,7 @@ def gaps_accepted(st, typ, view):
 
 def _stamm_stand(k, accepted=None):
     """Alle Einträge, die sich prüfen lassen, mit heutigem Stand: [(typ, {id, name, stand, umfeld, lücken})].
-    accepted: mit „Passt so“ bestätigte Einträge. Sie zählen nur dann als lückenhaft, wenn danach ein weiteres Feld leer wurde."""
+    accepted: bestätigte Einträge. Sie zählen nur dann als lückenhaft, wenn danach ein weiteres Feld leer wurde."""
     accepted = accepted or {}
 
     def missing(typ, row, st):
@@ -4909,7 +4909,7 @@ def luecken(cfg):
 def luecken_save(cfg, req):
     """Eine oder mehrere Zeilen aus „Zu ergänzen“ in einem Rutsch speichern. rows: [{typ, id, data, vorher, vs, neu}]. Jede Zeile
     gelingt oder scheitert für sich. neu: Namen unter den Beteiligten eines Projekts, die dabei als Person angelegt werden. Die Vorschläge der Zeile gelten danach als erledigt.
-    accept: true merkt sich, dass die danach noch leeren Felder leer bleiben dürfen („Passt so“), false nimmt das zurück."""
+    accept: true merkt sich, dass die danach noch leeren Felder leer bleiben dürfen (Speichern ohne Änderung), false nimmt das zurück."""
     vault = Path(cfg["vault_path"])
     rows = [x for x in req.get("rows") or [] if isinstance(x, dict) and x.get("typ") in K.TYPES][:500]
     if not workplace.kern_on(vault):
@@ -4965,7 +4965,7 @@ def luecken_save(cfg, req):
         for v in st.get("vorschlaege") or []:
             if v["id"] in fertig and v["status"] == "offen":
                 v.update(status="angenommen", done=dt.datetime.now().isoformat(timespec="minutes"))
-            elif v["id"] in declined and v["status"] == "offen":      # „Passt so“ mit den alten Angaben: der Vorschlag ist abgelehnt
+            elif v["id"] in declined and v["status"] == "offen":      # gespeichert mit den alten Angaben: der Vorschlag ist abgelehnt
                 v.update(status="abgelehnt", done=dt.datetime.now().isoformat(timespec="minutes"))
         for m in marks:
             _web_mark(st, *m)

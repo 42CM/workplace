@@ -35,11 +35,11 @@ work/place ist kostenlos und wird ohne Gewähr bereitgestellt. Es gibt keinen Su
 
 Unter Kontakte › Zu ergänzen lässt sich jetzt jeder Eintrag abschließen, auch wenn Angaben fehlen.
 
-- **„Passt so“:** Stimmen die Angaben und mehr hast du nicht, genügt ein Klick. Der Eintrag verschwindet aus der Liste, leere Felder bleiben leer. Bisher war der Knopf gesperrt, solange nichts geändert war.
-- **Speichern schließt ab:** Nach „Speichern“ oder „Übernehmen“ verschwindet der Eintrag auch dann, wenn zum Beispiel die E-Mail fehlt.
+- **Speichern geht immer:** Am Ende jeder Zeile steht ein Speichern-Symbol. Ein Klick genügt, auch wenn du nichts geändert hast. Bisher war der Knopf dann gesperrt.
+- **Speichern schließt ab:** Der Eintrag verschwindet aus der Liste, auch wenn zum Beispiel die E-Mail fehlt. Leere Felder bleiben leer.
 - **Auch bei Projekten:** Ein Projekt ohne Beteiligte bestätigst du genauso. Weitere Personen ordnest du jederzeit unter „Beteiligte je Projekt“ zu.
 - **Nichts geht verloren:** Der neue Filter „Bestätigt“ zeigt alle bestätigten Einträge. Findet die KI später etwas Neues, erscheint der Eintrag wieder mit dem Vorschlag.
-- **Per Sprache:** „Alex Beispiel passt so“ bestätigt den Eintrag.
+- **Per Sprache:** „Alex Beispiel speichern“ schließt den Eintrag ab.
 
 ## Neu in 2.24.0
 
