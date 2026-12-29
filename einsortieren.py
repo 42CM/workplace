@@ -13,6 +13,7 @@ import json
 import os
 import re
 import shutil
+import time
 import zipfile
 from pathlib import Path
 
@@ -375,10 +376,18 @@ def verschieben(src: Path, ordner: Path, name=None):
     while dst.exists():
         dst, i = ordner / ("%s (%d)%s" % (stem, i, suf)), i + 1
     offen = c.Conflict("„%s“ ist noch in einem anderen Programm geöffnet. Bitte dort schließen und noch einmal klicken." % src.name)
+    held = lambda ex: isinstance(ex, PermissionError) or getattr(ex, "winerror", 0) in (5, 32, 33)
     try:
-        os.rename(src, dst)
+        for i in range(40):     # work/place liest im Hintergrund selbst mit: kurz warten, erst danach ist es ein anderes Programm
+            try:
+                os.rename(src, dst)
+                break
+            except OSError as ex:
+                if i == 39 or not held(ex):
+                    raise
+                time.sleep(0.05)
     except OSError as ex:
-        if isinstance(ex, PermissionError) or getattr(ex, "winerror", 0) in (5, 32, 33):
+        if held(ex):
             raise offen
         if ex.errno != errno.EXDEV and getattr(ex, "winerror", 0) != 17:
             raise c.Conflict("„%s“ ließ sich nicht verschieben: %s" % (src.name, ex.strerror or ex))

@@ -174,10 +174,16 @@ def same_tasks(k, L):
     return [{"keep": show(a), "drop": show(b)} for a, b in out]
 
 
+def running(k):
+    """Projects to choose from, each with its client and the client's short name."""
+    short = {o["id"]: o["kurz"] or "" for o in k.rows("organisation")}
+    return sorted(({"id": p["id"], "name": p["name"], "client": k.name_of("organisation", p["client"]) if p["client"] else "", "short": short.get(p["client"], "")} for p in _projects(k)), key=lambda p: p["name"].casefold())
+
+
 def view(k, rows):
     L = tasks.rows(k)
     A, B = projects_for(k, L, rows), same_tasks(k, L)
-    return {"projects": A[:MAX], "all": len(A), "same": B[:MAX], "running": sorted(({"id": p["id"], "name": p["name"]} for p in _projects(k)), key=lambda p: p["name"].casefold())}
+    return {"projects": A[:MAX], "all": len(A), "same": B[:MAX], "running": running(k)}
 
 
 def count(k, rows):

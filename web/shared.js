@@ -119,6 +119,28 @@ function undoable(r, msg, after){ r = r || {}; const back = r.undo && r.undo.len
   : r.kern ? () => API("/api/v3/kern/do", {op: "restore", typ: r.typ, id: r.id}) : r.trash ? () => API("/api/v2/undo", {id: r.trash}) : null;
  if(!back) return toast(msg); undoToast(msg, async () => { await back(); if(after) await after() }) }
 
+/* ---------- Liste in einem Zug abarbeiten ---------- */
+/* Für Listen, deren Neuladen lange dauert (Prüfung der Datenbank, „Aufgaben ordnen“). Ein Klick nimmt die Zeile sofort weg, der Schritt läuft im
+   Hintergrund, einer nach dem anderen. Neu geladen wird erst, wenn eine Weile nichts mehr geklickt wurde, und die Liste bleibt dabei stehen.
+   Scheitert ein Schritt, steht die Zeile wieder da. d ist die Antwort des Servers, gone merkt nur, was seit ihrem Beginn erledigt wurde.
+   o: fetch() holt die Liste, take(d, first) übernimmt sie, draw() zeichnet, here() ist sie zu sehen, hold() gerade nicht neu zeichnen, after() nach jedem Schritt
+   run: wartende Schritte, t: Beginn des letzten Ladens (0 = veraltet), tm: nächstes Laden */
+const PTR = {t: 0};      // letzte Bewegung der Maus
+function workList(o){ const W = {d: null, gone: {}, run: 0, queue: Promise.resolve(), tm: 0, t: 0, busy: 0,
+  open: k => !W.gone[k] || !!W.gone[k].wait, waits: k => !!(W.gone[k] || {}).wait,
+  mark: (keys, wait) => keys.forEach(k => { W.gone[k] = {t: Date.now(), wait} }),
+  back: keys => { keys.forEach(k => { delete W.gone[k] }); if(o.here()) o.draw(); W.later() },
+  load: async () => { if(W.busy) return; W.busy = 1; clearTimeout(W.tm); W.tm = 0; const start = W.t = Date.now(), old = W.d; if(o.start) o.start(); let d, err;
+   try { d = await o.fetch() } catch(e){ err = e } W.busy = 0;
+   if(err && old && W.d) fail(err);      // die Liste bleibt stehen
+   else if(old && o.hold && o.hold()) return W.later();
+   else { W.d = err ? {err: err.message} : d; for(const k in W.gone) if(W.gone[k].t < start) delete W.gone[k]; if(o.take) o.take(W.d, !old) }
+   if(o.here()) o.draw() },
+  later: () => { W.t = 0; clearTimeout(W.tm); W.tm = setTimeout(() => { W.tm = 0; if(!o.here()) return; if(W.run || W.busy || o.hold && o.hold() || Date.now() - PTR.t < 700) return W.later(); W.load() }, 2500) },
+  step: (keys, run) => { const g = {t: Infinity}; keys.forEach(k => { W.gone[k] = g }); W.run++; o.draw();
+   W.queue = W.queue.then(run).then(() => { g.t = Date.now() }, e => { keys.forEach(k => { if(W.gone[k] === g) delete W.gone[k] }); fail(e) }).then(() => { W.run--; if(o.here()) o.draw(); if(o.after) o.after(); W.later() }) }};
+ return W }
+
 /* ---------- Fast gleiche Namen ---------- */
 /* Der Server lehnt eine neue Person ab, wenn jemand fast genauso heißt (entries.py). Die Frage steht im offenen Fenster, sonst in einem eigenen. Jede Seite
    ruft das in ihrer Funktion API auf, deshalb gilt es für jeden Weg, auf dem eine Person entsteht. again schickt die Anfrage mit der Antwort noch einmal. */
