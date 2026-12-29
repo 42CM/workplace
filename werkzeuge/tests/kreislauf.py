@@ -1247,7 +1247,7 @@ def _():
         try:
             ist("unbeschädigt", k.execute("PRAGMA integrity_check").fetchone()[0], "ok")
             ist("alle Einträge", {t: k.execute("SELECT count(*) FROM %s WHERE geloescht IS NULL" % t).fetchone()[0] for t in vor}, vor)
-            ist("alle offenen Aufgaben", k.execute("SELECT count(*) FROM aufgabe WHERE status = 'offen'").fetchone()[0], len(rows("aufgabe")))
+            ist("alle offenen Aufgaben", k.execute("SELECT count(*) FROM aufgabe WHERE geloescht IS NULL AND status IN ('offen','in Arbeit','wartet')").fetchone()[0], len(rows("aufgabe")))
         finally:
             k.close()
         ist("Einstellungen dabei", any(x.endswith("state.json") for x in a.namelist()), True)

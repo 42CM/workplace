@@ -14,6 +14,7 @@ import re
 import shutil
 import sys
 import tempfile
+import threading
 import unittest
 import zipfile
 from pathlib import Path
@@ -2489,6 +2490,32 @@ class ErsterStart(unittest.TestCase):
         t0 = dt.datetime.now()
         self.assertIsNone(server.ui_fresh(5))
         self.assertLess((dt.datetime.now() - t0).total_seconds(), 1)
+
+
+class PagesAfterChange(unittest.TestCase):
+    """2.23.1: Nach einem zurückgenommenen Import stand die Person noch in Kontakte, wenn gerade die Seiten neu gebaut wurden."""
+    def test_change_during_a_build(self):
+        before = dict(server._ui)
+        self.addCleanup(lambda: (server._ui.clear(), server._ui.update(before)))
+        data, started, go = ["old"], threading.Event(), threading.Event()
+
+        def build():
+            seen = data[0]
+            started.set()
+            go.wait(5)
+            return {"seen": seen}
+        with mock.patch.multiple(server, build_ui=build, ampel=lambda: {}):
+            server._ui.update(data=None, built=0, building=False, error=None, want=0, have=0, dirty=False)
+            server.ui_get(wait=False)
+            self.assertTrue(started.wait(5))
+            data[0] = "new"             # the running build has already read the old state
+            threading.Timer(0.3, go.set).start()
+            self.assertEqual(server.ui_get(force=True)["seen"], "new")
+            for _ in range(50):
+                if not server._ui["building"]:
+                    break
+                threading.Event().wait(0.1)
+            self.assertFalse(server._ui["building"])
 
 
 class Handbuch(unittest.TestCase):

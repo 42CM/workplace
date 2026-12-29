@@ -39,6 +39,7 @@ Aufgaben mit anderen Personen stehen jetzt auf Heute, im Board und in der Datenb
 - **Du wartest nicht mehr auf dich selbst:** Mit deinem eigenen Namen unter „Macht“ bleibt die Aufgabe auf Heute. Bisher verschwand sie dort.
 - **Gleiche Zahlen:** „Von anderen erwartet“ nennt auf Heute und im Board genau so viele Aufgaben, wie in der Liste „Wartet“ stehen, auch wenn keine Person eingetragen ist.
 - **Neue Person direkt in der Aufgabe:** Ein Name, den es noch nicht gibt, wird beim Speichern der Aufgabe als Kontakt angelegt. Bisher kam eine Fehlermeldung.
+- **Alle Seiten sofort auf dem neuen Stand:** Nach dem Importieren oder Zurücknehmen von Kontakten zeigen alle Seiten den neuen Stand, auch wenn work/place gerade im Hintergrund gearbeitet hat.
 
 ## Neu in 2.23.0
 

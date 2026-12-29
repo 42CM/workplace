@@ -889,16 +889,22 @@ def open_packages(vault, cols, today):
 
 
 def ui_get(force=False, wait=True):
-    """Liefert die zwischengespeicherten Daten; baut neu, wenn sie älter als zwei Minuten sind."""
-    started = False
+    """Liefert die zwischengespeicherten Daten; baut neu, wenn sie älter als zwei Minuten sind.
+    force mit wait heißt „es hat sich etwas geändert“: Läuft gerade ein Bau, kennt er die Änderung noch nicht, dann folgt ein zweiter."""
+    started, want = False, None
     with _ui_lock:
+        if force and wait:
+            want = _ui["want"] = _ui.get("want", 0) + 1
+            _ui["dirty"] = True
         stale = _ui["data"] is None or time.time() - _ui["built"] > 120
         if (force or stale) and not _ui["building"]:
             _ui["building"] = True
             started = True
     if started:
         threading.Thread(target=_ui_build, daemon=True).start()
-    if wait and (_ui["data"] is None or force):
+    if want is not None:
+        return ui_fresh(240, want)
+    if wait and _ui["data"] is None:
         t0 = time.time()
         while _ui["building"] and time.time() - t0 < 240:
             time.sleep(0.2)
@@ -942,11 +948,11 @@ def ui_refresh_soon():
     threading.Thread(target=lambda: ui_get(force=True, wait=False), daemon=True).start()
 
 
-def ui_fresh(limit=60):
-    """Wartet, bis die Daten nach der letzten Änderung neu gebaut sind (für Ansichten direkt nach einer Aktion)."""
+def ui_fresh(limit=60, want=None):
+    """Wartet, bis die Daten nach der letzten Änderung (oder der Änderung Nummer want) neu gebaut sind (für Ansichten direkt nach einer Aktion)."""
     t0 = time.time()
     while time.time() - t0 < limit:
-        stale = _ui.get("have", 0) < _ui.get("want", 0) or not _ui["built"]
+        stale = _ui.get("have", 0) < (_ui.get("want", 0) if want is None else want) or not _ui["built"]
         if not stale:
             break
         if not _ui["building"]:
