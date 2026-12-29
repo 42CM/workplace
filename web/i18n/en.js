@@ -905,6 +905,7 @@ window.I18N.en = {
 "3 von anderen erwartet": "3 expected from others",
 "Notiz zum Termin": "Note on the meeting",
 "Anklicken: Einzelheiten und alle Schritte unter „Ausgewählt“": "Click: details and all steps under “Selected”",
+"Notiz zu diesem Arbeitspaket einsprechen oder schreiben": "Dictate or type a note about this work package",
 "Notiz zu dieser Aufgabe einsprechen oder schreiben": "Dictate or write a note on this task",
 "Eine Zeile in einzelne Aufgaben teilen": "Split one line into separate tasks",
 "Notiz zur Aufgabe": "Note on the task",
