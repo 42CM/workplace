@@ -3412,6 +3412,33 @@ class DuplicateOrganisations(Basis):
             self.k.undo(self.k.protokoll(1)[0]["nr"])
             self.assertEqual(self.state(), before, name)
 
+    def test_logo_comes_along_and_goes_back(self):
+        kept, gone = (self.k._logo(i) for i in (self.a, self.b))
+        kept.parent.mkdir(parents=True)
+        files = lambda: {f.name: f.read_bytes() for f in kept.parent.iterdir()}
+        merge = lambda: self.k.merge_orgs(self.OLD, self.NEW, self.NEW)
+        undo = lambda: self.k.undo(next(r["nr"] for r in self.k.protokoll(9) if r["aktion"] == "zusammengeführt" and not r["zurueck"]))
+        gone.write_bytes(b"new")
+        merge()
+        self.assertEqual(files(), {kept.name: b"new"}, "only the dropped entry had one: it comes along")
+        undo()
+        self.assertEqual(files(), {gone.name: b"new"})
+        merge()
+        kept.write_bytes(b"changed since")
+        undo()
+        self.assertEqual(files(), {kept.name: b"changed since"}, "a logo chosen after the merge stays where it is")
+        gone.write_bytes(b"new")
+        both = files()
+        merge()
+        self.assertEqual(files(), both, "both had one: the kept entry keeps its own, nothing is lost")
+        undo()
+        self.assertEqual(files(), both)
+        kept.unlink()
+        before = self.state()
+        with mock.patch("os.rename", side_effect=PermissionError("in use")), self.assertRaises(c.Conflict):
+            merge()
+        self.assertEqual((self.state(), files()), (before, {gone.name: b"new"}), "a locked picture leaves everything as it was")
+
     def test_refuses_own_and_same_and_foreign_name(self):
         for args in (("Musterbüro", self.OLD, ""), (self.OLD, self.OLD, ""), (self.OLD, "Gibt es nicht", ""), (self.OLD, self.NEW, "Ganz anders")):
             before = self.state()

@@ -1228,7 +1228,7 @@ class Kern:
 
     def merge_orgs(self, one, other, name=""):
         """Two entries mean the same organisation. Projects, people, contracts and evidence go to the fuller entry, empty fields are filled,
-        what is there stays. name says which of the two names holds, the other one becomes a further name, so old [[links]] keep working.
+        what is there stays. The logo comes along if the fuller entry has none; otherwise it stays with the deleted entry. name says which of the two names holds, the other one becomes a further name, so old [[links]] keep working.
         One entry in the log, "undo" takes all of it back."""
         a, b = (self.find(x, "organisation")[1] for x in (one, other))
         if not a or not b:
@@ -1268,9 +1268,23 @@ class Kern:
                 self.db.execute("UPDATE zugehoerig SET funktion = ?, main = ? WHERE id = ?", (after["funktion"], after["main"], y["id"]))
             self._restore("organisation", dict(old_w, geloescht=now(), geaendert=now(), _alias=[]))
             self._restore("organisation", dict(old_b, _alias=[n for n in dict.fromkeys(old_b["_alias"] + [b["name"], w["name"]] + old_w["_alias"]) if fold(n) != fold(name)], **new))
+            src, dst = self._logo(w["id"]), self._logo(b["id"])
+            if src.is_file() and not dst.exists():
+                moved["logo"] = hashlib.sha256(src.read_bytes()).hexdigest()
             self._log("organisation", b["id"], "zusammengeführt", "%s und %s zusammengeführt" % (w["name"], b["name"]),
                       dict(old_b, _merge={"weg": old_w, "moved": moved}), self._snapshot("organisation", b["id"]))
+            if "logo" in moved:
+                self._move_logo(src, dst)
         return b["id"]
+
+    def _logo(self, oid):
+        import org_logos                          # only needed here, it brings the whole web part along
+        return org_logos.path(self.root, oid)
+
+    def _move_logo(self, src, dst):
+        """The picture is named after the entry it belongs to, so it moves with it. Last step of a change: if the move refuses, nothing is changed."""
+        import einsortieren
+        einsortieren.verschieben(src, dst.parent, dst.name)
 
     def _split_orgs(self, before):
         """Take a merge of organisations back. What was changed since then stays the way it is."""
@@ -1295,6 +1309,9 @@ class Kern:
                                    (y["funktion"], y["main"], y["id"], after["funktion"], after["main"])).rowcount:
                 continue
             self.db.execute("INSERT INTO zugehoerig (%s) VALUES (%s)" % (", ".join(x), ", ".join("?" * len(x))), list(x.values()))
+        src, dst = self._logo(b), self._logo(w)
+        if moved.get("logo") and src.is_file() and not dst.exists() and hashlib.sha256(src.read_bytes()).hexdigest() == moved["logo"]:
+            self._move_logo(src, dst)
 
     def neu_pruefen(self, name, typ="person"):
         """Vor dem Anlegen durch die KI: Gab es den Namen schon (gelöscht), oder gibt es eine fast gleich geschriebene Person oder Organisation?"""
