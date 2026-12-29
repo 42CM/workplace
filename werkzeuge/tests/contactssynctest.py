@@ -203,9 +203,10 @@ def whole_way(cloud):
     same("danach keine weiteren Anfragen", len(cloud.log), n)
     do("connect", address=cloud.url)
     cloud.confirmed = True
-    wait(lambda: do("status")["at"] and not do("status")["denied"])
+    key = ("Nextcloud", "%s %s" % (cloud.url, F.USER))
+    wait(lambda: cloud.password and secret_store.get(*key) == cloud.password and do("status")["at"])      # erst mit dem neuen Passwort ist die alte Verbindung sicher beendet
     same("getrennt", (do("disconnect")["revoked"], cloud.password, do("status")["on"], server._cs["cards"], len(rows())), (True, "", False, None, 1))
-    same("Schlüsselspeicher leer", secret_store.get("Nextcloud", "%s %s" % (cloud.url, F.USER)), "")
+    same("Schlüsselspeicher leer", secret_store.get(*key), "")
 
 
 def main():

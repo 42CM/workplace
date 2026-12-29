@@ -4616,8 +4616,29 @@ def _stamm_wartend():
         return set().union(*[_stamm_ids(q["payload"]) for q in _queue if q["kind"] == "stamm"])
 
 
-def _stamm_stand(k):
-    """Alle Einträge, die sich prüfen lassen, mit heutigem Stand: [(typ, {id, name, stand, umfeld, lücken})]."""
+GAP_FIELDS = {"person": ("organisation", "funktion", "email"), "organisation": ("art", "kurz", "ort"), "projekt": ("beteiligte",)}
+
+
+def gaps_open(typ, view):
+    """Leere Felder eines Eintrags auf „Zu ergänzen“. Die Beziehung „Kontakt“ ist nur der Platzhalter und zählt als leer."""
+    return [f for f in GAP_FIELDS[typ] if (view.get(f) == "kontakt" if f == "art" else not (view.get(f) if isinstance(view.get(f), list) else str(view.get(f) or "").strip()))]
+
+
+def gaps_accepted(st, typ, view):
+    """Unverändert oder nach dem Speichern bestätigt: {on, fields} mit den Feldern, die leer bleiben dürfen und noch leer sind, sonst None."""
+    a = (st.get("gaps_accepted") or {}).get(view["id"]) or {}
+    fields = [f for f in gaps_open(typ, view) if f in (a.get("fields") or [])]
+    return {"on": a.get("on") or "", "fields": fields} if fields else None
+
+
+def _stamm_stand(k, accepted=None):
+    """Alle Einträge, die sich prüfen lassen, mit heutigem Stand: [(typ, {id, name, stand, umfeld, lücken})].
+    accepted: bestätigte Einträge. Sie zählen nur dann als lückenhaft, wenn danach ein weiteres Feld leer wurde."""
+    accepted = accepted or {}
+
+    def missing(typ, row, st):
+        ok = (accepted.get(row["id"]) or {}).get("fields")
+        return len([f for f in gaps_open(typ, dict(row, **st)) if f not in ok]) if ok else sum(not str(v or "").strip() for v in st.values())
     on = {o["id"]: o for o in k.rows("organisation")}
     umfeld = {}
     for x in k.db.execute("SELECT b.person_id, p.name, p.kunde_id FROM team_member b JOIN projekt p ON p.id = b.projekt_id WHERE p.geloescht IS NULL AND (b.ends_on IS NULL OR b.ends_on >= date('now', 'localtime'))").fetchall():
@@ -4630,21 +4651,22 @@ def _stamm_stand(k):
             continue
         st = {"organisation": o["name"] if o else "", "funktion": p["funktion"], "email": p["email"]}
         u = list(umfeld.get(p["id"], [])[:3]) + (["Website des Arbeitgebers: " + o["website"]] if o and o["website"] else [])
-        out.append(("person", {"id": p["id"], "name": p["name"], "stand": st, "umfeld": "; ".join(u)[:300], "fehlt": sum(not v for v in st.values())}))
+        out.append(("person", {"id": p["id"], "name": p["name"], "stand": st, "umfeld": "; ".join(u)[:300], "fehlt": missing("person", p, st)}))
     for o in on.values():
         if o["art"] != "intern":
             st = {f: o[f] for f in vorschlag.FELDER["organisation"]}
-            out.append(("organisation", {"id": o["id"], "name": o["name"], "stand": st, "fehlt": sum(not str(v or "").strip() for v in st.values())}))
+            out.append(("organisation", {"id": o["id"], "name": o["name"], "stand": st, "fehlt": missing("organisation", o, st)}))
     return out
 
 
 def stamm_plan(cfg):
     """Zahlen für den Dialog „KI prüft im Internet“: wie viele Einträge haben Lücken, wie viele gibt es, was läuft."""
     vault = Path(cfg["vault_path"])
-    alle = workplace.kern_read(vault, _stamm_stand)
+    st0 = state_get()
+    alle = workplace.kern_read(vault, lambda k: _stamm_stand(k, st0.get("gaps_accepted")))
     warten = _stamm_wartend() | _stamm["lauf"]
     cut = (dt.date.today() - dt.timedelta(days=STAMM_PAUSE)).isoformat()
-    T = state_get().get("stamm_geprueft") or {}
+    T = st0.get("stamm_geprueft") or {}
     frei = [x for _, x in alle if x["id"] not in warten and (T.get(x["id"]) or {}).get("am", "") < cut]
     return {"luecken": sum(1 for x in frei if x["fehlt"]), "alle": len(frei), "gesamt": len(alle), "paket": STAMM_PAKET, "pause": STAMM_PAUSE,
             "wartet": len(warten), "ids": sorted(warten), "laeuft": len(_stamm["lauf"]), "an": bool(cfg["app"].get("stamm_web", True)),
@@ -4665,7 +4687,7 @@ def vs_stamm(cfg, nur=None, modus="auto"):
     st0, heute = state_get(), dt.date.today()
     T = st0.get("stamm_geprueft") or {}
     warten = _stamm_wartend() | _stamm["lauf"]
-    L = [(t, x) for t, x in workplace.kern_read(vault, _stamm_stand) if x["id"] not in warten]
+    L = [(t, x) for t, x in workplace.kern_read(vault, lambda k: _stamm_stand(k, st0.get("gaps_accepted"))) if x["id"] not in warten]
     am = lambda x: (T.get(x["id"]) or {}).get("am", "")
     nur = {str(x) for x in nur or []}
     if nur:
@@ -4875,6 +4897,9 @@ def luecken(cfg):
         if not o.get("kurz"):
             o["kurz_v"] = vorschlag.kurz_vorschlag(o["name"], kz)
     T = st.get("stamm_geprueft") or {}
+    for typ, rows in (("person", P), ("organisation", O), ("projekt", J)):
+        for x in rows:
+            x["accepted"] = gaps_accepted(st, typ, x)
     for x in P + O:
         x["vs"], x["geprueft"] = vs.get(x["id"], []), T.get(x["id"])
         x.pop("notiz", None)
@@ -4883,15 +4908,18 @@ def luecken(cfg):
 
 def luecken_save(cfg, req):
     """Eine oder mehrere Zeilen aus „Zu ergänzen“ in einem Rutsch speichern. rows: [{typ, id, data, vorher, vs, neu}]. Jede Zeile
-    gelingt oder scheitert für sich. neu: Namen unter den Beteiligten eines Projekts, die dabei als Person angelegt werden. Die Vorschläge der Zeile gelten danach als erledigt."""
+    gelingt oder scheitert für sich. neu: Namen unter den Beteiligten eines Projekts, die dabei als Person angelegt werden. Die Vorschläge der Zeile gelten danach als erledigt.
+    accept: true merkt sich, dass die danach noch leeren Felder leer bleiben dürfen (Speichern ohne Änderung), false nimmt das zurück."""
     vault = Path(cfg["vault_path"])
     rows = [x for x in req.get("rows") or [] if isinstance(x, dict) and x.get("typ") in K.TYPES][:500]
     if not workplace.kern_on(vault):
         raise c.Conflict("Keine Datenbank in diesem Arbeitsbereich")
     L = {v["id"]: v for v in state_get().get("vorschlaege") or []}
     ok_, errs, info, fertig, marks, angelegt = [], [], [], [], [], []
+    accept, declined, changed = {}, [], 0
 
     def act(k):
+        nonlocal changed
         for x in rows:
             typ, rid = x["typ"], str(x.get("id") or "")
             data = {f: v for f, v in (x.get("data") or {}).items() if f in {z[0] for z in K.FIELDS[typ]} and f != "id"}
@@ -4904,7 +4932,11 @@ def luecken_save(cfg, req):
                         nicht_ueberholt(k.view(typ, row), x["vorher"], data)
                     neu_ok = {v["daten"].get("wert") for v in vs_ if v["art"] == "angabe" and v["daten"].get("feld") == "organisation"}
                     q = next((v["daten"].get("quelle") for v in vs_ if v["art"] == "angabe"), "")
-                    if typ == "projekt":
+                    if not row or row["geloescht"]:
+                        raise K.KernFehler("Diesen Eintrag gibt es nicht mehr.")
+                    if not data:
+                        dazu, neu_id, msg = [], rid, []
+                    elif typ == "projekt":
                         dazu = personen_anlegen(k, x.get("neu"))
                         k.save(typ, data, rid)
                         neu_id, msg = rid, ["Neu angelegt: " + ", ".join(dazu)] if dazu else []
@@ -4913,8 +4945,14 @@ def luecken_save(cfg, req):
                 info.extend(msg)
                 if typ == "projekt":
                     angelegt.extend(dazu)
-                ok_.append({"id": rid, "neu": neu_id, "name": (k.get(typ, neu_id) or {}).get("name") or name})
-                fertig.extend(v["id"] for v in vs_)
+                now = k.get(typ, neu_id)
+                ok_.append({"id": rid, "neu": neu_id, "name": (now or {}).get("name") or name})
+                changed += bool(data)
+                if isinstance(x.get("accept"), bool):
+                    fields = gaps_open(typ, k.view(typ, now)) if x["accept"] else []
+                    accept[neu_id] = {"on": dt.date.today().isoformat(), "fields": fields} if fields else None
+                    ok_[-1]["accepted"] = accept[neu_id]
+                (fertig if data else declined).extend(v["id"] for v in vs_)
                 von_ki = [v["daten"] for v in vs_ if v["art"] == "angabe" and str(data.get(v["daten"]["feld"]) or "") == v["daten"]["wert"]]
                 for d in von_ki:
                     marks.append((("person:" if typ == "person" else "org:") + entry_key(vault, ok_[-1]["name"], typ), [d["feld"]], d["quelle"]))
@@ -4927,14 +4965,21 @@ def luecken_save(cfg, req):
         for v in st.get("vorschlaege") or []:
             if v["id"] in fertig and v["status"] == "offen":
                 v.update(status="angenommen", done=dt.datetime.now().isoformat(timespec="minutes"))
+            elif v["id"] in declined and v["status"] == "offen":      # gespeichert mit den alten Angaben: der Vorschlag ist abgelehnt
+                v.update(status="abgelehnt", done=dt.datetime.now().isoformat(timespec="minutes"))
         for m in marks:
             _web_mark(st, *m)
-    if fertig or marks:
+        for i, a in accept.items():
+            if a:
+                st.setdefault("gaps_accepted", {})[i] = a
+            elif i in (st.get("gaps_accepted") or {}):
+                del st["gaps_accepted"][i]
+    if fertig or marks or declined or accept:
         state_update(tun)
-    if ok_:
+    if changed:
         db_tidy(vault)
         _an_stale()
-        log_protocol("Workplace: %d %s ergänzt" % (len(ok_), "Eintrag" if len(ok_) == 1 else "Einträge"))
+        log_protocol("Workplace: %d %s ergänzt" % (changed, "Eintrag" if changed == 1 else "Einträge"))
         ui_refresh_soon()
     for n in angelegt:
         stamm_bald(cfg, n)

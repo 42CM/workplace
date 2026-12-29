@@ -1,7 +1,7 @@
 {
  "about": "Datenkatalog von work/place: jede Angabe mit Bedeutung und einzigem Ort. Geprüft von werkzeuge/catalog_check.py. Änderungen nur mit Freigabe des Inhabers.",
  "baseline": {"version": "2.6.0", "fields": 498},
- "approval": {"date": "2026-12-29", "what": "Neue Einstellung ui_zoom: Größe der Oberfläche in Prozent, eine Zahl in config.json (Fassung 2.23.0)", "fingerprint": "fb0b37e84398db7c"},
+ "approval": {"date": "2026-12-29", "what": "Eintrag gaps_accepted in state.json für „Passt so“ auf „Zu ergänzen“ (2.25.0)", "fingerprint": "5bfacceb37173abc"},
  "tables": {
   "absence": {
    "name": "Abwesenheit",
@@ -799,6 +799,7 @@
    "dnd_until": {"meaning": "Zustand der App auf diesem Rechner", "plan": "keep"},
    "focus_off": {"meaning": "von Hand abgehakte Vorbereitungen", "plan": "keep"},
    "force_days": {"meaning": "Tage mit festem Fokus", "plan": "keep"},
+   "gaps_accepted": {"meaning": "Einträge auf „Zu ergänzen“, die mit „Passt so“ oder nach dem Speichern bestätigt sind: Tag und Namen der Felder, die leer bleiben dürfen, keine Werte", "plan": "keep"},
    "hint": {"meaning": "Zustand der App auf diesem Rechner", "plan": "keep"},
    "hint_hist": {"meaning": "Zustand der App auf diesem Rechner", "plan": "keep"},
    "hint_later": {"meaning": "Zustand der App auf diesem Rechner", "plan": "keep"},
