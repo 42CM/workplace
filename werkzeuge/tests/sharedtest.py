@@ -1,4 +1,5 @@
-"""Gleiche Aufgabe, gleiches Bauteil: Fenster, Meldungen, Einsprechen und Löschen gibt es in der Oberfläche nur einmal (web/shared.js, web/shared.css).
+"""Gleiche Aufgabe, gleiches Bauteil: Fenster, Meldungen, Einsprechen und Löschen gibt es in der Oberfläche nur einmal (web/shared.js, web/shared.css),
+ebenso das Eingabefenster je Person, Aufgabe, Termin, Organisation und Projekt (web/entry-windows.js) und die Personenauswahl (web/people-picker.js).
 
 Aufruf: python werkzeuge/tests/sharedtest.py
 
@@ -17,9 +18,14 @@ SEPARATE = {        # gleiche Funktionen und Worte, bewusst mit eigenem Aufbau
     "zeitreise.js": "Zeitreise: Vollbild mit eigener Anordnung",
     "spiel.js": "Spiel: Vollbild mit eigener Anordnung",
 }
-PARTS = ("dlg", "dlgEsc", "dlgClose", "dlgCloseNow", "dlgLock", "dlgSave", "toast", "undoToast", "fail", "micBtn", "micUI", "voiceStart", "voiceStop", "voiceCancel")
+PARTS = ("dlg", "dlgEsc", "dlgClose", "dlgCloseNow", "dlgLock", "dlgSave", "toast", "undoToast", "fail", "micBtn", "micUI", "voiceStart", "voiceStop", "voiceCancel", "undoable", "sameNames", "sameAsk")
+ENTRY_PARTS = {"entry-windows.js": ("entryWin", "personWin", "entrySave", "personSave"), "people-picker.js": ("pwHTML", "sugLoad", "sugZeige", "klNorm")}
 QUESTIONS = {       # Löschen mit Rückfrage: nur, wo es kein Zurück gibt oder ein ganzes Projekt betroffen ist
     "wpTrashProj": "ganzes Projekt", "ktForget": "endgültig, Daten einer Person", "bkClean": "endgültig, alte Sicherungen", "calDrop": "der Link steht nirgends sonst",
+}
+
+SAVES_ELSEWHERE = {       # ein einzelnes Feld auf der Seite selbst oder eine neue Organisation direkt aus der Auswahl
+    "notiz_alt: z.alt": "die Notiz auf der Kontaktkarte, ein Feld der Seite", "{name: q, create: true": "neue Organisation aus der Vorschlagsliste",
 }
 
 
@@ -36,6 +42,27 @@ class Shared(unittest.TestCase):
             self.assertEqual(len(defined(part, PAGES["shared.js"])), 1, part + " fehlt in shared.js oder steht dort doppelt")
             for name, text in self.pages().items():
                 self.assertFalse(defined(part, text), "%s hat ein eigenes %s. Es steht in web/shared.js." % (name, part))
+
+    def test_one_entry_window(self):
+        """Person, Aufgabe, Termin, Organisation und Projekt: Anlegen und Ändern geht überall durch dasselbe Fenster."""
+        for home, parts in ENTRY_PARTS.items():
+            for part in parts:
+                self.assertEqual(len(defined(part, PAGES[home])), 1, part + " fehlt in %s oder steht dort doppelt" % home)
+                for name, text in self.pages().items():
+                    self.assertFalse(name != home and defined(part, text), "%s hat ein eigenes %s. Es steht in web/%s." % (name, part, home))
+        title = r"<h3>(?:\$\{[^}]*\? *[\"`])?(?:Neue[sr]? )?(?:Person|Aufgabe|Termin|Organisation|Kunde|Projekt)(?: (?:anlegen|ändern|hinzufügen|bearbeiten|neu anlegen\?|für [^<]*))?(?:<|[\"`])"
+        ways = r"""op: "(?:project_new|kunde_new|person_edit|task_edit)"|/api/v3/(?:person|org)/save|op: "save", typ"""
+        for name, text in self.pages().items():
+            if name != "entry-windows.js":
+                self.assertNotRegex(text, title, name + ": Dieses Fenster gibt es schon in web/entry-windows.js (entryWin, personWin)")
+                for m in re.finditer(ways, text):
+                    line = text[text.rfind("\n", 0, m.start()) + 1:text.find("\n", m.end())]
+                    self.assertTrue(any(w in line for w in SAVES_ELSEWHERE), "%s speichert an web/entry-windows.js vorbei: %s" % (name, line[:120]))
+
+    def test_every_way_asks_for_similar_names(self):
+        """Beide Funktionen, die mit dem Server sprechen, stellen die Frage nach fast gleichen Namen."""
+        for name in ("cockpit.html", "project-window.js"):
+            self.assertEqual(len(re.findall(r"j\.similar\) return (?:await )?sameNames\(", PAGES[name])), 1, name)
 
     def test_every_page_uses_the_frame(self):
         for page in ("cockpit.html", "project-window.html", "project-picture.html"):

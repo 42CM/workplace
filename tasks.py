@@ -133,6 +133,13 @@ def _check(k, data, old):
             raise k.Error("Unbekannter Stand: %s" % v)
         elif f == "priority" and v not in ("", "low", "medium", "high"):
             raise k.Error("Unbekannte Priorität.")
+        elif f == "strand_id" and v:
+            was = old or {}
+            home = data.get("projekt_id") or was.get("projekt_id")
+            if not k.db.execute("SELECT 1 FROM strand WHERE id = ? AND projekt_id = ? AND deleted IS NULL", (v, home)).fetchone():
+                raise k.Error("Diesen Strang gibt es in dem Projekt nicht. Bitte neu laden.")
+            if was.get("package_id") and home == was["projekt_id"]:
+                raise k.Error("Die Aufgabe steht in einem Arbeitspaket und gehört zu dessen Strang.")
         elif f == "projekt_id":
             v = v or None
             if v and not k.name_of("projekt", v):
@@ -179,7 +186,9 @@ def _write(k, nr, cols, folk=None):
 def from_names(k, data):
     """What people type, with names for the project and the people, as save() needs it. Used by the form and the command line."""
     s = lambda f: re.sub(r"\s+", " ", str(data.get(f) or "")).strip()
-    out = {f: s(f) for f in ("text", "frist", "geplant", "status") if f in data}
+    out = {f: s(f) for f in ("text", "frist", "geplant", "status", "priority") if f in data}
+    if "strand" in data:
+        out["strand_id"] = s("strand") or None
     if "projekt" in data:
         p = k.find(s("projekt"), "projekt")[1] if s("projekt") else None
         if s("projekt") and not p:

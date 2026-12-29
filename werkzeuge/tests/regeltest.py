@@ -32,6 +32,7 @@ import controlling  # noqa: E402
 import daten  # noqa: E402
 import einrichtung  # noqa: E402
 import einsortieren as es  # noqa: E402
+import entries  # noqa: E402
 import github_update as gu  # noqa: E402
 import hinweis  # noqa: E402
 import kern as K  # noqa: E402
@@ -3239,6 +3240,43 @@ class FilesOnce(Basis):
             self.assertEqual(q("SELECT title FROM post"), [("Eine Idee",)])
             self.assertEqual((q("SELECT path FROM document d JOIN aufgabe a ON a.document_id = d.id"), server.tasks_note.differences(k, [], self.v)), ([("Tage/Runde.md",)], []))      # die Zusage kennt ihre Notiz, hatte dort aber nie eine Zeile
             self.assertIn("Zeile ohne Namen", q("SELECT v FROM meta WHERE k = 'files_taken_over'")[0][0])
+
+
+class SimilarNames(Basis):
+    """Every way to a new person asks first when somebody is nearly called the same (entries.py)."""
+    WAYS = [("/api/v3/person/save", {"create": True, "name": "Anna Webr"}), ("/api/v2/wp/act", {"op": "person_add", "name": "Anna Webr"}),
+            ("/api/v3/kern/do", {"op": "save", "typ": "person", "data": {"name": "Anna Webr"}}), ("/api/v3/kern/do", {"op": "save", "typ": "termin", "data": {"titel": "Runde"}, "neu": ["Anna Webr"]}),
+            ("/api/v3/luecken/save", {"rows": [{"typ": "projekt", "data": {}, "neu": ["Anna Webr"]}]})]
+
+    def setUp(self):
+        super().setUp()
+        self.k = K.Kern(self.v, create=True)
+        self.k.save("organisation", {"name": "Stadt Musterstadt", "art": "kunde"})
+        self.k.save("person", {"name": "Anna Weber", "email": "anna@example.org"})
+
+    def test_every_way_asks(self):
+        for path, req in self.WAYS:
+            with self.assertRaises(entries.SimilarNames) as asked:
+                entries.check_names(self.k, path, req)
+            self.assertEqual(asked.exception.names, [{"name": "Anna Webr", "like": ["Anna Weber"]}], path)
+            entries.check_names(self.k, path, dict(req, names_ok=["Anna Webr"]))
+
+    def test_no_question_for_known_and_different_names(self):
+        for name in ("Anna Weber", "anna weber", "Jonas Musterfeld"):
+            entries.check_names(self.k, "/api/v3/person/save", {"create": True, "name": name})
+        entries.check_names(self.k, "/api/v3/person/save", {"name": "Anna Webr"})               # a change, nobody new
+
+    def test_known_person_gets_only_what_is_missing(self):
+        self.k.save("projekt", {"name": "Datenplattform", "kunde": "Stadt Musterstadt", "phase": "Beauftragt"})
+        r = entries.save_person(self.k, {"name": "Anna Weber", "email": "neu@example.org", "telefon": "0", "organisation": "Musterbüro", "funktion": "Moderation", "project": "Datenplattform", "side": "partner", "role": "Leitung"})
+        now = self.k.view("person", self.k.get("person", r["id"]))
+        self.assertEqual((r["created"], r["kept"], now["email"], now["telefon"], now["organisation"], now["funktion"]), (False, ["E-Mail"], "anna@example.org", "0", "Musterbüro", "Moderation"))
+        self.assertEqual([tuple(x) for x in self.k.db.execute("SELECT side, role FROM team_member WHERE person_id = ?", (r["id"],))], [("partner", "Leitung")])
+
+    def test_all_or_nothing(self):
+        with self.assertRaises(Exception):
+            entries.save_person(self.k, {"name": "Jonas Musterfeld", "project": "Gibt es nicht"})
+        self.assertIsNone(self.k.find("Jonas Musterfeld", "person")[1])
 
 
 class TaskMatch(Basis):

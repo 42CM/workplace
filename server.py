@@ -35,6 +35,7 @@ import note_steps
 import beispiel
 import einrichtung
 import einsortieren
+import entries
 import analyse
 import quellen
 import quellenvorschlag
@@ -2865,7 +2866,7 @@ def plan_act(cfg, req):
     if s("id").startswith(contracts.START_ID):          # a start value for a rate, shown before there is a contract
         def first_rate(k):
             if op == "save":                            # an input that is refused leaves no empty contract behind
-                project_plan._check(k, project_plan.project_id(k, name), "rate", {f: x for f, x in data.items() if x != contracts.BLANK and x not in (req.get("new_people") or [])})
+                project_plan._check(k, project_plan.project_id(k, name), "rate", {f: x for f, x in data.items() if x != contracts.BLANK})
             L = project_plan._rows(k, "SELECT id FROM rate WHERE contract_id = ? AND deleted IS NULL ORDER BY created, rowid", main_contract(k, name))
             i = int(s("id")[len(contracts.START_ID):] or 0)
             return L[i]["id"] if i < len(L) else ""
@@ -2873,7 +2874,7 @@ def plan_act(cfg, req):
         s = lambda key: str(req.get(key) or "")
     if contracts.BLANK in (s("contract"), data.get("contract_id"), data.get("parent_id")) or s("id") == contracts.BLANK:      # first value for a project without a contract
         if op == "save" and s("table") in project_plan.TABLES:           # an input that is refused leaves no empty contract behind
-            workplace.kern_read(vault, lambda k: project_plan._check(k, project_plan.project_id(k, name), s("table"), {f: x for f, x in data.items() if x != contracts.BLANK and x not in (req.get("new_people") or [])}))
+            workplace.kern_read(vault, lambda k: project_plan._check(k, project_plan.project_id(k, name), s("table"), {f: x for f, x in data.items() if x != contracts.BLANK}))
         first = workplace.kern_read(vault, lambda k: main_contract(k, name))
         req, data = dict(req, **{f: first for f in ("id", "contract") if req.get(f) == contracts.BLANK}), {f: first if f in ("contract_id", "parent_id") and x == contracts.BLANK else x for f, x in data.items()}
         s = lambda key: str(req.get(key) or "")
@@ -2938,9 +2939,6 @@ def plan_act(cfg, req):
     elif op == "state":
         workplace.kern_read(vault, lambda k: project_plan.set_state(k, project_plan.project_id(k, name), s("text")))
         notes = True
-    elif op == "person_new":                    # neue Person direkt ins Team, mit der Dublettenprüfung der Kontakte
-        new = team_person(vault, name, data, bool(req.get("anyway")))
-        notes = isinstance(new, str)
     elif op == "folder":                        # Ordner mit den Unterlagen zum Auftrag
         new = contract_folder(vault, name, s("id"), s("path"))
         notes = True
@@ -2986,7 +2984,6 @@ def plan_act(cfg, req):
                     for f, old in req["before"].items():
                         if f in row and f in data and plan_value(row[f]) not in (plan_value(old), plan_value(data[f])):
                             raise c.Conflict("„%s“ wurde inzwischen an anderer Stelle geändert. Der neue Stand ist jetzt geladen." % project_plan.FIELD_LABELS.get(f, f))
-                personen_anlegen(k, req.get("new_people"))
                 return project_plan.save(k, name, s("table"), data, s("id") or None)
             if op == "remove":
                 return project_plan.remove(k, name, s("table"), s("id"))
@@ -3018,25 +3015,6 @@ def plan_act(cfg, req):
         ui_refresh_soon()
     v = plan_view(cfg, vault, name, req.get("look"))
     return dict(v, new=new, step=bool(v["last"]) and v["last"]["nr"] != was)          # step: „Rückgängig“ gehört zu genau dieser Eingabe
-
-
-def team_person(vault, name, data, anyway):
-    """Eine neue Person anlegen und ins Team nehmen. Gibt es jemanden mit fast gleichem Namen, kommt die Frage zurück, wer gemeint ist."""
-    v = {f: str(data.get(f) or "").strip() for f in ("name", "organisation", "funktion", "email", "side", "role")}
-
-    def run(k):
-        _, r = k.find(v["name"], "person")
-        if not r and not anyway:
-            near = [p["name"] for p in k.rows("person") if K.namen_aehnlich(v["name"], p["name"], leer=True)]
-            if near:
-                return {"similar": near[:4], "name": v["name"]}
-        with k.lock, k._tx():
-            if not r:
-                if v["organisation"] and not k.find(v["organisation"], "organisation")[1]:
-                    k.save("organisation", {"name": v["organisation"], "art": {"client": "kunde", "partner": "partner", "own": "intern"}.get(v["side"], "kontakt")})
-                k.save("person", {f: v[f] for f in ("name", "organisation", "funktion", "email") if v[f]})
-            return project_plan.save(k, name, "team_member", {"person_id": v["name"], **{f: v[f] for f in ("side", "role") if v[f]}})
-    return workplace.kern_read(vault, run)
 
 
 def main_contract(k, name):
@@ -7274,6 +7252,24 @@ def kern_rows(cfg, typ, deleted=False):
     return out
 
 
+def entry_window(cfg, vault, req):
+    """What the window for one record shows (web/entry-windows.js): the record itself, its fields and what there is to choose from.
+    Tasks come by number or by the line of a note, everything else by id, number or name. No answer has a record that is gone."""
+    typ, key = str(req.get("typ") or ""), str(req.get("id") or "")
+    if typ != "aufgabe" and typ not in K.TYPES:
+        raise c.Conflict("Unbekannter Typ")
+    if not workplace.kern_on(vault):            # a folder without database knows projects and clients from its notes
+        L = wp_list(cfg)
+        return {"plain": True, "row": None, "fields": [], "labels": K.LABELS, "art_labels": K.ART_LABELS, "names": {"projekt": [p["name"] for p in L["projects"]], "organisation": L["kunden"]}}
+    if typ == "aufgabe" and not key and req.get("raw"):
+        key = tasks_note.tid_of(req)
+    row = next((r for r in kern_rows(cfg, typ, typ == "aufgabe") if key in (r["id"], r.get("nr"), r.get("name")) and not r.get("geloescht")), None) if key else None      # a finished task opens too
+    if key and not row:
+        raise c.Conflict("Diesen Eintrag gibt es nicht mehr. Bitte neu laden.")
+    out = workplace.kern_read(vault, lambda k: entries.window(k, typ, row))
+    return dict(out, spalten=[{"id": x["id"], "name": x["name"]} for x in kanban_get()["cols"]]) if typ == "aufgabe" else out
+
+
 def task_form(cfg, tid, data, new_people=()):
     """Maske unter Einstellungen › Datenbank: eine Aufgabe anlegen oder ändern. Personen stehen je Rolle als Namen.
     new_people: Namen aus der Personenauswahl, die es noch nicht gibt. Sie entstehen mit der Aufgabe, ganz oder gar nicht."""
@@ -7395,6 +7391,15 @@ def kern_do(cfg, req):
     if op == "restore":
         return workplace.kern_write(vault, cfg, lambda k: k.restore(typ, str(req.get("id"))) or {"ok": True})
     if op == "undo":
+        if isinstance(req.get("nr"), list):         # one click changed several records, the latest goes back first
+            nrs = sorted((int(n) for n in req["nr"]), reverse=True)
+
+            def back(k):
+                with K._lock, k._tx():
+                    for n in nrs:
+                        k.undo(n)
+                return {"ok": True}
+            return workplace.kern_write(vault, cfg, back)
         try:
             nr = int(req.get("nr"))
         except (TypeError, ValueError):
@@ -8507,7 +8512,8 @@ def talk_do(cfg, op, req):
     elif op == "edit":
         workplace.kern_read(vault, lambda k: conversation.edit(k, tid, str(req.get("sid") or ""), req.get("data") if isinstance(req.get("data"), dict) else {}))
     elif op == "accept":
-        return talk_accept(cfg, vault, tid, rel, [str(x) for x in req.get("ids") or []], bool(req.get("create")))
+        ids = [str(x) for x in req.get("ids") or []]
+        return talk_people(cfg, vault, {tid: ids}, req) or talk_accept(cfg, vault, tid, rel, ids)
     elif op == "ics":
         return talk_ics(vault, tid, str(req.get("sid") or ""))
     else:
@@ -8647,13 +8653,33 @@ def note_made(vault, rel, what):
     conversation.change_note(vault, daily_today()["path"], put)
 
 
-def talk_accept(cfg, vault, tid, rel, ids, create):
-    """Vorschläge übernehmen. Unbekannte Personen legt work/place erst an, wenn der Nutzer das bestätigt."""
+def talk_people(cfg, vault, groups, req):
+    """Before suggestions are accepted: names the user recognised as somebody known (same_as) are corrected in the suggestions. A new name close to a known one
+    is asked about first, then all new names together. groups: {talk or dictation: [ids]}. Returns the question, or None."""
+    same = {str(a): str(b) for a, b in req["same_as"].items()} if isinstance(req.get("same_as"), dict) else {}
+    sure = req.get("names_ok") if isinstance(req.get("names_ok"), list) else []
+
+    def look(k):
+        for tid, ids in groups.items():
+            for r in conversation.rows(k, tid, "open") if same else []:
+                x = r["data"]
+                new = {f: [same.get(n, n) for n in v] if isinstance(v, list) else same.get(v, v) for f, v in x.items() if f in ("people", "person") and v}
+                if r["id"] in ids and any(x[f] != v for f, v in new.items()):
+                    conversation.edit(k, tid, r["id"], new)
+        new = list(dict.fromkeys(n for tid, ids in groups.items() for n in conversation.unknown_people(k, tid, ids, talk_me(cfg))))
+        found = entries.similar(k, new, sure)
+        if found:
+            raise entries.SimilarNames(found)
+        return new
+    new = workplace.kern_read(vault, look)
+    return {"ask": "people", "names": new, "names_ok": sure} if [n for n in new if n not in sure] and not req.get("create") else None
+
+
+def talk_accept(cfg, vault, tid, rel, ids):
+    """Vorschläge übernehmen. Neue Personen darin entstehen mit, talk_people hat vorher danach gefragt."""
     me, done, failed, lines = talk_me(cfg), [], [], []
     with _talk_accept:
         new = workplace.kern_read(vault, lambda k: conversation.unknown_people(k, tid, ids, me))
-        if new and not create:
-            return {"ask": "people", "names": new}
         kinds = workplace.kern_read(vault, lambda k: {r["id"]: r for r in conversation.rows(k, tid, "open")})
         need_day = any(i in kinds and kinds[i]["kind"] == "task" and not kinds[i]["data"].get("project") for i in ids)
         daily = daily_today()["path"] if need_day else ""
@@ -8836,14 +8862,13 @@ def dictation_do(cfg, op, req):
         elif op == "ics":
             return talk_ics(vault, first, ids[0])
         elif op == "accept":
-            me = talk_me(cfg)
-            new = list(dict.fromkeys(n for tid, L in G.items() for n in workplace.kern_read(vault, lambda k: conversation.unknown_people(k, tid, L, me))))
-            if new and not req.get("create"):
-                return {"ask": "people", "names": new}
+            question = talk_people(cfg, vault, G, req)
+            if question:
+                return question
             out = {"done": [], "failed": [], "people": []}
             for tid, L in G.items():
                 rel = next((x["path"] for x in workplace.kern_read(vault, lambda k: conversation.rows(k, tid)) if x["path"]), "")
-                for f, x in talk_accept(cfg, vault, tid, rel, L, True).items():
+                for f, x in talk_accept(cfg, vault, tid, rel, L).items():
                     out[f] += x
             return out
         else:
@@ -10052,7 +10077,7 @@ class Handler(c.Handler):
                 page = lang_page("project-window.html" if path == "/project" else "project-picture.html").decode("utf-8").replace("<html ", '<html data-theme="%s"%s ' % (
                     re.sub(r"[^a-z]", "", str(A_.get("theme") or "klassisch")), " data-dark" if A_.get("theme_dark") else ""), 1)
                 return self.send(200, page.encode("utf-8"), "text/html; charset=utf-8")
-            if path in ("/shared.js", "/shared.css", "/project-window.js", "/project-window.css", "/project-board.js", "/project-desk.js", "/project-actions.js", "/templates.js", "/folders.js", "/document-order.js", "/files-page.js", "/files-page.css", "/meeting-prep.js", "/project-desk.css", "/contracts.js", "/reporting.js", "/billing.js", "/project-picture.js", "/project-picture.css"):
+            if path in ("/shared.js", "/shared.css", "/people-picker.js", "/entry-windows.js", "/project-window.js", "/project-window.css", "/project-board.js", "/project-desk.js", "/project-actions.js", "/templates.js", "/folders.js", "/document-order.js", "/files-page.js", "/files-page.css", "/meeting-prep.js", "/project-desk.css", "/contracts.js", "/reporting.js", "/billing.js", "/project-picture.js", "/project-picture.css"):
                 return self.send(200, (c.WEB_DIR / path[1:]).read_bytes(), ("text/css" if path.endswith("css") else "application/javascript") + "; charset=utf-8")
             if path == "/contract-name.js":
                 return self.send(200, ("window.CONTRACT_NAME = %s; window.STATES = %s; window.PAUSED = %s;" % tuple(json.dumps(x, ensure_ascii=False) for x in (contracts.PAGE_NAMES_EN if ui_lang() == "en" else contracts.PAGE_NAMES, project_status.STATES, project_status.PAUSED))).encode("utf-8"), "application/javascript; charset=utf-8")
@@ -10212,6 +10237,8 @@ class Handler(c.Handler):
             cfg = load_cfg()
             vault = Path(cfg["vault_path"])
             today = dt.date.today()
+            if entries.new_names(path, req) and workplace.kern_on(vault):       # nobody is created twice, whatever button it came from
+                workplace.kern_read(vault, lambda k: entries.check_names(k, path, req))
             ok = lambda extra=None: self.send(200, json.dumps(dict({"ok": True}, **(extra or {})), ensure_ascii=False))
             if path == "/api/v2/talk/view":
                 return ok(talk_view(cfg, req))
@@ -10449,7 +10476,7 @@ class Handler(c.Handler):
             if path == "/api/v3/org/save":
                 if not c.WORKPLACE:
                     raise c.Conflict("Organisationen gibt es nur im work/place-Ordner")
-                f = {k: req[k] for k in ("art", "kurz", "region", "ort", "adresse", "website", "telefon", "email", "notiz", "notiz_alt", "alias", "neuer_name", "vorher") if k in req}
+                f = {k: req[k] for k in ("art", "kurz", "region", "ort", "adresse", "website", "telefon", "email", "notiz", "notiz_alt", "alias", "kundenstatus", "wiedervorlage", "neuer_name", "vorher") if k in req}
                 r = workplace.wp_org_save(vault, cfg, str(req.get("name") or ""), f, bool(req.get("create")))
                 if req.get("create"):
                     stamm_bald(cfg, str(req.get("name") or ""))
@@ -10460,12 +10487,19 @@ class Handler(c.Handler):
             if path == "/api/v3/person/save":
                 if not c.WORKPLACE:
                     raise c.Conflict("Kontaktkarten gibt es nur im work/place-Ordner")
-                f = {k: req[k] for k in ("funktion", "organisation", "weitere", "alias", "email", "telefon", "status", "notiz", "notiz_alt", "neuer_name", "vorher") if k in req}
-                r = workplace.wp_person_save(vault, cfg, str(req.get("name") or ""), f, bool(req.get("create")))
-                if req.get("create"):
+                f = {k: req[k] for k in ("funktion", "organisation", "weitere", "alias", "email", "telefon", "status", "notiz", "notiz_alt", "neuer_name", "vorher", "project", "side", "role") if k in req}
+                if req.get("create") and workplace.kern_on(vault):
+                    r = workplace.kern_write(vault, cfg, lambda k: entries.save_person(k, dict(f, name=req.get("name"))))
+                else:
+                    r = workplace.wp_person_save(vault, cfg, str(req.get("name") or ""), f, bool(req.get("create")))
+                    if req.get("create") and f.get("project"):
+                        workplace.person_add(vault, cfg, "", str(req.get("name") or ""), "", str(f["project"]))
+                if req.get("create") and r.get("created", True):
                     stamm_bald(cfg, str(req.get("name") or ""))
                 ui_refresh_soon()
                 return ok(r)
+            if path == "/api/v3/entry":
+                return ok(entry_window(cfg, vault, req))
             if path == "/api/v3/pruefung":
                 return ok(pruefung(cfg))
             if path == "/api/v3/link":
@@ -10938,6 +10972,8 @@ class Handler(c.Handler):
                 else:
                     HOOKS[act](req.get("arg"))
                 return ok()
+        except entries.SimilarNames as sn:
+            return self.send(409, json.dumps({"error": str(sn), "similar": sn.names}, ensure_ascii=False))
         except (c.Conflict, K.KernFehler) as cf:
             return self.send(409, json.dumps({"error": str(cf)}, ensure_ascii=False))
         except sqlite3.OperationalError as ex:

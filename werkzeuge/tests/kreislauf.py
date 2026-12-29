@@ -926,7 +926,8 @@ def _():
         return False
     ist("vorher kein Plan", plan("view")["exists"], False)
     m = plan("save", table="milestone", data={"name": "Bericht Probe", "due_on": tag(30)})["new"]
-    a = plan("save", table="work_package", data={"name": "Paket Probe", "milestone_id": m, "responsible_id": "Paula Probe", "planned_days": "2,5"}, new_people=["Paula Probe"])["new"]
+    post("/api/v3/person/save", create=True, name="Paula Probe")
+    a = plan("save", table="work_package", data={"name": "Paket Probe", "milestone_id": m, "responsible_id": "Paula Probe", "planned_days": "2,5"})["new"]
     ist("neue Person im Verzeichnis", bool(zeile("person", "Paula Probe")), True)
     ist("und am Projekt", "Paula Probe" in zeile("projekt", p)["beteiligte"], True)
     ist("Datei nennt Paket und Person", steht("Paket Probe", "[[Paula Probe]]", "2,5"), True)

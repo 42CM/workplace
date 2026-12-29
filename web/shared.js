@@ -17,7 +17,7 @@ const outerPage = () => { try { return document.documentElement.classList.contai
 function toast(msg, kind){ const up = outerPage(); if(up) return up.toast(msg, kind); const box = $("#toast"); let t = kind === "live" && box.querySelector(".live");
  if(t){ t.textContent = msg; clearTimeout(t.tm) } else { t = document.createElement("div"); if(kind) t.className = kind; t.textContent = msg; [...box.children].forEach(e => { if(e.textContent === t.textContent && !e.querySelector("button")) e.remove() }); box.appendChild(t) }
  t.tm = setTimeout(() => t.remove(), kind === "err" ? 8000 : kind === "live" ? 2000 : 4500) }
-const fail = e => toast(e.message || String(e), "err");
+const fail = e => e.quiet ? undefined : toast(e.message || String(e), "err");
 /* Meldung mit „Rückgängig“. fn liefert false, wenn es selbst schon gemeldet hat. Mit key löst eine neue Meldung die vorige ab. */
 function undoToast(msg, fn, tip, key){ const up = outerPage(); if(up) return up.undoToast(msg, fn, tip, key); const box = $("#toast"), el = document.createElement("div"); if(key){ box.querySelectorAll("[data-key]").forEach(e => e.dataset.key === key && e.remove()); el.dataset.key = key }
  el.innerHTML = `${esc(msg)} <button class="undo"${tip ? ` title="${esc(tip)}"` : ""}>Rückgängig</button>`; box.appendChild(el); setTimeout(() => el.remove(), 9000);
@@ -52,7 +52,7 @@ function dlgEsc(){ if(FRAME.ask()) return; const w = VOICE.who;
  if(w && w.inside() && !VOICE.drop && (VOICE.st === 1 || !w.keep)) return dlgAsk(VOICE.st === 1 ? "Die Aufnahme läuft noch." : "Dein Text wird gerade geschrieben.", `${VOICE.st === 1 ? '<button class="bigbtn" data-act="recStop">Fertig</button> ' : ""}<button class="hbtn" data-act="nvAskKeep">${VOICE.st === 1 ? "Weiter sprechen" : "Warten"}</button> <button class="hbtn" data-act="dlgWeg">Verwerfen</button>`);
  if(FRAME.typed && dlgFilled()) return dlgAsk("Dein Text ist noch nicht gespeichert.", `<button class="bigbtn" data-act="nvAskKeep">Weiter schreiben</button> <button class="hbtn" data-act="dlgWeg">Verwerfen</button>`);
  dlgCloseNow() }
-function dlgCloseNow(){ const then = FRAME.then; FRAME.then = null; dlgLock(0); $("#ovl").classList.remove("on"); $("#dlg").classList.remove("nvw", "wide"); FRAME.typed = false; voiceLeave(); FRAME.closed(); if(then) then() }
+function dlgCloseNow(){ if(SAME.stop) SAME.stop(); const then = FRAME.then; FRAME.then = null; dlgLock(0); $("#ovl").classList.remove("on"); $("#dlg").classList.remove("nvw", "wide"); FRAME.typed = false; voiceLeave(); FRAME.closed(); if(then) then() }
 const dlgClose = () => { if(!FRAME.ask()) dlgCloseNow() };
 /* Während des Speicherns nimmt der Dialog nichts an, sonst ginge Nachgetipptes verloren */
 function dlgLock(on){ $("#dlg").inert = !!on; $("#dlg").classList.toggle("wartet", !!on) }
@@ -111,3 +111,23 @@ const FRAME_ACT = {
  dlgClose: () => dlgClose(), dlgWeg: () => dlgCloseNow(), nvAskKeep: () => { const d = $("#nvask"); if(d) d.remove() },
  recStop: () => { FRAME_ACT.nvAskKeep(); return voiceStop() }, recCancel: () => { voiceCancel(); dlgClose() }, micDiscard: () => { if(MIC.st === 1){ voiceCancel(); toast("Aufnahme verworfen.") } },
  micInto: id => { if(MIC.id === id && MIC.st === 1) return FRAME_ACT.recStop(); if(MIC.id === id && MIC.st === 2 && !VOICE.drop) return; if(VOICE.st) return voiceStart(); MIC.id = id; MIC.after = null; return voiceStart({id, show: micUI, done: t => micPut(id, t), inside: micInside}) }};
+
+/* Meldung nach dem Löschen und Ändern, immer mit „Rückgängig“. r ist die Antwort des Servers und sagt, wie es zurückgeht:
+   undo = Einträge im Protokoll der Aufgaben (Liste) oder der Datenbank (Nummer), log = mehrere Einträge im Protokoll der Datenbank, kern = Datensatz im Papierkorb, trash = Ordner im Papierkorb */
+function undoable(r, msg, after){ r = r || {}; const back = r.undo && r.undo.length ? () => API("/api/todo/undo", {undo: r.undo}) : typeof r.undo === "number" ? () => API("/api/v3/kern/do", {op: "undo", nr: r.undo})
+  : r.log && r.log.length ? () => API("/api/v3/kern/do", {op: "undo", nr: r.log})
+  : r.kern ? () => API("/api/v3/kern/do", {op: "restore", typ: r.typ, id: r.id}) : r.trash ? () => API("/api/v2/undo", {id: r.trash}) : null;
+ if(!back) return toast(msg); undoToast(msg, async () => { await back(); if(after) await after() }) }
+
+/* ---------- Fast gleiche Namen ---------- */
+/* Der Server lehnt eine neue Person ab, wenn jemand fast genauso heißt (entries.py). Die Frage steht im offenen Fenster, sonst in einem eigenen. Jede Seite
+   ruft das in ihrer Funktion API auf, deshalb gilt es für jeden Weg, auf dem eine Person entsteht. again schickt die Anfrage mit der Antwort noch einmal. */
+const SAME = {stop: null};
+async function sameNames(L, body, again){ for(const x of L){ const who = await sameAsk(x); if(!who) throw Object.assign(new Error("Nichts gespeichert."), {quiet: true}); if(who === x.name) body = {...body, names_ok: [...(body.names_ok || []), x.name]}; else body = {...renamed(body, x.name, who), names_ok: body.names_ok, same_as: {...body.same_as, [x.name]: who}} } return again(body) }
+/* The person asked for somebody known: put that name wherever the typed one stood. Texts stay as they are. */
+function renamed(v, from, to, key){ if(/^(notiz|notiz_alt|text|raw|vorher|note)$/.test(key || "")) return v; if(Array.isArray(v)) return key === "neu" ? v.filter(x => x !== from) : [...new Set(v.map(x => renamed(x, from, to)))];
+ if(v && typeof v === "object") return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, renamed(x, from, to, k)])); if(typeof v !== "string" || !v.includes(from)) return v; const P = v.split(/;\s*/); return P.includes(from) ? [...new Set(P.map(x => x === from ? to : x))].join("; ") : v }
+function sameAsk(x){ return new Promise(done => { const inside = dlgOn(), box = $("#dlg"), locked = box.inert; if(!inside) dlg('<h3>Gibt es diese Person schon?</h3><div class="bb"></div>'); dlgLock(0); const bb = $("#dlg .bb"), d = document.createElement("div"); d.id = "same"; d.className = "same"; d.setAttribute("role", "group");
+ d.innerHTML = `${inside ? "<h4>Gibt es diese Person schon?</h4>" : ""}<p><b data-noi18n>${esc(x.name)}</b> <span>steht noch nicht in deinen Kontakten. Ähnlich heißt:</span></p><ul>${x.like.map((n, i) => `<li><b data-noi18n>${esc(n)}</b><button type="button" class="hbtn" data-same="${i}">Diese Person nehmen</button></li>`).join("")}<li><span>Nein, das ist jemand anderes.</span><button type="button" class="hbtn" data-same="new">Trotzdem neu anlegen</button></li></ul><button type="button" class="hbtn" data-same="">Zurück</button>`;
+ bb.insertAdjacentElement("beforebegin", d); bb.hidden = true; const end = who => { SAME.stop = null; d.remove(); bb.hidden = false; if(!inside) dlgCloseNow(); else if(who && locked) dlgLock(1); done(who) }; SAME.stop = () => { SAME.stop = null; d.remove(); bb.hidden = false; done(null) };
+ d.onclick = e => { const b = e.target.closest("[data-same]"); if(b) end(b.dataset.same === "new" ? x.name : b.dataset.same === "" ? null : x.like[+b.dataset.same]) }; d.querySelector("button").focus(); d.scrollIntoView({block: "nearest"}) }) }
