@@ -39,6 +39,7 @@ Jede Änderung wird geprüft (Pflichtfelder, eindeutige Namen, gültige Verweise
 import csv
 import datetime as dt
 import difflib
+import functools
 import hashlib
 import io
 import json
@@ -1073,7 +1074,7 @@ class Kern:
                 raise KernFehler("Seitdem hat sich der Datensatz wieder geändert. Nimm zuerst die späteren Änderungen zurück.")
             with self._tx():
                 if r["aktion"] == "zusammengeführt":
-                    self._trennen(json.loads(r["vorher"]))
+                    (self._split_orgs if r["typ"] == "organisation" else self._trennen)(json.loads(r["vorher"]))
                 elif r["vorher"]:
                     before = json.loads(r["vorher"])
                     if cur and "document_id" in cur:
@@ -1196,8 +1197,112 @@ class Kern:
                     out.append((a, b) if voll(a) < voll(b) else (b, a))
         return out
 
-    def neu_pruefen(self, name):
-        """Vor dem Anlegen durch die KI: Gab es den Namen schon (gelöscht), oder gibt es eine fast gleich geschriebene Person?"""
+    # ------------------------------------------------------------------ Duplicate organisations
+    def org_views(self):
+        """Every organisation with its other names, the way orgs_alike compares them."""
+        more = {}
+        for a in self.db.execute("SELECT name, ref_id FROM alias WHERE typ = 'organisation' AND kind = 'name'"):
+            more.setdefault(a["ref_id"], []).append(a["name"])
+        return [dict(o, alias=more.get(o["id"], [])) for o in self.rows("organisation")]
+
+    def like_org(self, name):
+        """Names of the organisations a new name probably means. Empty if the name is known."""
+        if self.find(name, "organisation")[1]:
+            return []
+        new = {"name": link_name(name), "kurz": "", "alias": []}
+        return [o["name"] for o in self.org_views() if orgs_alike(new, o)]
+
+    def fuller_org(self, a, b):
+        """(drop, keep): the entry with more projects, people and fields stays."""
+        def weight(o):
+            one = lambda sql: self.db.execute(sql, (o["id"],)).fetchone()[0]
+            return (one("SELECT count(*) FROM projekt WHERE kunde_id = ? AND geloescht IS NULL"),
+                    sum(bool(str(o[f] or "").strip()) for f in ORG_FILL + ("notiz",)),
+                    one("SELECT count(*) FROM zugehoerig WHERE organisation_id = ? AND ends_on IS NULL"), -(o["nr"] or 0))
+        return (a, b) if weight(a) < weight(b) else (b, a)
+
+    def duplicate_orgs(self):
+        """Organisations that probably are one and the same: [(drop, keep, reason)]. The own organisations stay out."""
+        L = [o for o in self.org_views() if o["art"] != "intern"]
+        return [self.fuller_org(a, b) + (why,) for i, a in enumerate(L) for b in L[i + 1:] for why in [orgs_alike(a, b)] if why]
+
+    def merge_orgs(self, one, other, name=""):
+        """Two entries mean the same organisation. Projects, people, contracts and evidence go to the fuller entry, empty fields are filled,
+        what is there stays. name says which of the two names holds, the other one becomes a further name, so old [[links]] keep working.
+        One entry in the log, "undo" takes all of it back."""
+        a, b = (self.find(x, "organisation")[1] for x in (one, other))
+        if not a or not b:
+            raise KernFehler("Organisation nicht gefunden: %s" % (other if a else one))
+        if a["id"] == b["id"]:
+            raise KernFehler("Das ist schon derselbe Eintrag.")
+        if "intern" in (a["art"], b["art"]):
+            raise KernFehler("Die eigene Organisation lässt sich nicht zusammenführen.")
+        w, b = self.fuller_org(a, b)
+        name = link_name(name) or b["name"]
+        if name not in (w["name"], b["name"]):
+            raise KernFehler("Bitte einen der beiden Namen wählen.")
+        with _lock, self._tx():
+            old_b, old_w = self._snapshot("organisation", b["id"]), self._snapshot("organisation", w["id"])
+            new = {f: w[f] for f in ORG_FILL if not str(b[f] or "").strip() and str(w[f] or "").strip()}
+            if b["art"] == "kontakt" or (w["art"] == "kunde" and b["art"] == "interessent"):
+                new["art"] = w["art"]
+            notes = [x.strip() for x in (b["notiz"], w["notiz"]) if x.strip()]
+            if len(notes) == 2 and notes[1] in notes[0]:
+                notes.pop()
+            new.update(notiz="\n\n".join(notes), name=name, geaendert=now())
+            moved = {"projekt": [], "evidence": [], "people": []}
+            for t, col in (("projekt", "kunde_id"), ("evidence", "organisation_id")):
+                moved[t] = [r[0] for r in self.db.execute("SELECT id FROM %s WHERE %s = ?" % (t, col), (w["id"],)).fetchall()]
+                self.db.execute("UPDATE %s SET %s = ? WHERE %s = ?" % (t, col, col), (b["id"], w["id"]))
+            moved["contract"] = project_plan.move_client(self, w["id"], b["id"])
+            for x in [dict(r) for r in self.db.execute("SELECT * FROM zugehoerig WHERE organisation_id = ? ORDER BY id", (w["id"],))]:
+                y = None if x["ends_on"] else self.db.execute("SELECT * FROM zugehoerig WHERE person_id = ? AND organisation_id = ? AND ends_on IS NULL", (x["person_id"], b["id"])).fetchone()
+                if not y:
+                    moved["people"].append([x, None, None])
+                    self.db.execute("UPDATE zugehoerig SET organisation_id = ? WHERE id = ?", (b["id"], x["id"]))
+                    continue
+                first, second = (x, y) if x["main"] else (y, x)          # stood at both: the main one names the function
+                after = {"funktion": first["funktion"] or second["funktion"], "main": max(x["main"], y["main"])}
+                moved["people"].append([x, dict(y), after])
+                self.db.execute("DELETE FROM zugehoerig WHERE id = ?", (x["id"],))
+                self.db.execute("UPDATE zugehoerig SET funktion = ?, main = ? WHERE id = ?", (after["funktion"], after["main"], y["id"]))
+            self._restore("organisation", dict(old_w, geloescht=now(), geaendert=now(), _alias=[]))
+            self._restore("organisation", dict(old_b, _alias=[n for n in dict.fromkeys(old_b["_alias"] + [b["name"], w["name"]] + old_w["_alias"]) if fold(n) != fold(name)], **new))
+            self._log("organisation", b["id"], "zusammengeführt", "%s und %s zusammengeführt" % (w["name"], b["name"]),
+                      dict(old_b, _merge={"weg": old_w, "moved": moved}), self._snapshot("organisation", b["id"]))
+        return b["id"]
+
+    def _split_orgs(self, before):
+        """Take a merge of organisations back. What was changed since then stays the way it is."""
+        m = before.pop("_merge")
+        b, w, moved = before["id"], m["weg"]["id"], m["moved"]
+        if not (self.get("organisation", w) or {}).get("geloescht"):
+            raise KernFehler("Der zusammengeführte Eintrag wurde inzwischen wiederhergestellt.")
+        self._restore("organisation", before)
+        for n in [m["weg"]["name"]] + list(m["weg"].get("_alias") or []):
+            if self._name_taken(n, w):
+                raise KernFehler("Der Name „%s“ ist inzwischen anders vergeben." % n)
+        self._restore("organisation", m["weg"])
+        for t, col in (("projekt", "kunde_id"), ("evidence", "organisation_id")):
+            for i in moved[t]:
+                self.db.execute("UPDATE %s SET %s = ? WHERE id = ? AND %s = ?" % (t, col, col), (w, i, b))
+        project_plan.move_client_back(self, moved["contract"])
+        for x, y, after in moved["people"]:
+            if not y:
+                self.db.execute("UPDATE zugehoerig SET organisation_id = ? WHERE id = ? AND organisation_id = ?", (w, x["id"], b))
+                continue
+            if not self.db.execute("UPDATE zugehoerig SET funktion = ?, main = ? WHERE id = ? AND funktion = ? AND main = ? AND ends_on IS NULL",
+                                   (y["funktion"], y["main"], y["id"], after["funktion"], after["main"])).rowcount:
+                continue
+            self.db.execute("INSERT INTO zugehoerig (%s) VALUES (%s)" % (", ".join(x), ", ".join("?" * len(x))), list(x.values()))
+
+    def neu_pruefen(self, name, typ="person"):
+        """Vor dem Anlegen durch die KI: Gab es den Namen schon (gelöscht), oder gibt es eine fast gleich geschriebene Person oder Organisation?"""
+        if typ == "organisation":
+            like = self.like_org(name)
+            if like:
+                raise KernFehler("Es gibt schon „%s“. Gemeint ist vermutlich diese Organisation. Ist es wirklich eine andere, dann mit \"trotzdem\": true." % like[0])
+            return
         r = self.db.execute("SELECT id FROM person WHERE fold(name) = ? AND geloescht IS NOT NULL", (fold(link_name(name)),)).fetchone()
         if r:
             raise KernFehler("„%s“ wurde in der App gelöscht und wird nicht von selbst neu angelegt. Hat die Nutzerin oder der Nutzer "
@@ -1760,6 +1865,52 @@ def namen_aehnlich(a, b, leer=False, gleiche_org=False):
     return q_ >= .8 or (q_ >= .5 and (leer or gleiche_org))
 
 
+# Filled from the other entry when two organisations are merged. The status of a client is not: empty means "active" there.
+ORG_FILL = ("kurz", "region", "ort", "adresse", "website", "telefon", "email", "wiedervorlage")
+ORG_KINDS = {"stadt": "stadt", "landeshauptstadt": "stadt", "hansestadt": "stadt", "kreisstadt": "stadt", "stadtverwaltung": "stadt", "landkreis": "kreis", "kreis": "kreis", "kreisverwaltung": "kreis",
+             "lk": "kreis", "gemeinde": "gemeinde", "samtgemeinde": "samtgemeinde", "verbandsgemeinde": "samtgemeinde", "region": "region", "metropolregion": "metropolregion", "bezirk": "bezirk", "land": "land"}
+ORG_FILLERS = {"gmbh", "ggmbh", "mbh", "ag", "kg", "co", "ug", "ohg", "gbr", "se", "ev", "eg", "e", "v", "g", "kgaa", "aoer", "inc", "ltd", "partner", "und", "u", "fuer", "der", "die", "das", "des", "dem", "den", "im", "in", "am", "an", "zu", "zur", "von", "vom", "haftungsbeschraenkt"}
+
+
+@functools.lru_cache(maxsize=8192)
+def org_words(name):
+    """(words that carry the name, kinds of municipality) of an organisation, without legal form and small words."""
+    s = fold(name)
+    for a, b in (("ä", "ae"), ("ö", "oe"), ("ü", "ue"), ("ß", "ss")):
+        s = s.replace(a, b)
+    words = re.findall(r"[a-z0-9]+", s)
+    kinds = frozenset(ORG_KINDS[w] for w in words if w in ORG_KINDS)
+    return tuple(w for w in words if w not in ORG_KINDS and w not in ORG_FILLERS), kinds
+
+
+def org_names_alike(a, b):
+    """Do two names mean the same organisation? The same words, one word with a slip of the pen, or one name that holds all of a long other one.
+    Stadt, Landkreis and Region of the same name are different organisations."""
+    (wa, ka), (wb, kb) = org_words(a), org_words(b)
+    if not wa or not wb or (ka and kb and ka != kb):
+        return False
+    sa, sb = set(wa), set(wb)
+    if sa == sb or "".join(wa) == "".join(wb):
+        return True
+    if min(len(sa), len(sb)) >= 3 and (sa <= sb or sb <= sa):
+        return True
+    if len(wa) != len(wb):
+        return False
+    odd = [(x, y) for x, y in zip(wa, wb) if x != y]
+    return len(odd) == 1 and min(map(len, odd[0])) >= 6 and difflib.SequenceMatcher(None, *odd[0]).ratio() >= .87
+
+
+def orgs_alike(a, b):
+    """Why two organisations are probably one: "name", "short" (the same short form) or "" if nothing speaks for it. a, b: {name, kurz, alias}."""
+    if any(org_names_alike(x, y) for x in [a["name"]] + a["alias"] for y in [b["name"]] + b["alias"]):
+        return "name"
+    ka, kb = org_words(a["name"])[1], org_words(b["name"])[1]
+    if ka and kb and ka != kb:
+        return ""
+    short = [{fold(x) for x in [o["kurz"]] + [n for n in [o["name"]] + o["alias"] if " " not in n.strip()] if len(str(x).strip()) >= 2} for o in (a, b)]
+    return "short" if any(o["kurz"] and fold(o["kurz"]) in s for o, s in ((a, short[1]), (b, short[0]))) else ""
+
+
 def csv_text(cols, rows):
     buf = io.StringIO()
     w = csv.writer(buf, delimiter=";", quoting=csv.QUOTE_MINIMAL)
@@ -1961,7 +2112,7 @@ Eine Person steht nur einmal in der Datenbank und kann zu mehreren Organisatione
 Hauptorganisation, `weitere` nennt die übrigen als „Organisation: Funktion“. `zuordnen` ergänzt, `zuordnen … --weg` löst.
 Vor dem Anlegen einer Person mit `zeigen person "…"` nachsehen. Diktierte Namen sind oft falsch geschrieben: `neu person` lehnt
 Namen ab, die einer vorhandenen Person ähneln oder in der App gelöscht wurden. Dann die vorhandene Person nehmen und im Text ihren
-Namen schreiben. Nur auf ausdrücklichen Wunsch der Nutzerin oder des Nutzers mit `"trotzdem": true` anlegen.
+Namen schreiben. Dasselbe gilt für `neu organisation`, wenn es die Organisation unter ähnlichem Namen oder mit gleichem Kürzel schon gibt. Nur auf ausdrücklichen Wunsch der Nutzerin oder des Nutzers mit `"trotzdem": true` anlegen.
 Felder: {felder}
 Termine aus dem Kalender behalten ihre Nummer auch nach dem Verschieben. Änderbar sind dort `projekt`, `teilnehmende` und `notiz`;
 Titel, Zeit und Ort gibt der Kalender vor.
@@ -2060,8 +2211,8 @@ def main(argv):
                         print("%s\t%s\t%s" % (t, r["id"], r.get("name") or "%s %s" % (r["beginn"], r["titel"])))
         elif cmd == "neu":
             d = _arg_json(rest[1])
-            if rest[0] == "person" and not d.pop("trotzdem", False):
-                k.neu_pruefen(str(d.get("name") or ""))
+            if not d.pop("trotzdem", False) and rest[0] in ("person", "organisation"):
+                k.neu_pruefen(str(d.get("name") or ""), rest[0])
             rid = k.save(rest[0], d)
             print("angelegt", rid)
         elif cmd == "aendern":
