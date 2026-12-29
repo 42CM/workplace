@@ -41,6 +41,17 @@ Verschobene Aufgaben stehen im Board jetzt dort, wo du sie hingelegt hast, und d
 - **Überfällig heißt überall dasselbe:** Eine Aufgabe mit verstrichener Frist, die du auf einen späteren Tag gelegt hast, zählt nicht mehr als überfällig. Das gilt auch für Zusagen, Erinnerungen, die Kundenampel und das Handy. Die Frist selbst bleibt stehen und ist rot.
 - **Aufgabe ändern:** Frist und „Geplant für“ stehen nebeneinander, mit einer kurzen Erklärung.
 
+## Neu in 2.28.1
+
+Unter Einstellungen › Datenbank arbeitest du die Funde der Prüfung jetzt in einem Zug ab.
+
+- **Kein Warten nach jedem Klick:** Ein erledigter Fund verschwindet sofort, die Liste bleibt stehen, der nächste Klick ist gleich möglich. Bisher war die Ansicht nach jedem Schritt mehrere Sekunden leer.
+- **Nachgeprüft wird im Hintergrund:** work/place prüft einmal nach, sobald du kurz pausierst. Klappt ein Schritt nicht, steht der Fund wieder in der Liste.
+- **Auch in „Aufgaben ordnen“:** Zusammenlegen, zuordnen und ablehnen wirken sofort, ohne Warten auf das Fenster.
+- **Kunde vor dem Projekt:** In „Aufgaben ordnen“ steht im Auswahlmenü vor jedem Projekt der Kunde. Hat er ein Kürzel, steht dort das Kürzel.
+- **Auch unter „Einträge“:** Nach dem Löschen, Ändern oder Zurückholen bleibt die Tabelle an derselben Stelle stehen.
+- **Verschieben ohne falsche Meldung:** Liest work/place eine Datei gerade selbst, wartet das Verschieben kurz. Bisher konnte die Meldung erscheinen, die Datei sei in einem anderen Programm geöffnet.
+
 ## Neu in 2.28.0
 
 Neu auf der Seite „Dateien“: Favoriten, Ordnerfarben, ein Menü mit der rechten Maustaste und ein Verlauf, der immer alle Ordner zeigt.

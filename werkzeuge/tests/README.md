@@ -49,6 +49,7 @@ node werkzeuge/tests/zahlentest.js http://127.0.0.1:8801 <arbeitsordner> <ergebn
 node werkzeuge/tests/quellentest.js http://127.0.0.1:8801 <arbeitsordner> <ergebnisordner>
 node werkzeuge/tests/zeitreisetest.js http://127.0.0.1:8801 <arbeitsordner> <ergebnisordner>
 node werkzeuge/tests/praesentationstest.js http://127.0.0.1:8801 <arbeitsordner> <ergebnisordner>
+node werkzeuge/tests/checkbatchtest.js http://127.0.0.1:8801 <arbeitsordner> <ergebnisordner>
 node werkzeuge/tests/projecttest.js http://127.0.0.1:8801 <arbeitsordner> <ergebnisordner>
 node werkzeuge/tests/projectfilltest.js http://127.0.0.1:8801 <arbeitsordner> <ergebnisordner>
 node werkzeuge/tests/projectdesktest.js http://127.0.0.1:8801 <arbeitsordner> <ergebnisordner>
@@ -86,6 +87,7 @@ node werkzeuge/tests/inboxtest.js http://127.0.0.1:8801 <arbeitsordner> <ergebni
 | `todaylinktest.js` | „Heute“ im Zusammenspiel: jeden Knopf und jedes Feld auf Heute anklicken und in Datenbank, Board, Projekt, Kalender und Kontakten nachsehen, dann umgekehrt (unter einer Minute) |
 | `crosstest.js` | Kontakte, Projekte, Board, Heute, Kunden und Controlling gegen die Datenbank: 60 zufällige Änderungen, danach nennt jede Ansicht dieselben Namen, Kunden, Beteiligten, Stände und Zahlen (unter einer Minute, der Startwert macht den Lauf wiederholbar) |
 | `taskordertest.js` | Fenster „Aufgaben ordnen“ (Projekt zuordnen, zusammenlegen, verschiedene merken, Rückgängig), eigene Veranstaltungen, Knöpfe der Prüfung für fehlende Zeilen (unter einer Minute) |
+| `checkbatchtest.js` | Prüfung der Datenbank und „Aufgaben ordnen“ in einem Zug abarbeiten, während die Prüfung absichtlich langsam ist. Die Ansicht ist nie leer, erledigte Funde kommen nicht zurück, gescheiterte schon (rund eine Minute) |
 | `projecttest.js` | Fenster „Projektmanagement“: Vorschläge der KI, Pakete, Aufgaben, Personen, Ziele, Zeitplan, Haken aus Obsidian, Unterlage über die Inbox, Löschen und Rückgängig, verglichen mit Notiz und Projektplan auf der Platte (unter einer Minute) |
 | `modeltest.py` | Datenmodell der Projekte: Zufallsfolgen aus Anlegen, Ändern, Löschen, Zusammenlegen und Zurücknehmen, nach jedem Schritt die Prüfung der Verweise (unter einer Minute) |
 | `billingtest.py` | Buchen und Abrechnen ohne Oberfläche: Rundung, Sätze, Rahmenvertrag mit Abruf, Änderungsantrag, Rechnung, Storno, Zahlung, Nachweise, dazu zufällige Folgen mit Nachrechnen (unter einer Minute) |

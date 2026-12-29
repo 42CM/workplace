@@ -3822,5 +3822,37 @@ class InterfaceSize(unittest.TestCase):
         self.assertEqual((self.app["ui_zoom"], self.calls), (100, []))
 
 
+
+class MoveWhileRead(unittest.TestCase):
+    """Windows verschiebt keine Datei, die gerade gelesen wird, auch nicht von work/place selbst."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.src, self.to = Path(tmp.name) / "Notiz.md", Path(tmp.name) / "Ziel"
+        self.src.write_text("Inhalt", encoding="utf-8")
+
+    def move(self, blocked):
+        real, calls = os.rename, []
+
+        def rename(a, b):
+            calls.append(a)
+            if len(calls) <= blocked:
+                raise PermissionError(13, "in use")
+            return real(a, b)
+        with mock.patch.object(es.os, "rename", rename), mock.patch("time.sleep"):
+            return es.verschieben(self.src, self.to)
+
+    def test_short_block_is_waited_out(self):
+        self.assertEqual(self.move(3).read_text(encoding="utf-8"), "Inhalt")
+        self.assertFalse(self.src.exists())
+
+    def test_file_held_open_stays_where_it_is(self):
+        with self.assertRaisesRegex(c.Conflict, "in einem anderen Programm geöffnet"):
+            self.move(10 ** 6)
+        self.assertTrue(self.src.exists())
+        self.assertEqual(list(self.to.iterdir()), [])
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=1)
