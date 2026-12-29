@@ -7449,6 +7449,8 @@ window.I18N.en = {
 "Person gelöscht:": "Person deleted:",
 "Person hinzufügen": "Add person",
 "Person ohne Organisation": "Person without organisation",
+"Organisation fehlt": "Organisation missing",
+"1 Vorschlag weicht von einer vorhandenen Angabe ab. Diese bestätigst du einzeln.": "1 suggestion differs from an existing detail. Confirm it individually.",
 "Person ohne Organisation oder Projekt ohne Kunde.": "Person without organisation or project without client.",
 "Person:": "Person:",
 "Personen": "People",
@@ -10502,6 +10504,7 @@ window.I18N.en = {
 "was: $1"
 ],
 ["bestätigt am (\\d\\d\\.\\d\\d\\.)", "confirmed on $1"],
+["(\\d+) Vorschläge weichen von einer vorhandenen Angabe ab\\. Diese bestätigst du einzeln\\.", "$1 suggestions differ from existing details. Confirm them individually."],
 ["Bestätigt: (.+)", "Confirmed: $1"],
 ["Wieder auf der Liste: (.+)", "Back on the list: $1"],
 [
