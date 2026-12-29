@@ -67,6 +67,7 @@ import tasks_note
 import take_over
 import office
 import offer
+import org_logos
 import plan_ai
 import project_fill
 import project_picture
@@ -4011,21 +4012,68 @@ def firmenlogo_set(data):
     """Firmenlogo ablegen oder entfernen. Erst prüfen, dann das alte beiseitelegen; gelöscht wird nichts."""
     f, raw = DATA_DIR / "firmenlogo.png", None
     if data:
-        m = re.match(r"^data:image/png;base64,([A-Za-z0-9+/=]+)$", data)
-        if not m or len(data) > 2_000_000:
-            raise c.Conflict("Logo bitte als PNG, höchstens etwa 1,5 MB")
-        try:
-            raw = base64.b64decode(m.group(1), validate=True)
-        except ValueError:
-            raise c.Conflict("Logo bitte als PNG, höchstens etwa 1,5 MB")
-        if not raw.startswith(b"\x89PNG\r\n\x1a\n"):
-            raise c.Conflict("Das ist kein PNG-Bild")
+        raw = org_logos.png_bytes(data)
     if f.exists():
         f.replace(_backup_name("firmenlogo-", ".png"))
     if raw:
         f.write_bytes(raw)
     ui_refresh_soon()
     return {"logo": firmenlogo_stand()}
+
+
+# ======================================================================= Logos von Kunden und Organisationen (ab 2.26.0, org_logos.py)
+def org_logo_names(vault):
+    """{Name oder weitere Schreibweise: [Nummer, Kennung, Breite durch Höhe]} für die Oberfläche. Ohne Logos bleibt die Datenbank zu."""
+    L = org_logos.stamps(vault) if workplace.kern_on(vault) else {}
+    if not L:
+        return {}
+
+    def read(k):
+        out = {}
+        for o in k.rows("organisation"):
+            if o["id"] in L:
+                for n in k.aliases(o["id"]):
+                    out.setdefault(n, [o["id"]] + L[o["id"]])
+        out.update({o["name"]: [o["id"]] + L[o["id"]] for o in k.rows("organisation") if o["id"] in L})
+        return out
+    return workplace.kern_read(vault, read)
+
+
+def org_logo_act(cfg, req):
+    """Fenster „Logos“: list zeigt, was fehlt, find sucht auf einer Website, save legt ein bestätigtes Logo ab, remove nimmt es weg."""
+    vault, op = Path(cfg["vault_path"]), str(req.get("op") or "")
+    if not workplace.kern_on(vault):
+        raise c.Conflict("Keine Datenbank in diesem Arbeitsbereich")
+    if op == "find":
+        return org_logos.find(str(req.get("website") or ""))
+    orgs = {o["id"]: o for o in workplace.kern_read(vault, lambda k: k.rows("organisation"))}
+    if op == "list":
+        guess = {v["daten"].get("id"): v["daten"].get("wert") for v in state_get().get("vorschlaege") or []
+                 if v.get("art") == "angabe" and v.get("status") == "offen" and v["daten"].get("feld") == "website"}
+        have, name = org_logos.stamps(vault), str(req.get("name") or "")
+        if name:
+            one = workplace.kern_read(vault, lambda k: k.find(name, "organisation")[1])
+            orgs = {one["id"]: orgs[one["id"]]} if one and one["id"] in orgs else {}
+            if not orgs:
+                raise c.Conflict("„%s“ steht nicht als Organisation in deinen Kontakten." % name)
+        return {"rows": [{"id": i, "name": o["name"], "website": o["website"], "guess": "" if o["website"] else guess.get(i) or "", "logo": have.get(i)}
+                         for i, o in orgs.items() if name or i not in have],
+                "waiting": sorted(set(orgs) & (_stamm_wartend() | _stamm["lauf"]))}
+    oid = str(req.get("id") or "")
+    if op not in ("save", "remove") or oid not in orgs:
+        raise c.Conflict("Ungültige Angabe")
+    f, raw = org_logos.path(vault, oid), org_logos.png_bytes(req.get("data")) if op == "save" else None
+    out = {"ok": True}
+    if f.exists():
+        out["trash"] = workplace.trash_move(vault, cfg, f.relative_to(vault).as_posix(), "Logo: " + orgs[oid]["name"])["trash"]
+    if raw:
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_bytes(raw)
+        site = str(req.get("website") or "").strip()
+        if org_logos.address(site) and not orgs[oid]["website"]:
+            workplace.wp_org_save(vault, cfg, orgs[oid]["name"], {"website": site, "vorher": {"website": ""}}, False)
+    ui_refresh_soon()
+    return dict(out, names=org_logo_names(vault))
 
 
 def _backup_name(prefix, ext):
@@ -10243,7 +10291,7 @@ class Handler(c.Handler):
                 page = lang_page("project-window.html" if path == "/project" else "project-picture.html").decode("utf-8").replace("<html ", '<html data-theme="%s"%s ' % (
                     re.sub(r"[^a-z]", "", str(A_.get("theme") or "klassisch")), " data-dark" if A_.get("theme_dark") else ""), 1)
                 return self.send(200, page.encode("utf-8"), "text/html; charset=utf-8")
-            if path in ("/shared.js", "/shared.css", "/people-picker.js", "/parts.js", "/entry-windows.js", "/project-window.js", "/project-window.css", "/project-board.js", "/project-desk.js", "/project-actions.js", "/templates.js", "/folders.js", "/document-order.js", "/files-page.js", "/files-page.css", "/meeting-prep.js", "/project-desk.css", "/contracts.js", "/reporting.js", "/billing.js", "/project-picture.js", "/project-picture.css"):
+            if path in ("/shared.js", "/shared.css", "/people-picker.js", "/parts.js", "/entry-windows.js", "/project-window.js", "/project-window.css", "/project-board.js", "/project-desk.js", "/project-actions.js", "/templates.js", "/org-logos.js", "/folders.js", "/document-order.js", "/files-page.js", "/files-page.css", "/meeting-prep.js", "/project-desk.css", "/contracts.js", "/reporting.js", "/billing.js", "/project-picture.js", "/project-picture.css"):
                 return self.send(200, (c.WEB_DIR / path[1:]).read_bytes(), ("text/css" if path.endswith("css") else "application/javascript") + "; charset=utf-8")
             if path == "/contract-name.js":
                 return self.send(200, ("window.CONTRACT_NAME = %s; window.STATES = %s; window.PAUSED = %s;" % tuple(json.dumps(x, ensure_ascii=False) for x in (contracts.PAGE_NAMES_EN if ui_lang() == "en" else contracts.PAGE_NAMES, project_status.STATES, project_status.PAUSED))).encode("utf-8"), "application/javascript; charset=utf-8")
@@ -10257,7 +10305,7 @@ class Handler(c.Handler):
                 if data is None:
                     return self.send(500, json.dumps({"error": _ui["error"] or "Daten nicht verfügbar"}, ensure_ascii=False))
                 CFG = load_cfg(); A = CFG["app"]; ST = named_state(Path(CFG.get("vault_path") or ""))
-                return self.send(200, json.dumps(dict(data, eingang=inbox_jetzt(data), aufr={"diff": len(_notes["diff"]), "match": _notes["match"]}, ver=_ui.get("have", 0), built_at=int(_ui.get("built", 0) * 1000), ampel=ampel(), workday=[CFG.get("workday_start", 8), CFG.get("workday_end", 18)], app=dict({k: A[k] for k in ("prep_evening", "prep_auto", "claude_target", "user_name", "user_role", "doc_hint_pptx", "doc_hint_docx", "avatar", "avatar_anim", "avatar_every", "avatar_eyes", "avatar_icon", "avatar_me", "photo_anim", "photo_ring", "setup_done", "energy", "theme", "theme_dark", "theme_farben", "lang", "stamm_web", "logo_anim", "ui_zoom")}, web_filled=ST.get("web_filled", {}), lang_eff=ui_lang(A), photo=(DATA_DIR / "profilbild.jpg").exists(), photo_rand=(DATA_DIR / "profilbild-rand.jpg").exists(), face=(DATA_DIR / "gesicht.png").exists(), logo=firmenlogo_stand(), setup_needed=setup_needed(), release_notes=release_notes_pending(), ws=ws_badge(CFG), beispiel=beispiel_info(CFG), open_with=open_with(CFG), obsidian=obsidian_installed(), lunch=A.get("lunch", ""), kunde_status=ST.get("kunde_status", {}), kunde_wv={k: v for k, v in ST.get("kunde_wv", {}).items() if v > dt.date.today().isoformat()}, workplace=c.WORKPLACE, company=A.get("company", ""), kanban=kanban_get(), wp_recent=[n for n in ST.get("wp_recent", []) if n in {p["name"] for p in workplace.project_list(data)}][:5], ft=FILE_TOKEN)), ensure_ascii=False))
+                return self.send(200, json.dumps(dict(data, eingang=inbox_jetzt(data), aufr={"diff": len(_notes["diff"]), "match": _notes["match"]}, ver=_ui.get("have", 0), built_at=int(_ui.get("built", 0) * 1000), ampel=ampel(), workday=[CFG.get("workday_start", 8), CFG.get("workday_end", 18)], app=dict({k: A[k] for k in ("prep_evening", "prep_auto", "claude_target", "user_name", "user_role", "doc_hint_pptx", "doc_hint_docx", "avatar", "avatar_anim", "avatar_every", "avatar_eyes", "avatar_icon", "avatar_me", "photo_anim", "photo_ring", "setup_done", "energy", "theme", "theme_dark", "theme_farben", "lang", "stamm_web", "logo_anim", "ui_zoom")}, web_filled=ST.get("web_filled", {}), lang_eff=ui_lang(A), photo=(DATA_DIR / "profilbild.jpg").exists(), photo_rand=(DATA_DIR / "profilbild-rand.jpg").exists(), face=(DATA_DIR / "gesicht.png").exists(), logo=firmenlogo_stand(), org_logos=org_logo_names(Path(CFG.get("vault_path") or "")), setup_needed=setup_needed(), release_notes=release_notes_pending(), ws=ws_badge(CFG), beispiel=beispiel_info(CFG), open_with=open_with(CFG), obsidian=obsidian_installed(), lunch=A.get("lunch", ""), kunde_status=ST.get("kunde_status", {}), kunde_wv={k: v for k, v in ST.get("kunde_wv", {}).items() if v > dt.date.today().isoformat()}, workplace=c.WORKPLACE, company=A.get("company", ""), kanban=kanban_get(), wp_recent=[n for n in ST.get("wp_recent", []) if n in {p["name"] for p in workplace.project_list(data)}][:5], ft=FILE_TOKEN)), ensure_ascii=False))
             if path == "/api/float":
                 return self.send(200, json.dumps(float_data(), ensure_ascii=False))
             if path == "/api/status":
@@ -10282,6 +10330,11 @@ class Handler(c.Handler):
             if path == "/api/v2/firmenlogo":
                 f = DATA_DIR / "firmenlogo.png"
                 if not f.exists():
+                    return self.send(404, json.dumps({"error": "kein Logo"}))
+                return self.send(200, f.read_bytes(), "image/png")
+            if path == "/api/v3/org-logo":
+                f = org_logos.path(Path(load_cfg()["vault_path"]), (q.get("id") or [""])[0])
+                if not f.is_file():
                     return self.send(404, json.dumps({"error": "kein Logo"}))
                 return self.send(200, f.read_bytes(), "image/png")
             if path == "/api/v2/face.png":
@@ -10641,6 +10694,8 @@ class Handler(c.Handler):
                 if not hit:
                     raise c.Conflict("„%s“ steht nicht als Organisation in deinen Kontakten." % str(req.get("name") or ""))
                 return ok(ix.org_view(hit["rel"]))
+            if path == "/api/v3/org-logo":
+                return ok(org_logo_act(load_cfg(), req))
             if path == "/api/v3/org/save":
                 if not c.WORKPLACE:
                     raise c.Conflict("Organisationen gibt es nur im work/place-Ordner")

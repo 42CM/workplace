@@ -78,6 +78,7 @@ jobs:
           python3 werkzeuge/tests/mailtest.py
           python3 werkzeuge/tests/contactstest.py
           python3 werkzeuge/tests/contactssynctest.py
+          python3 werkzeuge/tests/orglogotest.py
           python3 werkzeuge/tests/conversationtest.py
           python3 werkzeuge/tests/filestest.py
           python3 werkzeuge/tests/teststand.py /tmp/inbox --port 8802 >/tmp/inbox.log 2>&1 &

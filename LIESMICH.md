@@ -42,6 +42,14 @@ Neu auf der Seite „Dateien“: Favoriten, Ordnerfarben, ein Menü mit der rech
 - **Auch im Projekt:** „Dokumente“ zeigt dieselbe Ansicht mit denselben Favoriten und Farben.
 - **Datenbank:** Beim ersten Start kommen zwei Felder für Favoriten und Farben hinzu. Vorher legt work/place eine Kopie an, „kern vor 2.28.0.db“. Nutzt du mehrere Rechner mit demselben Arbeitsordner, aktualisiere sie alle, ältere Versionen öffnen die Datenbank danach nicht mehr.
 
+## Neu in 2.26.0
+
+Logos von Kunden und Organisationen holt work/place jetzt auf Wunsch von deren Website.
+
+- **Logo aus dem Internet:** Klick beim Kunden oder bei der Organisation auf das Zeichen vor dem Namen. work/place öffnet die Website, zeigt die gefundenen Logos und speichert das, was du übernimmst. Danach steht das Logo überall, wo bisher der Anfangsbuchstabe stand.
+- **Alle auf einmal:** „Logos holen“ über der Liste sucht für alle Organisationen ohne Logo, bei denen eine Website eingetragen ist. Du siehst die Funde untereinander und übernimmst sie mit einem Klick.
+- **Website fehlt:** Trag die Adresse ein oder lass die KI danach suchen. Übernimmst du ein Logo, steht die Adresse danach als Website in den Kontakten. Eine eigene Bilddatei geht auch.
+
 ## Neu in 2.25.1
 
 Der Kopf der Kundenseite ist neu geordnet und braucht weniger Platz.
