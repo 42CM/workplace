@@ -31,6 +31,14 @@ Eng begrenzt und mit Sicherungskopie: Aufgaben abhaken, verschieben oder ins Arc
 
 work/place ist kostenlos und wird ohne Gewähr bereitgestellt. Es gibt keinen Support. Die Nutzung geschieht auf eigene Verantwortung. Soweit gesetzlich zulässig, haftet der Herausgeber nicht für Schäden oder Datenverluste. Bitte sichere deine Daten selbst. Mehr unter „Rechtliche Hinweise“. Lizenz: EUPL-1.2 (Datei LICENSE). Die ausführliche Version steht in der README und im Handbuch.
 
+## Neu in 2.33.2
+
+Im Aufstieg und im Projektweg läufst du jetzt mit der Pfeiltaste nach oben vorwärts, und auf dem Gipfel öffnet sich immer das Fernrohr.
+
+- **Pfeiltasten in Laufrichtung:** Nach oben und nach rechts geht es vorwärts, nach unten und nach links zurück. Bisher waren oben und unten vertauscht.
+- **Fernrohr auch im Aufstieg:** Auf dem Gipfel siehst du die Ziele der fünf Projekte, an denen du zuletzt gearbeitet hast, jedes als eigene Insel, dazu die nächsten Meilensteine und Arbeitspakete.
+- **Fernrohr ohne Ziel:** Im Projektweg öffnet es sich auch dann von selbst, wenn noch kein Ziel notiert ist, und sagt dir, wo du es einträgst.
+
 ## Neu in 2.33.0
 
 Die Zeitreise zeigt jetzt den ganzen Weg, und nichts stockt mehr, wenn ein Schild erscheint.
