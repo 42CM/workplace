@@ -2322,6 +2322,52 @@ class KontaktSuche(Basis):
         r = server.luecken_save(self.cfg, {"rows": [{"typ": "person", "id": self.b, "data": {"organisation": "Verein Neuland"}}]})
         self.assertEqual((r["errors"], self.person(self.b)["organisation"]), ([], "Verein Neuland"))
 
+    def gap(self, i, typ="person"):
+        return next(x for x in server.luecken(self.cfg)[typ] if x["id"] == i)
+
+    def row(self, i, data=None, typ="person", **more):
+        r = server.luecken_save(self.cfg, {"rows": [dict({"typ": typ, "id": i, "data": data or {}}, **more)]})
+        self.assertEqual(r["errors"], [])
+        return r["fertig"][0]
+
+    def test_passt_so_ohne_alle_angaben(self):
+        before = self.person(self.b)
+        self.assertEqual(self.row(self.b, accept=True)["accepted"]["fields"], ["organisation", "funktion", "email"])
+        self.assertEqual(self.person(self.b), before, "„Passt so“ ändert keine Angabe")
+        self.assertEqual(self.gap(self.b)["accepted"]["fields"], ["organisation", "funktion", "email"])
+        self.row(self.b, {"funktion": "Referentin"}, accept=True)
+        self.assertEqual((self.person(self.b)["funktion"], self.gap(self.b)["accepted"]["fields"]), ("Referentin", ["organisation", "email"]))
+        self.row(self.b, accept=False)
+        self.assertEqual((self.gap(self.b)["accepted"], self.st["gaps_accepted"]), (None, {}))
+
+    def test_passt_so_gilt_nur_fuer_bestaetigte_luecken(self):
+        self.row(self.a, accept=True)                       # nur die E-Mail fehlt
+        with K.Kern(self.v) as k:
+            k.save("person", {"funktion": ""}, self.a)
+        self.assertEqual(self.gap(self.a)["accepted"]["fields"], ["email"], "eine neue Lücke ist nicht bestätigt")
+        with K.Kern(self.v) as k:
+            n = {x["id"]: x["fehlt"] for _, x in server._stamm_stand(k, self.st["gaps_accepted"])}
+        self.assertEqual((n[self.a], n[self.b]), (1, 3))
+
+    def test_passt_so_und_neuer_vorschlag(self):
+        self.row(self.a, accept=True)
+        server.stamm_einordnen(self.cfg, self.antwort(email="alex.mueller@example.org", funktion="Leitung Digitales"), self.pay)
+        z = self.gap(self.a)
+        self.assertEqual(({v["feld"] for v in z["vs"]}, z["accepted"]["fields"]), ({"email", "funktion"}, ["email"]))
+        self.row(self.a, accept=True, vs=[v["vs"] for v in z["vs"]])          # mit den alten Angaben bestätigt
+        self.assertEqual((self.offen(), self.person(self.a)["funktion"]), (set(), "Referent"))
+        server.stamm_einordnen(self.cfg, self.antwort(email="alex.mueller@example.org"), self.pay)
+        self.assertEqual(self.offen(), set(), "Abgelehntes kommt nicht wieder")
+
+    def test_passt_so_bei_organisation_und_projekt(self):
+        with K.Kern(self.v) as k:
+            o, p = k.save("organisation", {"name": "Verein Beispiel", "art": "kontakt"}), k.save("projekt", {"name": "Datenplattform", "phase": "Beauftragt", "kunde": "Stadt Musterstadt"})
+        self.assertEqual(self.row(o, {"ort": "Musterstadt"}, "organisation", accept=True)["accepted"]["fields"], ["art", "kurz"])
+        self.assertEqual(self.row(p, None, "projekt", accept=True)["accepted"]["fields"], ["beteiligte"])
+        self.row(p, {"beteiligte": ["Alex Müller"]}, "projekt", accept=True)
+        self.assertIsNone(self.gap(p, "projekt")["accepted"])
+        self.assertTrue(server.luecken_save(self.cfg, {"rows": [{"typ": "person", "id": "gibt-es-nicht", "data": {}, "accept": True}]})["errors"])
+
     def test_kuerzel_ohne_ki(self):
         z = vorschlag.kurz_vorschlag
         self.assertEqual([z("Landkreis Beispiel"), z("Gemeinde Musterdorf"), z("Verband Kommunaler Dienste (VKD)"), z("Institut für Digitale Bildung")], ["LK Beispiel", "Musterdorf", "VKD", "IDB"])

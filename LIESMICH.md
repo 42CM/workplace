@@ -31,6 +31,16 @@ Eng begrenzt und mit Sicherungskopie: Aufgaben abhaken, verschieben oder ins Arc
 
 work/place ist kostenlos und wird ohne Gewähr bereitgestellt. Es gibt keinen Support. Die Nutzung geschieht auf eigene Verantwortung. Soweit gesetzlich zulässig, haftet der Herausgeber nicht für Schäden oder Datenverluste. Bitte sichere deine Daten selbst. Mehr unter „Rechtliche Hinweise“. Lizenz: EUPL-1.2 (Datei LICENSE). Die ausführliche Version steht in der README und im Handbuch.
 
+## Neu in 2.25.0
+
+Unter Kontakte › Zu ergänzen lässt sich jetzt jeder Eintrag abschließen, auch wenn Angaben fehlen.
+
+- **„Passt so“:** Stimmen die Angaben und mehr hast du nicht, genügt ein Klick. Der Eintrag verschwindet aus der Liste, leere Felder bleiben leer. Bisher war der Knopf gesperrt, solange nichts geändert war.
+- **Speichern schließt ab:** Nach „Speichern“ oder „Übernehmen“ verschwindet der Eintrag auch dann, wenn zum Beispiel die E-Mail fehlt.
+- **Auch bei Projekten:** Ein Projekt ohne Beteiligte bestätigst du genauso. Weitere Personen ordnest du jederzeit unter „Beteiligte je Projekt“ zu.
+- **Nichts geht verloren:** Der neue Filter „Bestätigt“ zeigt alle bestätigten Einträge. Findet die KI später etwas Neues, erscheint der Eintrag wieder mit dem Vorschlag.
+- **Per Sprache:** „Alex Beispiel passt so“ bestätigt den Eintrag.
+
 ## Neu in 2.24.0
 
 Gleiche Aufgabe, gleiches Fenster: Personen, Aufgaben, Termine, Organisationen, Projekte und Dokumente bearbeitest du jetzt überall auf dieselbe Weise.

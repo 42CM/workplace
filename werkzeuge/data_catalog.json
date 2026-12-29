@@ -799,6 +799,7 @@
    "dnd_until": {"meaning": "Zustand der App auf diesem Rechner", "plan": "keep"},
    "focus_off": {"meaning": "von Hand abgehakte Vorbereitungen", "plan": "keep"},
    "force_days": {"meaning": "Tage mit festem Fokus", "plan": "keep"},
+   "gaps_accepted": {"meaning": "Einträge auf „Zu ergänzen“, die mit „Passt so“ oder nach dem Speichern bestätigt sind: Tag und Namen der Felder, die leer bleiben dürfen, keine Werte", "plan": "keep"},
    "hint": {"meaning": "Zustand der App auf diesem Rechner", "plan": "keep"},
    "hint_hist": {"meaning": "Zustand der App auf diesem Rechner", "plan": "keep"},
    "hint_later": {"meaning": "Zustand der App auf diesem Rechner", "plan": "keep"},
