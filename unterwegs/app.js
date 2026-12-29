@@ -1,5 +1,5 @@
 /* work/place unterwegs: Handy-App (ab 2.0.70, Woche, Termine, Projekte und Kunden ab 2.0.75, Kopplung bleibt ab 2.0.78, Personen ab 2.0.90,
-   Vorschläge mit Art und Menü, Horizont ab 2.19.0)
+   Vorschläge mit Art und Menü, Horizont ab 2.19.0, Projekte und Kunden mit Kurzbericht, Verlauf und Suche ab 2.30.0)
    Einsprechen zuerst. Alle Inhalte sind Ende-zu-Ende verschlüsselt: Der Schlüssel liegt nur hier (nicht auslesbar
    im Browser-Speicher) und auf dem PC. Der Webspace speichert nur unlesbare Pakete.
    Paketformat und Ableitung wie in unterwegs.py. */
@@ -13,7 +13,8 @@ const $ = s => document.querySelector(s);
 const APP = $("#app");
 const enc = new TextEncoder(), dec = new TextDecoder();
 const S = {geraet: null, key: null, sp: null, wartet: 0, aufnahme: null, gesendet: {}, laden: false, offline: false,
-  sendet: null, raus: new Set(), nurHier: [], ausgang: 0, sperren: 0};
+  sendet: null, raus: new Set(), nurHier: [], ausgang: 0, sperren: 0,
+  nav: [], open: {}, followups: null};      // nav: geöffnete Seiten übereinander, zuletzt geöffnet zuletzt
 
 /* ---------------------------------------------------------- Hilfen */
 const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
@@ -166,6 +167,8 @@ async function laden(erst) {
       delete sp.device_key;
       if (sperren !== S.sperren) return;
       S.sp = sp;
+      (sp.projekte || []).forEach(p => { if (S.gesendet["f:" + p.id] === p.favorit) delete S.gesendet["f:" + p.id]; });      // der PC hat den Stern übernommen
+      await loadFollowups();
       await kv("spiegel", j.paket); await kv("entsperrt", Date.now());
       if (sperren !== S.sperren) return;
       backfillVault(deviceKey).catch(() => {});
@@ -254,7 +257,7 @@ async function koppeln() {
 /* ---------------------------------------------------------- Anmeldung */
 function zeigeSperre(hinweis) {
   if ($("#text")) S.getippt = $("#text").value;      // Angefangenes steht nach dem Entsperren wieder da
-  S.sp = null; S.sperren++;
+  S.sp = null; S.sperren++; stopReading();
   if (S.aufnahme) { stopp(); hinweis = (hinweis ? hinweis + " " : "") + "Die Aufnahme ist beendet und wird gesendet."; }
   APP.innerHTML = `<section class="karte mitte">
     <img class="marke" src="icon-192.png" alt="">
@@ -328,9 +331,9 @@ async function neuKoppeln() {
   await Promise.race([ausgangSenden(), new Promise(r => setTimeout(r, 5000))]);     // mit der Kopplung geht auch der Ausgang verloren
   const n = ((await kv("ausgang").catch(() => null)) || []).length + S.nurHier.length;
   if (!confirm("Kopplung auf diesem Handy löschen? Danach am PC neu koppeln." + (n ? " Noch nicht gesendete Nachrichten im Ausgang: " + n + ". Sie gehen dabei verloren." : ""))) return;
-  await kv("schluessel", null).catch(() => {}); await kv("geraet", null).catch(() => {}); await kv("spiegel", null).catch(() => {}); await kv("ausgang", null).catch(() => {}); merk.setz(null);
+  await kv("schluessel", null).catch(() => {}); await kv("geraet", null).catch(() => {}); await kv("spiegel", null).catch(() => {}); await kv("ausgang", null).catch(() => {}); await kv("followups", null).catch(() => {}); merk.setz(null);
   await api("abmelden", {}).catch(() => {});
-  S.geraet = S.key = S.sp = null; S.nurHier = []; S.ausgang = 0;
+  S.geraet = S.key = S.sp = null; S.nurHier = []; S.ausgang = 0; S.nav = []; S.followups = null;
   zeigeKoppeln("");
 }
 
@@ -383,6 +386,7 @@ async function ausgangUmpacken(altKey, altId, key, id) {
 /* ---------------------------------------------------------- Einsprechen (Ton aufnehmen, der PC verschriftet) */
 async function aufnahme() {
   if (S.aufnahme) return stopp();
+  stopReading();
   if (S.startet) return;             // Doppeltipp: das Mikrofon öffnet schon
   if (!navigator.mediaDevices || !window.MediaRecorder) { zeigeHaupt(); toast("Aufnahme geht in diesem Browser nicht. Nutze das Textfeld mit der Diktiertaste der Tastatur.", true); $("#text") && $("#text").focus(); return; }
   S.startet = true;
@@ -398,14 +402,16 @@ async function aufnahme() {
       strom.getTracks().forEach(t => t.stop());
       const a = S.aufnahme; S.aufnahme = null; clearInterval(a.uhr);
       S.zweck = null;
-      if (S.vonDort) { S.tab = S.vonDort.tab; S.detail = S.vonDort.detail; S.person = S.vonDort.person; S.vonDort = null; }   // zurück zum Projekt, Kunden, Termin oder zur Person
-      if (S.sp) zeigeHaupt();        // gesperrt: nur noch senden
+      const from = S.vonDort; S.vonDort = null;
+      if (from) { S.tab = from.tab; S.nav = from.nav; }      // zurück zum Projekt, Kunden, Termin oder zur Person
+      if (S.sp) { zeigeHaupt(); if (from) window.scrollTo(0, from.y); }        // gesperrt: nur noch senden
       if (a.abbruch) return;
       const blob = new Blob(teile, {type: rec.mimeType || typ || "audio/mp4"});
       if ((Date.now() - a.seit) < 1200 || blob.size < 800) return toast("Zu kurz. Halte den Knopf nicht, tipp einmal zum Start und einmal zum Ende.", true);
       toast("Verschlüssele und sende …");
       const ton = b64u(await blob.arrayBuffer());
       const z = a.zweck || {zweck: "diktat"};
+      if (z.key) setFollowup(z.key, 1);
       await senden({typ: "audio", mime: blob.type, dauer: Math.round((Date.now() - a.seit) / 1000), ton, zweck: z.zweck, termin: z.termin, kunde: z.kunde, projekt: z.projekt, person: z.person});
     } finally { fertig(); } };
     S.aufnahme = {rec, fertig: ende, seit: Date.now(), zweck: S.zweck, uhr: setInterval(() => {
@@ -432,19 +438,47 @@ const ZWECK = {
   merken: {wort: "Merk dir", unter: "Regel, Vorliebe oder Schreibweise", ablage: "work/place merkt es sich für alle künftigen Aufträge."},
   abschluss: {wort: "Tag abschließen", unter: "Was war heute, was bleibt offen?", ablage: "Landet als Tagesabschluss in der Daily Note von heute."}
 };
-const AMP = {r: "rot", y: "gelb", g: "gruen"};
 const heuteIso = () => { const d = new Date(); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); };
 const jetztIso = () => heuteIso() + "T" + String(new Date().getHours()).padStart(2, "0") + ":" + String(new Date().getMinutes()).padStart(2, "0");
 const tagLang = iso => { const t = tagName(iso); const d = new Date(String(iso).slice(0, 10) + "T12:00:00"); return t === "heute" || t === "morgen" ? t[0].toUpperCase() + t.slice(1) + ", " + WT[d.getDay()] + " " + d.getDate() + "." + (d.getMonth() + 1) + "." : WT[d.getDay()] + " " + d.getDate() + "." + (d.getMonth() + 1) + "."; };
-const seit = t => t == null ? "noch kein Kontakt erfasst" : t === 0 ? "Kontakt heute" : t === 1 ? "Kontakt gestern" : "letzter Kontakt vor " + t + " Tagen";
+const dayMonth = iso => { const d = new Date(String(iso).slice(0, 10) + "T12:00:00"); return d.getDate() + ". " + d.toLocaleDateString("de-DE", {month: "long"}); };
+const cap = t => t[0].toUpperCase() + t.slice(1);
+const near = iso => /^(heute|morgen|gestern)$/.test(tagName(iso));
+const dayWord = iso => near(iso) ? tagName(iso) : "am " + dayMonth(iso);            // „morgen“ oder „am 12. Januar“
+const daysAgo = iso => Math.round((new Date(heuteIso() + "T12:00:00") - new Date(String(iso).slice(0, 10) + "T12:00:00")) / 864e5);
+const inDays = n => { const d = new Date(); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() + n); return d.toLocaleDateString("sv-SE"); };
 
 function alleTermine(sp) { const L = []; (sp.tage || []).forEach(t => (t.termine || []).forEach(e => L.push(e))); if (sp.naechstes && !L.some(e => e.key === sp.naechstes.key)) L.push(sp.naechstes); return L; }
 function terminZu(key) { return alleTermine(S.sp || {}).find(e => e.key === key); }
-function letzterTermin(sp) {      // gerade vorbei (bis 3 Stunden): Notiz dazu anbieten
-  const jetzt = jetztIso(), vor3 = new Date(Date.now() - 3 * 3600e3);
-  const grenze = heuteIso() + "T" + String(vor3.getHours()).padStart(2, "0") + ":" + String(vor3.getMinutes()).padStart(2, "0");
-  const heute = ((sp.tage || [])[0] || {}).datum === heuteIso() ? sp.tage[0].termine || [] : [];
-  return heute.filter(e => e.end && e.end <= jetzt && (vor3.getDate() !== new Date().getDate() || e.end >= grenze)).pop();
+/* Gerade vorbei: Was wurde besprochen? Bis 3 Stunden danach, nach „Später“ in einer Stunde noch einmal. Beantwortet ist die Frage mit einer
+   Notiz oder „Nicht nötig“. Das merkt sich nur dieses Handy, nur für heute und mit dem Geräteschlüssel verschlüsselt. */
+const FOLLOW_MIN = 180, LATER_MIN = 60;
+function followUp(sp) {
+  const day = (sp.tage || [])[0], now = Date.now();
+  if (!day || day.datum !== heuteIso()) return null;
+  return (day.termine || []).filter(e => {
+    const over = now - new Date(e.end || "").getTime(), mark = (S.followups || {})[e.key];
+    if (!(over >= 0) || e.notiert || mark === 1 || e.art === "priv" || !(e.art === "prep" || e.projekt || (e.personen || []).length)) return false;
+    return mark ? now >= mark : over <= FOLLOW_MIN * 60e3;
+  }).pop() || null;
+}
+async function loadFollowups() {
+  if (S.followups) return;
+  let x = null;
+  try { const blob = await kv("followups"); x = blob && JSON.parse(dec.decode(await auf(S.key, "followups", S.geraet.id, blob))); } catch (e) {}      // nicht lesbar: dann fragt das Handy noch einmal
+  S.followups = x && x.day === heuteIso() ? x.marks : {};
+}
+async function setFollowup(key, mark) {
+  const keys = new Set(alleTermine(S.sp || {}).filter(e => e.start.slice(0, 10) === heuteIso()).map(e => e.key));
+  S.followups = Object.fromEntries(Object.entries({...S.followups, [key]: mark}).filter(([k]) => k === key || keys.has(k)));
+  try { await kv("followups", await zu(S.key, "followups", S.geraet.id, enc.encode(JSON.stringify({day: heuteIso(), marks: S.followups})))); } catch (e) {}
+}
+function followCard(sp) {
+  const e = S.aufnahme ? null : followUp(sp); if (!e) return "";
+  return `<section class="karte follow"><div class="klein blau-t">Gerade vorbei</div><h1 class="termin-titel">${esc(e.titel)}</h1>
+    <p class="mute">Was wurde besprochen? Die Notiz landet ${e.projekt ? "beim Projekt und beim Termin" : "beim Termin"}.</p>
+    <button class="gross" data-act="zweck" data-zweck="notiz" data-key="${esc(e.key)}">${MIC}Jetzt einsprechen</button>
+    <div class="knoepfe two"><button class="knopf" data-act="follow" data-mode="later" data-key="${esc(e.key)}">Später</button><button class="knopf" data-act="follow" data-mode="no" data-key="${esc(e.key)}">Nicht nötig</button></div></section>`;
 }
 const terminDaten = e => ({titel: e.titel, start: e.start, projekt: e.projekt || "", kunde: e.kunde || "", personen: e.personen || []});
 
@@ -460,7 +494,7 @@ function statusZeile(sp) {
 
 function terminZeile(e, mitTag) {
   const jetzt = jetztIso(), vorbei = e.end && e.end < jetzt, laeuft = e.start <= jetzt && (!e.end || e.end > jetzt);
-  return `<li><button class="zeile${vorbei ? " vorbei" : ""}${laeuft ? " jetzt" : ""}" data-act="termin" data-key="${esc(e.key)}">
+  return `<li><button class="zeile${vorbei ? " vorbei" : ""}${laeuft ? " jetzt" : ""}" data-act="blatt" data-art="termin" data-id="${esc(e.key)}">
     <span class="zeit">${mitTag ? esc(tagName(e.start)) + " " : ""}${esc(hm(e.start))}${e.end ? `<small>${esc(hm(e.end))}</small>` : ""}</span>
     <span class="was"><b>${esc(e.titel)}</b>${e.kunde || e.ort ? `<span class="mute">${esc([e.kunde, e.ort].filter(Boolean).join(" · "))}</span>` : ""}
       ${laeuft ? `<span class="marke-klein blau">läuft</span>` : e.vorbereitet ? `<span class="marke-klein gruen">Vorbereitung bereit</span>` : ""}</span>
@@ -469,12 +503,12 @@ function terminZeile(e, mitTag) {
 
 /* Der Zeileninhalt gehört zur Kennung: Rückt eine andere Aufgabe in dieselbe Zeile, ist sie offen */
 const hakenKey = (art, x, i) => art + ":" + (x.ref ? x.ref.path + ":" + x.ref.line + ":" + (x.ref.raw || "") : i);
-function haken(x, i, art) {
-  const k = hakenKey(art, x, i);
-  const done = S.gesendet[k];
-  return `<li class="haken${done ? " erledigt" : ""}"><button class="box" data-act="erledigt" data-art="${art}" data-i="${i}" aria-label="Erledigt" ${done ? "disabled" : ""}>${done ? "✓" : ""}</button>
-    <span class="htext">${esc(x.text)}${x.projekt ? `<span class="mute"> · ${esc(x.projekt)}</span>` : ""}${x.faellig ? `<span class="mute"> · bis ${esc(tagName(x.faellig))}</span>` : ""}${x.person ? `<span class="mute"> · an ${esc(x.person)}</span>` : ""}
-    ${art === "aufgabe" && !done ? `<span class="spaeter"><button class="link klein" data-act="schieben" data-i="${i}" data-ziel="tomorrow">Morgen</button><button class="link klein" data-act="schieben" data-i="${i}" data-ziel="next">Nächste Woche</button></span>` : ""}</span></li>`;
+function haken(x, i, art, project) {
+  const k = hakenKey(art, x, i), of = project ? ` data-projekt="${esc(project)}"` : "";
+  const done = S.gesendet[k], due = x.warn ? (x.tag < heuteIso() ? "Frist vorbei" : "heute fällig") : x.tag ? (near(x.tag) ? tagName(x.tag) : "bis " + dayMonth(x.tag)) : "ohne Datum";
+  return `<li class="haken${done ? " erledigt" : ""}"><button class="box" data-act="erledigt" data-art="${art}" data-i="${i}"${of} aria-label="Erledigt" ${done ? "disabled" : ""}>${done ? "✓" : ""}</button>
+    <span class="htext">${esc(x.text)}${x.projekt ? `<span class="mute"> · ${esc(x.projekt)}</span>` : ""}${x.faellig ? `<span class="mute"> · bis ${esc(tagName(x.faellig))}</span>` : ""}${x.person ? `<span class="mute"> · an ${esc(x.person)}</span>` : ""}${project ? `<span class="sub ${x.warn ? "warn" : "mute"}">${esc(due)}</span>` : ""}
+    ${art === "aufgabe" && !project && !done ? `<span class="spaeter"><button class="link klein" data-act="schieben" data-i="${i}" data-ziel="tomorrow">Morgen</button><button class="link klein" data-act="schieben" data-i="${i}" data-ziel="next">Nächste Woche</button></span>` : ""}</span></li>`;
 }
 
 function sprechKnopf() {
@@ -489,9 +523,8 @@ function sprechKnopf() {
 
 function schnell(sp) {
   if (S.aufnahme) return "";
-  const lt = letzterTermin(sp), h = new Date().getHours();
+  const h = new Date().getHours();
   const L = [];
-  if (lt) L.push(`<button class="chip" data-act="zweck" data-zweck="notiz" data-key="${esc(lt.key)}">Notiz zu „${esc(lt.titel.length > 26 ? lt.titel.slice(0, 25) + "…" : lt.titel)}“</button>`);
   L.push(`<button class="chip" data-act="zweck" data-zweck="auftrag">Dokument beauftragen</button>`);
   L.push(`<button class="chip" data-act="zweck" data-zweck="merken">Merk dir</button>`);
   if (h >= 15) L.push(`<button class="chip" data-act="zweck" data-zweck="abschluss">Tag abschließen</button>`);
@@ -543,11 +576,12 @@ function vorschlagListe(sp) {
   if (!(sp.v >= 4)) return `<h2>Vorschläge</h2><section class="karte"><p class="mute">Vorschläge brauchen work/place 2.19.0 am PC. Bitte dort das Update laden.</p></section>`;      // ältere Fassungen verstehen „Als Aufgabe speichern“ als Ablehnung
   return `<h2>Vorschläge von work/place</h2>${L.map(vorschlagKarte).join("")}${mehr ? `<p class="klein mute rand">${mehr === 1 ? "1 weiterer Vorschlag wartet" : mehr + " weitere Vorschläge warten"}.</p>` : ""}`;
 }
-const zurueckKnopf = `<button class="link zurueck" data-act="zurueck">‹ Zurück</button>`;
+const TABS = {heute: "Heute", woche: "Woche", projekte: "Projekte", kunden: "Kunden", horizont: "Horizont"};
+const backBar = (slot = "") => `<div class="bar"><button class="link zurueck" data-act="zurueck">‹ ${S.nav.length > 1 ? "Zurück" : S.tab === "kunden" && S.kt === "personen" ? "Personen" : TABS[S.tab || "heute"]}</button>${slot}</div>`;
 function ansichtVorschlag(v) {
-  if (!v) return `${zurueckKnopf}<section class="karte"><p class="mute">Dieser Vorschlag ist erledigt.</p></section>`;
+  if (!v) return `${backBar()}<section class="karte"><p class="mute">Dieser Vorschlag ist erledigt.</p></section>`;
   const [kopf, knopf, folge] = vart(v);
-  return `${zurueckKnopf}
+  return `${backBar()}
   <section class="karte"><span class="marke-klein blau">${esc(kopf)}</span><h1 class="termin-titel">${esc(v.titel)}</h1>
     ${v.worum ? `<p>${esc(v.worum)}</p>` : ""}${v.beleg ? `<p class="${v.worum ? "mute klein" : ""}">${esc(v.beleg)}</p>` : ""}
     ${v.quelle ? `<p class="mute klein">Gefunden über: ${esc(v.quelle)}</p>` : ""}
@@ -584,17 +618,17 @@ function ansichtHorizont(sp) {
 const hzKnopf = (art, x, op, wort, kl, st) => { const k = art + ":" + op + ":" + x.id, fertig = op !== "status" && S.gesendet[k];
   return `<button class="knopf${kl ? " " + kl : ""}" data-act="hzTun" data-art="${art}" data-id="${esc(x.id)}" data-op="${op}"${st !== undefined ? ` data-status="${st}"` : ""}${fertig ? " disabled" : ""}>${fertig ? "✓ " : ""}${esc(wort)}</button>`; };
 function ansichtNews(n) {
-  if (!n) return `${zurueckKnopf}<section class="karte"><p class="mute">Diese Meldung ist älter als zwei Wochen und steht nur noch am PC.</p></section>`;
+  if (!n) return `${backBar()}<section class="karte"><p class="mute">Diese Meldung ist älter als zwei Wochen und steht nur noch am PC.</p></section>`;
   const passt = [...(n.kunden || []), ...(n.themen || [])];
-  return `${zurueckKnopf}
+  return `${backBar()}
   <section class="karte"><div class="klein mute">${esc([datum(n.datum), n.quelle].filter(Boolean).join(" · "))}</div><h1 class="termin-titel">${esc(n.titel)}</h1>
     ${n.text ? `<p>${esc(n.text)}</p>` : ""}${passt.length ? `<p class="mute klein">Passt zu: ${esc(passt.join(", "))}</p>` : ""}
     <div class="knoepfe">${lesen(n.link).replace('class="knopf"', 'class="knopf primaer"')}${hzKnopf("news", n, "task", TASK)}${hzKnopf("news", n, "keep", "In der Inbox merken")}</div></section>`;
 }
 function ansichtEvent(e) {
-  if (!e) return `${zurueckKnopf}<section class="karte"><p class="mute">Diese Veranstaltung steht nicht mehr in der Liste.</p></section>`;
+  if (!e) return `${backBar()}<section class="karte"><p class="mute">Diese Veranstaltung steht nicht mehr in der Liste.</p></section>`;
   const st = evStatus(e), wahl = (s, w) => hzKnopf("event", e, "status", (st === s ? "✓ " : "") + w, st === s ? "an" : "", st === s && s !== "nein" ? "" : s);
-  return `${zurueckKnopf}
+  return `${backBar()}
   <section class="karte"><div class="klein mute">${esc(evWann(e))}</div><h1 class="termin-titel">${esc(e.titel)}</h1>
     ${e.ort || e.format ? `<div>${esc([e.ort, FORMAT[e.format]].filter(Boolean).join(" · "))}</div>` : ""}${e.veranstalter ? `<div class="mute klein">${esc(e.veranstalter)}</div>` : ""}
     ${e.text ? `<p>${esc(e.text)}</p>` : ""}${(e.themen || []).length ? `<p class="mute klein">Passt zu: ${esc(e.themen.join(", "))}</p>` : ""}
@@ -602,17 +636,19 @@ function ansichtEvent(e) {
     <div class="knoepfe">${lesen(e.link, "Seite öffnen")}${hzKnopf("event", e, "task", TASK)}</div></section>`;
 }
 function ansichtBlatt(b, sp) {
-  return b.art === "vorschlag" ? ansichtVorschlag(vsOffen(sp).find(v => v.id === b.id)) : b.art === "news" ? ansichtNews(horizont("news", b.id)) : ansichtEvent(horizont("event", b.id));
+  const {art, id} = b;
+  return art === "vorschlag" ? ansichtVorschlag(vsOffen(sp).find(v => v.id === id)) : art === "news" ? ansichtNews(horizont("news", id)) : art === "event" ? ansichtEvent(horizont("event", id))
+    : art === "person" ? ansichtPerson(personOffen()) : art === "projekt" ? projectPage(project(id)) : art === "kunde" ? clientPage(client(id)) : art === "suche" ? searchPage() : ansichtTermin(terminZu(id), sp);
 }
 
 function ansichtHeute(sp) {
   const n = sp.naechstes;
   const t0 = (sp.tage || [])[0], heute = t0 && t0.datum === heuteIso() ? t0 : null;
-  return `${sprechKnopf()}${schnell(sp)}
+  return `${followCard(sp)}${sprechKnopf()}${schnell(sp)}
   ${sp.leer ? `<section class="karte"><p>Gekoppelt. Sobald work/place auf dem PC läuft, erscheint hier dein Tag.</p></section>` : ""}
   ${(sp.wichtig || []).length ? `<h2>Jetzt wichtig</h2><section class="karte"><ul class="liste">${sp.wichtig.map(t => `<li>${esc(t)}</li>`).join("")}</ul></section>` : ""}
   ${n ? `<h2>Als Nächstes</h2><section class="karte">
-    <button class="karten-knopf" data-act="termin" data-key="${esc(n.key || "")}"><div class="titel">${esc(tagName(n.start) === "heute" ? "" : tagName(n.start) + " ")}${esc(hm(n.start))}–${esc(hm(n.end))} ${esc(n.titel)}</div>
+    <button class="karten-knopf" data-act="blatt" data-art="termin" data-id="${esc(n.key || "")}"><div class="titel">${esc(tagName(n.start) === "heute" ? "" : tagName(n.start) + " ")}${esc(hm(n.start))}–${esc(hm(n.end))} ${esc(n.titel)}</div>
     ${n.kunde || n.ort ? `<div class="mute">${esc([n.kunde, n.ort].filter(Boolean).join(" · "))}</div>` : ""}
     ${(n.personen || []).length ? `<div class="mute">Mit: ${esc(n.personen.join(", "))}</div>` : ""}
     ${(n.punkte || []).length ? `<ul class="liste">${n.punkte.map(t => `<li>${esc(t)}</li>`).join("")}</ul>` : ""}
@@ -642,20 +678,6 @@ function ansichtWoche(sp) {
   </section>`).join("");
 }
 
-function ansichtProjekte(sp) {
-  const P = sp.projekte || [];
-  if (!P.length) return `<section class="karte"><p class="mute">Keine aktiven Projekte gefunden.</p></section>`;
-  return `<p class="klein mute rand">${P.length === 1 ? "1 aktives Projekt." : P.length + " aktive Projekte, die mit Handlungsbedarf zuerst."}</p>` + P.map((p, i) => `<section class="karte">
-    <div class="kopfzeile"><span class="ampel ${AMP[p.ampel] || "gruen"}" aria-hidden="true"></span><div><div class="titel">${esc(p.name)}</div>
-    <div class="mute klein">${esc([p.kunde, p.phase].filter(Boolean).join(" · "))}</div></div></div>
-    <ul class="fakten klein">
-      ${p.naechster ? `<li><span class="mute">Nächster Termin</span> ${esc(tagName(p.naechster.start))} ${esc(hm(p.naechster.start))} · ${esc(p.naechster.titel)}</li>` : ""}
-      ${p.gespraech ? `<li><span class="mute">Letztes Gespräch</span> ${esc(tagName(p.gespraech.datum))} · ${esc(p.gespraech.titel)}</li>` : ""}
-      <li><span class="mute">Offene Aufgaben</span> ${esc(p.aufgaben)}</li>
-    </ul>
-    <div class="knoepfe"><button class="knopf" data-act="zweck" data-zweck="notiz" data-projekt="${i}">${MIK}Notiz einsprechen</button></div></section>`).join("");
-}
-
 const MIK = '<span class="mik" aria-hidden="true"></span>';
 const telLink = t => "tel:" + String(t).replace(/\(0\)/g, "").replace(/[^\d+*#]/g, "");
 /* Gleicher Name in mehreren Organisationen: die passende Person, ohne Treffer lieber keine als die falsche */
@@ -665,7 +687,8 @@ function personZu(name, org) {
   return x ? x[1] : -1;
 }
 const personKey = p => p.name + "|" + ((p.orgs || [])[0] || "");      // gleiche Namen in zwei Organisationen bleiben getrennt
-const personOffen = () => (S.sp && S.sp.personen || []).find(p => personKey(p) === S.person);
+const topPage = () => S.nav[S.nav.length - 1] || null;
+const personOffen = () => { const b = topPage(); return b && b.art === "person" ? (S.sp && S.sp.personen || []).find(p => personKey(p) === b.id) : null; };
 const personName = (name, org) => { const i = personZu(name, org); return i < 0 ? esc(name) : `<button class="link name-link" data-act="person" data-i="${i}">${esc(name)}</button>`; };
 const falten = s => String(s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/ß/g, "ss");
 
@@ -673,19 +696,26 @@ function umschalter() {
   return `<div class="seg" role="group" aria-label="Kunden oder Personen">${[["kunden", "Kunden"], ["personen", "Personen"]].map(([k, l]) =>
     `<button class="${(S.kt || "kunden") === k ? "an" : ""}" aria-pressed="${(S.kt || "kunden") === k}" data-act="kt" data-kt="${k}">${l}</button>`).join("")}</div>`;
 }
+const matcher = text => { const q = falten(text).split(/\s+/).filter(Boolean); return parts => { const t = falten(parts.join(" ")); return q.every(w => t.includes(w)); }; };
+const mailLink = m => "mailto:" + encodeURIComponent(m).replace(/%40/g, "@");
+const personRow = (p, i) => `<li class="pz"><button class="zeile" data-act="person" data-i="${i}"><span class="was"><b>${esc(p.name)}</b><span class="mute">${esc([p.funktion, (p.orgs || [])[0]].filter(Boolean).join(" · "))}</span></span></button>
+      ${p.tel ? `<a class="rund" href="${esc(telLink(p.tel))}" aria-label="${esc(p.name)} anrufen">${IC.tel}</a>` : ""}${p.mail ? `<a class="rund" href="${esc(mailLink(p.mail))}" aria-label="${esc(p.name)} schreiben">${IC.mail}</a>` : ""}</li>`;
+const personMatch = (p, hit) => hit([p.name, p.funktion, (p.orgs || []).join(" ")]);
 function personenListe(sp) {
-  const q = falten(S.suche).split(/\s+/).filter(Boolean);
-  const L = (sp.personen || []).map((p, i) => [p, i]).filter(([p]) => { const t = falten([p.name, p.funktion, (p.orgs || []).join(" ")].join(" ")); return q.every(w => t.includes(w)); });
+  const hit = matcher(S.suche), all = !String(S.suche || "").trim(), L = (sp.personen || []).map((p, i) => [p, i]).filter(([p]) => personMatch(p, hit));
   if (!L.length) return `<section class="karte"><p class="mute">Keine Person gefunden.</p></section>`;
   let bst = "";
-  const zeilen = L.map(([p, i]) => {
-    const b = falten(p.name)[0].toUpperCase(), kopf = !q.length && b !== bst ? `<li class="bst" aria-hidden="true">${esc(b)}</li>` : ""; bst = b;
-    return `${kopf}<li class="pz"><button class="zeile" data-act="person" data-i="${i}"><span class="was"><b>${esc(p.name)}</b><span class="mute">${esc([p.funktion, (p.orgs || [])[0]].filter(Boolean).join(" · "))}</span></span></button>
-      ${p.tel ? `<a class="rund" href="${esc(telLink(p.tel))}" aria-label="${esc(p.name)} anrufen">${IC.tel}</a>` : ""}${p.mail ? `<a class="rund" href="mailto:${esc(encodeURIComponent(p.mail).replace(/%40/g, "@"))}" aria-label="${esc(p.name)} schreiben">${IC.mail}</a>` : ""}</li>`; }).join("");
-  return `<section class="karte eng"><ul class="termine personen">${zeilen}</ul></section>`;
+  return `<section class="karte eng"><ul class="termine personen">${L.map(([p, i]) => {
+    const b = falten(p.name)[0].toUpperCase(), kopf = all && b !== bst ? `<li class="bst" aria-hidden="true">${esc(b)}</li>` : ""; bst = b;
+    return kopf + personRow(p, i); }).join("")}</ul></section>`;
 }
 const IC = {tel: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 4h3l1.5 4-2 1.5a11 11 0 0 0 5.5 5.5l1.5-2 4 1.5v3a2 2 0 0 1-2.2 2A16 16 0 0 1 4.5 6.2 2 2 0 0 1 6.5 4z"/></svg>',
-  mail: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5.5" width="17" height="13" rx="2"/><path d="M4 7l8 6 8-6"/></svg>'};
+  mail: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5.5" width="17" height="13" rx="2"/><path d="M4 7l8 6 8-6"/></svg>',
+  search: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="M15.5 15.5L20 20"/></svg>',
+  mic: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3.5" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/></svg>',
+  play: '<svg class="fill" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z"/></svg>', stop: '<svg class="fill" viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="1.5"/></svg>',
+  star: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4l2.4 5 5.6.7-4.1 3.8 1.1 5.5-5-2.7-5 2.7 1.1-5.5L4 9.7l5.6-.7z"/></svg>', down: '<svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9.5l6 6 6-6"/></svg>'};
+const MIC = `<span class="inl">${IC.mic}</span>`;
 function ansichtPersonen(sp) {
   if (sp.personen_an === false) return `${umschalter()}<section class="karte"><p class="mute">Personen aufs Handy ist am PC ausgeschaltet (Einstellungen › Handy).</p></section>`;
   if (!(sp.personen || []).length) return `${umschalter()}<section class="karte"><p class="mute">${sp.personen ? "Noch keine Kontakte angelegt." : "Die Personen kommen mit dem nächsten Abgleich vom PC (ab work/place 2.0.90)."}</p></section>`;
@@ -693,45 +723,224 @@ function ansichtPersonen(sp) {
     <div id="pliste">${personenListe(sp)}</div>`;
 }
 function ansichtPerson(p) {
-  const zur = `<button class="link zurueck" data-act="zurueck">‹ Zurück</button>`;
-  if (!p) return `${zur}<section class="karte"><p class="mute">Diese Person gibt es nicht mehr.</p></section>`;
-  return `${zur}
+  if (!p) return `${backBar()}<section class="karte"><p class="mute">Diese Person gibt es nicht mehr.</p></section>`;
+  return `${backBar()}
   <section class="karte"><h1 class="termin-titel">${esc(p.name)}</h1>
     ${p.funktion ? `<div>${esc(p.funktion)}</div>` : ""}${(p.orgs || []).length ? `<div class="mute">${esc(p.orgs.join(" · "))}</div>` : ""}
     <div class="knoepfe"><button class="knopf primaer" data-act="zweck" data-zweck="notiz" data-person="1">${MIK}Notiz einsprechen</button></div>
   </section>
   <section class="karte eng"><ul class="termine kontakt">
     ${p.tel ? `<li><a class="zeile" href="${esc(telLink(p.tel))}">${IC.tel}<span class="was"><b>${esc(p.tel)}</b><span class="mute">Anrufen</span></span></a></li>` : ""}
-    ${p.mail ? `<li><a class="zeile" href="mailto:${esc(encodeURIComponent(p.mail).replace(/%40/g, "@"))}">${IC.mail}<span class="was"><b>${esc(p.mail)}</b><span class="mute">E-Mail schreiben</span></span></a></li>` : ""}
+    ${p.mail ? `<li><a class="zeile" href="${esc(mailLink(p.mail))}">${IC.mail}<span class="was"><b>${esc(p.mail)}</b><span class="mute">E-Mail schreiben</span></span></a></li>` : ""}
     ${!p.tel && !p.mail ? `<li class="leer mute">Telefon und E-Mail sind noch nicht eingetragen. Das geht am PC unter Kontakte.</li>` : ""}
   </ul></section>
   ${p.zuletzt || (p.projekte || []).length ? `<section class="karte"><ul class="fakten klein erst">
     ${p.zuletzt ? `<li><span class="mute">Letzter Kontakt</span> ${esc(tagName(p.zuletzt))}${p.zuletzt.slice(0, 4) !== heuteIso().slice(0, 4) ? esc(p.zuletzt.slice(0, 4)) : ""}</li>` : ""}
-    ${(p.projekte || []).length ? `<li><span class="mute">Projekte</span> <span>${p.projekte.map(esc).join("<br>")}</span></li>` : ""}</ul></section>` : ""}
+    ${(p.projekte || []).length ? `<li><span class="mute">Projekte</span> <span>${p.projekte.map(projectName).join("<br>")}</span></li>` : ""}</ul></section>` : ""}
   ${(p.zusagen || []).length ? `<h2>Offene Zusagen</h2><section class="karte"><ul class="liste">${p.zusagen.map(z => `<li>${z.mine ? "Du hast zugesagt: " : "Erwartest du: "}${esc(z.text)}${z.faellig ? " · bis " + esc(tagName(z.faellig)) : ""}</li>`).join("")}</ul></section>` : ""}`;
 }
 
+/* ---------------------------------------------------------- Projekte und Kunden (ab 2.30.0)
+   Der PC schickt je Projekt eine Karte (project_card in unterwegs.py). „Was kommt“ und die Kundenseite setzt das Handy daraus zusammen. */
+const PAL = 10;                  // Farben .c0 bis .c9 in app.css, dieselben wie am PC (PAL in people-picker.js)
+const avatar = (name, big) => `<span class="ava c${[...name].reduce((a, ch) => (a * 31 + ch.charCodeAt(0)) >>> 0, 7) % PAL}${big ? " big" : ""}" aria-hidden="true">${esc(name.replace(/^(Stadt|Landkreis|Region|Gemeinde)\s+/i, "").split(/[\s-]+/).filter(Boolean).slice(0, 2).map(w => w[0]).join("").toUpperCase())}</span>`;
+const projects = () => S.sp && S.sp.v >= 5 ? S.sp.projekte || [] : [];
+const clients = () => S.sp && S.sp.v >= 5 ? S.sp.kunden || [] : [];
+const project = id => projects().find(p => p.id === id);
+const projectBy = name => projects().find(p => p.name === name);
+const projectName = name => { const p = projectBy(name); return p ? `<button class="link name-link" data-act="blatt" data-art="projekt" data-id="${esc(p.id)}">${esc(name)}</button>` : esc(name); };
+const client = name => clients().find(k => k.name === name);
+const projectsOf = k => projects().filter(p => p.kunde === k.name);
+const isFav = p => S.gesendet["f:" + p.id] !== undefined ? S.gesendet["f:" + p.id] : p.favorit;
+const COUNT = ["Kein", "Ein", "Zwei", "Drei", "Vier", "Fünf", "Sechs", "Sieben", "Acht", "Neun", "Zehn", "Elf", "Zwölf"];
+const count = n => COUNT[n] || String(n);
+const oldPc = `<section class="karte"><p class="mute">Diese Seite braucht work/place 2.30.0 am PC. Bitte dort das Update laden. Danach kommt sie mit dem nächsten Abgleich.</p></section>`;
+
+/* Seiten übereinander: zurück führt dorthin, wo man war, auch an dieselbe Stelle */
+function openPage(art, id) { stopReading(); S.nav.push({art, id, y: window.scrollY}); S.menu = null; zeigeHaupt(); window.scrollTo(0, 0); }
+function goBack() { stopReading(); const b = S.nav.pop(); zeigeHaupt(); window.scrollTo(0, b ? b.y : 0); }
+const isOpen = (k, start) => S.open[k] === undefined ? !!start : S.open[k];
+function fold(k, title, side, body, start) {
+  const on = isOpen(k, start);
+  return `<section class="karte fold"><button class="fold-head" data-act="fold" data-k="${esc(k)}" aria-expanded="${on}"><b>${esc(title)}</b><span class="mute">${esc(side)}</span>${IC.down}</button>${on ? `<div class="fold-body">${body()}</div>` : ""}</section>`;
+}
+const more = (k, n, word) => n > 0 ? `<button class="link more" data-act="fold" data-k="${esc(k)}" aria-expanded="false">${esc(word)}</button>` : "";
+
+/* Gründe: der PC rechnet sie, das Handy nennt nur den Tag. Ein Termin, der inzwischen begonnen hat, ist kein Grund mehr. */
+const reasons = p => (p.gruende || []).filter(g => g.k !== "prep" || p.naechster && p.naechster.start > jetztIso() && !S.gesendet["prep:" + p.naechster.start]);
+const lead = t => parseInt(t, 10) || 1;
+function reasonLine(p, g) {
+  return g.k === "prep" ? `${cap(tagName(p.naechster.start))} ${hm(p.naechster.start)} Termin, nicht vorbereitet` : g.k === "still" ? (p.zuletzt ? `Seit ${daysAgo(p.zuletzt)} Tagen still` : g.t) : g.t;
+}
+function reasonText(p, g, name) {      // mit Namen in einer Übersicht, ohne auf der Seite des Projekts
+  const at = name ? `Bei ${name} ` : "", n = lead(g.t), one = n === 1;
+  if (g.k === "prep") { const e = p.naechster, day = dayWord(e.start), end = `um ${hm(e.start)} „${e.titel}“ an, die Vorbereitung fehlt.`; return name ? `${at}steht ${day} ${end}` : `${cap(day)} steht ${end}`; }
+  if (g.k === "due") return name ? `${at}${one ? "ist eine Frist" : `sind ${n} Fristen`} vorbei.` : `${one ? "Eine Frist ist" : `${n} Fristen sind`} vorbei.`;
+  if (g.k === "zus") return name ? `${at}ist eine Zusage seit über zwei Wochen offen.` : "Eine Zusage ist seit über zwei Wochen offen.";
+  if (g.k === "still") return `${name ? at : "Hier "}ist ${p.zuletzt ? `seit ${daysAgo(p.zuletzt)} Tagen` : "länger"} nichts passiert.`;
+  return `${name ? `Bei ${name}: ` : ""}${g.t}.`;
+}
+function quietLine(p) {
+  const n = p.naechster, t = n && n.start > jetztIso() ? "Termin " + dayWord(n.start) + (near(n.start) ? " " + hm(n.start) : "") : p.zuletzt ? (near(p.zuletzt) ? cap(tagName(p.zuletzt)) + " bearbeitet" : "Zuletzt am " + dayMonth(p.zuletzt)) : "Noch kein Eintrag";
+  return p.pausiert ? "Pausiert · " + t : t;
+}
+
+/* Kurzbericht: Überschrift und zwei Sätze zum Lesen, beim Vorlesen etwas mehr */
+let READ = {};                   // Schlüssel des Berichts → Text zum Vorlesen, nur für die gerade gezeigte Seite
+const canRead = () => "speechSynthesis" in window && "SpeechSynthesisUtterance" in window;
+function report(k, title, shown, spoken, talk) {
+  const text = [title, ...spoken].join(" "), on = S.reading === k, sec = Math.max(5, Math.round(text.split(/\s+/).length / 2.3 / 5) * 5);
+  READ = {[k]: text};
+  return `<section class="report"><h2 class="report-title">${esc(title)}</h2>${shown.length ? `<p>${esc(shown.join(" "))}</p>` : ""}
+    <div class="knoepfe two"><button class="knopf white" data-act="zweck" ${talk}>${MIC}Einsprechen</button>${canRead() ? `<button class="knopf line" data-act="read" data-k="${esc(k)}" aria-pressed="${on}"><span class="inl">${on ? IC.stop : IC.play}</span>${on ? "Stopp" : `Vorlesen, ${sec} s`}</button>` : ""}</div></section>`;
+}
+function stopReading() { if (S.listening) S.listening.abort(); if (!S.reading) return; S.reading = null; try { speechSynthesis.cancel(); } catch (e) {} }
+function readAloud(k) {
+  if (S.reading) { stopReading(); S.halteScroll = true; return zeigeHaupt(); }
+  const voices = speechSynthesis.getVoices().filter(v => /^de/i.test(v.lang)), voice = voices.find(v => v.localService);
+  /* Nur Stimmen, die auf dem Handy selbst sprechen: Bei anderen ginge der Text an einen fremden Dienst */
+  if (voices.length && !voice || !voices.length && speechSynthesis.getVoices().length) return toast("Auf diesem Handy ist keine deutsche Stimme installiert. Du findest sie in den Einstellungen des Handys unter Sprachausgabe.", true);
+  if (!voice) return toast("Die Stimmen des Handys laden noch. Bitte gleich noch einmal tippen.");
+  const u = new SpeechSynthesisUtterance(READ[k]); u.lang = "de-DE"; u.voice = voice;
+  u.onend = u.onerror = () => { if (S.reading !== k) return; S.reading = null; if (S.sp) { S.halteScroll = true; zeigeHaupt(); } };
+  S.reading = k; speechSynthesis.cancel(); speechSynthesis.speak(u); S.halteScroll = true; zeigeHaupt();
+}
+if (canRead()) speechSynthesis.getVoices();      // stößt das Laden der Stimmen an
+
+/* Zeitliste: Tag, Punkt, Titel, Art. Aus dem Verlauf kommen nur Titel und Datum aufs Handy. */
+const KIND = {termin: "Termin", aufgabe: "Aufgabe", meilenstein: "Meilenstein", notiz: "Notiz", gespraech: "Gespräch", dokument: "Dokument", erledigt: "Aufgabe erledigt"};
+const shortDay = iso => { if (near(iso)) return tagName(iso); const d = new Date(iso.slice(0, 10) + "T12:00:00"), y = d.getFullYear(); return d.getDate() + "." + (d.getMonth() + 1) + "." + (y !== new Date().getFullYear() && Math.abs(daysAgo(iso)) > 180 ? String(y).slice(2) : ""); };
+const late = x => x.k === "aufgabe" && x.warn, ahead = x => x.d.length > 10 ? x.d > jetztIso() : x.d > heuteIso();
+const note = x => x.k === "termin" && x.warn && ahead(x) && !S.gesendet["prep:" + x.d] ? ", nicht vorbereitet" : late(x) ? (x.d.slice(0, 10) < heuteIso() ? ", Frist vorbei" : ", heute fällig") : "";
+function step(x, past, sub, link) {
+  const n = note(x), title = (x.k === "termin" && x.d.length > 10 && !past ? hm(x.d) + " " : "") + x.t;
+  const inner = `<span class="day">${esc(shortDay(x.d))}</span><i class="dot${n ? " warn" : past ? " past" : ""}"></i><span class="was"><b>${esc(title)}</b><span class="${n ? "warn" : "mute"}">${esc(sub + n)}</span></span>`;
+  return link ? `<li><button class="step" data-act="blatt" data-art="projekt" data-id="${esc(link)}">${inner}</button></li>` : `<li class="step">${inner}</li>`;
+}
+function comingUp() {
+  const end = inDays(14), L = projects().flatMap(p => (p.geplant || []).filter(x => x.d.slice(0, 10) <= end && (ahead(x) || x.d === heuteIso())).map(x => ({...x, p: p.id, n: p.name}))).sort((a, b) => a.d.localeCompare(b.d));
+  const all = isOpen("coming-all"), rest = L.length - 3;
+  return fold("coming", "Was kommt", "nächste 14 Tage", () => L.length ? `<ul class="steps">${(all ? L : L.slice(0, 3)).map(x => step(x, false, x.n + (x.k === "termin" ? "" : ", " + KIND[x.k]), x.p)).join("")}</ul>${all ? "" : more("coming-all", rest, `${rest} ${rest === 1 ? "weiterer" : "weitere"} bis ${dayMonth(end)}`)}` : `<p class="mute">In den nächsten 14 Tagen steht nichts an.</p>`, true);
+}
+function timeline(k, P, many) {
+  const tag = L => p => (p[L] || []).map(x => ({...x, n: p.name})), byNew = (a, b) => b.d.localeCompare(a.d);
+  const plan = P.flatMap(tag("geplant")), past = P.flatMap(tag("bisher")), sum = f => P.reduce((a, p) => a + (p[f] || 0), 0), old = isOpen(k + "-old");
+  const li = (x, gone) => step(x, gone, KIND[x.k] + (many ? " · " + x.n : ""));
+  return fold(k, "Zeitlicher Verlauf", `${sum("geplant_n")} geplant, ${sum("bisher_n")} bisher`, () => {
+    const up = plan.filter(ahead).sort(byNew), now = plan.filter(x => !ahead(x) && x.k !== "termin").sort(byNew), gone = past.concat(plan.filter(x => !ahead(x) && x.k === "termin" && !past.some(y => y.t === x.t && y.d === x.d.slice(0, 10))).map(x => ({...x, d: x.d.slice(0, 10)}))).sort(byNew);
+    const shown = old ? gone : gone.slice(0, 6), pc = sum("bisher_n") - past.length;
+    return `${sum("geplant_n") > plan.length ? `<p class="klein mute">Was später geplant ist, steht am PC.</p>` : ""}<ul class="steps">${up.map(x => li(x)).join("")}<li class="today"><span>Heute, ${esc(dayMonth(heuteIso()))}</span></li>${now.map(x => li(x)).join("")}${shown.map(x => li(x, true)).join("")}</ul>
+      ${!up.length && !now.length && !gone.length ? `<p class="mute">Noch keine Einträge.</p>` : ""}${old ? "" : more(k + "-old", gone.length - 6, "Ältere zeigen")}${pc > 0 && (old || gone.length <= 6) ? `<p class="klein mute">${pc === 1 ? "Ein weiterer Eintrag steht" : pc + " weitere Einträge stehen"} am PC.</p>` : ""}`;
+  });
+}
+
+/* Zeilen mit Kürzel, Grund und Mikrofon */
+const row = (art, id, name, sub, line, warn, star, attr) => `<li class="pz"><button class="zeile" data-act="blatt" data-art="${art}" data-id="${esc(id)}">${avatar(name)}<span class="was"><b>${esc(name)}${star ? ` <span class="star" role="img" aria-label="Favorit">${IC.star}</span>` : ""}</b>${sub ? `<span class="mute">${esc(sub)}</span>` : ""}<span class="${warn ? "warn" : "mute"}">${esc(line)}</span></span></button>
+  <button class="rund" data-act="zweck" data-zweck="notiz" ${attr}="${esc(id)}" aria-label="Notiz zu ${esc(name)} einsprechen">${IC.mic}</button></li>`;
+const projectRow = (p, sub) => { const g = reasons(p)[0]; return row("projekt", p.id, p.name, sub === undefined ? p.kunde || p.eigen : sub, g ? reasonLine(p, g) : quietLine(p), !!g, isFav(p), "data-projekt"); };
+const rows = L => `<section class="karte eng"><ul class="termine personen">${L.join("")}</ul></section>`;
+/* Was dich braucht, ist immer sichtbar, vom Rest so viele, dass mindestens vier Zeilen stehen */
+function shortList(k, L, needs, draw) {
+  const n = Math.max(4, L.filter(needs).length), all = L.length <= n + 1 || isOpen(k);
+  return rows((all ? L : L.slice(0, n)).map(x => draw(x))) + (all ? "" : `<section class="karte fold"><button class="fold-head" data-act="fold" data-k="${k}" aria-expanded="false"><b>${L.length - n} weitere</b><span></span>${IC.down}</button></section>`);
+}
+const heading = (t, n) => `<h2 class="plain"><span>${esc(t)}</span>${n === undefined ? "" : `<span>${esc(n)}</span>`}</h2>`;
+
+function ansichtProjekte(sp) {
+  if (!(sp.v >= 5)) return oldPc;
+  const needs = p => !p.pausiert && reasons(p).length > 0, P = [...projects()].sort((a, b) => needs(b) - needs(a) || a.pausiert - b.pausiert || String(b.zuletzt).localeCompare(String(a.zuletzt)));
+  if (!P.length) return `<section class="karte"><p class="mute">Noch keine Projekte. Lege am PC das erste an.</p></section>`;
+  const N = P.filter(needs), say = N.map(p => reasonText(p, reasons(p)[0], p.name)), next = P.filter(p => !needs(p) && p.naechster && p.naechster.start > jetztIso()).sort((a, b) => a.naechster.start.localeCompare(b.naechster.start)).slice(0, 2).map(p => `Bei ${p.name} steht ${dayWord(p.naechster.start)} um ${hm(p.naechster.start)} „${p.naechster.titel}“ an.`);
+  const title = !N.length ? "Gerade braucht dich kein Projekt." : N.length === 1 ? "Ein Projekt braucht dich." : count(N.length) + " Projekte brauchen dich.";
+  const F = P.filter(isFav), R = P.filter(p => !isFav(p));
+  return report("projects", title, (say.length ? say : next).slice(0, 2), [...say.slice(0, 6), ...next], `data-zweck="diktat"`) + comingUp()
+    + (F.length ? heading("Favoriten") + rows(F.map(p => projectRow(p))) : "") + (R.length ? heading(F.length ? "Weitere" : "Alle Projekte", R.length) + shortList("projects-all", R, needs, p => projectRow(p)) : "");
+}
+
+function projectPage(p) {
+  if (!p) return `${backBar()}<section class="karte"><p class="mute">Dieses Projekt ist abgeschlossen oder steht nicht mehr auf dem Handy.</p></section>`;
+  const fav = isFav(p), n = p.naechster && p.naechster.start > jetztIso() ? p.naechster : null, R = reasons(p), asked = n && S.gesendet["prep:" + n.start], T = p.offen || [], open = T.filter((x, i) => !S.gesendet[hakenKey("aufgabe", x, i)]), left = Math.max(0, p.aufgaben - (T.length - open.length)), last = (p.bisher || [])[0], k = "p:" + p.id;
+  const title = n ? `${cap(dayWord(n.start))} um ${hm(n.start)} ist „${n.titel}“.` : R.length ? reasonText(p, R[0]) : "Gerade ist nichts dringend.";
+  const say = [n && (n.vorbereitet ? "Die Vorbereitung liegt bereit." : asked ? "Die Vorbereitung ist angefragt." : R.some(g => g.k === "prep") ? "Die Vorbereitung fehlt noch." : ""), ...R.slice(n ? 0 : 1).filter(g => g.k !== "prep").map(g => reasonText(p, g)),
+    open[0] && `Offen ${left === 1 ? "ist eine Aufgabe" : "sind " + left + " Aufgaben"}, zuerst „${open[0].text}“.`, last && `Zuletzt ${dayWord(last.d)}: ${last.t}.`].filter(Boolean);
+  const all = isOpen(k + "-tasks"), shown = T.map((x, i) => [x, i]).slice(0, all ? T.length : 4), hidden = p.aufgaben - T.length;
+  return `${backBar(`<button class="star-btn${fav ? " an" : ""}" data-act="star" data-id="${esc(p.id)}" aria-pressed="${!!fav}" aria-label="Favorit">${IC.star}</button>`)}
+  <div class="page-head">${avatar(p.name, true)}<div><h1>${esc(p.name)}</h1><div class="mute">${client(p.kunde) ? `<button class="link name-link" data-act="blatt" data-art="kunde" data-id="${esc(p.kunde)}">${esc(p.kunde)}</button>` : esc(p.kunde || p.eigen)}${p.phase ? ", " + esc(p.phase) : ""}</div></div></div>
+  ${report(k, title, say.slice(0, 3), say, `data-zweck="notiz" data-projekt="${esc(p.id)}"`)}
+  ${n && n.vorbereitbar && !asked ? `<button class="gross zweit" data-act="vorbereiten" data-projekt="${esc(p.id)}">Vorbereitung bauen</button>` : ""}
+  ${heading("Aufgaben", left ? left + " offen" : "")}<section class="karte">${T.length ? `<ul class="liste ohne">${shown.map(([x, i]) => haken(x, i, "aufgabe", p.id)).join("")}</ul>${all ? "" : more(k + "-tasks", T.length - 4, `${T.length - 4} weitere`)}${hidden > 0 && (all || T.length <= 4) ? `<p class="klein mute">${hidden === 1 ? "Eine weitere Aufgabe steht" : hidden + " weitere Aufgaben stehen"} am PC.</p>` : ""}` : `<p class="mute">Keine offenen Aufgaben.</p>`}</section>
+  ${(p.personen || []).length ? fold(k + "-people", "Personen", String(p.personen.length), () => people(p.personen)) : ""}
+  ${timeline(k + "-history", [p])}`;
+}
+const people = L => `<ul class="termine personen">${L.map(x => { const i = personZu(x.name, x.org); return i < 0 ? `<li class="leer"><b>${esc(x.name)}</b>${x.org ? `<div class="mute klein">${esc(x.org)}</div>` : ""}</li>` : personRow(S.sp.personen[i], i); }).join("")}</ul>`;
+
+/* Kunden: Grund ist eine überfällige oder lange offene Zusage oder kein Kontakt seit einem Monat bei laufendem Projekt */
+const CONTACT_DAYS = 30;
+function clientReason(k) {
+  const z = (k.zusagen || []).find(x => x.mine && x.faellig && x.faellig < heuteIso());
+  if (z) return {line: `Zusage${z.person ? " an " + z.person : ""} überfällig`, text: `Deine Zusage${z.person ? " an " + z.person : ""} (${k.name}) ist überfällig: ${z.text}.`};
+  if (projectsOf(k).some(p => reasons(p).some(g => g.k === "zus"))) return {line: "Zusage seit über zwei Wochen offen", text: `Bei ${k.name} ist eine Zusage seit über zwei Wochen offen.`};
+  return k.aktiv && k.tage >= CONTACT_DAYS ? {line: `Seit ${k.tage} Tagen kein Kontakt`, text: `Mit ${k.name} gab es seit ${k.tage} Tagen keinen Kontakt.`} : null;
+}
+const contactLine = k => k.tage == null ? "Noch kein Kontakt erfasst" : k.tage === 0 ? "Heute Kontakt" : k.tage === 1 ? "Gestern Kontakt" : `Vor ${k.tage} Tagen Kontakt`;
+const projectCount = n => n === 0 ? "Kein laufendes Projekt" : n === 1 ? "1 Projekt" : n + " Projekte";
+const clientRow = k => { const g = clientReason(k); return row("kunde", k.name, k.name, projectCount(projectsOf(k).length), g ? g.line : contactLine(k), !!g, false, "data-kunde"); };
+
 function ansichtKunden(sp) {
   if (S.kt === "personen") return ansichtPersonen(sp);
-  const K = sp.kunden || [];
-  if (!K.length) return umschalter() + `<section class="karte"><p class="mute">Keine Kunden mit aktiven Projekten gefunden.</p></section>`;
-  return umschalter() + `<p class="klein mute rand">Kunden, bei denen der letzte Kontakt am längsten her ist, stehen oben.</p>` + K.map((k, i) => `<section class="karte">
-    <div class="kopfzeile"><span class="ampel ${AMP[k.ampel]}" aria-hidden="true"></span><div><div class="titel">${esc(k.name)}</div>
-    <div class="mute klein">${esc(seit(k.tage))} · ${k.projekte} ${k.projekte === 1 ? "Projekt" : "Projekte"}</div></div></div>
-    <ul class="fakten klein">
-      ${k.naechster ? `<li><span class="mute">Nächster Termin</span> ${esc(tagName(k.naechster.start))} ${esc(hm(k.naechster.start))} · ${esc(k.naechster.titel)}</li>` : ""}
-      ${(k.zusagen || []).map(z => `<li><span class="mute">${z.mine ? "Du an " + esc(z.person) : esc(z.person) + " an dich"}</span> ${esc(z.text)}${z.faellig ? " · bis " + esc(tagName(z.faellig)) : ""}</li>`).join("")}
-      ${(k.personen || []).length ? `<li><span class="mute">Personen</span> <span>${k.personen.map(n => personName(n, k.name)).join(", ")}</span></li>` : ""}
-    </ul>
-    <div class="knoepfe"><button class="knopf" data-act="zweck" data-zweck="notiz" data-kunde="${i}">${MIK}Notiz einsprechen</button></div></section>`).join("");
+  if (!(sp.v >= 5)) return umschalter() + oldPc;
+  const needs = k => !!clientReason(k), days = k => k.tage == null ? 1e6 : k.tage, K = [...clients()].sort((a, b) => needs(b) - needs(a) || !!projectsOf(b).length - !!projectsOf(a).length || days(a) - days(b));
+  if (!K.length) return umschalter() + `<section class="karte"><p class="mute">Noch keine Kunden. Am PC legst du sie unter Kontakte an.</p></section>`;
+  const say = K.filter(needs).map(k => clientReason(k).text);
+  return umschalter() + report("clients", !say.length ? "Gerade wartet kein Kunde auf dich." : say.length === 1 ? "Ein Kunde wartet auf dich." : count(say.length) + " Kunden warten auf dich.", say.slice(0, 2), say.slice(0, 6), `data-zweck="diktat"`)
+    + shortList("clients-all", K, needs, clientRow);
+}
+
+function clientPage(k) {
+  if (!k) return `${backBar()}<section class="karte"><p class="mute">Diesen Kunden gibt es nicht mehr oder er ruht.</p></section>`;
+  const P = projectsOf(k), g = clientReason(k), N = P.filter(p => reasons(p).length), Z = k.zusagen || [], key = "k:" + k.name, next = P.filter(p => p.naechster && p.naechster.start > jetztIso()).sort((a, b) => a.naechster.start.localeCompare(b.naechster.start))[0];
+  const say = [...N.slice(0, 3).map(p => reasonText(p, reasons(p)[0], p.name)), !N.includes(next) && next && `${cap(dayWord(next.naechster.start))} um ${hm(next.naechster.start)} ist „${next.naechster.titel}“.`, k.zusagen_n && `${k.zusagen_n === 1 ? "Eine Zusage ist" : k.zusagen_n + " Zusagen sind"} offen.`].filter(Boolean);
+  return `${backBar()}
+  <div class="page-head">${avatar(k.name, true)}<div><h1>${esc(k.name)}</h1><div class="mute">${esc(projectCount(P.length))}</div></div></div>
+  ${report(key, g ? g.line + "." : contactLine(k) + ".", say.slice(0, 2), say, `data-zweck="notiz" data-kunde="${esc(k.name)}"`)}
+  ${P.length ? heading("Projekte", P.length) + rows(P.map(p => projectRow(p, p.phase || ""))) : ""}
+  ${(k.personen || []).length ? heading("Ansprechpersonen", k.personen.length) + `<section class="karte eng">${people(k.personen.map(name => ({name, org: k.name})))}</section>` : ""}
+  ${Z.length ? heading("Offene Zusagen", k.zusagen_n) + `<section class="karte"><ul class="liste ohne lines">${Z.map(z => `<li>${esc(z.text)}<span class="sub ${z.mine && z.faellig && z.faellig < heuteIso() ? "warn" : "mute"}">${esc((z.mine ? "Du" + (z.person ? " an " + z.person : "") : (z.person || "Jemand") + " an dich") + (z.faellig ? ", bis " + dayMonth(z.faellig) : ""))}</span></li>`).join("")}</ul>${k.zusagen_n > Z.length ? `<p class="klein mute">Alle Zusagen stehen am PC.</p>` : ""}</section>` : ""}
+  ${P.length ? timeline(key + "-history", P, P.length > 1) : ""}`;
+}
+
+/* ---------------------------------------------------------- Suche über Projekte, Kunden und Personen */
+const Speech = window.SpeechRecognition || window.webkitSpeechRecognition;
+function searchPage() {
+  return `${backBar()}<div class="search"><input id="suche" type="search" placeholder="Projekt, Kunde oder Person" aria-label="Projekte, Kunden und Personen suchen" autocomplete="off" autocorrect="off" spellcheck="false" value="${esc(S.query || "")}">
+    <button class="rund${S.listening ? " an" : ""}" data-act="searchMic" aria-label="Suchwort sprechen" aria-pressed="${!!S.listening}">${IC.mic}</button></div>
+    ${Speech ? `<p class="klein mute rand">Das gesprochene Suchwort wertet die Spracherkennung deines Handys aus, je nach Gerät über den Dienst des Herstellers. Notizen verschriftet weiter nur dein PC.</p>` : ""}<div id="hits">${searchHits()}</div>`;
+}
+function searchHits() {
+  const q = String(S.query || "").trim(), hit = matcher(q);
+  if (!q) return `<section class="karte"><p class="mute">Tippe oder sprich einen Namen, auch nur einen Teil davon.</p></section>`;
+  const P = projects().filter(p => hit([p.id, p.kunde, p.eigen])), K = clients().filter(k => hit([k.name])), L = (S.sp.personen || []).map((p, i) => [p, i]).filter(([p]) => personMatch(p, hit));
+  const part = (t, X, draw) => X.length ? heading(t, X.length) + rows(X.slice(0, 20).map(draw)) : "";
+  return part("Projekte", P, p => projectRow(p)) + part("Kunden", K, clientRow) + part("Personen", L, ([p, i]) => personRow(p, i)) || `<section class="karte"><p class="mute">Nichts gefunden zu „${esc(q)}“.</p></section>`;
+}
+function searchByVoice() {
+  const typing = why => { S.listening = null; if (!S.sp || (topPage() || {}).art !== "suche") return; zeigeHaupt(); $("#suche").focus(); if (why) toast(why, true); };
+  if (S.listening) { S.listening.stop(); return; }
+  if (!Speech) return typing("Nutze die Diktiertaste auf der Tastatur des Handys.");
+  const r = new Speech(); let heard = false, failed = ""; r.lang = "de-DE"; r.interimResults = false; r.maxAlternatives = 1;
+  r.onresult = e => { heard = true; S.query = e.results[0][0].transcript.replace(/[.?!]+$/, ""); };
+  r.onerror = e => { failed = e.error; };
+  r.onend = () => typing(heard ? "" : failed === "not-allowed" || failed === "service-not-allowed" || failed === "network" ? "Die Spracherkennung des Handys geht hier nicht. Nutze die Diktiertaste auf der Tastatur." : "Nichts verstanden. Bitte noch einmal.");
+  try { r.start(); S.listening = r; zeigeHaupt(); } catch (e) { typing("Nutze die Diktiertaste auf der Tastatur des Handys."); }
 }
 
 function ansichtTermin(e, sp) {
-  if (!e) return `<button class="link zurueck" data-act="zurueck">‹ Zurück</button><section class="karte"><p class="mute">Diesen Termin gibt es nicht mehr.</p></section>`;
-  return `<button class="link zurueck" data-act="zurueck">‹ Zurück</button>
+  if (!e) return `${backBar()}<section class="karte"><p class="mute">Diesen Termin gibt es nicht mehr.</p></section>`;
+  return `${backBar()}
   <section class="karte"><div class="klein mute">${esc(tagLang(e.start))} · ${esc(hm(e.start))}${e.end ? "–" + esc(hm(e.end)) : ""}</div>
     <h1 class="termin-titel">${esc(e.titel)}</h1>
     ${e.kunde || e.projekt || e.ort ? `<div class="mute">${esc([e.kunde, e.projekt && e.projekt !== e.titel ? e.projekt : "", e.ort].filter(Boolean).join(" · "))}</div>` : ""}
+    ${e.projekt && projectBy(e.projekt) ? `<div>Projekt ${projectName(e.projekt)}</div>` : ""}
     <div class="knoepfe"><button class="knopf primaer" data-act="zweck" data-zweck="notiz" data-key="${esc(e.key)}">Notiz zu diesem Termin einsprechen</button></div>
     ${e.vorbereitbar && !e.vorbereitet ? (S.gesendet["prep:" + e.start] ? `<div class="klein">Vorbereitung angefragt</div>` : `<div class="knoepfe"><button class="knopf" data-act="vorbereiten" data-key="${esc(e.key)}">Vorbereitung bauen</button></div>`) : ""}
   </section>
@@ -755,20 +964,21 @@ const REITER = [["heute", "Heute", '<path d="M12 3v2M12 19v2M4.2 4.2l1.4 1.4M18.
 function zeigeHaupt() {
   const sp = S.sp || {};
   const tab = S.tab || "heute";
-  const inhalt = S.blatt ? ansichtBlatt(S.blatt, sp) : S.person ? ansichtPerson(personOffen()) : S.detail ? ansichtTermin(terminZu(S.detail), sp) : tab === "woche" ? ansichtWoche(sp) : tab === "projekte" ? ansichtProjekte(sp) : tab === "kunden" ? ansichtKunden(sp) : tab === "horizont" ? ansichtHorizont(sp) : ansichtHeute(sp);
+  const page = topPage(), inhalt = page ? ansichtBlatt(page, sp) : tab === "woche" ? ansichtWoche(sp) : tab === "projekte" ? ansichtProjekte(sp) : tab === "kunden" ? ansichtKunden(sp) : tab === "horizont" ? ansichtHorizont(sp) : ansichtHeute(sp);
+  const titled = !page && /^(projekte|kunden)$/.test(tab), head = titled ? `<h1 class="name big">${TABS[tab]}</h1>` : `<span class="name">${esc(sp.vorname ? "Hallo " + sp.vorname : "work/place")}</span>`;
   const oben = window.scrollY;
   // Der Abgleich zeichnet jede Minute neu: Getipptes und die Schreibmarke bleiben dabei stehen
-  const feld = document.activeElement && /^(text|psuche)$/.test(document.activeElement.id) ? document.activeElement : null;
+  const feld = document.activeElement && /^(text|psuche|suche)$/.test(document.activeElement.id) ? document.activeElement : null;
   const marke = feld ? {id: feld.id, a: feld.selectionStart, b: feld.selectionEnd} : null, getippt = $("#text") ? $("#text").value : S.getippt || "";
   S.getippt = getippt;
   APP.innerHTML = `
-  <header class="kopf"><span class="name">${esc(sp.vorname ? "Hallo " + sp.vorname : "work/place")}</span><span class="stand">${statusZeile(sp)}</span></header>
-  ${S.aufnahme && (S.blatt || S.person || S.detail || tab !== "heute") ? sprechKnopf() : ""}
+  <header class="kopf${titled ? " titled" : ""}">${head}<span class="stand">${statusZeile(sp)}</span>${titled ? `<button class="rund" data-act="blatt" data-art="suche" data-id="" aria-label="Suchen">${IC.search}</button>` : ""}</header>
+  ${S.aufnahme && (page || tab !== "heute") ? sprechKnopf() : ""}
   ${inhalt}
   <footer class="fuss"><button class="link" data-act="neu">Aktualisieren</button> · <button class="link" data-act="abmelden">Sperren</button> · <button class="link" data-act="neuKoppeln">Neu koppeln</button>
     ${S.tresorFehlt ? `<div class="klein">${S.noPrf ? "Dieses Handy liefert den Wert für die Sicherung der Kopplung nicht. Nötig sind ein aktuelles System und ein Passkey in der Passwort-App des Handys." : "Die Kopplung ist noch nicht gesichert. Das geschieht beim Entsperren von selbst, sobald dein PC läuft."}</div>` : ""}
     <div class="klein mute">Ende-zu-Ende verschlüsselt. Der Webspace sieht nur unlesbare Daten.</div></footer>
-  <nav class="reiter" aria-label="Bereiche">${REITER.map(([k, l, ic]) => `<button class="${!S.blatt && !S.detail && !S.person && tab === k ? "an" : ""}" data-act="reiter" data-tab="${k}" aria-label="${l}"><svg viewBox="0 0 24 24" aria-hidden="true">${ic}</svg><span>${l}</span></button>`).join("")}</nav>`;
+  <nav class="reiter" aria-label="Bereiche">${REITER.map(([k, l, ic]) => `<button class="${tab === k ? "an" : ""}" data-act="reiter" data-tab="${k}" aria-label="${l}"><svg viewBox="0 0 24 24" aria-hidden="true">${ic}</svg><span>${l}</span></button>`).join("")}</nav>`;
   if ($("#text")) $("#text").value = getippt;
   if (marke && $("#" + marke.id)) { const f = $("#" + marke.id); f.focus({preventScroll: true}); try { f.setSelectionRange(marke.a, marke.b); } catch (e) {} }
   if (S.halteScroll || marke) window.scrollTo(0, oben);
@@ -777,10 +987,10 @@ function zeigeHaupt() {
 
 /* ---------------------------------------------------------- Bedienung */
 function zweckSetzen(b) {
-  const sp = S.sp || {}, z = b.dataset.zweck;
-  if (z === "notiz" && b.dataset.key) { const e = terminZu(b.dataset.key); if (!e) return null; return {zweck: "notiz", termin: terminDaten(e), label: "Notiz zu „" + e.titel + "“"}; }
-  if (z === "notiz" && b.dataset.kunde != null) { const k = (sp.kunden || [])[+b.dataset.kunde]; if (!k) return null; return {zweck: "notiz", kunde: k.name, label: "Notiz zu " + k.name}; }
-  if (z === "notiz" && b.dataset.projekt != null) { const p = (sp.projekte || [])[+b.dataset.projekt]; if (!p) return null; return {zweck: "notiz", projekt: p.id || p.name, kunde: p.kunde, label: "Notiz zum Projekt " + p.name}; }
+  const z = b.dataset.zweck;
+  if (z === "notiz" && b.dataset.key) { const e = terminZu(b.dataset.key); if (!e) return null; return {zweck: "notiz", key: e.key, termin: terminDaten(e), label: "Notiz zu „" + e.titel + "“"}; }
+  if (z === "notiz" && b.dataset.kunde != null) { const k = client(b.dataset.kunde); if (!k) return null; return {zweck: "notiz", kunde: k.name, label: "Notiz zu " + k.name}; }
+  if (z === "notiz" && b.dataset.projekt != null) { const p = project(b.dataset.projekt); if (!p) return null; return {zweck: "notiz", projekt: p.id, kunde: p.kunde, label: "Notiz zum Projekt " + p.name}; }
   if (z === "notiz" && b.dataset.person) { const p = personOffen(); if (!p) return null; return {zweck: "notiz", person: p.name, kunde: (p.orgs || [])[0] || "", label: "Notiz zu " + p.name}; }
   return ZWECK[z] ? {zweck: z} : null;
 }
@@ -801,47 +1011,57 @@ APP.addEventListener("click", async e => {
     S.abmelden = Promise.race([Promise.resolve(lauf), new Promise(r => setTimeout(r, 5000))]).then(() => api("abmelden", {})).catch(() => {});
     return;
   }
-  if (act === "reiter") { S.tab = b.dataset.tab; S.detail = S.person = S.blatt = S.menu = null; zeigeHaupt(); return window.scrollTo(0, 0); }
-  if (act === "termin") { if (!b.dataset.key) return; S.detail = b.dataset.key; zeigeHaupt(); return window.scrollTo(0, 0); }
-  if (act === "kt") { S.kt = b.dataset.kt; zeigeHaupt(); return window.scrollTo(0, 0); }
-  if (act === "person") { const p = (sp.personen || [])[+b.dataset.i]; if (!p) return; S.personOben = window.scrollY; S.person = personKey(p); zeigeHaupt(); return window.scrollTo(0, 0); }
+  if (act === "reiter") { stopReading(); S.tab = b.dataset.tab; S.nav = []; S.menu = null; zeigeHaupt(); return window.scrollTo(0, 0); }
+  if (act === "kt") { stopReading(); S.kt = b.dataset.kt; zeigeHaupt(); return window.scrollTo(0, 0); }
+  if (act === "person") { const p = (sp.personen || [])[+b.dataset.i]; return p && openPage("person", personKey(p)); }
   if (act === "menu") { S.menu = S.menu === b.dataset.id ? null : b.dataset.id; S.halteScroll = true; return zeigeHaupt(); }
-  if (act === "blatt") { S.blattOben = window.scrollY; S.menu = null; S.blatt = {art: b.dataset.art, id: b.dataset.id}; zeigeHaupt(); return window.scrollTo(0, 0); }
+  if (act === "blatt") { if (!b.dataset.id && b.dataset.art !== "suche") return; openPage(b.dataset.art, b.dataset.id); return b.dataset.art === "suche" && $("#suche").focus(); }
+  if (act === "zurueck") return goBack();
+  if (act === "fold") { S.open[b.dataset.k] = b.getAttribute("aria-expanded") !== "true"; S.halteScroll = true; return zeigeHaupt(); }
+  if (act === "read") return readAloud(b.dataset.k);
+  if (act === "searchMic") return searchByVoice();
+  if (act === "follow") {
+    await setFollowup(b.dataset.key, b.dataset.mode === "no" ? 1 : Date.now() + LATER_MIN * 60e3); zeigeHaupt();
+    return toast(b.dataset.mode === "no" ? "Gut, keine Notiz." : "Ich frage in einer Stunde noch einmal.");
+  }
+  if (act === "star") {
+    const p = project(b.dataset.id); if (!p) return;
+    const on = !isFav(p); S.gesendet["f:" + p.id] = on; S.halteScroll = true;
+    return senden({typ: "favorit", projekt: p.id, an: on}, true).then(ok => ok && toast(on ? "Als Favorit markiert." : "Kein Favorit mehr."));
+  }
   if (act === "hz") { S.hz = b.dataset.hz; zeigeHaupt(); return window.scrollTo(0, 0); }
   if (act === "nurKunden") { S.nurKunden = !!b.dataset.k; return zeigeHaupt(); }
-  if (act === "zurueck" && S.blatt) { S.blatt = null; zeigeHaupt(); return window.scrollTo(0, S.blattOben || 0); }
   if (act === "hzTun") {
     const {art, id, op, status} = b.dataset, x = horizont(art, id); if (!x) return;
     if (op === "status") S.gesendet["e:" + id] = status; else S.gesendet[art + ":" + op + ":" + id] = 1;
-    if (status === "nein") { S.blatt = null; }
+    if (status === "nein") goBack();
     S.halteScroll = true;
     return senden({typ: art, op, ref: id, status, titel: x.titel}, true).then(ok => ok && toast(op === "task" ? "Aufgabe wird angelegt." : op === "keep" ? "Wird in der Inbox gemerkt." : status === "nein" ? "Ausgeblendet." : status ? "Vorgemerkt: " + EVWORT[status] + "." : "Status entfernt."));
   }
-  if (act === "zurueck") { const y = S.person ? S.personOben || 0 : 0; if (S.person) S.person = null; else S.detail = null; zeigeHaupt(); return window.scrollTo(0, y); }
   if (act === "zweckWeg") { S.zweck = S.vonDort = null; return zeigeHaupt(); }
   if (act === "zweck") {         // ein Tipp: Zweck wählen und gleich aufnehmen
     const z = zweckSetzen(b); if (!z) return;
-    if (z.projekt || z.person || z.kunde || z.termin) S.vonDort = {tab: S.tab, detail: S.detail, person: S.person};
-    S.zweck = z; S.detail = S.person = S.blatt = null; S.tab = "heute";
+    S.vonDort = {tab: S.tab, nav: S.nav, y: window.scrollY};
+    S.zweck = z; S.nav = []; S.tab = "heute";
     window.scrollTo(0, 0);
     return aufnahme();
   }
   if (act === "text") {
     const t = $("#text").value.trim(); if (!t) return toast("Bitte erst etwas schreiben.");
     const z = S.zweck || {zweck: "diktat"};
-    $("#text").value = ""; S.zweck = S.vonDort = null; zeigeHaupt();       // gleich leeren, damit ein zweiter Tipp nichts doppelt sendet
+    $("#text").value = ""; S.zweck = S.vonDort = null; if (z.key) setFollowup(z.key, 1); zeigeHaupt();       // gleich leeren, damit ein zweiter Tipp nichts doppelt sendet
     return senden({typ: "text", text: t, zweck: z.zweck, termin: z.termin, kunde: z.kunde, projekt: z.projekt, person: z.person})
       .catch(e => { S.getippt = [t, S.getippt].filter(Boolean).join("\n"); if ($("#text")) $("#text").value = S.getippt; toast("Nicht gesendet: " + e.message, true); });
   }
   if (act === "erledigt" || act === "schieben") {
     const art = act === "schieben" ? "aufgabe" : b.dataset.art;
-    const L = art === "zusage" ? sp.fristen : sp.aufgaben; const x = L && L[+b.dataset.i]; if (!x) return;
+    const L = b.dataset.projekt ? (project(b.dataset.projekt) || {}).offen : art === "zusage" ? sp.fristen : sp.aufgaben; const x = L && L[+b.dataset.i]; if (!x) return;
     const ziel = act === "schieben" ? b.dataset.ziel : "done";
     S.gesendet[hakenKey(art, x, b.dataset.i)] = 1; S.halteScroll = true;
     return senden({typ: "erledigt", art, ziel, ref: x.ref, text: x.text}, true).then(ok => ok && toast(ziel === "tomorrow" ? planMsg() : ziel === "next" ? "Auf nächste Woche verschoben." : "Abgehakt. work/place trägt es ein."));
   }
   if (act === "vorschlag") {
-    S.gesendet["v:" + b.dataset.id] = 1; S.menu = S.blatt = null; S.halteScroll = true;
+    S.gesendet["v:" + b.dataset.id] = 1; S.menu = null; S.halteScroll = true; if (topPage()) goBack();
     return senden({typ: "vorschlag", id: b.dataset.id, mode: b.dataset.mode}, true).then(ok => ok && toast({ok: "Übernommen. work/place setzt es um.", task: "Wird als Aufgabe gespeichert."}[b.dataset.mode] || "Verworfen. Kommt nicht wieder."));
   }
   if (act === "hinweis" && sp.hinweis) {
@@ -849,7 +1069,7 @@ APP.addEventListener("click", async e => {
     return senden({typ: "hinweis", k: sp.hinweis.k, mode: b.dataset.mode}, true).then(ok => ok && toast(b.dataset.mode === "task" ? "Aufgabe wird angelegt." : b.dataset.mode === "later" ? "Kommt in 7 Tagen wieder." : "Erledigt."));
   }
   if (act === "vorbereiten") {
-    const t = b.dataset.key ? terminZu(b.dataset.key) : sp.naechstes; if (!t || !t.termin) return;
+    const t = b.dataset.projekt ? (project(b.dataset.projekt) || {}).naechster : b.dataset.key ? terminZu(b.dataset.key) : sp.naechstes; if (!t || !t.termin) return;
     S.gesendet["prep:" + t.start] = 1; S.halteScroll = true;
     return senden({typ: "vorbereiten", termin: t.termin}, true).then(ok => ok && toast("work/place baut die Vorbereitung."));
   }
@@ -861,7 +1081,7 @@ document.addEventListener("visibilitychange", () => {
   if (S.weg && S.sp && !S.aufnahme && Date.now() - S.weg > SPERRE_MIN * 60e3) { S.weg = 0; S.abmelden = api("abmelden", {}).catch(() => {}); zeigeSperre("Nach " + SPERRE_MIN + " Minuten im Hintergrund gesperrt."); }
   S.weg = 0;
 });
-APP.addEventListener("input", e => { if (e.target.id === "psuche") { S.suche = e.target.value; $("#pliste").innerHTML = personenListe(S.sp || {}); } });
+APP.addEventListener("input", e => { if (e.target.id === "psuche") { S.suche = e.target.value; $("#pliste").innerHTML = personenListe(S.sp || {}); } if (e.target.id === "suche") { S.query = e.target.value; $("#hits").innerHTML = searchHits(); } });
 APP.addEventListener("keydown", e => { if (e.key === "Enter" && e.target.id === "code") koppeln(); });
 
 start().catch(e => { APP.innerHTML = `<section class="karte mitte"><h1>work/place</h1><p class="fehler">${esc(e.message)}</p></section>`; });

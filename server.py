@@ -142,7 +142,7 @@ APP_DEFAULTS = {
     "backup_clean": False, "backup_keep_full": 30, "backup_keep_notes": 90, "backup_keep_min": 2,
     "backup_max_gb": 0,             # Obergrenze für alle Sicherungen dieses Vaults zusammen, 0 = keine
     "mobil_on": False, "mobil_dir": "", "mobil_every": 5,
-    "unterwegs_on": False, "unterwegs_url": "", "unterwegs_vorbereitung": True, "unterwegs_kontakte": True,     # Handy-App über die eigene Webadresse, Ende-zu-Ende verschlüsselt (unterwegs.py)
+    "unterwegs_on": False, "unterwegs_url": "", "unterwegs_vorbereitung": True, "unterwegs_kontakte": True, "phone_private_projects": False,     # Handy-App über die eigene Webadresse, Ende-zu-Ende verschlüsselt (unterwegs.py)
     "contacts_sync": {},        # verbundenes Adressbuch: {"url", "user"}, leer = nicht verbunden. Das Passwort liegt im Schlüsselspeicher des Betriebssystems (secret_store.py)
     "linkedin_dir": "",      # Ordner mit dem LinkedIn-Datenexport (Connections.csv) für den Abgleich im Radar; nur gelesen     # Status und Eingang fürs Handy über einen Cloud-Ordner (mobil.py)
     "whisper_vocab": True,
@@ -6257,11 +6257,40 @@ def uw_personen(cfg, data):
     try:
         r = kontakte(cfg)
         if r.get("workplace"):
-            return [p for p in r["people"] if p.get("status") != "ehemalig"]
+            hidden = set() if cfg["app"].get("phone_private_projects") else {p["name"] for p in workplace.projects() if uw_private(p)}
+            return [dict(p, projekte=[x for x in p.get("projekte") or [] if x not in hidden]) for p in r["people"] if p.get("status") != "ehemalig"]
     except Exception:
         traceback.print_exc()
     return [dict(p, org=p.get("inst") or k.get("name"), letzter=(p.get("last") or {}).get("date") if isinstance(p.get("last"), dict) else p.get("last"))
             for k in data.get("kunden") or [] for p in k.get("people") or []]      # Ordner ohne eigene Personendateien
+
+
+def uw_private(p):
+    """Privates Projekt: Kennzeichen „privat“ oder Ordner „Privat“. Geht nur aufs Handy, wenn es in den Einstellungen eingeschaltet ist."""
+    return p.get("label") == "privat" or "privat" in {x.casefold() for x in Path(p.get("dir") or "").parts} | {str(p.get("kunde") or "").casefold()}
+
+
+def uw_projects(cfg, data, pinned, now):
+    """Karten aller nicht abgeschlossenen Projekte fürs Handy, gerechnet aus der Projektseite. Zählt nicht als Besuch (anders als wp_view).
+    Neu gerechnet wird, wenn sich der Stand der App geändert hat, sonst alle 15 Minuten."""
+    private_on = bool(cfg["app"].get("phone_private_projects"))
+    mark = (_ui["built"], private_on, now.strftime("%Y-%m-%d %H"), now.minute // 15)
+    if _uw.get("cards_mark") != mark:
+        vault, ix, folders = Path(cfg["vault_path"]), c.LAST.get("ix"), {x.lower() for x in cfg["app"]["no_client_folders"]}
+        cards = []
+        for p in workplace.projects():
+            if p.get("group") == "done" or uw_private(p) and not private_on:
+                continue
+            try:
+                hit = ix.find(p["name"], "projekt") if ix else None
+                meetings = ix.project_view(hit["rel"])["termine"] + [t for t in ix.kal if t["projekt"] == hit["rel"]] if hit else []
+                client = str(p.get("kunde") or "")
+                own = "Privat" if uw_private(p) else "" if client and client.lower() not in folders else "Intern" if p.get("label") == "intern" or client.lower() == "intern" else "Eigenes Projekt"
+                cards.append(unterwegs.project_card(workplace.view(vault, cfg, p["name"], data, "", cfg.get("self_names") or []), meetings, False, now, own))
+            except Exception:           # ein unlesbares Projekt hält die anderen nicht auf
+                traceback.print_exc()
+        _uw["cards"], _uw["cards_mark"] = cards, mark
+    return [dict(x, favorit=x["id"] in pinned) for x in _uw["cards"]]
 
 
 def uw_spiegel(cfg, url, token, geraete, force=False):
@@ -6285,7 +6314,8 @@ def uw_spiegel(cfg, url, token, geraete, force=False):
                     key=lambda x: x["at"] or "", reverse=True)
     sp = unterwegs.spiegel(data, st.get("vorschlaege") or [], ampel(), st.get("mobil_log") or [], jobs, now, un.split()[0] if un else "",
                            hint=hint, kunde_status=st.get("kunde_status") or {}, fertig=fertig,
-                           prep_on=bool(cfg["app"].get("unterwegs_vorbereitung", True)), personen=uw_personen(cfg, data))
+                           prep_on=bool(cfg["app"].get("unterwegs_vorbereitung", True)), personen=uw_personen(cfg, data),
+                           projects=uw_projects(cfg, data, st.get("wp_pinned") or [], now))
     kern = unterwegs.spiegel_kern(sp)
     _uw["spiegel_at"] = time.time()
     if not force and kern == _uw["kern"] and time.time() - (_uw.get("spiegel_voll") or 0) < 600:
@@ -6407,6 +6437,13 @@ def uw_verarbeiten(cfg, gid, pid, d):
     if typ in ("news", "event"):
         uw_horizon(cfg, d)
         return
+    if typ == "favorit":
+        if not any(p["name"] == d["projekt"] for p in workplace.projects()):
+            raise c.Conflict("Das Projekt „%s“ gibt es nicht mehr" % mobil._clean(d["projekt"], 60))
+        wp_act(cfg, {"op": "pin_project", "project": d["projekt"], "off": not d["an"]})
+        mobil_log("%s: %s" % ("Als Favorit markiert" if d["an"] else "Kein Favorit mehr", mobil._clean(d["projekt"], 60)))
+        _uw["kern"] = ""
+        return
     if typ == "vorbereiten":
         e = d.get("termin") or {}
         if not re.fullmatch(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}", str(e.get("start") or "")[:16]):
@@ -6455,6 +6492,17 @@ def uw_karte(d):
     return " · %s %s\n\nKontakt: [[%s|%s]]" % ("Kontakt" if art == "person" else "Kunde", name[:120], hit["rel"][:-3], hit["name"]) if hit else ""
 
 
+def uw_project(name):
+    """Projekt zum Namen aus dem Handy-Paket. Dort stehen lange Namen gekürzt: Passt der gekürzte Name zu mehreren Projekten, gilt keins."""
+    hits = [p for p in workplace.projects() if name and p["name"] == name] or [p for p in workplace.projects() if name and unterwegs._kurz(p["name"], 60) == name]
+    return hits[0] if len(hits) == 1 else None
+
+
+def uw_project_head(p):
+    """Zusatz zur Überschrift des Diktats: ordnet die Notiz dem Projekt zu."""
+    return " · Projekt %s\n\nProjekt: [[%s|%s]]" % (p["name"][:80], p["path"][:-3], p["name"])
+
+
 def uw_text(d, text):
     """Text vom Handy (getippt oder verschriftet) je nach Zweck ablegen. Alles landet in der Daily Note von heute;
     die KI ordnet es dort ein und überträgt Gesprächsnotizen ins Projekt (Ablauf wie beim Diktat)."""
@@ -6474,10 +6522,13 @@ def uw_text(d, text):
                              ("mit " + ", ".join(t["personen"])) if t.get("personen") else "") if x]
         vor = "Gesprächsnotiz zum Termin „%s“%s%s. Bitte als Gespräch einordnen und ins Projekt übertragen." % (
             t.get("titel") or "Termin", (" am " + zeit) if zeit else "", (" (" + ", ".join(teile) + ")") if teile else "")
-    elif zweck == "notiz" and d.get("projekt"):
-        p = next((x for x in workplace.projects() if x["name"] == d["projekt"]), None)
+        p = uw_project(t.get("projekt"))
         if p:
-            kopf, projekt = " · Projekt %s\n\nProjekt: [[%s|%s]]" % (p["name"][:80], p["path"][:-3], p["name"]), p["path"]
+            kopf, projekt = uw_project_head(p), p["path"]
+    elif zweck == "notiz" and d.get("projekt"):
+        p = uw_project(d["projekt"])
+        if p:
+            kopf, projekt = uw_project_head(p), p["path"]
         else:           # inzwischen umbenannt oder archiviert: nichts verlieren, die KI sucht das passende
             vor = "Notiz zum Projekt „%s“. Bitte im passenden Projekt einordnen." % d["projekt"]
     elif zweck == "notiz" and (d.get("person") or d.get("kunde")) and (karte := uw_karte(d)):

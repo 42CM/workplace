@@ -9,18 +9,32 @@ const T = (key, start, end, titel, kunde, mehr) => Object.assign({key, start: "2
 const ref = n => ({path: "Beispiel.md", line: n, raw: ""});
 const abst = T("a", "18T10:30", "18T11:30", "Abstimmung Datenplattform", "Muster Logistik GmbH", {
   vorbereitet: true, projekt: "Datenplattform", personen: ["Anna Weber", "Jan Hofmann"], punkte: ["Struktur des Datenkatalogs freigeben", "Zeitplan bis zur Vorstandssitzung"]});
+/* Ein Projekt, wie project_card in unterwegs.py es schickt */
+const P = (name, kunde, phase, favorit, zuletzt, gruende, termin, offen, personen, meilensteine, bisher, eigen = "") => {
+  const vorbereitbar = gruende.some(([k]) => k === "prep"), geplant = [...(termin ? [{d: termin[0], k: "termin", t: termin[1], ...(vorbereitbar ? {warn: 1} : {})}] : []),
+    ...offen.filter(x => x[1]).map(([t, d, warn]) => ({d, k: "aufgabe", t, ...(warn ? {warn: 1} : {})})), ...meilensteine.map(([d, t, k]) => ({d, k, t}))].sort((a, b) => a.d.localeCompare(b.d));
+  return {id: name, name, kunde, eigen, phase, pausiert: false, favorit, zuletzt, gruende: gruende.map(([k, t]) => ({k, t, s: ""})),
+    naechster: termin && {start: termin[0], titel: termin[1], key: name, vorbereitet: false, vorbereitbar, termin: {start: termin[0], title: termin[1]}},
+    aufgaben: offen.length, offen: offen.map(([text, tag, warn], i) => ({text, tag, warn: !!warn, ref: {path: name + ".md", line: i, raw: text}})), personen: personen.map(n => ({name: n, org: kunde})),
+    geplant, geplant_n: geplant.length, bisher: bisher.map(([d, t, k]) => ({d, k, t})), bisher_n: bisher.length};
+};
 const SPIEGEL = {
-  v: 4, stand: "2026-12-18T10:25:00", vorname: "Alex", naechstes: abst,
+  v: 5, stand: "2026-12-18T10:25:00", vorname: "Alex", naechstes: abst,
   tage: [{datum: "2026-12-18", termine: [T("w", "18T09:00", "18T09:30", "Wochenplanung", ""), abst, T("t", "18T16:00", "18T16:30", "Telefonat Rahmenvertrag", "Beispiel Maschinenbau AG")]}],
   aufgaben: [{text: "Zahlen von Tom Schulz einarbeiten", projekt: "Rahmenvertrag", ref: ref(1)}],
   kunden: [
-    {name: "Probe Handel KG", ampel: "y", tage: 24, projekte: 1, naechster: {start: "2026-12-23T13:00", titel: "Workshop Onlineshop"}, zusagen: [{mine: true, person: "Petra Lang", text: "Ablauf Workshop senden", faellig: "2026-12-21"}], personen: ["Petra Lang"]},
-    {name: "Muster Logistik GmbH", ampel: "g", tage: 1, projekte: 2, naechster: {start: "2026-12-18T10:30", titel: "Abstimmung Datenplattform"}, zusagen: [{mine: false, person: "Jan Hofmann", text: "Liste der Datenquellen", faellig: "2026-12-18"}], personen: ["Anna Weber", "Jan Hofmann"]},
-    {name: "Beispiel Maschinenbau AG", ampel: "g", tage: 1, projekte: 2, naechster: {start: "2026-12-18T16:00", titel: "Telefonat Rahmenvertrag"}, zusagen: [], personen: ["Tom Schulz", "Lea Kraus"]}],
+    {name: "Probe Handel KG", aktiv: true, tage: 34, zusagen: [{mine: true, person: "Petra Lang", text: "Ablauf Workshop senden", faellig: "2026-12-21"}], zusagen_n: 1, personen: ["Petra Lang"]},
+    {name: "Muster Logistik GmbH", aktiv: true, tage: 1, zusagen: [{mine: false, person: "Jan Hofmann", text: "Liste der Datenquellen", faellig: "2026-12-18"}], zusagen_n: 1, personen: ["Anna Weber", "Jan Hofmann"]},
+    {name: "Beispiel Maschinenbau AG", aktiv: true, tage: 2, zusagen: [], zusagen_n: 0, personen: ["Tom Schulz", "Lea Kraus"]}],
   projekte: [
-    {id: "Datenplattform", name: "Datenplattform", kunde: "Muster Logistik GmbH", phase: "Beauftragt", ampel: "g", aufgaben: 3, naechster: {start: "2026-12-18T10:30", titel: "Abstimmung Datenplattform"}, gespraech: {datum: "2026-12-17", titel: "Workshop Datenquellen"}},
-    {id: "Rahmenvertrag", name: "Rahmenvertrag", kunde: "Beispiel Maschinenbau AG", phase: "Angebot", ampel: "g", aufgaben: 2, naechster: {start: "2026-12-18T16:00", titel: "Telefonat Rahmenvertrag"}, gespraech: {datum: "2026-12-16", titel: "Abstimmung Konditionen"}},
-    {id: "Onlineshop", name: "Onlineshop", kunde: "Probe Handel KG", phase: "Beauftragt", ampel: "y", aufgaben: 4, naechster: {start: "2026-12-23T13:00", titel: "Workshop Onlineshop"}, gespraech: {datum: "2026-11-24", titel: "Auftakt"}}],
+    P("Datenplattform", "Muster Logistik GmbH", "Beauftragt", true, "2026-12-17", [["prep", "Termin in 3 Tagen ohne Vorbereitung"]], ["2026-12-21T10:00", "Lenkungskreis"],
+      [["Folien an Anna Weber schicken", "2026-12-18", true], ["Zeitplan Phase 2 abstimmen", "2026-12-28"], ["Angebot für Workshop prüfen", ""]], ["Anna Weber", "Jan Hofmann"], [["2027-01-08", "Phase 1 abgeschlossen", "meilenstein"]],
+      [["2026-12-17", "Workshop Datenquellen", "gespraech"], ["2026-12-15", "Entwurf Zielbild.docx", "dokument"], ["2026-12-14", "Umfrage ausgewertet", "erledigt"], ["2026-12-10", "Abstimmung Schnittstellen", "termin"]]),
+    P("Rahmenvertrag", "Beispiel Maschinenbau AG", "Angebot", true, "2026-12-16", [["due", "2 Aufgaben mit Frist vorbei"]], ["2026-12-23T16:00", "Telefonat Rahmenvertrag"], [["Konditionen prüfen", "2026-12-15", true], ["Zahlen von Tom Schulz einarbeiten", "2026-12-16", true]], ["Tom Schulz"], [], [["2026-12-16", "Abstimmung Konditionen", "gespraech"]]),
+    P("Fachbuch", "", "In Arbeit", true, "2026-12-17", [], null, [["Kapitel 3 gegenlesen", "2026-12-30"]], [], [], [["2026-12-17", "Kapitel 2 fertig", "erledigt"]], "Eigenes Projekt"),
+    P("Onlineshop", "Probe Handel KG", "Beauftragt", false, "2026-11-24", [["still", "Seit drei Wochen still"]], null, [["Ablauf Workshop senden", "2026-12-29"]], ["Petra Lang"], [], [["2026-11-24", "Auftakt", "gespraech"]]),
+    P("Ersatzteil-Portal", "Beispiel Maschinenbau AG", "Beauftragt", false, "2026-12-14", [], ["2027-01-12T09:00", "Auftakt"], [], ["Lea Kraus"], [], [["2026-12-14", "Vorgespräch", "gespraech"]]),
+    P("Lagerbestand", "Muster Logistik GmbH", "Beauftragt", false, "2026-12-15", [], null, [], ["Jan Hofmann"], [], [["2026-12-15", "Datenmodell.xlsx", "dokument"]])],
   personen_an: true, personen: [
     ["Anna Weber", "Leitung Digitalisierung", "Muster Logistik GmbH"], ["Jan Hofmann", "IT-Leitung", "Muster Logistik GmbH"], ["Lea Kraus", "Einkauf", "Beispiel Maschinenbau AG"],
     ["Petra Lang", "Geschäftsführung", "Probe Handel KG"], ["Tom Schulz", "Vertrieb", "Beispiel Maschinenbau AG"]
@@ -61,9 +75,10 @@ const SPIEGEL = {
   }, SPIEGEL);
   await p.reload();
   const bild = {};
-  for (const tab of ["heute", "kunden", "projekte", "personen", "horizont"]) {
-    await p.click(`[data-tab=${tab === "personen" ? "kunden" : tab}]`);
+  for (const tab of ["heute", "kunden", "projekte", "projekt", "personen", "horizont"]) {
+    await p.click(`[data-tab=${{personen: "kunden", projekt: "projekte"}[tab] || tab}]`);
     if (tab === "personen") await p.click("[data-kt=personen]");
+    if (tab === "projekt") await p.click('[data-art=projekt][data-id="Datenplattform"]');
     await p.waitForTimeout(300);
     bild[tab] = await p.screenshot({type: "jpeg", quality: 88});
     for (const l of ["de", "en"]) fs.writeFileSync(path.join(ZIEL, l, `handy-${tab}.jpg`), bild[tab]);
