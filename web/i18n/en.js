@@ -4949,7 +4949,22 @@ window.I18N.en = {
 "Kontakte prüfen: Die KI prüft jeden Tag einige Kontakte im Internet, zuerst die mit Lücken, und neue kurz nach dem Anlegen. Sie liest nur öffentlich zugängliche Seiten. Jeder Fund wird ein Vorschlag mit Quelle unter Kontakte › Zu ergänzen, von selbst ändert sie nichts. Abschalten unter Einstellungen › Datenbank › Personen.": "Checking contacts: every day the AI checks some contacts on the internet, those with gaps first, and new ones shortly after you add them. It only reads publicly accessible pages. Every find becomes a suggestion with its source under Contacts › To complete; it changes nothing by itself. Switch it off under Settings › Database › People.",
 "Rechts die Menschen im Projekt. Ein Klick auf den Namen oder ⋯ › „Bearbeiten“ öffnet den Kontakt mit allen Feldern: Name, Organisation, Funktion, E-Mail, Telefon und Notiz. Nach dem Speichern bleibst du im Projekt. „Blinde Flecken“ zeigt, welche Rolle noch niemand besetzt und wo der Kontakt ruht.": "On the right, the people in the project. Clicking the name or ⋯ › “Edit” opens the contact with all fields: name, organisation, role, email, phone and note. After saving you stay in the project. “Blind spots” shows which role nobody fills yet and where contact is dormant.",
 "„Zu ergänzen“ zeigt je Person immer dieselben drei Felder: Organisation, Funktion, E-Mail. Bei Organisationen sind es Beziehung, Kürzel und Ort. Farbig hinterlegt ist, was work/place vorschlägt, darunter steht die Quelle. Du änderst den Vorschlag im Feld, übernimmst ihn mit „Übernehmen“ oder verwirfst ihn mit ✕. Gespeichert wird erst, was du übernimmst.": "“To complete” always shows the same three fields per person: organisation, role, email. For organisations these are relationship, short name and town. Highlighted values are suggestions from work/place, with the source below. You edit the suggestion in the field, accept it with “Apply” or reject it with ✕. Only what you accept is saved.",
-"Einsprechen auf „Zu ergänzen“: „Alex Beispiel ist Leitung IT bei Stadt Musterstadt“, „Alex Beispiel übernehmen“, „alle übernehmen außer Musterstadt“ oder „Alex Beispiel verwerfen“.": "Speaking on “To complete”: say who has which role in which organisation, accept or reject a person by name, or accept everything except certain entries. Voice commands are in German.",
+"Das Speichern-Symbol am Ende der Zeile schließt einen Eintrag ab, mit oder ohne Änderung und auch dann, wenn dir eine Angabe fehlt, zum Beispiel die E-Mail. Er verschwindet aus der Liste, leere Felder bleiben leer. Dasselbe gilt für „Übernehmen“. Findet die KI später etwas, erscheint er mit dem Vorschlag wieder. Der Filter „Bestätigt“ zeigt alle bestätigten Einträge, „Zurückholen“ nimmt es zurück.": "The save icon at the end of the row finishes an entry, with or without a change, even when you do not have a detail, for example the email. It leaves the list and empty fields stay empty. The same applies to “Apply”. If the AI finds something later, the entry returns with the suggestion. The “Confirmed” filter shows all confirmed entries, and “Restore” undoes it.",
+"Bestätigt": "Confirmed",
+"Speichert die Angaben. Danach verschwindet der Eintrag aus der Liste, auch wenn noch etwas leer ist.": "Saves the details. The entry then leaves the list, even if something is still empty.",
+"Speichern, wie es ist. Der Eintrag verschwindet aus der Liste, leere Felder bleiben leer.": "Save as it is. The entry leaves the list, empty fields stay empty.",
+"Nichts zu speichern.": "Nothing to save.",
+"Setzt den Eintrag wieder auf die Liste.": "Puts the entry back on the list.",
+"Eine Angabe fehlt und du hast sie nicht? Einfach speichern: Der Eintrag verschwindet aus der Liste, leere Felder bleiben leer. Unter „Bestätigt“ findest du ihn wieder.": "A detail is missing and you do not have it? Just save: the entry leaves the list, empty fields stay empty. You will find it again under “Confirmed”.",
+"Noch nichts bestätigt.": "Nothing confirmed yet.",
+"Projekte, die ohne Beteiligte bleiben dürfen.": "Projects that may stay without people involved.",
+"Unter Kontakte › Zu ergänzen lässt sich jetzt jeder Eintrag abschließen, auch wenn Angaben fehlen.": "Under Contacts › To complete you can now finish every entry, even if details are missing.",
+"**Speichern geht immer:** Am Ende jeder Zeile steht ein Speichern-Symbol. Ein Klick genügt, auch wenn du nichts geändert hast. Bisher war der Knopf dann gesperrt.": "**You can always save:** there is a save icon at the end of every row. One click is enough, even if you have changed nothing. Until now the button was locked in that case.",
+"**Speichern schließt ab:** Der Eintrag verschwindet aus der Liste, auch wenn zum Beispiel die E-Mail fehlt. Leere Felder bleiben leer.": "**Saving finishes the entry:** it leaves the list even if, for example, the email is missing. Empty fields stay empty.",
+"**Auch bei Projekten:** Ein Projekt ohne Beteiligte bestätigst du genauso. Weitere Personen ordnest du jederzeit unter „Beteiligte je Projekt“ zu.": "**Projects too:** you confirm a project without people involved in the same way. You can assign more people at any time under “Participants per project”.",
+"**Nichts geht verloren:** Der neue Filter „Bestätigt“ zeigt alle bestätigten Einträge. Findet die KI später etwas Neues, erscheint der Eintrag wieder mit dem Vorschlag.": "**Nothing gets lost:** the new “Confirmed” filter shows all confirmed entries. If the AI finds something new later, the entry returns with the suggestion.",
+"**Per Sprache:** „Alex Beispiel speichern“ schließt den Eintrag ab.": "**By voice:** saying a person's name followed by the German word for save finishes the entry. Voice commands are in German.",
+"Einsprechen auf „Zu ergänzen“: „Alex Beispiel ist Leitung IT bei Stadt Musterstadt“, „Alex Beispiel übernehmen“, „Alex Beispiel speichern“, „alle übernehmen außer Musterstadt“ oder „Alex Beispiel verwerfen“.": "Speaking on “To complete”: say who has which role in which organisation, accept or reject a person by name, or accept everything except certain entries. Voice commands are in German.",
 "„KI prüft im Internet …“ prüft Einträge mit Lücken oder alle vorhandenen: Fehlt etwas, stimmt die Funktion noch, ist etwas falsch geschrieben? Weicht ein Fund von deiner Angabe ab, stehen beide Werte da, und du entscheidest einzeln. Zusätzlich prüft die KI jeden Tag einige Kontakte von selbst.": "“AI checks the internet …” checks entries with gaps or all existing ones: is something missing, is the role still right, is something misspelled? If a find differs from your entry, both values are shown and you decide one by one. The AI also checks some contacts by itself every day.",
 "Die KI liest nur öffentlich zugängliche Internetseiten, keine anderen Datenbanken und keine Netzwerke mit Anmeldung. Zu manchen Personen ist nichts veröffentlicht, dann bleibt das Feld leer.": "The AI only reads publicly accessible web pages, no other databases and no networks that need a login. For some people nothing is published; the field then stays empty.",
 "Das Kürzel einer Organisation ist freiwillig. Es ist die kurze Form, die du im Alltag benutzt, zum Beispiel „LK Beispiel“. Daran erkennt work/place die Organisation in Schlagwörtern deiner Notizen, in den News-Quellen und in der Suche.": "The short name of an organisation is optional. It is the form you use every day, for example “LK Beispiel”. work/place uses it to recognise the organisation in the tags of your notes, in the news sources and in search.",
@@ -7483,6 +7498,8 @@ window.I18N.en = {
 "Person gelöscht:": "Person deleted:",
 "Person hinzufügen": "Add person",
 "Person ohne Organisation": "Person without organisation",
+"Organisation fehlt": "Organisation missing",
+"1 Vorschlag weicht von einer vorhandenen Angabe ab. Diese bestätigst du einzeln.": "1 suggestion differs from an existing detail. Confirm it individually.",
 "Person ohne Organisation oder Projekt ohne Kunde.": "Person without organisation or project without client.",
 "Person:": "Person:",
 "Personen": "People",
@@ -10535,6 +10552,10 @@ window.I18N.en = {
 "bisher: (.+)",
 "was: $1"
 ],
+["bestätigt am (\\d\\d\\.\\d\\d\\.)", "confirmed on $1"],
+["(\\d+) Vorschläge weichen von einer vorhandenen Angabe ab\\. Diese bestätigst du einzeln\\.", "$1 suggestions differ from existing details. Confirm them individually."],
+["Bestätigt: (.+)", "Confirmed: $1"],
+["Wieder auf der Liste: (.+)", "Back on the list: $1"],
 [
 "geprüft am ([\\d.]+): Angaben bestätigt",
 "checked on $1: details confirmed"
@@ -10551,6 +10572,10 @@ window.I18N.en = {
 "Vorschlag für (.+) verwerfen",
 "Reject suggestion for {{$1}}"
 ],
+ [
+  "Speichern: (.+)",
+  "Save: $1"
+ ],
 [
 "(.+) im Internet prüfen",
 "Check $1 on the internet"

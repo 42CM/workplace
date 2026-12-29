@@ -47,6 +47,16 @@ Der Kopf der Kundenseite ist neu geordnet und braucht weniger Platz.
 - **Kontaktdaten ohne Wiederholung:** Der Ort steht nur noch einmal da, wenn er schon zur Adresse gehört.
 - **Schmale Fenster:** Reicht die Breite nicht, rückt der rechte Teil geschlossen unter den Namen.
 
+## Neu in 2.25.0
+
+Unter Kontakte › Zu ergänzen lässt sich jetzt jeder Eintrag abschließen, auch wenn Angaben fehlen.
+
+- **Speichern geht immer:** Am Ende jeder Zeile steht ein Speichern-Symbol. Ein Klick genügt, auch wenn du nichts geändert hast. Bisher war der Knopf dann gesperrt.
+- **Speichern schließt ab:** Der Eintrag verschwindet aus der Liste, auch wenn zum Beispiel die E-Mail fehlt. Leere Felder bleiben leer.
+- **Auch bei Projekten:** Ein Projekt ohne Beteiligte bestätigst du genauso. Weitere Personen ordnest du jederzeit unter „Beteiligte je Projekt“ zu.
+- **Nichts geht verloren:** Der neue Filter „Bestätigt“ zeigt alle bestätigten Einträge. Findet die KI später etwas Neues, erscheint der Eintrag wieder mit dem Vorschlag.
+- **Per Sprache:** „Alex Beispiel speichern“ schließt den Eintrag ab.
+
 ## Neu in 2.24.1
 
 Auf der Seite „Dateien“ siehst du jetzt in jedem Ordner, was darin liegt.

@@ -1,7 +1,7 @@
 {
  "about": "Datenkatalog von work/place: jede Angabe mit Bedeutung und einzigem Ort. Geprüft von werkzeuge/catalog_check.py. Änderungen nur mit Freigabe des Inhabers.",
  "baseline": {"version": "2.6.0", "fields": 498},
- "approval": {"date": "2026-12-29", "what": "2.26.0: Logo je Organisation als eigene Bilddatei unter System/Logos, freigegeben per Karte am 29.12.2026", "fingerprint": "9b5d95d4457c4dba"},
+ "approval": {"date": "2026-12-29", "what": "2.26.0: Logo je Organisation als eigene Bilddatei unter System/Logos, freigegeben per Karte am 29.12.2026", "fingerprint": "d0fe0e621f1cd3b2"},
  "tables": {
   "absence": {
    "name": "Abwesenheit",
@@ -799,6 +799,7 @@
    "dnd_until": {"meaning": "Zustand der App auf diesem Rechner", "plan": "keep"},
    "focus_off": {"meaning": "von Hand abgehakte Vorbereitungen", "plan": "keep"},
    "force_days": {"meaning": "Tage mit festem Fokus", "plan": "keep"},
+   "gaps_accepted": {"meaning": "Einträge auf „Zu ergänzen“, die mit „Passt so“ oder nach dem Speichern bestätigt sind: Tag und Namen der Felder, die leer bleiben dürfen, keine Werte", "plan": "keep"},
    "hint": {"meaning": "Zustand der App auf diesem Rechner", "plan": "keep"},
    "hint_hist": {"meaning": "Zustand der App auf diesem Rechner", "plan": "keep"},
    "hint_later": {"meaning": "Zustand der App auf diesem Rechner", "plan": "keep"},
