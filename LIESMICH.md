@@ -31,6 +31,14 @@ Eng begrenzt und mit Sicherungskopie: Aufgaben abhaken, verschieben oder ins Arc
 
 work/place ist kostenlos und wird ohne Gewähr bereitgestellt. Es gibt keinen Support. Die Nutzung geschieht auf eigene Verantwortung. Soweit gesetzlich zulässig, haftet der Herausgeber nicht für Schäden oder Datenverluste. Bitte sichere deine Daten selbst. Mehr unter „Rechtliche Hinweise“. Lizenz: EUPL-1.2 (Datei LICENSE). Die ausführliche Version steht in der README und im Handbuch.
 
+## Neu in 2.24.1
+
+Auf der Seite „Dateien“ siehst du jetzt in jedem Ordner, was darin liegt.
+
+- **Dateien im Ordnerbaum:** Unter einem aufgeklappten Ordner stehen auch seine Dateien. Bisher stand dort „Leer“, sobald es keine Unterordner gab, obwohl Dateien darin lagen.
+- **Ein Ordner zeigt alles:** Wählst du einen Ordner, stehen in der Mitte alle Dateien darin, auch ältere. Den Zeitraum grenzt du bei Bedarf darüber ein.
+- **„neu“ an der Datei:** Zählt ein Ordner „1 neu“, erkennst du die Datei jetzt an derselben Marke.
+
 ## Neu in 2.24.0
 
 Gleiche Aufgabe, gleiches Fenster: Personen, Aufgaben, Termine, Organisationen, Projekte und Dokumente bearbeitest du jetzt überall auf dieselbe Weise.

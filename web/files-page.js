@@ -1,4 +1,5 @@
-/* Dateien ansehen: links die Ordner, in der Mitte was sich zuletzt geändert hat, rechts die gewählte Datei.
+/* Dateien ansehen: links die Ordner mit ihren Dateien, in der Mitte was sich zuletzt geändert hat, rechts die gewählte Datei.
+   Ein gewählter Ordner zeigt zuerst alles, was in ihm liegt (F.in = 0). Der Zeitraum für alle Ordner und für die „neu“-Zahlen bleibt davon unberührt (F.days).
    Eine Ansicht für alle Stellen: die Seite „Dateien“ zeigt den ganzen Vault, Projekte › Dokumente dasselbe ab dem Projektordner.
    fpMount(id, key, o) zeichnet sie in das Element mit dieser id. key hält Auswahl und Zeitraum je Stelle auseinander.
    o: root   Ordner, ab dem die Ansicht beginnt, "" ist der ganze Vault
@@ -14,13 +15,14 @@
    Ändern läuft über „Dokument erstellen“ (docOrder), Verschieben über denselben Dialog wie im Editor (dwMove), der Baum ist folMount.
    Gelesen vor dem Programm in cockpit.html. */
 "use strict";
-const FPS = {}, fpState = key => FPS[key] = FPS[key] || {k: key, days: null, dir: "", q: "", group: "z", sel: "", data: null, one: null, pre: null, n: 0, t: 0, tq: 0, open: new Set(), key: "", root: ""};
+const FPS = {}, fpState = key => FPS[key] = FPS[key] || {k: key, days: null, in: 0, dir: "", q: "", group: "z", sel: "", data: null, one: null, pre: null, n: 0, t: 0, tq: 0, open: new Set(), key: "", root: ""};
 let FP = fpState("all");      // die Ansicht, die gerade zu sehen ist
 const FP_DAYS = [[1, "Seit gestern"], [7, "7 Tage"], [30, "30 Tage"], [0, "Alle"]], FP_KIND = {pres: "Präsentationen", text: "Textdokumente", pdf: "PDF", table: "Tabellen", note: "Notizen", image: "Bilder"};
 const fpWay = d => d ? d.replace(/^(\d+ )?Projekte\//, "").split("/").join(" › ") : "Vault";
 const fpDay = iso => { const d = iso.slice(0, 10), n = Math.round((d0(TODAY) - d0(d)) / 864e5); return n <= 0 ? "Heute" : n === 1 ? "Gestern" : `${DL[d0(d).getDay()]}, ${dm(d)}${d.slice(0, 4) === TODAY.slice(0, 4) ? "" : d.slice(0, 4)}` };
 const fpWhen = iso => { const d = fpDay(iso); return `<span>${d}</span> ${iso.slice(11, 16)}` };
 const fpOn = () => { const e = $("#fp"); return !!e && e.offsetParent !== null };
+const fpDays = () => FP.dir ? FP.in : FP.days, fpNews = () => FP.days || 1;
 const fpDir = () => FP.dir || FP.root, fpIn = d => d === FP.root || !FP.root || (d + "/").startsWith(FP.root + "/");
 /* Meldung mit einem Weg zur Datei. Im Fenster des Editors zeigt sie das Hauptfenster. */
 function toastTo(msg, rel){ const el = document.createElement("div"); el.innerHTML = `<span>${esc(msg)}</span> <b data-noi18n>${esc(rel.split("/").pop())}</b><br><span>Liegt unter</span> <span data-noi18n>${esc(fpWay(folUp(rel)))}</span> <button class="undo">Zeigen</button>`; $("#toast").appendChild(el); setTimeout(() => el.remove(), 15000);
@@ -28,7 +30,7 @@ function toastTo(msg, rel){ const el = document.createElement("div"); el.innerHT
 function fpShow(rel){ if(DW_SOLO){ API("/api/app", {action: "show_main", arg: "file:" + rel}).catch(() => {}); try { if(window.opener && !window.opener.closed){ window.opener.nav("file:" + rel); window.opener.focus() } } catch(_){} return }
  dlgClose(); return fpGoto(folUp(rel), rel) }
 /* The page „Dateien“ at this folder, with this file */
-function fpGoto(dir, rel){ Object.assign(fpState("all"), {sel: rel || "", one: null, pre: null, q: "", dir}); const i = $("#v-dateien #fpq"); if(i) i.value = ""; go("dateien"); fpTree(); if(rel) return fpPick(rel) }
+function fpGoto(dir, rel){ Object.assign(fpState("all"), {sel: rel || "", one: null, pre: null, q: "", dir, in: 0}); const i = $("#v-dateien #fpq"); if(i) i.value = ""; go("dateien"); fpTree(); if(rel) return fpPick(rel) }
 
 const fpPage = () => { const v = $("#v-dateien"); if(!$("#fphost")) v.innerHTML = '<div id="fphost"></div>'; return fpMount("fphost", "all", {root: "", all: "Alle Dateien", days: 1, hint: "Zum Beispiel: die Präsentation von gestern zur Datenplattform"}) };
 function fpMount(id, key, o){ const host = document.getElementById(id), old = $("#fp"), F = fpState(key); if(!host) return; if(FP !== F){ clearTimeout(FP.t); clearTimeout(FP.tq) }
@@ -41,22 +43,26 @@ function fpMount(id, key, o){ const host = document.getElementById(id), old = $(
   $("#fpq").addEventListener("keydown", e => { if(e.key === "Enter") ACT.fpGo(); if(e.key === "Escape" && FP.q){ e.stopPropagation(); ACT.fpClear() } });
   $("#fpi").addEventListener("dragstart", e => { const a = e.target.closest("[data-rel]"); if(a){ e.dataTransfer.setData("text/rel", a.dataset.rel); FOL.fpfol.drag = a.dataset.rel } }); $("#fpi").addEventListener("dragend", () => { FOL.fpfol.drag = "" });
   $("#fpi").addEventListener("dblclick", e => { if(e.target.closest(".fpd")) ACT.fpOpen() });
+  $("#fpfol").addEventListener("dblclick", e => { if(e.target.closest(".folf")) ACT.fpOpen() });
   FP.key = ""; delete FOL.fpfol; fpTree() }
  else folFresh("fpfol");
  fpHead(); fpList(); fpSide(); return fpLoad() }
-const fpTree = () => folMount("fpfol", {root: FP.root, sel: FP.dir, all: FP.all, any: true, tag: FP.tag, drop: dwMove, count: d => ((FP.data || {}).counts || {})[d] || 0, total: () => FP.root ? ((FP.data || {}).counts || {})[FP.root] || 0 : (FP.data || {}).all || 0, tip: () => FP_DAYS.find(x => x[0] === (FP.days || 1))[1], pick: d => { FP.dir = d; FP.key = ""; fpHead(); return fpLoad() }});
+const fpTree = () => folMount("fpfol", {root: FP.root, sel: FP.dir, all: FP.all, any: true, files: true, max: 200, row: fpLeaf, tag: FP.tag, drop: dwMove, count: d => ((FP.data || {}).counts || {})[d] || 0, total: () => FP.root ? ((FP.data || {}).counts || {})[FP.root] || 0 : (FP.data || {}).all || 0, tip: () => FP_DAYS.find(x => x[0] === fpNews())[1], pick: d => { FP.dir = d; FP.in = 0; FP.key = ""; fpHead(); return fpLoad() }});
+/* A file in the tree */
+const fpIsNew = rel => !!FP.data && !!FP.data.ready && (FP.data.new || []).includes(rel), fpTag = `<em class="nw">neu</em>`;
+const fpLeaf = f => fileRow({rel: f.rel, name: f.name, ext: f.ext, tag: fpIsNew(f.rel) ? fpTag : ""}, {act: "fpPick", on: FP.sel === f.rel, menu: false});
 /* Reads the list. While the server still reads the disk, the page asks again and stays usable. */
 async function fpLoad(){ clearTimeout(FP.t); if(!fpOn()) return; const F = FP, n = ++FP.n; let r;
- try { r = await API("/api/v2/files/recent", {days: FP.days, dir: fpDir(), q: FP.q.trim(), group: FP.group}) } catch(e){ r = {ready: true, err: e.message, items: [], bulk: [], counts: {}} } if(F !== FP || n !== FP.n || !fpOn()) return;
- if(r.ready || !FP.data){ const same = JSON.stringify((FP.data || {}).counts) === JSON.stringify(r.counts); FP.data = r; if(!same) folPaint("fpfol"); fpHead(); fpList() } else fpList();
+ try { r = await API("/api/v2/files/recent", {days: fpDays(), news: fpNews(), dir: fpDir(), q: FP.q.trim(), group: FP.group}) } catch(e){ r = {ready: true, err: e.message, items: [], bulk: [], counts: {}} } if(F !== FP || n !== FP.n || !fpOn()) return;
+ if(r.ready || !FP.data){ const was = FP.data, same = JSON.stringify((was || {}).new) === JSON.stringify(r.new); FP.data = r; if(!same){ folPaint("fpfol"); if(was && was.ready) folFresh("fpfol") } fpHead(); fpList() } else fpList();
  FP.t = setTimeout(() => { if(fpOn()) fpLoad() }, !r.ready ? 700 : r.busy ? 2000 : 15000) }
 function fpHead(){ const be = $("#fpbe"), B = FP.below ? FP.below() : ""; if(be && be.dataset.h !== B){ be.dataset.h = B; be.innerHTML = B } const D = FP.data || {}, x = $("#fpx"); if(x) x.hidden = !FP.q; const q = FP.q.trim(), a = q && D.asked, name = FP.dir ? FP.dir.split("/").pop() : "";
  const said = a ? [a.kind && `<span>${FP_KIND[a.kind]}</span>`, a.since && `<span>${a.since === a.until ? fpDay(a.since) : dm(a.since) + " bis " + dm(a.until)}</span>`, a.words.length && `<span data-noi18n>${esc(a.words.join(" "))}</span>`].filter(Boolean).join(" · ") : "";
- const h = $("#fph"); if(!h) return; const H = `<div class="fphl"><h2>${q ? "<span>Gefunden</span>" : `<span>Zuletzt in</span> ${name ? `<span data-noi18n>${esc(name)}</span>` : FP.root ? `<span>diesem Projekt</span>` : "<span>allen Ordnern</span>"}`}</h2><small class="mute">${D.ready ? `<span>${(q ? D.total : (D.total || 0)) === 1 ? "1 Datei" : (D.total || 0) + " Dateien"}</span>${q && name ? ` · <span data-noi18n>${esc(name)}</span>` : ""}${said ? " · " + said : ""}` : ""}</small></div>
-  ${fpDir() ? `<button class="ibtn" data-act="deskDirOpen" data-arg="${esc(fpDir())}" title="Diesen Ordner im Explorer oder Finder zeigen" aria-label="Ordner öffnen">${ic("open")}</button>` : ""}${FP.kinds ? docSeg(FP.group, "fpGroup", true) : ""}${q ? "" : `<div class="fpc" role="group" aria-label="Zeitraum">${FP_DAYS.map(([d, t]) => `<button class="aufc${FP.days === d ? " on" : ""}" aria-pressed="${FP.days === d}" data-act="fpDays" data-arg="${d}">${t}</button>`).join("")}</div>`}`; if(h.dataset.h !== H){ h.dataset.h = H; h.innerHTML = H } }
+ const h = $("#fph"); if(!h) return; const H = `<div class="fphl"><h2>${q ? "<span>Gefunden</span>" : `<span>${fpDays() ? "Zuletzt in" : "Dateien in"}</span> ${name ? `<span data-noi18n>${esc(name)}</span>` : FP.root ? `<span>diesem Projekt</span>` : "<span>allen Ordnern</span>"}`}</h2><small class="mute">${D.ready ? `<span>${(q ? D.total : (D.total || 0)) === 1 ? "1 Datei" : (D.total || 0) + " Dateien"}</span>${q && name ? ` · <span data-noi18n>${esc(name)}</span>` : ""}${said ? " · " + said : ""}` : ""}</small></div>
+  ${fpDir() ? `<button class="ibtn" data-act="deskDirOpen" data-arg="${esc(fpDir())}" title="Diesen Ordner im Explorer oder Finder zeigen" aria-label="Ordner öffnen">${ic("open")}</button>` : ""}${FP.kinds ? docSeg(FP.group, "fpGroup", true) : ""}${q ? "" : `<div class="fpc" role="group" aria-label="Zeitraum">${FP_DAYS.map(([d, t]) => `<button class="aufc${fpDays() === d ? " on" : ""}" aria-pressed="${fpDays() === d}" data-act="fpDays" data-arg="${d}">${t}</button>`).join("")}</div>`}`; if(h.dataset.h !== H){ h.dataset.h = H; h.innerHTML = H } }
 /* In a project the way starts at its folder */
 const fpAt = rel => { const d = folUp(rel); return FP.root && d.startsWith(FP.root + "/") ? d.slice(FP.root.length + 1).split("/").join(" › ") : FP.root === d ? "" : fpWay(d) };
-const fpRow = f => fileRow({rel: f.rel, name: f.name, ext: f.ext, note: `<span>${esc(f.what)}</span>${fpAt(f.rel) ? ` · <span data-noi18n>${esc(fpAt(f.rel))}</span>` : ""}`, time: f.at.slice(11, 16)}, {act: "fpPick", on: FP.sel === f.rel, cls: "fpd", attr: ' draggable="true"'});
+const fpRow = f => fileRow({rel: f.rel, name: f.name, ext: f.ext, note: `<span>${esc(f.what)}</span>${fpAt(f.rel) ? ` · <span data-noi18n>${esc(fpAt(f.rel))}</span>` : ""}`, tag: !fpDays() && !FP.q.trim() && fpIsNew(f.rel) ? fpTag : "", time: f.at.slice(11, 16)}, {act: "fpPick", on: FP.sel === f.rel, cls: "fpd", attr: ' draggable="true"'});
 const fpBulk = (b, i) => { const id = b.at + "|" + b.dir, o = FP.open.has(id); return `<div class="fpb"><div><b>${b.n} Dateien auf einmal geändert</b><small><span>${b.from.slice(11, 16)} bis ${b.at.slice(11, 16)} Uhr</span> · <span data-noi18n>${esc(fpWay(b.dir))}</span></small><small>Das passiert zum Beispiel beim Abgleich mit einer Cloud oder beim Kopieren eines Ordners. Sie zählen nicht als neu.</small></div><button class="hbtn" data-act="fpBulk" data-arg="${esc(id)}" aria-expanded="${o}">${o ? "Zuklappen" : "Einzeln zeigen"}</button></div>${o ? b.items.map(fpRow).join("") + (b.n > b.items.length ? `<p class="mute small">Und ${b.n - b.items.length} weitere.</p>` : "") : ""}` };
 function fpList(){ const el = $("#fpi"), D = FP.data; if(!el) return; let H = "";
  if(!D || !D.ready) H = `<div class="empty"><span class="aspin"></span> Lese die Ordner …</div>`; else if(D.err) H = `<p class="err">${esc(D.err)}</p>`;
@@ -65,13 +71,13 @@ function fpList(){ const el = $("#fpi"), D = FP.data; if(!el) return; let H = ""
   if(!D.asked) H += WP.jobs.filter(j => fpIn(folUp(j.out)) && (!FP.dir || (j.out).startsWith(FP.dir + "/"))).map(j => `<div class="wpd job"><div class="spin"></div><span><b data-noi18n>${esc(j.out.split("/").pop())}</b><small>Die KI erstellt das Dokument …</small></span></div>`).join("");
   const top = H; H += L.map(([at, h]) => { const d = fpDay(at), x = d === day ? "" : `<h3>${d}</h3>`; day = d; return x + h }).join("");
   if(D.total > D.items.length) H += `<p class="mute small fpn">Gezeigt sind die neuesten ${D.items.length}. Wähle einen Ordner oder suche, um weniger zu sehen.</p>`;
-  if(!L.length) H = top + (D.asked ? `<div class="empty">Dazu gibt es ${fpDir() ? "in diesem Ordner " : ""}keine Datei. Versuche ein anderes Wort oder lass den Tag weg.</div>` : `<div class="empty"><span>In diesem Zeitraum hat sich hier nichts geändert.</span>${FP.days ? `<br><button class="hbtn" data-act="fpDays" data-arg="0">Alle Dateien zeigen</button>` : ""}</div>`);
+  if(!L.length) H = top + (D.asked ? `<div class="empty">Dazu gibt es ${fpDir() ? "in diesem Ordner " : ""}keine Datei. Versuche ein anderes Wort oder lass den Tag weg.</div>` : `<div class="empty"><span>${fpDays() ? "In diesem Zeitraum hat sich hier nichts geändert." : FP.group !== "z" ? "Dateien dieser Art gibt es hier nicht." : "Hier liegen keine Dateien."}</span>${fpDays() ? `<br><button class="hbtn" data-act="fpDays" data-arg="0">Alle Dateien zeigen</button>` : ""}</div>`);
   if(D.asked && FP.text) H += `<p class="fpn"><button class="hbtn" data-act="${FP.text}">Im Text der Dateien suchen</button></p>`;
   if(D.elsewhere) H += `<p class="fpn"><button class="hbtn" data-act="fpAll">${D.elsewhere === 1 ? "1 Treffer" : D.elsewhere + " Treffer"} in anderen Ordnern zeigen</button></p>` }
  const k = FP.sel + H; if(FP.key === k) return; FP.key = k; const s = el.scrollTop, f = document.activeElement, a = el.contains(f) && f.dataset.arg; el.innerHTML = H; el.scrollTop = s; if(a){ const y = [...el.querySelectorAll("[data-act]")].find(b => b.dataset.arg === a); if(y) y.focus({preventScroll: true}) } }
 
 /* The chosen file. The picture and the history come one after the other, nothing waits for the other. */
-async function fpPick(rel){ Object.assign(FP, {sel: rel, one: null, pre: null}); fpList(); fpSide(); fpPre(rel);
+async function fpPick(rel){ Object.assign(FP, {sel: rel, one: null, pre: null}); fpList(); folPaint("fpfol"); fpSide(); fpPre(rel);
  try { const r = await API("/api/v2/files/one", {path: rel}); if(FP.sel !== rel) return; FP.one = r; if(r.run) fpWatch(rel) } catch(e){ if(FP.sel !== rel) return; FP.one = {err: e.message}; FP.pre = {err: ""} } fpSide() }
 async function fpPre(rel){ const ext = wpExt(rel), done = p => { if(FP.sel === rel){ FP.pre = p; fpSide() } };
  if(/^(png|jpe?g|gif|webp|svg)$/.test(ext)) return done({h: `<img src="${wpFile(rel)}" alt="">`});
@@ -101,15 +107,15 @@ function fpNew(rel){ if(!fpOn()) return; fpLoad(); folFresh("fpfol"); if(rel && 
 function fpMoved(a, b){ Object.values(FPS).forEach(F => { if(F.sel === a) F.sel = b }); fpNew(FP.sel === b ? b : "") }
 const FPACT = {
  fpPick: a => fpPick(a),
- fpBack: () => { Object.assign(FP, {sel: "", one: null, pre: null}); fpList(); fpSide() },
- fpDays: a => { FP.days = +a; store.set("fp.days." + (FP.root ? "project" : "all"), FP.days); fpHead(); return fpLoad() },
+ fpBack: () => { Object.assign(FP, {sel: "", one: null, pre: null}); fpList(); folPaint("fpfol"); fpSide() },
+ fpDays: a => { FP.in = +a; if(+a || !FP.dir){ FP.days = +a; store.set("fp.days." + (FP.root ? "project" : "all"), FP.days) } fpHead(); return fpLoad() },
  fpGo: () => { clearTimeout(FP.tq); FP.q = $("#fpq").value; return fpLoad() },
  fpClear: () => { FP.q = ""; const i = $("#fpq"); i.value = ""; i.focus(); fpHead(); return fpLoad() },
  fpAll: () => { if(!FP.dir && FP.root){ const q = FP.q; fpGoto(""); FP.q = q; $("#fpq").value = q; return fpLoad() } FP.dir = ""; fpTree(); return fpLoad() },
  fpWhole: () => fpGoto(fpDir()),
  fpGroup: a => { FP.group = a; fpHead(); return fpLoad() },
  fpBulk: a => { FP.open.has(a) ? FP.open.delete(a) : FP.open.add(a); fpList() },
- fpFolder: () => { const d = folUp(FP.sel); if(!fpIn(d)) return fpGoto(d, FP.sel); FP.dir = d === FP.root ? "" : d; FP.q = ""; $("#fpq").value = ""; fpTree(); fpHead(); return fpLoad() },
+ fpFolder: () => { const d = folUp(FP.sel); if(!fpIn(d)) return fpGoto(d, FP.sel); FP.dir = d === FP.root ? "" : d; FP.in = 0; FP.q = ""; $("#fpq").value = ""; fpTree(); fpHead(); return fpLoad() },
  fpOpen: () => { const r = FP.sel, o = FP.one; if(o && o.plan && o.project) return planOpen(o.project, "board"); return FILEACT.fileOpen(r) },
  fpMove: () => dwMove(FP.sel, ""),
  fpChange: () => fpChange(FP.sel)
