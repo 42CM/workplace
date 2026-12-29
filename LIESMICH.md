@@ -40,6 +40,7 @@ Unter Einstellungen › Datenbank arbeitest du die Funde der Prüfung jetzt in e
 - **Auch in „Aufgaben ordnen“:** Zusammenlegen, zuordnen und ablehnen wirken sofort, ohne Warten auf das Fenster.
 - **Kunde vor dem Projekt:** In „Aufgaben ordnen“ steht im Auswahlmenü vor jedem Projekt der Kunde. Hat er ein Kürzel, steht dort das Kürzel.
 - **Auch unter „Einträge“:** Nach dem Löschen, Ändern oder Zurückholen bleibt die Tabelle an derselben Stelle stehen.
+- **Verschieben ohne falsche Meldung:** Liest work/place eine Datei gerade selbst, wartet das Verschieben kurz. Bisher konnte die Meldung erscheinen, die Datei sei in einem anderen Programm geöffnet.
 
 ## Neu in 2.25.1
 

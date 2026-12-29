@@ -2217,6 +2217,7 @@ window.I18N.en = {
 "**Auch in „Aufgaben ordnen“:** Zusammenlegen, zuordnen und ablehnen wirken sofort, ohne Warten auf das Fenster.": "**In “Sort tasks” too:** merging, assigning and declining take effect at once, without waiting for the window.",
 "**Kunde vor dem Projekt:** In „Aufgaben ordnen“ steht im Auswahlmenü vor jedem Projekt der Kunde. Hat er ein Kürzel, steht dort das Kürzel.": "**Client before project:** in “Sort tasks” the menu shows the client in front of every project. If the client has an abbreviation, that is what you see.",
 "**Auch unter „Einträge“:** Nach dem Löschen, Ändern oder Zurückholen bleibt die Tabelle an derselben Stelle stehen.": "**Under “Entries” too:** after you delete, change or restore an entry, the table stays where it was.",
+"**Verschieben ohne falsche Meldung:** Liest work/place eine Datei gerade selbst, wartet das Verschieben kurz. Bisher konnte die Meldung erscheinen, die Datei sei in einem anderen Programm geöffnet.": "**Moving without a false message:** if work/place is reading a file itself, moving waits a moment. Until now a message could say that the file was open in another program.",
 "Ansichten": "Views",
 "Ansichten · work/place": "Views · work/place",
 "Was ist beauftragt?": "What has been ordered?",
