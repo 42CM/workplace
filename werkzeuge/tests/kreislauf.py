@@ -806,7 +806,9 @@ def _():
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
     import unterwegs
     U = ui(True)
-    s = json.dumps(unterwegs.spiegel(U, [], {}, [], [], dt.datetime.now(), prep_on=True), ensure_ascii=False)
+    now, names = dt.datetime.now(), [p["name"] for p in post("/api/v2/wp/list")["projects"] if p["group"] != "done"]
+    cards = [unterwegs.project_card(post("/api/v2/wp/view", name=n), [], False, now) for n in names]
+    s = json.dumps(unterwegs.spiegel(U, [], {}, [], [], now, prep_on=True, projects=cards), ensure_ascii=False)
     for r in rows("projekt"):
         ist("Projekt " + r["name"], r["name"] in s, True)
     for e in U["weekev"].get(HEUTE.isoformat(), []) + U["weekev"].get(tag(1), []):

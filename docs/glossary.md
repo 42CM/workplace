@@ -48,6 +48,8 @@ The rule covers names only. Interface texts are still needed in German and Engli
 | `contacts_sync.py`, setting `contacts_sync` | contacts sync (UI: „Automatisch aus deiner Nextcloud“) | reads the address book of a Nextcloud over CardDAV, changes nothing there; the result are suggestions |
 | `secret_store.py` | key store (UI: „Schlüsselspeicher“) | keeps passwords in Credential Manager or Keychain, never in a file |
 | `unterwegs.py` | on the go | phone app through the user's own web space, end-to-end encrypted |
+| `project_card` in `unterwegs.py`, setting `phone_private_projects` | project card for the phone | what the phone shows about one project: reasons, tasks, people, planned and past steps with title and date; private projects only if switched on |
+| `report`, `comingUp`, `timeline`, `followCard` in `unterwegs/app.js` | short report, „Was kommt“, „Zeitlicher Verlauf“, follow-up question | parts of the phone pages, computed on the phone from the project cards |
 | `vorlagen.py` | templates | Word and PowerPoint templates, document creation, PDF export |
 | `vorschlag.py` | suggestion | suggestions that the user confirms |
 | `landmarks.py`, `web/landmarks.js` | moments (UI: „Momente“) | turning points found in the notes, and their pictures for the time travel |

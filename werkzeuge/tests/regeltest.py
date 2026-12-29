@@ -891,6 +891,77 @@ class Handy(unittest.TestCase):
         self.assertEqual(tasks_, ["Meldung prüfen: Meldung https://example.org/1", "Veranstaltung prüfen: Tagung am 10.01.2027 (Musterstadt)"])
         self.assertEqual((kept, marks), (["Meldung"], [("dabei", "Tagung")]))
 
+    VIEW = {"name": "Portal", "kunde": "Stadt Musterstadt", "status": "Beauftragt", "group": "active", "mtime": "2026-12-20", "facts": {"kontakt": "2026-12-22"},
+            "signals": [{"k": "prep", "t": "Termin morgen ohne Vorbereitung", "s": "Auftakt", "arg": "e1"}, {"k": "plansug", "t": "2 Vorschläge", "s": ""}, {"k": "up", "t": "Viel Bewegung", "s": ""}],
+            "events": [{"key": "e1", "title": "Auftakt", "start": "2026-12-30T10:00", "end": "2026-12-30T11:00", "prep": False, "note": "Geheimer Hinweis"}],
+            "todos": [{"text": "Alt", "due": "2026-12-01", "sched": None, "path": "p.md", "line": 1, "raw": "- [ ] Alt"}, {"text": "Verschoben", "due": "2026-12-01", "sched": "2027-01-04", "path": "p.md", "line": 2, "raw": "- [ ] Verschoben"},
+                      {"text": "Ohne Tag", "due": None, "sched": None, "path": "p.md", "line": 3, "raw": "- [ ] Ohne Tag"}],
+            "people": [{"name": "Erika Musterfrau", "inst": "Stadt Musterstadt", "src": "beteiligt"}, {"name": "Nur Vorschlag", "src": "vorschlag"}],
+            "timeline": [{"d": "2026-12-22", "t": "Portal", "k": "daily", "rel": "Tage/x.md"}, {"d": "2026-12-20", "t": "Abstimmung", "k": "gespraech", "rel": "g.md"}, {"d": "2026-12-01", "t": "Alt", "k": "frist"},
+                         {"d": "2027-01-10", "t": "Phase 1", "k": "meilenstein", "done": False}, {"d": "2026-12-10", "t": "Start", "k": "meilenstein", "done": True}],
+            "secs": [{"text": "Vertraulicher Inhalt"}]}
+
+    def test_projektkarte(self):
+        """Gründe kommen vom PC, der Verlauf nennt nur Titel und Datum, keine Inhalte und keine Vorschläge."""
+        now = dt.datetime(2026, 12, 29, 12)
+        meet = [{"datum": "2026-12-20", "name": "Abstimmung"}, {"datum": "2026-12-18T09:00", "name": "Vorgespräch"}, {"datum": "2026-12-29", "name": "Heute ohne Uhrzeit"}, {"datum": "2026-12-29 09:00", "name": "Heute früh"}, {"datum": "2026-12-30T10:00", "name": "Auftakt"}]
+        p = unterwegs.project_card(self.VIEW, meet, True, now)
+        self.assertEqual(([g["k"] for g in p["gruende"]], p["favorit"], p["zuletzt"], p["aufgaben"]), (["prep"], True, "2026-12-22", 3))
+        self.assertEqual([(x["d"], x["k"], x["t"]) for x in p["bisher"]], [("2026-12-29", "termin", "Heute früh"), ("2026-12-22", "notiz", "Eintrag in der Daily Note"), ("2026-12-20", "gespraech", "Abstimmung"),
+                                                                           ("2026-12-18", "termin", "Vorgespräch"), ("2026-12-10", "meilenstein", "Start")])
+        self.assertEqual([(x["d"], x["t"], x.get("warn")) for x in p["geplant"]], [("2026-12-01", "Alt", 1), ("2026-12-30T10:00", "Auftakt", 1), ("2027-01-04", "Verschoben", None), ("2027-01-10", "Phase 1", None)])
+        self.assertEqual([x["name"] for x in p["personen"]], ["Erika Musterfrau"])
+        for secret in ("Vertraulich", "Geheimer", "Nur Vorschlag", "Tage/x.md"):
+            self.assertNotIn(secret, json.dumps(p, ensure_ascii=False))
+
+    def test_viele_alte_fristen_verdraengen_nichts(self):
+        v = dict(self.VIEW, signals=[], timeline=[{"d": "2026-12-%02d" % (i % 28 + 1), "t": "n%d" % i, "k": "gespraech"} for i in range(60)],
+                 todos=[{"text": "a%d" % i, "due": "2026-11-01", "sched": None, "path": "p", "line": i, "raw": "x"} for i in range(40)])
+        p = unterwegs.project_card(v, [], False, dt.datetime(2026, 12, 29, 12))
+        self.assertEqual((len(p["geplant"]), p["geplant_n"], p["geplant"][-1]["t"]), (11, 41, "Auftakt"))
+        self.assertEqual((len(p["bisher"]), p["bisher_n"], len(p["offen"]), p["aufgaben"]), (30, 60, 15, 40))
+
+    def test_private_projekte_nur_mit_schalter(self):
+        P = [{"name": "Portal", "label": "", "group": "active", "dir": "Projekte/Portal", "kunde": "Stadt Musterstadt"}, {"name": "Umzug", "label": "privat", "group": "active", "dir": "Projekte/Umzug"},
+             {"name": "Garten", "label": "", "group": "paused", "dir": "Projekte/Privat/Garten", "kunde": "Privat"}, {"name": "Fertig", "label": "", "group": "done", "dir": "Projekte/Fertig"}, {"name": "Buch", "label": "", "group": "occasional", "dir": "Projekte/Eigene Projekte/Buch", "kunde": "Eigene Projekte"}]
+        people = {"workplace": True, "people": [{"name": "Erika Musterfrau", "projekte": ["Portal", "Umzug"]}]}
+        cfg = lambda on: {"vault_path": "x", "app": {"no_client_folders": ["Eigene Projekte", "Intern", "Privat"], "phone_private_projects": on}}
+        with mock.patch.multiple(server.workplace, projects=lambda: P, view=lambda vault, cfg, name, *a: dict(self.VIEW, name=name)), mock.patch.dict(c.LAST, {"ix": None}), mock.patch.dict(server._uw), mock.patch.object(server, "kontakte", lambda cfg: people):
+            now = dt.datetime(2026, 12, 29, 12)
+            off, on = server.uw_projects(cfg(False), {}, ["Buch"], now), server.uw_projects(cfg(True), {}, [], now)
+            self.assertEqual([(x["name"], x["eigen"], x["favorit"]) for x in off], [("Portal", "", False), ("Buch", "Eigenes Projekt", True)])
+            self.assertEqual([(x["name"], x["eigen"]) for x in on], [("Portal", ""), ("Umzug", "Privat"), ("Garten", "Privat"), ("Buch", "Eigenes Projekt")])
+            self.assertEqual([server.uw_personen(cfg(x), {})[0]["projekte"] for x in (False, True)], [["Portal"], ["Portal", "Umzug"]])
+        self.assertIs(server.APP_DEFAULTS["phone_private_projects"], False)
+
+    def test_favorit_vom_handy(self):
+        key, calls = b"k" * 32, []
+        try:
+            read = lambda **d: unterwegs.eingang_lesen(key, "g", unterwegs.verschluesseln(key, "eingang", "g", json.dumps(d).encode()))
+            d = read(typ="favorit", projekt="Portal", an=False)
+        except RuntimeError as ex:
+            self.skipTest(str(ex))
+        with self.assertRaises(ValueError):
+            read(typ="favorit", projekt=" ")
+        with mock.patch.multiple(server, wp_act=lambda cfg, r: calls.append(r), mobil_log=lambda t: None), mock.patch.object(server.workplace, "projects", lambda: [{"name": "Portal"}]):
+            server.uw_verarbeiten({"vault_path": "x"}, "g", "1", d)
+            with self.assertRaises(c.Conflict):
+                server.uw_verarbeiten({"vault_path": "x"}, "g", "2", read(typ="favorit", projekt="Gibt es nicht", an=True))
+        self.assertEqual(calls, [{"op": "pin_project", "project": "Portal", "off": True}])
+
+    def test_notiz_zum_termin_steht_beim_projekt(self):
+        """Die Rückfrage nach dem Termin: Die Notiz verweist auf Projekt und Termin. Passt ein gekürzter Name zu zwei Projekten, gilt keins."""
+        long, taken = "Digitalisierung der Bauverwaltung und der Liegenschaften, Teil ", []
+        P = [{"name": n, "path": "Projekte/%s.md" % n} for n in ("Portal", long + "eins", long + "zwei")]
+        note = lambda name: server.uw_text({"zweck": "notiz", "termin": {"titel": "Auftakt", "start": "2026-12-29T10:00", "projekt": name}}, "Besprochen")
+        with mock.patch.multiple(server, handy_take=lambda text, head, path: taken.append((text, head, path)) or "Tage/x.md", mobil_log=lambda t: None), mock.patch.object(server.workplace, "projects", lambda: P):
+            note("Portal")
+            note(unterwegs._kurz(long + "eins", 60))
+        self.assertIn("[[Projekte/Portal|Portal]]", taken[0][1])
+        self.assertEqual(taken[0][2], "Projekte/Portal.md")
+        self.assertIn("Termin „Auftakt“ am 29.12. 10:00 Uhr", taken[0][0])
+        self.assertEqual(taken[1][1:], ("", ""))
+
     def test_horizont_nachricht_wird_geprueft(self):
         key = b"k" * 32
         send = lambda **d: unterwegs.eingang_lesen(key, "g", unterwegs.verschluesseln(key, "eingang", "g", json.dumps(d).encode()))

@@ -101,6 +101,11 @@ def period(day, today):
     return "today" if day <= today.isoformat() else next((p["id"] for p in periods(today) if day <= p["to"]), "later")
 
 
+def day(t):
+    """The day a task is on: the planned day, otherwise the due date. The same rule as taskDay in the interface."""
+    return t.get("sched") or t.get("due") or ""
+
+
 def late(t, today):
     """Overdue: the due date has passed and no planned day from today on is set. The same rule as taskLate in the interface."""
     return bool(t.get("due")) and t["due"] < today and (t.get("sched") or "") < today

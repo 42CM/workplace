@@ -29,7 +29,9 @@ import urllib.request
 import zipfile
 from pathlib import Path
 
-V = 4      # 2: Woche, Termin-Details, Projekte, Kunden, Tageshinweis (ab 2.0.75); 3: Personen (ab 2.0.90); 4: Vorschläge mit Art, Horizont (ab 2.19.0)
+import tasks
+
+V = 5      # 2: Woche, Termin-Details, Projekte, Kunden, Tageshinweis (ab 2.0.75); 3: Personen (ab 2.0.90); 4: Vorschläge mit Art, Horizont (ab 2.19.0); 5: Projekte mit Gründen, Favoriten, Aufgaben und Verlauf (ab 2.30.0)
 AAD = "workplace-unterwegs/v1/"
 ALPHA = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"      # 32 Zeichen, ohne 0/O und 1/I
 PBKDF2_ITER = 210_000
@@ -336,7 +338,7 @@ def _ev_voll(e, today, tomorrow, zusall, prep_on, detail):
     x = _ev(e) | {"key": e.get("key") or (str(e.get("start") or "") + "|" + str(e.get("title") or "")),
                   "projekt": _kurz(e.get("project"), 60), "art": e.get("kind") or "",
                   "personen": [_kurz(p, 40) for p in (e.get("persons") or [])][:6],
-                  "vorbereitet": bool(e.get("prep")),
+                  "vorbereitet": bool(e.get("prep")), "notiert": bool(e.get("followup")),
                   "vorbereitbar": e.get("kind") == "prep" and not e.get("prep") and (e.get("start") or "")[:10] in (today, tomorrow),
                   "termin": _termin(e)}
     if detail:
@@ -383,41 +385,30 @@ def _tage(data, now, zusall, prep_on):
     return out
 
 
-AMPEL_TAGE = (30, 60)     # Kunde: grün unter 30 Tagen ohne Kontakt, gelb bis 60, danach rot
-
-
 def _kunden(data, now, kunde_status):
+    """Alle Kunden, die nicht ruhen. Projekte, Verlauf und Kontaktdaten stehen nur einmal im Paket, das Handy verweist über den Namen darauf."""
     today = now.date()
     out = []
     for k in data.get("kunden") or []:
         st = (kunde_status or {}).get(k.get("name")) or ""
         if st in ("ruht", "ehemalig"):
             continue
-        akt = [p for p in k.get("proj") or [] if p.get("group") == "active"]
-        if not akt:
-            continue
         ds = [t.get("date") for t in k.get("talks") or []] + [n.get("date") for n in k.get("notes") or []]
         for p in k.get("people") or []:
             last = p.get("last")
             ds.append(last.get("date") if isinstance(last, dict) else last)
-        for p in akt:
+        for p in k.get("proj") or []:
             ds.append((p.get("last_talk") or {}).get("date"))
         ds = sorted(str(x)[:10] for x in ds if x and re.fullmatch(r"\d{4}-\d\d-\d\d", str(x)[:10]) and str(x)[:10] <= today.isoformat())
         last = ds[-1] if ds else ""
-        tage = (today - dt.date.fromisoformat(last)).days if last else None
-        lv = "g" if tage is not None and tage < AMPEL_TAGE[0] else "y" if tage is not None and tage < AMPEL_TAGE[1] else "r"
-        if st == "nebenprojekt" and lv == "r":
-            lv = "y"
-        nxt = sorted((p.get("next_event") for p in akt if p.get("next_event")), key=lambda e: e.get("start") or "")
-        zus = [z for z in k.get("zus") or [] if not z.get("done")]
-        out.append({"name": _kurz(k.get("name"), 60), "ampel": lv, "tage": tage, "zuletzt": last, "projekte": len(akt),
-                    "naechster": {"start": nxt[0].get("start"), "titel": _kurz(nxt[0].get("title"), 80)} if nxt else None,
+        zus = sorted((z for z in k.get("zus") or [] if not z.get("done")), key=lambda z: (not z.get("mine"), z.get("due") or "9999"))
+        out.append({"name": _kurz(k.get("name"), 60), "tage": (today - dt.date.fromisoformat(last)).days if last else None,
+                    "aktiv": st != "nebenprojekt" and any(p.get("group") == "active" for p in k.get("proj") or []),
+                    "projekte": len(k.get("proj") or []),          # nur für Handy-Apps, die noch nicht auf 2.30.0 sind
                     "zusagen": [{"text": _kurz(z.get("text"), 90), "mine": bool(z.get("mine")), "person": _kurz(z.get("person"), 40),
-                                 "faellig": z.get("due") or ""} for z in zus][:4],
-                    "personen": [_kurz(p.get("name"), 60) for p in k.get("people") or []][:6]})
-    rang = {"r": 0, "y": 1, "g": 2}
-    out.sort(key=lambda x: (rang[x["ampel"]], -(x["tage"] if x["tage"] is not None else 9999)))
-    return out[:30]
+                                 "faellig": z.get("due") or ""} for z in zus][:6], "zusagen_n": len(zus),
+                    "personen": [_kurz(p.get("name"), 60) for p in k.get("people") or []][:12]})
+    return out[:200]
 
 
 def _personen(personen, zusall):
@@ -437,21 +428,50 @@ def _personen(personen, zusall):
     return out[:1500]
 
 
-def _projekte(data):
-    out = []
-    for k in data.get("kunden") or []:
-        for p in k.get("proj") or []:
-            if p.get("group") != "active":
-                continue
-            ne = p.get("next_event") or {}
-            lt = p.get("last_talk") or {}
-            out.append({"id": p.get("name"), "name": _kurz(p.get("name"), 60), "kunde": _kurz(k.get("name"), 50), "phase": _kurz(p.get("status"), 30),
-                        "ampel": p.get("health") or "g", "aufgaben": int(p.get("todos") or 0),
-                        "naechster": {"start": ne.get("start"), "titel": _kurz(ne.get("title"), 80)} if ne else None,
-                        "gespraech": {"datum": lt.get("date"), "titel": _kurz(re.sub(r"^\d{4}-\d\d-\d\d\s*[–-]\s*", "", str(lt.get("title") or "")), 80)} if lt else None})
-    rang = {"r": 0, "y": 1, "g": 2}
-    out.sort(key=lambda x: (rang.get(x["ampel"], 2), (x["naechster"] or {}).get("start") or "9999"))
-    return out[:40]
+NEEDS = ("prep", "due", "plan", "zus", "still")      # Hinweise der Projektseite, die am Handy als Grund zählen
+PAST_KIND = {"daily": "notiz", "gespraech": "gespraech", "artefakt": "dokument", "datei": "dokument", "erledigt": "erledigt", "meilenstein": "meilenstein"}
+TASKS_MAX, PLANNED_MAX, PAST_MAX = 15, 20, 30
+
+
+def project_card(v, meetings, favorite, now, own=""):
+    """Ein Projekt fürs Handy aus der Projektseite (workplace.view): Gründe, Aufgaben, Personen und Verlauf kommen von dort und werden nicht neu gerechnet.
+    Aus dem Verlauf gehen nur Titel und Datum mit. meetings: frühere Termine [{datum, name}], own: Bezeichnung statt eines Kunden, etwa „Eigenes Projekt“."""
+    today = now.date().isoformat()
+    needs = [x for x in v.get("signals") or [] if x["k"] in NEEDS]
+    unprepared = {x["arg"] for x in needs if x["k"] == "prep"}
+    planned = [{"d": e["start"], "k": "termin", "t": _kurz(e["title"], 90), "key": e["key"]} | ({"warn": 1} if e["key"] in unprepared else {}) for e in v.get("events") or []]
+    todos = sorted(v.get("todos") or [], key=lambda t: (tasks.day(t) or "9999", t.get("text") or ""))
+    planned += [{"d": tasks.day(t), "k": "aufgabe", "t": _kurz(t["text"], 90)} | ({"warn": 1} if tasks.late(t, today) else {}) for t in todos if tasks.day(t)]
+    past, seen = [], set()
+    for x in v.get("timeline") or []:
+        if x["k"] == "meilenstein" and not x.get("done"):
+            planned.append({"d": x["d"], "k": "meilenstein", "t": _kurz(x["t"], 90)})
+        elif x["k"] in PAST_KIND and x["d"] <= today:
+            title = _kurz(x["t"], 90)
+            past.append({"d": x["d"], "k": PAST_KIND[x["k"]], "t": "Eintrag in der Daily Note" if x["k"] == "daily" and title in (_kurz(v["name"], 90), "Daily Note") else title})
+            seen.add((x["d"], title.casefold()))
+    for m in meetings or []:          # die Gesprächsnotiz steht schon da, wenn sie heißt wie der Termin
+        d, title = str(m.get("datum") or "")[:10], _kurz(m.get("name"), 90)
+        over = str(m["datum"]).replace(" ", "T")[:16] < now.isoformat()[:16] if len(str(m.get("datum") or "")) > 10 else d < today      # ohne Uhrzeit erst am Tag danach
+        if d and over and (d, title.casefold()) not in seen:
+            past.append({"d": d, "k": "termin", "t": title})
+            seen.add((d, title.casefold()))
+    planned.sort(key=lambda x: x["d"])
+    ahead = [x for x in planned if x["d"][:10] >= today]
+    shown = [x for x in planned if x["d"][:10] < today][-10:] + ahead[:PLANNED_MAX]       # viele alte Fristen verdrängen nicht, was kommt
+    past.sort(key=lambda x: x["d"], reverse=True)
+    nxt = next(iter(v.get("events") or []), None)
+    people = [p for p in v.get("people") or [] if p.get("src") != "vorschlag" and p.get("status") != "ehemalig"]
+    return {"id": v["name"], "name": _kurz(v["name"], 60), "kunde": "" if own else _kurz(v.get("kunde"), 60), "eigen": own, "phase": _kurz(v.get("status"), 30),
+            "pausiert": v.get("group") == "paused", "favorit": bool(favorite),
+            "gruende": [{"k": x["k"], "t": _kurz(x["t"], 80), "s": _kurz(x["s"], 120)} for x in needs],
+            "naechster": {"start": nxt["start"], "titel": _kurz(nxt["title"], 80), "key": nxt["key"], "vorbereitet": bool(nxt.get("prep")), "vorbereitbar": nxt["key"] in unprepared,
+                          "termin": _termin(dict(nxt, project=v["name"]))} if nxt else None,
+            "zuletzt": max((v.get("facts") or {}).get("kontakt") or "", v.get("mtime") or ""),
+            "aufgaben": len(todos), "offen": [{"text": _kurz(t["text"], 120), "tag": tasks.day(t) or "", "warn": bool(tasks.late(t, today)),
+                                               "ref": {"path": t["path"], "line": t["line"], "raw": t["raw"]}} for t in todos if t.get("raw")][:TASKS_MAX],
+            "personen": [{"name": _kurz(p["name"], 60), "org": _kurz(p.get("inst"), 60)} for p in people][:12],
+            "geplant": shown, "geplant_n": len(planned), "bisher": past[:PAST_MAX], "bisher_n": len(past)}
 
 
 def _hinweis(h, today):
@@ -509,9 +529,9 @@ def _horizon(data, now):
                         "link": _http(e.get("link"))} for e in evs[:EVENT_MAX]]}
 
 
-def spiegel(data, vorschlaege, ampel, log, jobs, now, vorname="", hint=None, kunde_status=None, fertig=None, prep_on=True, personen=None):
-    """Tagesansicht fürs Handy: Tag, Woche, Termin-Details, Projekte, Kunden. Keine Gesprächsnotizen, keine Dokumente;
-    von der Terminvorbereitung nur eine Kurzfassung (abschaltbar)."""
+def spiegel(data, vorschlaege, ampel, log, jobs, now, vorname="", hint=None, kunde_status=None, fertig=None, prep_on=True, personen=None, projects=()):
+    """Tagesansicht fürs Handy: Tag, Woche, Termin-Details, Projekte (fertig aus project_card), Kunden. Keine Gesprächsnotizen, keine Dokumente,
+    im Verlauf nur Titel und Datum; von der Terminvorbereitung nur eine Kurzfassung (abschaltbar)."""
     data = data or {}
     nowiso = now.isoformat(timespec="minutes")
     today = now.date().isoformat()
@@ -553,7 +573,7 @@ def spiegel(data, vorschlaege, ampel, log, jobs, now, vorname="", hint=None, kun
             "laeuft": [_kurz(j, 80) for j in (jobs or [])][:3],
             "fertig": [{"at": x.get("at"), "text": _kurz(x.get("text"), 100)} for x in (fertig or [])][:5],
             "tage": _tage(data, now, data.get("zusall") or [], prep_on), "kunden": _kunden(data, now, kunde_status),
-            "projekte": _projekte(data), "personen": _personen(personen, data.get("zusall") or []), "personen_an": personen is not None, "hinweis": _hinweis(hint, today), "vorbereitung_an": bool(prep_on),
+            "projekte": list(projects), "personen": _personen(personen, data.get("zusall") or []), "personen_an": personen is not None, "hinweis": _hinweis(hint, today), "vorbereitung_an": bool(prep_on),
             "log": [{"at": x.get("at"), "text": _kurz(x.get("text"), 120)} for x in (log or [])][:6]}
 
 
@@ -563,7 +583,7 @@ def spiegel_kern(sp):
 
 
 # ---------------------------------------------------------------- Eingang vom Handy
-ARTEN = ("text", "audio", "erledigt", "vorschlag", "vorbereiten", "hinweis", "news", "event")
+ARTEN = ("text", "audio", "erledigt", "vorschlag", "vorbereiten", "hinweis", "news", "event", "favorit")
 ZWECKE = ("diktat", "notiz", "auftrag", "merken", "abschluss")     # wofür ein Text oder eine Aufnahme gedacht ist
 ZIELE = ("done", "tomorrow", "next")                                 # Aufgabe: erledigt, morgen, nächste Woche
 AUDIO_ENDUNG = {"audio/mp4": ".m4a", "audio/aac": ".aac", "audio/webm": ".webm", "audio/ogg": ".ogg", "audio/mpeg": ".mp3", "audio/wav": ".wav"}
@@ -591,6 +611,10 @@ def eingang_lesen(key, geraet, blob):
         d["op"] = d.get("op") if d.get("op") in (("task", "keep") if d["typ"] == "news" else ("task", "status")) else ""
         d["status"] = d.get("status") if d.get("status") in ("", "interessant", "dabei", "nein") else None
         if not d["ref"] or not d["op"] or d["op"] == "status" and d["status"] is None:
+            raise ValueError("Unbekannte Nachricht")
+    if d["typ"] == "favorit":
+        d["projekt"], d["an"] = str(d.get("projekt") or "").strip()[:200], d.get("an") is True
+        if not d["projekt"]:
             raise ValueError("Unbekannte Nachricht")
     if d["typ"] == "hinweis":
         d["mode"] = d.get("mode") if d.get("mode") in ("ok", "later", "task") else "ok"

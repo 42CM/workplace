@@ -31,6 +31,18 @@ Eng begrenzt und mit Sicherungskopie: Aufgaben abhaken, verschieben oder ins Arc
 
 work/place ist kostenlos und wird ohne Gewähr bereitgestellt. Es gibt keinen Support. Die Nutzung geschieht auf eigene Verantwortung. Soweit gesetzlich zulässig, haftet der Herausgeber nicht für Schäden oder Datenverluste. Bitte sichere deine Daten selbst. Mehr unter „Rechtliche Hinweise“. Lizenz: EUPL-1.2 (Datei LICENSE). Die ausführliche Version steht in der README und im Handbuch.
 
+## Neu in 2.30.0
+
+Am Handy sind Projekte und Kunden neu gebaut. Du siehst alle laufenden Projekte, den Grund, warum eins dich braucht, und den zeitlichen Verlauf.
+
+- **Projekte:** Ein Kurzbericht zum Lesen oder Vorlesen, „Was kommt“ für die nächsten 14 Tage, deine Favoriten vom PC und alle weiteren Projekte. Ein Mikrofon je Zeile startet die Notiz.
+- **Ein Projekt:** Aufgaben abhaken, Vorbereitung bauen, Personen, Stern setzen. Darunter klappt der zeitliche Verlauf auf: Geplantes oben, die Linie „Heute“, Bisheriges darunter.
+- **Kunden:** Projekte, Ansprechpersonen, offene Zusagen und der Verlauf über alle Projekte eines Kunden auf einer Seite.
+- **Suche:** Projekte, Kunden und Personen in einem Feld, getippt oder gesprochen.
+- **Rückfrage nach dem Termin:** Auf „Heute“ fragt das Handy, was besprochen wurde. Die Notiz verweist auf Termin und Projekt.
+- **Private Projekte:** Sie bleiben am PC. Unter Einstellungen › Handy schaltest du sie für das Handy frei.
+- **Einmal hochladen:** Damit die neuen Seiten erscheinen, erstelle unter Einstellungen › Handy das Webspace-Paket neu und lade es hoch. Die Kopplung bleibt.
+
 ## Neu in 2.29.0
 
 Verschobene Aufgaben stehen im Board jetzt dort, wo du sie hingelegt hast, und du siehst Frist und geplanten Tag nebeneinander.
