@@ -1263,6 +1263,15 @@ def move_person_back(k, rows, old, new):
             e.put(t, key, {c: v for c, v in b.items() if c not in key})
 
 
+def move_client(k, gone, stays):
+    """An organisation was merged into another one: see contracts.move_client."""
+    return contracts.move_client(k, _Edit(k), gone, stays)
+
+
+def move_client_back(k, moved):
+    contracts.move_client_back(k, _Edit(k), moved)
+
+
 def packages_of(k, person):
     return [r["name"] for r in _rows(k, "SELECT w.name FROM work_package w JOIN projekt p ON p.id = w.projekt_id WHERE w.responsible_id = ? AND w.deleted IS NULL "
                                      "AND p.geloescht IS NULL AND w.status IN %s ORDER BY w.name" % OPEN_SQL, person)]

@@ -37,6 +37,25 @@ def main(k, pid):
     return next(iter(_rows(k, "SELECT * FROM contract WHERE projekt_id = ? AND deleted IS NULL AND parent_id IS NULL ORDER BY position, created, id LIMIT 1", pid)), None)
 
 
+def move_client(k, e, gone, stays):
+    """Two organisations became one: their contracts belong to the one that stays. The client of a main contract is the one of the project,
+    so none is stored where both are the same. Runs after the projects moved. Returns [(id, before, after)] for move_client_back."""
+    out = []
+    for r in _rows(k, "SELECT c.id, c.client_id, c.projekt_id, p.kunde_id FROM contract c JOIN projekt p ON p.id = c.projekt_id WHERE c.client_id IN (?, ?)", gone, stays):
+        to = None if r["kunde_id"] == stays and (main(k, r["projekt_id"]) or {}).get("id") == r["id"] else stays
+        if to != r["client_id"]:
+            out.append([r["id"], r["client_id"], to])
+            e.put("contract", {"id": r["id"]}, {"client_id": to})
+    return out
+
+
+def move_client_back(k, e, moved):
+    """Takes move_client back, except where somebody chose another client since."""
+    for rid, was, to in moved:
+        if _rows(k, "SELECT id FROM contract WHERE id = ? AND client_id IS ?", rid, to):
+            e.put("contract", {"id": rid}, {"client_id": was})
+
+
 def ensure(k, e, pid):
     """The main contract, created when somebody enters the first value for it."""
     c = main(k, pid)

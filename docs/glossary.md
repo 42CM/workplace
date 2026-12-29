@@ -287,6 +287,7 @@ These names belong to people's data and never change.
 | `leer` | empty |
 | `mit`, `ohne` | with, without |
 | `offen` | open |
+| `zusammenführen` | merge (`merge_orgs`, the entry that goes is `drop`, the one that stays is `keep`) |
 | `weg` | gone, removed (also: path, way) |
 
 A word is missing? Please add it to this page in your pull request.

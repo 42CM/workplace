@@ -498,6 +498,28 @@ def _():
     ist("Anhalten ohne Auftrag", post("/api/v2/stamm", op="stop")["n"], 0)
 
 
+@fall("Dieselbe Organisation unter zwei Namen: vorschlagen, zusammenführen, zurücknehmen")
+def _():
+    old, new = "Musteramt für Verkehr und Bauen", "Musteramt für Verkehr, Bauen und Digitales"
+    do("save", typ="organisation", data={"name": old, "art": "kunde", "kurz": "MVB", "ort": "Musterstadt"})
+    do("save", typ="organisation", data={"name": new, "art": "kunde", "website": "example.org"}, names_ok=[new])
+    act("project_new", kunde=new, name="Fachverfahren Bauen", ziel="")
+    pair = lambda: [(x["drop"]["name"], x["keep"]["name"]) for x in post("/api/v3/luecken")["duplicate_orgs"] if new in (x["drop"]["name"], x["keep"]["name"])]
+    ist("als mögliche Doppelte genannt", len(pair()), 1)
+    m = post("/api/v3/organisation/merge", a=old, b=new, name=new)
+    namen = [x["name"] for x in rows("organisation")]
+    ist("nur noch ein Eintrag", (new in namen, old in namen), (True, False))
+    ist("Angaben beider Einträge", (zeile("organisation", new)["kurz"], zeile("organisation", new)["website"]), ("MVB", "example.org"))
+    ist("Projekt gehört dazu", zeile("projekt", "Fachverfahren Bauen")["kunde"], new)
+    ist("alter Name führt zur Organisation", post("/api/v3/org", name=old)["name"], new)
+    abgleich()
+    do("undo", nr=m["nr"])
+    ist("nach Rückgängig", ({old, new} <= {x["name"] for x in rows("organisation")}, zeile("projekt", "Fachverfahren Bauen")["kunde"], zeile("organisation", old)["website"]), (True, new, ""))
+    abgleich()
+    post("/api/v3/person/anders", a=zeile("organisation", old)["id"], b=zeile("organisation", new)["id"])
+    ist("„Verschiedene Organisationen“ gemerkt", pair(), [])
+
+
 @fall("Zu ergänzen: viele Beteiligte auf einmal, darunter neue Personen")
 def _():
     r = zeile("projekt", "Datenplattform")
