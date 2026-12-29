@@ -31,6 +31,14 @@ Eng begrenzt und mit Sicherungskopie: Aufgaben abhaken, verschieben oder ins Arc
 
 work/place ist kostenlos und wird ohne Gewähr bereitgestellt. Es gibt keinen Support. Die Nutzung geschieht auf eigene Verantwortung. Soweit gesetzlich zulässig, haftet der Herausgeber nicht für Schäden oder Datenverluste. Bitte sichere deine Daten selbst. Mehr unter „Rechtliche Hinweise“. Lizenz: EUPL-1.2 (Datei LICENSE). Die ausführliche Version steht in der README und im Handbuch.
 
+## Neu in 2.25.1
+
+Der Kopf der Kundenseite ist neu geordnet und braucht weniger Platz.
+
+- **Kunde links, Überblick rechts:** Links stehen Name, Status und Kontaktdaten. Rechts stehen die Knöpfe, darunter Projekte, Aufgaben, Termine und Personen in einer Reihe und die Schlagwörter.
+- **Kontaktdaten ohne Wiederholung:** Der Ort steht nur noch einmal da, wenn er schon zur Adresse gehört.
+- **Schmale Fenster:** Reicht die Breite nicht, rückt der rechte Teil geschlossen unter den Namen.
+
 ## Neu in 2.24.0
 
 Gleiche Aufgabe, gleiches Fenster: Personen, Aufgaben, Termine, Organisationen, Projekte und Dokumente bearbeitest du jetzt überall auf dieselbe Weise.
