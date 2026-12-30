@@ -58,6 +58,7 @@ The rule covers names only. Interface texts are still needed in German and Engli
 | `LM.highlights`, `LM.LANES` | success (UI: „Erfolge“), made („Gestaltet“), shaped („Geprägt“), low („Tiefpunkte“), special („Besonderes“) | the five lanes of the milestones view (internally still `galaxie`): what stands out across all projects |
 | `LM.SPANS` | span (UI: „je Woche, Monat, Jahr“, „Alle Jahre“) | period for which the most important moments are chosen |
 | `LM.sky` | celestial bodies (UI: „Himmelskörper“) | sun, planet, comet, black hole, moon and Earth, plus the flying saucer of the user |
+| `LM.bodies` | bodies on the star map (UI: „Himmelskörper“, all others „kleine Sterne“) | picks the most important moments, spread out; computed, never stored |
 | `project_plan.py`, `web/project-window.*` | project plan (UI: „Projektmanagement“, „Projektplan“) | planning and status of a project: tables, checks, suggestions, export as Markdown, and the window |
 | `plan_ai.py` | AI for the project plan | prompt and reading of the answer |
 | `work_package`, `milestone` | work package (UI: „Arbeitspaket“), milestone („Meilenstein“) | section of the work with its own result; a date by which packages are done |
