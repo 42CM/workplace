@@ -12,6 +12,7 @@
       below  () => HTML unter den Ordnern
       tools  HTML neben der Suche
       text   Aktion, die im Text der Dateien sucht
+   Der Baum zeigt auf der Seite „Dateien“ zuerst nur die wichtigen Ordner (FP.main), „Ganzer Vault“ zeigt alle. Die Wahl merkt sich dieser Rechner, der Verlauf bleibt davon unberührt.
    Die Ansicht merkt sich nichts über Dateien. Ordner und Zeiten kommen bei jedem Aufruf aus dem Vault, was geschah aus dem Protokoll.
    Ändern läuft über „Dokument erstellen“ (docOrder), Verschieben über denselben Dialog wie im Editor (dwMove), der Baum ist folMount.
    Die rechte Maustaste öffnet auf einer Datei das Menü aller Dateizeilen (web/parts.js), auf einem Ordner fpDirMenu.
@@ -39,7 +40,7 @@ function fpMount(id, key, o){ const host = document.getElementById(id), old = $(
  FP = Object.assign(F, {group: F.group, root: "", hint: "", kinds: false, tag: null, below: null, tools: "", text: ""}, o, {days: F.days, group: F.group, kinds: !!o.group}); if(F.days == null) F.days = store.get("fp.days." + (o.root ? "project" : "all"), o.days);
  if(old && (!host.contains(old) || old.dataset.k !== key)) old.closest(".fpx").remove();
  if(!$("#fp")){ host.innerHTML = `<div class="fpx${FP.root ? " in" : ""}"><div class="fpt">${micBtn("fpq")}<label class="q2 fpq">${ic("search")}<input id="fpq" data-voice="fpGo" value="${esc(FP.q)}" placeholder="${esc(FP.hint)}" aria-label="Datei suchen" autocomplete="off"><button class="ibtn" id="fpx" data-act="fpClear" aria-label="Suche leeren" title="Suche leeren" hidden>✕</button></label>${FP.tools}</div>
-  <div class="fp" id="fp" data-k="${esc(key)}"><section class="pnl fpl" aria-label="Ordner"><div class="ph">${ic("folder")}Ordner<em class="nw" id="fpnw" hidden></em>${FP.root ? `<button class="lnk" data-act="fpWhole" title="Auf der Seite „Dateien“ den ganzen Vault zeigen, dieser Ordner ist dort aufgeklappt">Alle Ordner</button>` : ""}</div><div class="folbox" id="fpfol"></div><div id="fpbe"></div></section>
+  <div class="fp" id="fp" data-k="${esc(key)}"><section class="pnl fpl" aria-label="Ordner"><div class="ph">${ic("folder")}Ordner<em class="nw" id="fpnw" hidden></em>${FP.root ? `<button class="lnk" data-act="fpWhole" title="Auf der Seite „Dateien“ den ganzen Vault zeigen, dieser Ordner ist dort aufgeklappt">Alle Ordner</button>` : ""}</div>${FP.root ? "" : `<div class="fpsw" id="fpsw" role="group" aria-label="Welche Ordner"></div>`}<div class="folbox" id="fpfol"></div><div id="fpbe"></div></section>
    <section class="pnl fpf" id="fpfv" aria-label="Favoriten"></section><section class="pnl fpr" id="fpr" aria-label="Ausgewählte Datei"></section>
    <section class="pnl fpm" aria-label="Verlauf"><div class="fph" id="fph"></div><div class="fpi" id="fpi" aria-live="polite"></div></section></div></div>`;
   $("#fpq").addEventListener("input", e => { FP.q = e.target.value; clearTimeout(FP.tq); FP.tq = setTimeout(fpLoad, 350) });
@@ -49,10 +50,14 @@ function fpMount(id, key, o){ const host = document.getElementById(id), old = $(
   $("#fpfol").addEventListener("dblclick", e => { if(e.target.closest(".folf")) ACT.fpOpen() });
   $("#fpfv").addEventListener("dblclick", e => { if(e.target.closest(".fpv")) ACT.fpOpen() });
   $("#fp").addEventListener("contextmenu", e => { const a = e.target.closest(".folr[data-dir]"); if(a){ e.preventDefault(); fpDirMenu(a.dataset.dir, menuAt(e, a)) } });
-  FP.key = ""; delete FOL.fpfol; fpTree() }
+  FP.key = ""; delete FOL.fpfol; fpSwitch(); fpTree() }
  else folFresh("fpfol");
  fpHead(); fpList(); fpFavs(); fpSide(); return fpLoad() }
-const fpTree = () => folMount("fpfol", {root: FP.root, any: true, files: true, max: 200, row: fpLeaf, tag: FP.tag, more: fpDirMore, drop: dwMove, count: d => ((FP.data || {}).counts || {})[d] || 0, tip: () => FP_DAYS.find(x => x[0] === fpNews())[1]});
+const fpMain = () => !FP.root && (FP.main ?? (FP.main = !!+store.get("fp.main", 1)));
+const fpSwitch = () => { const el = $("#fpsw"); if(el) el.innerHTML = [[1, "Wichtige Ordner", "Inbox, Projekte, Ressourcen und Controlling"], [0, "Ganzer Vault", "Alle Ordner und Dateien deines Vaults"]].map(([k, t, tip]) => `<button class="aufc${fpMain() === !!k ? " on" : ""}" aria-pressed="${fpMain() === !!k}" data-act="fpMain" data-arg="${k}" title="${tip}">${t}</button>`).join("") };
+/* Which folders the tree starts with. What is unfolded stays unfolded. */
+function fpWide(all){ FP.main = !all; fpSwitch(); const T = FOL.fpfol; if(T){ T.main = !all; delete T.at[T.root]; T.top = 0 } }
+const fpTree = () => folMount("fpfol", {root: FP.root, main: fpMain(), wide: () => fpWide(true), any: true, files: true, max: 200, row: fpLeaf, tag: FP.tag, more: fpDirMore, drop: dwMove, count: d => ((FP.data || {}).counts || {})[d] || 0, tip: () => FP_DAYS.find(x => x[0] === fpNews())[1]});
 const fpDirMore = d => `<i class="mm" role="button" tabindex="0" data-act="fpDirMenu" data-arg="${esc(d)}" title="Mehr: Farbe, neues Dokument, neuer Ordner, umbenennen. Auch mit der rechten Maustaste" aria-label="Mehr">⋯</i>`;
 /* A file in the tree */
 const fpIsNew = rel => !!FP.data && !!FP.data.ready && (FP.data.new || []).includes(rel), fpTag = `<em class="nw">neu</em>`;
@@ -160,6 +165,7 @@ const FPACT = {
  fpDirUp: a => filePick(async L => { toast("Wird abgelegt …"); const r = await uploadFiles(L, {kind: "folder", dir: a}); uploadSaid(r, `in „${a.split("/").pop()}“`); fpNew() }),
  fpDirTrash: async a => { try { const n = a.split("/").pop(); undoable(await API("/api/v2/file/folder_trash", {path: a}), n + " liegt im Papierkorb.", () => fpNew()); if((FP.dir + "/").startsWith(a + "/")) FP.dir = ""; fpNew() } catch(e){ fail(e) } },
  fpNameGo: () => dlgSave(async () => { const {rel, o} = NM, v = $("#fpnm").value; try { if(!o.inside) return await renameTo(rel, v, o.dir); const r = await API("/api/v2/file/folder", {dir: rel, name: v}); await folLoad("fpfol", FP.root, true); folShow("fpfol", r.rel); return true } catch(e){ fail(e); return false } }),
+ fpMain: a => { store.set("fp.main", +a); fpWide(!+a); return fpTree() },
  fpWhole: () => fpGoto(FP.root),
  fpGroup: a => { FP.group = a; fpHead(); return fpLoad() },
  fpBulk: a => { FP.open.has(a) ? FP.open.delete(a) : FP.open.add(a); fpList() },

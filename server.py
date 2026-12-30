@@ -1889,7 +1889,7 @@ def _pump():
             if p.get("handy"):
                 cfg_ = load_cfg()
                 un = (cfg_["app"].get("user_name") or "").strip()
-                tpl += mobil.handy_prompt(un.split()[0] if un else "", [x["name"] for x in workplace.projects()])
+                tpl += mobil.handy_prompt(un.split()[0] if un else "", [x["name"] for x in workplace.projects()], p.get("spoken") or "", workplace.kern_on(vault))
             else:
                 tpl += mobil.auftrag_prompt([x["name"] for x in workplace.projects()])
             j = c.start_claude_job(vault, "diktat:" + p["pfad"] + p["zeit"], "Diktat vom Handy einordnen" if p.get("handy") else "Diktat einordnen", tpl)
@@ -2028,6 +2028,7 @@ def _watch(j, q):
         if q["kind"] == "diktat":
             try:
                 handy_auftraege(j, q["payload"])
+                phone_meetings(j, q["payload"])
             except Exception as ex:
                 traceback.print_exc()
                 msg = "Aufträge aus dem Diktat %s nicht gestartet: %s" % (q["payload"]["zeit"][:5], str(ex)[:100])
@@ -4041,7 +4042,8 @@ def note_read(vault, rel):
         return {"external": True, "name": f.name}
     raw = f.read_bytes()
     txt = raw.decode("utf-8-sig", errors="replace").replace("\r\n", "\n")
-    return {"text": txt, "mtime": f.stat().st_mtime, "name": f.stem, "rel": f.relative_to(vault.resolve()).as_posix()}
+    rel = f.relative_to(vault.resolve()).as_posix()
+    return {"text": txt, "mtime": f.stat().st_mtime, "name": f.stem, "rel": rel, "guard": filing.guard(rel)}
 
 
 def firmenlogo_stand():
@@ -4129,8 +4131,23 @@ def _backup_name(prefix, ext):
     return p
 
 
-def note_save(vault, cfg, rel, text, mtime):
+def file_guard(vault, f, sure):
+    """Eine geschützte Datei (filing.guard) ändert die Oberfläche nur mit ausdrücklicher Zustimmung. Die KI und work/place selbst schreiben auf anderen Wegen."""
+    why = filing.guard(f.resolve().relative_to(vault.resolve()).as_posix())
+    if why and sure is not True:
+        raise c.Conflict("Geschützte Datei, nichts gespeichert. %s Zum Ändern in der Datei auf „Bearbeiten“ klicken und zustimmen." % why)
+
+
+def file_stays(vault, rel):
+    """Warum eine einzelne Datei Namen und Ort behält, sonst leer."""
+    why = file_hold(vault, rel)
+    return why or ("Geschützte Datei, Name und Ort bleiben. " + filing.guard(rel) if filing.guard(rel) else "")
+
+
+def note_save(vault, cfg, rel, text, mtime, sure=False):
+    """sure: Der Nutzer hat der Änderung einer geschützten Datei zugestimmt."""
     f = _note_path(vault, rel)
+    file_guard(vault, f, sure)
     if not isinstance(text, str):
         raise c.Conflict("Text fehlt")
     if f.suffix.lower() != ".md":
@@ -4463,6 +4480,8 @@ def tageshinweis_set(req):
         h = x.get("hint") or {}
         if hinweis._stamm(h.get("k")) == hinweis._stamm(k):     # „inbox:3“ kann inzwischen „inbox:2“ heißen
             h["done"] = mode
+            if mode == "task" and re.fullmatch(r"[\w-]{3,60}", str(req.get("tid") or "")):
+                h["tid"] = str(req["tid"])      # nur der Verweis: Text und Stand der Aufgabe stehen in der Aufgabe selbst
             x["hint"] = h
     st = state_update(put)
     return {"hint": st.get("hint") or {}}
@@ -5989,13 +6008,13 @@ def office_uebersetzen(vault, cfg, rel, sprache):
     return {"rel": zrel}
 
 
-def file_back(vault, cfg, rel, vid):
+def file_back(vault, cfg, rel, vid, sure=False):
     """Früheren Stand wiederherstellen. Der jetzige bleibt als Kopie erhalten, so geht es auch wieder vorwärts."""
     f = office._file(vault, rel)
     if (_oki.get(rel) or {}).get("status") in ("wartet", "läuft"):
         raise c.Conflict("Die KI arbeitet noch an der Datei.")
     if f.suffix.lower() == ".md":
-        note_save(vault, cfg, rel, file_versions.text(vault, cfg, rel, vid), f.stat().st_mtime)
+        note_save(vault, cfg, rel, file_versions.text(vault, cfg, rel, vid), f.stat().st_mtime, sure)
     else:
         if office.locked(f):
             raise c.Conflict("Die Datei ist gerade in einem anderen Programm geöffnet. Bitte dort schließen und noch einmal versuchen.")
@@ -6136,16 +6155,17 @@ def tick_mobil(cfg, data, now):
         raise
 
 
-def handy_take(text, kopf="", projekt=""):
+def handy_take(text, kopf="", projekt="", spoken=""):
     """Diktat vom Handy: Rohtext in die Daily Note, Claude ordnet es ein und führt Anweisungen aus.
-    kopf: Zusatz zur Überschrift, projekt: Pfad der Hauptnotiz, wenn das Diktat zu einem Projekt gehört."""
+    kopf: Zusatz zur Überschrift, projekt: Pfad der Hauptnotiz, wenn das Diktat zu einem Projekt gehört.
+    spoken: Tag der Aufnahme, wenn sie nicht von heute ist."""
     zeit = time.strftime("%H:%M:%S")
     rel = append_daily(text, "## Diktat %s%s" % (zeit, kopf))
     log_protocol("Diktat vom Handy übernommen (%s)" % rel)
     akt_log("Diktat vom Handy übernommen (%s)" % zeit[:5], "info", "note:" + rel if rel else "page:tage")   # „Öffnen“ zeigt die Daily Note
     if _claude["status"] in ("ok", "unbekannt") and c.find_claude():
         enqueue("diktat", {"pfad": rel, "zeit": zeit, "datum": dt.date.today().strftime("%d.%m.%Y"), "handy": "1"}
-                | ({"projekt": projekt} if projekt else {}), front=True)
+                | ({"projekt": projekt} if projekt else {}) | ({"spoken": spoken} if spoken else {}), front=True)
     else:
         mobil_log("Die KI ist nicht bereit. Das Diktat steht als Rohtext in der Daily Note.")
     ui_refresh_soon()
@@ -6179,6 +6199,33 @@ def handy_auftraege(j, payload):
             mobil_log(msg)
         else:
             akt_log("Aus dem Diktat: " + msg, "info", "werk")
+
+
+def phone_meetings(j, payload):
+    """Liest „TERMIN: {…}“ aus der Antwort der KI. Jeder Termin wartet als Vorschlag bei den anderen Vorschlägen aus Diktaten, eingetragen wird er erst nach dem Ja."""
+    vault = Path(load_cfg()["vault_path"])
+    if not payload.get("handy") or not workplace.kern_on(vault):
+        return
+    try:
+        out = Path(j["log"]).read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return
+    names, items = [p["name"] for p in workplace.projects()], []
+    for x in mobil.parse_meetings(out[-20000:]):
+        y = conversation.clean_item("meeting", x)
+        if y:
+            items.append(("meeting", dict(y, project=dictation.match_project(x.get("project"), names))))
+    if not items:
+        return
+    tid = dictation.new_id(_dict)
+    try:
+        n = workplace.kern_read(vault, lambda k: conversation.store(k, tid, payload["pfad"], "", items))
+    finally:
+        _dict_open["n"] = None
+    if n:
+        mobil_log("%s: %s. Übernehmen kannst du am PC, oben rechts unter „Vorschläge aus Diktaten“." % ("Terminvorschlag" if n == 1 else "%d Terminvorschläge" % n, mobil._clean(", ".join(y["title"] for _, y in items), 70)))
+        push_msg("Termin vom Handy", "1 Vorschlag wartet auf dein Ja." if n == 1 else "%d Vorschläge warten auf dein Ja." % n, "dictation:" + tid, art="dictation")
+        ui_refresh_soon()
 
 
 def _auf_quellen(vault, qs):
@@ -6434,7 +6481,7 @@ def uw_verarbeiten(cfg, gid, pid, d):
         ordner.mkdir(parents=True, exist_ok=True)
         f = ordner / ("%s%s" % (pid, d["endung"]))
         f.write_bytes(d["ton"])
-        f.with_suffix(".json").write_text(json.dumps({k: d.get(k) for k in ("zweck", "termin", "kunde", "projekt", "person")}, ensure_ascii=False), encoding="utf-8")
+        f.with_suffix(".json").write_text(json.dumps({k: d.get(k) for k in ("zweck", "termin", "kunde", "projekt", "person", "at")}, ensure_ascii=False), encoding="utf-8")
         mobil_log("Aufnahme vom Handy angekommen (%s s), wird verschriftet" % (d.get("dauer") or "?"))
         threading.Thread(target=uw_verschriften, args=(f,), daemon=True).start()
         return
@@ -6444,7 +6491,8 @@ def uw_verarbeiten(cfg, gid, pid, d):
         if d["mode"] == "task" and h.get("k") == d["k"] and h.get("task"):
             r = radar_task(cfg, {"project": h.get("proj") or "", "text": h["task"]})
             mobil_log("Aufgabe aus dem Tageshinweis angelegt in %s: %s" % (r.get("where") or "der Daily Note", mobil._clean(h["task"], 60)))
-        tageshinweis_set({"k": d["k"], "mode": d["mode"]})
+            d["tid"] = r.get("tid")
+        tageshinweis_set({"k": d["k"], "mode": d["mode"], "tid": d.get("tid")})
         if d["mode"] != "task":
             mobil_log("Tageshinweis: " + ("in 7 Tagen wieder" if d["mode"] == "later" else "passt so"))
         _uw["kern"] = ""
@@ -6537,6 +6585,15 @@ def uw_project_head(p):
     return " · Projekt %s\n\nProjekt: [[%s|%s]]" % (p["name"][:80], p["path"][:-3], p["name"])
 
 
+def uw_spoken(at):
+    """Tag der Aufnahme als TT.MM.JJJJ, wenn der PC sie erst an einem späteren Tag bekommt. Sonst leer, dann gilt heute."""
+    try:
+        day = dt.datetime.fromisoformat(str(at or "").replace("Z", "+00:00")).astimezone().date()
+    except ValueError:
+        return ""
+    return day.strftime("%d.%m.%Y") if dt.timedelta(0) < dt.date.today() - day < dt.timedelta(days=60) else ""
+
+
 def uw_text(d, text):
     """Text vom Handy (getippt oder verschriftet) je nach Zweck ablegen. Alles landet in der Daily Note von heute;
     die KI ordnet es dort ein und überträgt Gesprächsnotizen ins Projekt (Ablauf wie beim Diktat)."""
@@ -6576,7 +6633,8 @@ def uw_text(d, text):
         vor = "Auftrag für ein Dokument:"
     elif zweck == "abschluss":
         vor = "Tagesabschluss:"
-    rel = handy_take((vor + "\n\n" + text) if vor else text, kopf, projekt)
+    spoken = uw_spoken(d.get("at"))
+    rel = handy_take((vor + "\n\n" + text) if vor else text, kopf, projekt, **({"spoken": spoken} if spoken else {}))
     was = {"notiz": "Notiz", "auftrag": "Auftrag", "abschluss": "Tagesabschluss", "merken": "Merk dir (als Notiz)"}.get(zweck, "Diktat")
     zu = d.get("projekt") or d.get("person") or ""
     mobil_log("%s%s in Daily Note %s abgelegt: „%s“" % (was, (" zu " + mobil._clean(zu, 40)) if zweck == "notiz" and zu and not t else "", Path(rel).stem, mobil._clean(text, 60)))
@@ -6875,7 +6933,7 @@ def wp_act(cfg, req):
     elif op == "kunde_new":
         r = workplace.kunde_new(vault, cfg, s("name"), req.get("fields"))
     elif op == "trash":
-        why = "" if s("path").startswith(("Personen/", "Organisationen/")) else file_frozen(vault, s("path"))      # Kontakte löscht die Seite über ihre Datei
+        why = "" if s("path").startswith(("Personen/", "Organisationen/")) else file_frozen(vault, s("path")) or filing.guard(s("path"))      # Kontakte löscht die Seite über ihre Datei
         if why:
             raise c.Conflict("Bleibt liegen: " + why)
         r = workplace.trash_move(vault, cfg, s("path"), s("label"))
@@ -8852,9 +8910,10 @@ def file_mark(vault, req):
     return {"marks": file_marks(vault)}
 
 
-def folder_level(cfg, vault, rel, files):
-    """Ein Ordner des Vaults. keep: Warum ein Ordner seinen Namen behält, sonst leer."""
-    r, P, own = filing.level(vault, rel, files), workplace.projects(), folders_used(cfg, vault)
+def folder_level(cfg, vault, rel, files, main=False):
+    """Ein Ordner des Vaults. keep: Warum ein Ordner seinen Namen behält, sonst leer. main: nur die wichtigen Ordner (Inbox, Projekte, Ressourcen, Controlling)."""
+    r = filing.main_level(vault, vorlagen.shared_dir(vault, cfg), files) if main else filing.level(vault, rel, files)
+    P, own = workplace.projects(), folders_used(cfg, vault)
     for d in r["dirs"]:
         d["keep"] = filing.folder_keep(vault, d["rel"], P, own)
     return r
@@ -8901,7 +8960,7 @@ def file_rename(cfg, vault, rel, name):
         raise c.Conflict("Das ist die Notiz eines aufgenommenen Gesprächs. Sie behält ihren Namen.")
     if (_oki.get(rel) or {}).get("status") in ("wartet", "läuft") or docs_open(rel):
         raise c.Conflict("Die KI arbeitet noch an der Datei. Bitte danach umbenennen.")
-    why = file_hold(vault, rel)
+    why = file_stays(vault, rel)
     if why:
         raise c.Conflict(why)
     short = file_alone(cfg, vault, rel)
@@ -8947,7 +9006,7 @@ def file_one(cfg, vault, rel):
     p = filing.project_of(workplace.projects(), rel)
     return {"rel": rel, "name": f.name, "ext": ext[1:], "dir": rel.rsplit("/", 1)[0] if "/" in rel else "", "mtime": dt.datetime.fromtimestamp(f.stat().st_mtime).isoformat(timespec="minutes"),
             "project": (p or {}).get("name") or "", "client": (p or {}).get("kunde") or "", "pdir": (p or {}).get("dir") or "",
-            "change": ext in office.EDIT and not frozen, "frozen": frozen, "plan": workplace.kern_on(vault) and workplace.kern_read(vault, lambda k: filing.written(k, rel)) == "plan", "hold": file_hold(vault, rel), "run": run.get("status") in ("wartet", "läuft"),
+            "change": ext in office.EDIT and not frozen, "frozen": frozen, "plan": workplace.kern_on(vault) and workplace.kern_read(vault, lambda k: filing.written(k, rel)) == "plan", "hold": file_stays(vault, rel), "run": run.get("status") in ("wartet", "läuft"),
             "story": file_history.story(rel, f.stat().st_mtime, files_known(vault), file_versions.versions(vault, cfg, rel)["items"])}
 
 
@@ -8958,7 +9017,7 @@ def file_move(cfg, vault, rel, folder):
         return talk_assign(cfg, vault, rel, "", folder)
     if (_oki.get(rel) or {}).get("status") in ("wartet", "läuft") or docs_open(rel):
         raise c.Conflict("Die KI arbeitet noch an der Datei. Bitte danach verschieben.")
-    why = file_hold(vault, rel)
+    why = file_stays(vault, rel)
     if why:
         raise c.Conflict(why)
     new = filing.move(vault, rel, folder)
@@ -11081,7 +11140,7 @@ class Handler(c.Handler):
             if path == "/api/v2/office/move":
                 return ok(file_move(cfg, vault, str(req.get("path") or ""), str(req.get("dir") or "")))
             if path == "/api/v2/place/level":
-                return ok(folder_level(cfg, vault, str(req.get("dir") or ""), bool(req.get("files"))))
+                return ok(folder_level(cfg, vault, str(req.get("dir") or ""), bool(req.get("files")), bool(req.get("main"))))
             if path == "/api/v2/files/recent":     # Seite „Dateien“
                 return ok(files_recent(cfg, vault, req))
             if path == "/api/v2/files/one":
@@ -11105,7 +11164,7 @@ class Handler(c.Handler):
             if path == "/api/v2/office/version":
                 return ok({"text": file_versions.text(vault, cfg, str(req.get("path") or ""), str(req.get("id") or ""))})
             if path == "/api/v2/office/back":
-                return ok(file_back(vault, cfg, str(req.get("path") or ""), str(req.get("id") or "")))
+                return ok(file_back(vault, cfg, str(req.get("path") or ""), str(req.get("id") or ""), req.get("sure")))
             if path == "/api/v2/office/merk":
                 office._file(vault, str(req.get("path") or ""))
                 return ok({"merk": office_merk(str(req.get("path") or ""), req.get("nr") or 0, req.get("text"))})
@@ -11129,7 +11188,7 @@ class Handler(c.Handler):
             if path == "/api/v2/note/read":
                 return ok(note_read(vault, str(req.get("path") or "")))
             if path == "/api/v2/note/save":
-                return ok(note_save(vault, cfg, str(req.get("path") or ""), req.get("text", ""), req.get("mtime")))
+                return ok(note_save(vault, cfg, str(req.get("path") or ""), req.get("text", ""), req.get("mtime"), req.get("sure")))
             if path == "/api/v2/pick_folder":
                 st0 = str(req.get("start") or "")
                 if st0 == "vault":
@@ -11371,6 +11430,20 @@ class Handler(c.Handler):
         return super().send(code, body, ctype)
 
 
+def files_warm():
+    """Liest die Dateiliste gleich beim Start im Hintergrund. Sonst beginnt das Lesen erst, wenn jemand die Seite „Dateien“ öffnet, und dauert auf Windows einige Sekunden."""
+    try:
+        cfg = load_cfg()
+        vault = Path(cfg.get("vault_path") or "")
+        if cfg.get("vault_path") and vault.is_dir():
+            t = time.time()
+            file_history.FILES.get(vault, cfg)
+            if file_history.FILES.done.wait(300):
+                print("Dateiliste gelesen: %d Dateien in %.1f s" % (len(file_history.FILES.items or ()), time.time() - t))
+    except Exception:
+        traceback.print_exc()
+
+
 def start_server():
     release_notes_start()      # vor keep_theme: danach steht in jeder config.json etwas
     keep_theme()
@@ -11383,6 +11456,7 @@ def start_server():
     threading.Thread(target=scheduler, daemon=True).start()
     threading.Thread(target=uw_loop, daemon=True).start()
     threading.Thread(target=vault_watch, daemon=True).start()
+    threading.Thread(target=files_warm, daemon=True).start()
 
     def _leer_beim_start():
         try:

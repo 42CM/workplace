@@ -33,10 +33,12 @@ import daten  # noqa: E402
 import einrichtung  # noqa: E402
 import einsortieren as es  # noqa: E402
 import entries  # noqa: E402
+import filing  # noqa: E402
 import github_update as gu  # noqa: E402
 import hinweis  # noqa: E402
 import kern as K  # noqa: E402
 import landmarks  # noqa: E402
+import mobil  # noqa: E402
 import neu  # noqa: E402
 import offer  # noqa: E402
 import plan_ai  # noqa: E402
@@ -4009,6 +4011,77 @@ class MoveWhileRead(unittest.TestCase):
             self.move(10 ** 6)
         self.assertTrue(self.src.exists())
         self.assertEqual(list(self.to.iterdir()), [])
+
+
+class ProtectedAndPhone(ProjectPlan):
+    """2.35.0: rule files change only with consent, the hint knows its task, meetings spoken on the phone wait as suggestions."""
+    def setUp(self):
+        super().setUp()
+        for p in (mock.patch.object(server, "ui_refresh_soon", lambda: None), mock.patch.object(server, "mobil_log", lambda t: self.log.append(t)), mock.patch.object(server, "push_msg", lambda *a, **k: None),
+                  mock.patch.object(server, "log_protocol", lambda t: None)):
+            p.start()
+            self.addCleanup(p.stop)
+        self.log = []
+
+    def test_guard_names_only_files_that_steer(self):
+        top = c.PATHS["cockpit"]
+        for rel in ("CLAUDE.md", "claude.md", A + "/CLAUDE.md", "AGENTS.md", "Skills/brief/SKILL.md", ".claude/rules.md", top + "/Quellen.md", top + "/Kalender.md", top + "/Briefings/Protokoll Routinen.md"):
+            self.assertTrue(filing.guard(rel), rel)
+        for rel in ("Tage/2026-12-30.md", A + "/! Strategie.md", A + "/Dokumente/Quellen.md", top + "/Eigene Notiz.md", top + "/Briefings/Morgen.md", "Meine CLAUDE.md Ideen.md", ""):
+            self.assertFalse(filing.guard(rel), rel)
+
+    def test_protected_file_needs_consent(self):
+        self.notiz("CLAUDE.md", "# Regeln\n")
+        f = self.v / "CLAUDE.md"
+        r = server.note_read(self.v, "CLAUDE.md")
+        self.assertTrue(r["guard"])
+        for sure in (False, None, "true", 1):
+            with self.assertRaises(c.Conflict):
+                server.note_save(self.v, CFG, "CLAUDE.md", "# weg\n", r["mtime"], sure)
+        for act in (lambda: server.file_rename(CFG, self.v, "CLAUDE.md", "Alt"), lambda: server.file_move(CFG, self.v, "CLAUDE.md", A)):
+            with self.assertRaisesRegex(c.Conflict, "Geschützte Datei"):
+                act()
+        self.assertEqual(f.read_text(encoding="utf-8"), "# Regeln\n")
+        server.note_save(self.v, CFG, "CLAUDE.md", "# Regeln\n\nNeu\n", r["mtime"], True)
+        self.assertIn("Neu", f.read_text(encoding="utf-8"))
+
+    def test_main_folders(self):
+        for d in ("05 Ressourcen", "Controlling", "Privates", "Ressourcen alt", c.PATHS["inbox"], c.PATHS["projects"]):
+            (self.v / d).mkdir(parents=True, exist_ok=True)
+        L = filing.main_level(self.v, "Controlling", True)["dirs"]
+        self.assertEqual([d["rel"] for d in L], [c.PATHS["inbox"], c.PATHS["projects"], "05 Ressourcen", "Controlling"])
+        self.assertEqual([d["rel"] for d in L if d.get("open")], [c.PATHS["projects"]])
+
+    def test_hint_keeps_the_number_of_its_task(self):
+        st = {"hint": {"k": "angebot:1", "t": "x", "date": "2026-12-30"}}
+        with mock.patch.object(server, "state_update", lambda f: f(st) or st):
+            for bad in ("", None, "a b", "<b>", "x" * 99):
+                server.tageshinweis_set({"k": "angebot:1", "mode": "task", "tid": bad})
+                self.assertNotIn("tid", st["hint"])
+            server.tageshinweis_set({"k": "angebot:1", "mode": "task", "tid": "aufgabe-12ab"})
+        self.assertEqual((st["hint"]["done"], st["hint"]["tid"]), ("task", "aufgabe-12ab"))
+
+    def test_meeting_from_the_phone_waits_for_a_yes(self):
+        log = self.v / "job.log"
+        log.write_text('Eingeordnet.\nTERMIN: {"title": "Abstimmung", "date": "2027-01-12", "start": "10:00", "project": "Strategie", "people": ["Erika Musterfrau"]}\n'
+                       'TERMIN: {"title": "Ohne Tag"}\nTERMIN: kaputt\n', encoding="utf-8")
+        with mock.patch.object(server.workplace, "projects", lambda: [{"name": "Strategie"}]):
+            server.phone_meetings({"log": str(log)}, {"pfad": "Tage/x.md"})                    # dictated on the PC: suggestions come another way
+            self.assertFalse(workplace.kern_read(self.v, server.dictation.open_rows))
+            server.phone_meetings({"log": str(log)}, {"pfad": "Tage/x.md", "handy": "1"})
+        L = workplace.kern_read(self.v, server.dictation.open_rows)
+        self.assertEqual([(x["kind"], x["data"]["title"], x["data"]["date"], x["data"]["project"]) for x in L], [("meeting", "Abstimmung", "2027-01-12", "Strategie")])
+        self.assertFalse(workplace.kern_read(self.v, lambda k: k.rows("termin")))
+        self.assertIn("Terminvorschlag: Abstimmung", self.log[0])
+
+    def test_day_of_a_late_dictation(self):
+        now = dt.datetime.now().astimezone()
+        self.assertEqual(server.uw_spoken(now.isoformat()), "")
+        self.assertEqual(server.uw_spoken((now - dt.timedelta(days=1)).isoformat()), (now - dt.timedelta(days=1)).strftime("%d.%m.%Y"))
+        for bad in ("", None, "gestern", (now + dt.timedelta(days=2)).isoformat(), "2001-01-01T10:00:00Z"):
+            self.assertEqual(server.uw_spoken(bad), "")
+        self.assertIn("Gesprochen wurde das Diktat am 29.12.2026", mobil.handy_prompt("", [], "29.12.2026", True))
+        self.assertNotIn("TERMIN:", mobil.handy_prompt("", []))
 
 
 if __name__ == "__main__":

@@ -256,6 +256,27 @@ AUFTRAG_REGEL = ("- **Dokument erstellen** (Präsentation, Konzept, Bericht, Bri
                  "und trag dafür keine Aufgabe ein.\n")
 
 
+MEETING_RX = re.compile(r"^\W*TERMIN:\s*(\{.*\})\s*`*\s*$", re.M)
+MEETING_RULE = ("- **Termine** (verabredet oder einzutragen, mit einem Tag): trag sie NICHT selbst ein und mach daraus keine Aufgabe. "
+                "Schreib ganz am Ende deiner Antwort je Termin genau eine Zeile in diesem Format (gültiges JSON, eine Zeile):\n"
+                '  TERMIN: {"title": "<kurzer Titel>", "date": "JJJJ-MM-TT", "start": "<HH:MM oder leer>", "end": "<HH:MM oder leer>", "place": "<Ort oder leer>", '
+                '"people": ["<Vorname Nachname>"], "project": "<Projektname exakt aus der Liste unten oder leer>"}\n'
+                "  Workplace zeigt ihn am PC als Vorschlag, eingetragen wird er erst nach dem Ja. Nur, was gesagt wurde: ohne Tag kein Termin, sondern eine Aufgabe.\n")
+
+
+def parse_meetings(text):
+    """Termine, die Claude beim Einordnen als Zeile „TERMIN: {…}“ zurückgibt, ungeprüft (conversation.clean_item prüft sie)."""
+    out = []
+    for m in MEETING_RX.finditer(text or ""):
+        try:
+            a = json.loads(m.group(1))
+        except ValueError:
+            continue
+        if isinstance(a, dict) and a not in out:
+            out.append(a)
+    return out[:10]
+
+
 def auftrag_prompt(project_names):
     """Diktate am PC: Dokument-Aufträge werden nicht nur notiert, sondern von Workplace gestartet (ab 2.0.56)."""
     names = "\n".join("- " + n for n in project_names[:120]) or "- (keine)"
@@ -264,12 +285,14 @@ def auftrag_prompt(project_names):
             "Projekte im Workplace:\n" + names)
 
 
-def handy_prompt(vorname, project_names):
+def handy_prompt(vorname, project_names, spoken="", meetings=False):
+    """spoken: Tag der Aufnahme (TT.MM.JJJJ), wenn der PC sie erst später bekommen hat. meetings: Terminvorschläge brauchen die Datenbank."""
     names = "\n".join("- " + n for n in project_names[:120]) or "- (keine)"
-    return ("\n\n## Vom Handy\nDieses Diktat kam vom Handy über den Eingang-Ordner. " + (vorname or "Die Person") + " gibt darin oft Anweisungen. Führe sie so aus:\n"
+    return ("\n\n## Vom Handy\nDieses Diktat kam vom Handy über den Eingang-Ordner. " + (vorname or "Die Person") + " gibt darin oft Anweisungen. Führe sie so aus:\n" +
+            ("- **Tag:** Gesprochen wurde das Diktat am %s. Angaben wie „morgen“ oder „nächsten Dienstag“ rechnest du von diesem Tag aus um.\n" % spoken if spoken else "") +
             "- **Aufgabe anlegen:** in die Hauptnotiz des passenden Projekts unter `## Aufgaben` als `- [ ] …` (Frist als 📅 JJJJ-MM-TT). "
             "Jede Aufgabe steht nur EINMAL, in der Projektnotiz; in der Daily Note dann nur „Aufgaben: siehe [[…]]“. Ohne erkennbares Projekt bleibt sie in der Daily Note.\n"
-            "- **Notizen, Gesprächsergebnisse, Zusagen, Ideen:** wie oben beschrieben einordnen.\n" + AUFTRAG_REGEL +
+            "- **Notizen, Gesprächsergebnisse, Zusagen, Ideen:** wie oben beschrieben einordnen.\n" + AUFTRAG_REGEL + (MEETING_RULE if meetings else "") +
             "- **Was du nicht ausführen darfst oder kannst** (Mails senden, Termine verschicken, löschen, etwas außerhalb des Vaults): nicht ausführen, "
             "sondern als Aufgabe eintragen mit dem Zusatz „(vom Handy, bitte selbst erledigen)“.\n"
             "- Änderungen, für die die CLAUDE.md eine Rückfrage verlangt: nicht ausführen, sondern als Aufgabe eintragen.\n\n"

@@ -13,6 +13,10 @@ import einsortieren
 import vorlagen
 
 HIDDEN = {"node_modules", "__pycache__"}
+RESOURCES = re.compile(r"(\d+ )?(Ressourcen|Resources)")
+RULES = {"claude.md", "claude.local.md", "agents.md", "gemini.md", "skill.md"}        # what the AI reads before it works
+READS = ("Quellen.md",)                                          # in the folder of work/place: lists it works from …
+WRITES = ("Veranstaltungen.md", "Nachrichten.md", "Kalender.md", "Hinweise für Vorbereitungen.md", "Board-Vorschläge.md", "Claude-Zugang.md")      # … and pages it writes
 OWN = ("System", "Papierkorb", "Personen", "Organisationen", "Termine")        # folders work/place writes itself
 
 
@@ -57,6 +61,18 @@ def level(vault, rel="", files=False):
         except OSError:
             continue
     return {"dir": d.relative_to(root).as_posix() if d != root else "", "dirs": dirs, "files": out}
+
+
+def main_level(vault, shared="", files=False):
+    """The folders somebody needs every day, in the shape of level(): inbox, projects, resources and the folder for the documents of all projects (shared).
+    open: the projects come unfolded. Without any of them the whole vault is shown."""
+    root = vault.resolve()
+    res = [e.name for e in os.scandir(root) if RESOURCES.fullmatch(e.name) and e.is_dir()]
+    want = [r for r in dict.fromkeys(_tidy(x) for x in (c.PATHS["inbox"], c.PATHS["projects"], *sorted(res), shared)) if r and (root / r).is_dir()]
+    ups = {u: {d["rel"]: d for d in level(vault, u, files)["dirs"]} for u in {r.rpartition("/")[0] for r in want}}
+    dirs = [ups[r.rpartition("/")[0]].get(r) for r in want]
+    dirs = [dict(d, open=True) if d["rel"] == c.PATHS["projects"] else d for d in dirs if d]
+    return {"dir": "", "dirs": dirs, "files": []} if dirs else level(vault, "", files)
 
 
 def check(vault, rel):
@@ -128,6 +144,19 @@ def frozen(k, rel):
     except sqlite3.OperationalError:
         pass
     return ""
+
+
+def guard(rel):
+    """Why this file is changed only after a warning, or "". It steers the AI or work/place, a slip in it does harm nobody sees at once.
+    Notes, daily notes, documents and everything in a project stay as they are."""
+    rel = _tidy(unicodedata.normalize("NFC", str(rel or "")))
+    parts = rel.split("/")
+    if parts[-1].casefold() in RULES or any(p.startswith(".") for p in parts):
+        return "Diese Datei enthält Regeln, nach denen die KI in deinem Vault arbeitet."
+    up = rel.rpartition("/")[0]
+    if up in (_tidy(c.PATHS["cockpit"]), "System"):
+        return "Aus dieser Datei liest work/place Angaben für seine Arbeit." if parts[-1] in READS else "Diese Datei schreibt work/place selbst." if parts[-1] in WRITES else ""
+    return "Diese Datei schreibt work/place selbst." if up == _tidy(c.PATHS["cockpit"]) + "/Briefings" and parts[-1] in c.SPECIAL else ""
 
 
 def hold(vault, rel, k=None):
