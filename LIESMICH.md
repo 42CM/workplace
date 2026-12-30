@@ -42,6 +42,14 @@ Die Seite „Dateien“ zeigt zuerst deine wichtigen Ordner und ist schneller be
 - **Handy, ein Knopf für alles:** Unter „Einsprechen“ sprichst du Notizen, Aufgaben, Zusagen, Termine und Aufträge für Dokumente in einem Zug. Termine schlägt die KI am PC vor. Für die neue Beschriftung lädst du das Webspace-Paket einmal neu hoch (Einstellungen › Handy).
 - **Handy, richtiger Tag:** Kommt ein Diktat erst am nächsten Tag am PC an, rechnet die KI „morgen“ vom Tag der Aufnahme aus.
 
+## Neu in 2.34.0
+
+Bei den „Meilensteinen“ in der Zeitreise ist weniger los, damit du das Wichtige schneller siehst.
+
+- **Weniger Himmelskörper:** Nur die wichtigsten Momente erscheinen als Sonne, Planet, Komet, Schwarzes Loch, Mond oder Erde, höchstens acht im Jahr und mit Abstand über die Sternkarte verteilt. Alle anderen leuchten als kleine Sterne.
+- **Titel zur rechten Zeit:** Im Flug blendet sich immer nur ein Titel ein. Auf der Sternkarte zeigt die Maus den Titel eines kleinen Sterns, ein Klick fliegt hin, und der Stern wird zum Himmelskörper.
+- **Nichts geht verloren:** Liste, Gruppen, Auswahl je Woche, Monat oder Jahr und dein eigenes Urteil bleiben, wie sie waren.
+
 ## Neu in 2.33.2
 
 Im Aufstieg und im Projektweg läufst du jetzt mit der Pfeiltaste nach oben vorwärts, und auf dem Gipfel öffnet sich immer das Fernrohr.

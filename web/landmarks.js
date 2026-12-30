@@ -145,6 +145,10 @@ const SPANS = {week: ["Woche", {success: 2, made: 1, shaped: 1, low: 1, special:
 const period = (e, span) => span === "week" ? Math.floor(e.u) : span === "month" ? e.iso.slice(0, 7) : span === "all" ? e.iso.slice(0, 4) : "";
 /* entries: {u, iso, kind, t, w: weight 1 to 3, sh: marked, own: lane chosen by the user}. Returns the chosen ones with their lane, by date. */
 function highlights(entries, span){ const n = {}, out = []; entries.map(e => ({...e, lane: lane(e.kind, e.t, e.own), rank: (e.w || 1) * 2 + (VALUE[e.kind] || 0)})).sort((a, b) => (b.sh || 0) - (a.sh || 0) || b.rank - a.rank || b.iso.localeCompare(a.iso)).forEach(e => { const k = period(e, span) + e.lane; n[k] = (n[k] || 0) + 1; if(e.sh || n[k] <= SPANS[span][1][e.lane]) out.push(e) }); return out.sort((a, b) => a.u - b.u || b.rank - a.rank) }
+/* Which moments become a celestial body on the star map. All others stay small stars, so the map can be read at a glance. The best
+   of each lane come first, successes up to half. near(a, b) tells whether two would stand too close together. */
+const BODIES = {success: 4, made: 1, shaped: 1, low: 1, special: 1};
+function bodies(chosen, count, near){ const out = [], n = {}, L = [...chosen].sort((a, b) => (b.sh || 0) - (a.sh || 0) || b.rank - a.rank || b.iso.localeCompare(a.iso)); for(const cap of [1, 0]) for(const e of L) if(out.length < count && !out.includes(e) && !(cap && (n[e.lane] || 0) >= BODIES[e.lane] * count / 8) && !out.some(o => near(o, e))){ out.push(e); n[e.lane] = (n[e.lane] || 0) + 1 } return new Set(out) }
 
-window.LM = {LANES, SPANS, lane, period, highlights, KIND, ORDER, PRIVATE, AWAY, REST, COLOR, VIEWS, icon, trail, sky, sign};
+window.LM = {LANES, SPANS, lane, period, highlights, bodies, KIND, ORDER, PRIVATE, AWAY, REST, COLOR, VIEWS, icon, trail, sky, sign};
 })();
