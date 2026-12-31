@@ -40,6 +40,7 @@ In der Zeitreise verstehst du jetzt jedes Schild, und bei den Meilensteinen kann
 - **Ruhige Meilensteine:** Der Flug hält an jedem Moment an, bis du den Titel gelesen hast. Nichts blitzt mehr auf oder verschwindet und kommt wieder.
 - **Neue Rakete:** Durch die Meilensteine fliegst du jetzt mit einer kleinen rot-weißen Rakete. Der Bug zeigt immer in Flugrichtung, auch wenn du zurückfliegst.
 - **Schneller am Fernrohr:** Auf dem Gipfel öffnet sich das Fernrohr nach gut zwei Sekunden.
+- **Nachrichten bleiben:** Meldungen aus deinen Quellen werden nicht mehr nach 200 Tagen gelöscht. Die Seite „News“ zeigt weiter das letzte halbe Jahr, alles Ältere bleibt gespeichert.
 - **Titel mit Qualitätsprüfung:** Die KI schreibt zu jedem Moment einen ganzen Satz und prüft, ob ihn auch jemand versteht, der die Notiz nicht kennt. Ältere Titel sieht sie sich nach und nach noch einmal an.
 
 ## Neu in 2.36.0

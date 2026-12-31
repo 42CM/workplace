@@ -2872,6 +2872,43 @@ class AccessKeyExpiry(unittest.TestCase):
         self.assertEqual((server.key_ends(), server.auth_info()), ("", None))
 
 
+class NewsArchive(unittest.TestCase):
+    """Since 2.37.0: news items are never deleted, and an unreadable file is never overwritten."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.old = c.NEWS_DB, dict(c._news)
+        c.NEWS_DB = Path(self.tmp.name) / "data" / "news.json"
+        c._news.update(loaded=False, items={}, src={})
+
+    def tearDown(self):
+        c.NEWS_DB = self.old[0]
+        c._news.update(self.old[1])
+        self.tmp.cleanup()
+
+    def again(self):
+        c._news.update(loaded=False, items={}, src={})
+
+    def test_old_items_stay(self):
+        c._news["items"] = {"a": {"title": "alt", "date": "2019-01-02"}, "b": {"title": "neu", "date": "2026-12-30"}, "c": {"title": "ohne Datum", "date": ""}}
+        c.news_db_save()
+        self.again()
+        c.news_db_load()
+        c.news_db_save()
+        self.assertEqual(sorted(json.loads(c.NEWS_DB.read_text(encoding="utf-8"))["items"]), ["a", "b", "c"])
+
+    def test_an_unreadable_file_is_not_overwritten(self):
+        c.NEWS_DB.parent.mkdir()
+        c.NEWS_DB.write_text('{"items": {"a"', encoding="utf-8")
+        c._news["items"] = {"b": {"title": "neu", "date": "2026-12-30"}}
+        with contextlib.redirect_stdout(io.StringIO()):
+            c.news_db_save()
+        self.assertEqual(c.NEWS_DB.read_text(encoding="utf-8"), '{"items": {"a"')
+        c.NEWS_DB.write_text('{"items": {"a": {"title": "alt", "date": "2019-01-02"}}}', encoding="utf-8")       # readable again: both are kept
+        c.news_db_save()
+        self.assertEqual(sorted(json.loads(c.NEWS_DB.read_text(encoding="utf-8"))["items"]), ["a", "b"])
+
+
 class Landmarks(Basis):
     """Moments of the time travel: clear wording counts, plans and questions do not."""
 
