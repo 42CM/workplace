@@ -276,6 +276,18 @@ class Kern:
             if color is not None:
                 self.db.execute("UPDATE document SET color = ? WHERE id = ?", (color, rid))
 
+    def first_favorites(self, folders):
+        """Each of the usual folders starts as a favourite, once. The note in meta says which had their turn, so one that was taken out stays out."""
+        r = self.db.execute("SELECT v FROM meta WHERE k = 'folder_favorites'").fetchone()
+        had = json.loads(r[0]) if r else []
+        new = [f for f in folders if f not in had]
+        if not new:
+            return
+        with _lock, self._tx():
+            for f in new:
+                self.db.execute("UPDATE document SET favorite = 1 WHERE id = ?", (self.document(f),))
+            self.db.execute("INSERT OR REPLACE INTO meta (k, v) VALUES ('folder_favorites', ?)", (json.dumps(had + new, ensure_ascii=False),))
+
     # ------------------------------------------------------------------ Kalender
     # Jeder Termin aus dem Kalender bekommt eine Zeile mit fester Nummer (T-…). Zeit, Titel und Ort gibt der Kalender vor,
     # Projekt, Teilnehmende und Notiz bleiben auch nach dem Verschieben am Termin. Private Termine bleiben draußen.
