@@ -1964,6 +1964,7 @@ def load_events(vault: Path, kept, cal_events, today, cal_until):
 NEWS_DB = DATA_DIR / "data" / "news.json"
 NEWS_TTL = 3 * 3600            # Feeds alle 3 Stunden
 NEWS_DISCOVER_TTL = 7 * 86400  # Webseiten ohne Feed einmal pro Woche neu pruefen
+NEWS_KEEP_DAYS = 200
 NEWS_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126 Safari/537.36 Workplace"
 _news = {"loaded": False, "items": {}, "src": {}, "busy": False, "force": False}
 _news_lock = threading.Lock()
@@ -1974,23 +1975,17 @@ def news_db_load():
         return
     try:
         j = json.loads(NEWS_DB.read_text(encoding="utf-8"))
-        with _news_lock:        # was seit dem Start schon geholt wurde, bleibt dabei
-            _news["items"], _news["src"] = {**j.get("items", {}), **_news["items"]}, {**j.get("src", {}), **_news["src"]}
-    except FileNotFoundError:
+        _news["items"], _news["src"] = j.get("items", {}), j.get("src", {})
+    except Exception:
         pass
-    except Exception as ex:     # gesperrt oder beschädigt: nicht als geladen merken, sonst überschriebe das nächste Speichern alle alten Meldungen
-        print("Nachrichten nicht lesbar:", ex)
-        return
     _news["loaded"] = True
 
 
 def news_db_save():
-    """Speichert alle Meldungen, auch alte: Gelöscht wird nie etwas. Die Seite zeigt davon das letzte halbe Jahr (build_news)."""
-    news_db_load()
-    if not _news["loaded"]:
-        return
     NEWS_DB.parent.mkdir(exist_ok=True)
+    cutoff = (dt.date.today() - dt.timedelta(days=NEWS_KEEP_DAYS)).isoformat()
     with _news_lock:
+        _news["items"] = {k: v for k, v in _news["items"].items() if v.get("date", "")[:10] >= cutoff}
         data = json.dumps({"items": _news["items"], "src": _news["src"]}, ensure_ascii=False)
     tmp = NEWS_DB.with_suffix(".tmp")
     tmp.write_text(data, encoding="utf-8")
