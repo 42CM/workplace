@@ -38,6 +38,7 @@ In der Zeitreise verstehst du jetzt jedes Schild, und bei den Meilensteinen kann
 - **Verständliche Dokumente:** Statt Nummern und Kürzeln steht am Weg der Titel aus dem Dokument. Daneben siehst du die ersten Sätze, bei PDF die erste Seite, und warum das Dokument ausgewählt wurde. Die Datei behält ihren Namen.
 - **Kunde und Projekt:** Beides steht jetzt bei jedem Moment, im Flug, am Weg und in der Liste.
 - **Ruhige Meilensteine:** Der Flug hält an jedem Moment an, bis du den Titel gelesen hast. Nichts blitzt mehr auf oder verschwindet und kommt wieder.
+- **Neue Rakete:** Durch die Meilensteine fliegst du jetzt mit einer kleinen rot-weißen Rakete. Der Bug zeigt immer in Flugrichtung, auch wenn du zurückfliegst.
 - **Schneller am Fernrohr:** Auf dem Gipfel öffnet sich das Fernrohr nach gut zwei Sekunden.
 - **Titel mit Qualitätsprüfung:** Die KI schreibt zu jedem Moment einen ganzen Satz und prüft, ob ihn auch jemand versteht, der die Notiz nicht kennt. Ältere Titel sieht sie sich nach und nach noch einmal an.
 
