@@ -36,21 +36,6 @@
     els.forEach(function (e) { io.observe(e) });
   } else els.forEach(function (e) { e.classList.add("in") });
 
-  /* Statusanzeige: wechselt durch die Zustände, die auch das Logo in der App zeigt */
-  document.querySelectorAll("[data-status]").forEach(function (box) {
-    var steps; try { steps = JSON.parse(box.getAttribute("data-status")) } catch (e) { return }
-    var t = box.querySelector(".t"), i = 0;
-    function show() {
-      var s = steps[i % steps.length]; box.className = "status st-" + s[0]; t.style.opacity = 0;
-      setTimeout(function () { t.textContent = s[1]; t.style.opacity = 1 }, 180); i++;
-    }
-    show(); if (!still) setInterval(show, 2600);
-  });
-
-  /* Bühne richtet sich beim Scrollen auf */
-  var tilt = document.querySelector(".tilt");
-  if (tilt) setTimeout(function () { tilt.classList.add("flat") }, still ? 0 : 700);
-
   /* Filme: Platzhalter wird zum Video, sobald eine Datei hinterlegt ist (data-src) */
   document.querySelectorAll(".film[data-src]").forEach(function (fm) {
     var src = fm.getAttribute("data-src"); if (!src) return;

@@ -1,6 +1,6 @@
 """Texte der Startseite ab dem Umbau vom 22.12.2026: Wirkung und Funktion stehen zusammen.
 
-Aufbau (page_home in bauen.py): Einstieg, zehn Wirkungen als Kacheln, danach je Wirkung ein Abschnitt mit
+Aufbau (page_home in bauen.py): Einstieg, die Idee (Inhalt vor Dokument), zehn Wirkungen als Kacheln, danach je Wirkung ein Abschnitt mit
 Ausgangslage, Bild und den Funktionen, die dafür sorgen (jede mit Link ins Handbuch), dazwischen der Film.
 Zum Schluss mit der Zeit klüger, Vertrauen, Fragen, Abschluss.
 Eine neue Funktion kommt in „fx“ zu der Wirkung, zu der sie beiträgt: (Name, was sie bringt, Handbuch-Kapitel).
@@ -26,9 +26,19 @@ PICTURES = {
 
 S = {
  "de": {
-  "lead": "Für alle, die viele Termine, Kunden und Projekte unter einen Hut bringen. work/place denkt einen Schritt voraus. Du entscheidest.",
+  "lead": "Deine Notizen, Gespräche und Ideen liegen als Textdateien in einem Ordner auf deinem Rechner. work/place verbindet sie mit Terminen, Menschen und Projekten und zeigt dir das Ganze.",
+  # Die Idee: Farbe, Feld, Inhalt des Felds, Überschrift, Text
+  "idea": dict(eyebrow="Die Idee", h="Erst der Inhalt, dann das Dokument.",
+   p="Ein Second Brain, auf Deutsch ein zweites Gehirn, ist ein fester Ort außerhalb des Kopfes für alles, was du weißt, planst und besprichst. Viele führen es als Ordner voller Textdateien. work/place macht daraus einen Arbeitsplatz.",
+   steps=[("brain", "Dein Second Brain", "Notizen, Gespräche, Ideen, Entscheidungen, Wissen", "Deine Dateien bleiben deine",
+           "Notizen sind einfache Textdateien auf deinem Rechner, lesbar mit jedem Texteditor. Aufgaben, Termine, Projekte und Kontakte stehen in einer kleinen Datenbank im selben Ordner. Hörst du mit work/place auf, bleiben deine Notizen lesbar."),
+          ("app", "work/place", "zeigt, verbindet, erinnert und bereitet vor", "Das ganze Projekt sehen",
+           "Zu einem Projekt gehören Gespräche, Termine, Menschen, Aufgaben, Zahlen und Dokumente. Entstanden ist work/place aus dem Wunsch, das alles auf einer Seite vor sich zu haben."),
+          ("result", "Ergebnisse", "Angebot, Präsentation, Bericht, Rechnung", "Vom Inhalt her arbeiten",
+           "Am Anfang steht, was du weißt und was du erreichen willst. Textdokument, Präsentation, Angebot und Bericht sind Ergebnisse daraus. Du gibst sie weiter, und der Inhalt bleibt im Projekt für das nächste Ergebnis.")]),
   "w_eyebrow": "Wirkung und Funktionen",
-  "w_h": "Was leichter wird und was dafür sorgt.",
+  "w_h": "Vorbereitet in jeden Termin. Mit freiem Kopf.",
+  "w_p": "Was leichter wird und was dafür sorgt.",
   "w_before": "Bisher", "w_now": "Mit work/place",
   "w_all": "Alle Funktionen ansehen",
   # Anker, Piktogramm, Kachel, Überschrift, bisher, Text, Funktionen, Hinweis
@@ -160,9 +170,18 @@ S = {
   "fx_jump": [("vorbereitet", "Vorbereitet"), ("schreibtisch", "Schreibtisch"), ("dokumente", "Dokumente"), ("unterwegs", "Unterwegs"), ("markt", "Markt und Kunden"), ("hintergrund", "Im Hintergrund"), ("arbeitsweise", "Arbeitsweise"), ("updates", "Updates"), ("bereiche", "Alle Bereiche"), ("zeichen", "Das Zeichen")],
  },
  "en": {
-  "lead": "For everyone juggling lots of meetings, clients and projects. work/place thinks one step ahead. You decide.",
+  "lead": "Your notes, conversations and ideas are text files in a folder on your computer. work/place connects them with meetings, people and projects and shows you the whole picture.",
+  "idea": dict(eyebrow="The idea", h="Content first, then the document.",
+   p="A second brain is a fixed place outside your head for everything you know, plan and discuss. Many people keep it as a folder full of text files. work/place turns it into a place to work.",
+   steps=[("brain", "Your second brain", "Notes, conversations, ideas, decisions, knowledge", "Your files stay yours",
+           "Notes are plain text files on your computer, readable with any text editor. Tasks, meetings, projects and contacts are kept in a small database in the same folder. If you stop using work/place, your notes stay readable."),
+          ("app", "work/place", "shows, connects, reminds and prepares", "See the whole project",
+           "A project consists of conversations, meetings, people, tasks, figures and documents. work/place grew out of the wish to have all of this on one page."),
+          ("result", "Results", "Offer, presentation, report, invoice", "Work from the content",
+           "It starts with what you know and what you want to achieve. Text document, presentation, offer and report are results of that. You pass them on, and the content stays in the project for the next result.")]),
   "w_eyebrow": "Benefits and features",
-  "w_h": "What gets easier, and what makes it happen.",
+  "w_h": "Walk into every meeting prepared. With a clear head.",
+  "w_p": "What gets easier, and what makes it happen.",
   "w_before": "Until now", "w_now": "With work/place",
   "w_all": "See all features",
   "wirk": [

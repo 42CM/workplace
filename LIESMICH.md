@@ -31,6 +31,13 @@ Eng begrenzt und mit Sicherungskopie: Aufgaben abhaken, verschieben oder ins Arc
 
 work/place ist kostenlos und wird ohne Gewähr bereitgestellt. Es gibt keinen Support. Die Nutzung geschieht auf eigene Verantwortung. Soweit gesetzlich zulässig, haftet der Herausgeber nicht für Schäden oder Datenverluste. Bitte sichere deine Daten selbst. Mehr unter „Rechtliche Hinweise“. Lizenz: EUPL-1.2 (Datei LICENSE). Die ausführliche Version steht in der README und im Handbuch.
 
+## Neu in 2.38.0
+
+Du siehst im Handbuch, wofür work/place gedacht ist: als Arbeitsplatz für dein Second Brain, dein zweites Gehirn.
+
+- **Der Gedanke dahinter:** Im Handbuch unter „So arbeitet work/place“ steht jetzt an erster Stelle, warum du am Inhalt arbeitest und Dokumente daraus entstehen.
+- **Startseite der Website:** Sie beginnt mit derselben Idee. Alle Funktionen und Filme stehen wie bisher darunter.
+
 ## Neu in 2.36.0
 
 Auf der Seite „Dateien“ bestimmst du mit einem Stern selbst, welche Ordner und Dateien vorn stehen.
