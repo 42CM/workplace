@@ -8887,12 +8887,12 @@ def file_marks(vault):
     for rel, (fav, color) in sorted((workplace.kern_read(vault, lambda k: k.marks()) if workplace.kern_on(vault) else {}).items(), key=lambda x: x[0].rsplit("/", 1)[-1].casefold()):
         p = vault / rel
         there = p.exists()
-        out.append({"rel": rel, "dir": p.is_dir() if there else bool(color) or not p.suffix, "there": there, "fav": fav, "color": color})
+        out.append({"rel": rel, "dir": p.is_dir() if there else bool(color) or not re.search(r"\.\w{1,5}$", rel), "there": there, "fav": fav, "color": color})
     return out
 
 
 def file_mark(vault, req):
-    """Eine Datei als Favorit merken, einem Ordner eine Farbe geben. Beides steht in der Datenbank beim Pfad."""
+    """Eine Datei oder einen Ordner als Favorit merken, einem Ordner eine Farbe geben. Beides steht in der Datenbank beim Pfad."""
     rel = str(req.get("path") or "").replace("\\", "/").strip("/")
     fav, color = req.get("fav"), req.get("color")
     p = vault / rel
@@ -8902,17 +8902,24 @@ def file_mark(vault, req):
         raise c.Conflict("Pfad nicht erlaubt")
     if not p.exists() and (fav or color):          # einen Eintrag wegnehmen geht auch, wenn dort nichts mehr liegt
         raise c.Conflict("Das gibt es nicht mehr. Bitte neu wählen.")
-    if fav and p.is_dir():
-        raise c.Conflict("Favoriten gibt es nur für Dateien.")
     if color is not None and (color not in ("", *MARK_COLORS) or color and not p.is_dir()):
         raise c.Conflict("Eine Farbe gibt es nur für Ordner.")
     workplace.kern_read(vault, lambda k: k.mark(rel, None if fav is None else bool(fav), color))
     return {"marks": file_marks(vault)}
 
 
+def folder_favorites(cfg, vault):
+    """Pfade der Favoriten. Jeder übliche Ordner (filing.usual_folders) bekommt einmal von selbst einen Stern. Ohne Datenbank sind es genau diese."""
+    usual = filing.usual_folders(vault, vorlagen.shared_dir(vault, cfg))
+    if not workplace.kern_on(vault):
+        return usual
+    workplace.kern_read(vault, lambda k: k.first_favorites(usual))
+    return [rel for rel, (fav, _) in workplace.kern_read(vault, lambda k: k.marks()).items() if fav]
+
+
 def folder_level(cfg, vault, rel, files, main=False):
-    """Ein Ordner des Vaults. keep: Warum ein Ordner seinen Namen behält, sonst leer. main: nur die wichtigen Ordner (Inbox, Projekte, Ressourcen, Controlling)."""
-    r = filing.main_level(vault, vorlagen.shared_dir(vault, cfg), files) if main else filing.level(vault, rel, files)
+    """Ein Ordner des Vaults. keep: Warum ein Ordner seinen Namen behält, sonst leer. main: nur die Favoriten-Ordner."""
+    r = filing.favorite_level(vault, folder_favorites(cfg, vault), vorlagen.shared_dir(vault, cfg), files) if main else filing.level(vault, rel, files)
     P, own = workplace.projects(), folders_used(cfg, vault)
     for d in r["dirs"]:
         d["keep"] = filing.folder_keep(vault, d["rel"], P, own)

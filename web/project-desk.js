@@ -36,7 +36,6 @@ function deskPut(head, body, foot = "", v = null){ const V = $("#v-wp"), keep = 
  if(body == null) deskFrame(v); wpBind(); wpBack(V, keep); if(own && body.then) body.then() }
 
 /* ---------- Kopf ---------- */
-const STAR = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8L3.6 9.7l5.8-.8z"/></svg>`;
 const deskStar = (n, cls) => { const on = ((WP.list || {}).pinned || []).includes(n), t = on ? "Favorit entfernen" : "Als Favorit markieren"; return `<button class="ibtn wpstar${on ? " an" : ""}" data-act="wpPinP" data-arg="${esc(n)}" title="${t}" aria-label="${t}" aria-pressed="${on}">${STAR}</button>` };
 /* Favoritenreihe: davor der Weg zu allen Projekten. ✕ nimmt ein Projekt nur aus der Reihe. */
 function deskFavHTML(cur){ const L = WP.list || {}, by = Object.fromEntries((L.projects || []).map(p => [p.name, p])), F = (L.pinned || []).map(n => by[n]).filter(Boolean), n = (L.projects || []).filter(p => p.group !== "done").length;

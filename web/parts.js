@@ -19,6 +19,10 @@ function wpPopup(el, html){ if(window.event) window.event.stopPropagation(); doc
  setTimeout(() => document.addEventListener("click", function off(e){ if(!m.contains(e.target) || e.target.closest("[data-act]")){ setTimeout(() => m.remove(), 0); document.removeEventListener("click", off) } }), 0) }
 document.addEventListener("keydown", e => { if(e.key !== "Escape") return; const M = document.querySelectorAll(".wppm"); if(M.length){ e.preventDefault(); e.stopImmediatePropagation(); M.forEach(m => { const v = m._von, drin = m.contains(document.activeElement); m.remove(); if(drin && v && v.isConnected && v.focus) v.focus() }) } }, true);
 
+/* Der Stern für Favoriten: Umriss im Menü und am Knopf, gefüllt (.starred) hinter dem Namen einer Datei oder eines Ordners */
+const STAR = `<svg class="stari" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8L3.6 9.7l5.8-.8z"/></svg>`;
+const starred = on => on ? `<i class="starred" role="img" title="Favorit" aria-label="Favorit">${STAR}</i>` : "";
+
 /* ---------- Dateizeile ----------
    x: rel, name, ext, note (HTML unter dem Namen), time, tag (HTML hinter dem Namen). o: act (Klick auf die Zeile), on (gewählt), menu (false: ohne „Mehr“), cls, attr (weitere Angaben am Element).
    Ziehen: Die Seite macht die Zeile mit data-rel beweglich. */
@@ -38,7 +42,7 @@ const FILE = {open: null, make: null, move: null, trash: null, fav: null, favSet
 const fileWay = k => { const up = outerPage(); return FILE[k] || up && up.fileWay && up.fileWay(k) || null }, FILE_EDIT = /\.(docx?|pptx?|odt|odp|rtf|md|txt)$/i;
 const FILEACT = {
  fileMenu: (a, el) => { const L = (act, i, t, cls) => `<a${cls ? ` class="${cls}"` : ""} data-act="${act}" data-arg="${esc(a)}">${ic(i)}${t}</a>`, W = fileWay;
-  return wpPopup(el, `<b data-noi18n>${esc(a.split("/").pop())}</b>${FILE_EDIT.test(a) ? L("fileOpen", "pen", "Im Editor öffnen") : ""}${L("fileProgram", "open", "Im Programm öffnen")}${L("fileShow", "folder", "Im Ordner zeigen")}${W("path") ? L("filePath", "link", "Pfad kopieren") : ""}${W("fav") ? "<hr>" + L("fileFav", "pin", W("fav")(a) ? "Aus Favoriten nehmen" : "Zu Favoriten") : ""}${W("make") ? L("fileMake", "spark", "Dokument daraus erstellen") : ""}${W("move") ? L("fileMove", "folder", "An anderen Ort legen") : ""}${W("rename") ? L("fileRename", "pen", "Umbenennen") : ""}${/\.(docx|pptx)$/i.test(a) ? L("filePdf", "doc", "Als PDF ablegen") : ""}${FILE.more(a)}${W("trash") ? "<hr>" + L("fileTrash", "trash", "In den Papierkorb", "dan") : ""}`) },
+  return wpPopup(el, `<b data-noi18n>${esc(a.split("/").pop())}</b>${FILE_EDIT.test(a) ? L("fileOpen", "pen", "Im Editor öffnen") : ""}${L("fileProgram", "open", "Im Programm öffnen")}${L("fileShow", "folder", "Im Ordner zeigen")}${W("path") ? L("filePath", "link", "Pfad kopieren") : ""}${W("fav") ? `<hr><a data-act="fileFav" data-arg="${esc(a)}">${STAR}${W("fav")(a) ? "Aus Favoriten nehmen" : "Zu Favoriten"}</a>` : ""}${W("make") ? L("fileMake", "spark", "Dokument daraus erstellen") : ""}${W("move") ? L("fileMove", "folder", "An anderen Ort legen") : ""}${W("rename") ? L("fileRename", "pen", "Umbenennen") : ""}${/\.(docx|pptx)$/i.test(a) ? L("filePdf", "doc", "Als PDF ablegen") : ""}${FILE.more(a)}${W("trash") ? "<hr>" + L("fileTrash", "trash", "In den Papierkorb", "dan") : ""}`) },
  fileOpen: a => FILE_EDIT.test(a) ? fileWay("open")(a) : FILEACT.fileProgram(a),
  fileProgram: a => API("/api/v2/office/oeffnen", {path: a}).then(() => toast(a.split("/").pop() + " öffnet im passenden Programm.")).catch(fail),
  fileShow: a => API("/api/v2/office/zeigen", {path: a}).catch(fail),

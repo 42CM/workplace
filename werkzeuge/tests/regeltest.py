@@ -4048,9 +4048,21 @@ class ProtectedAndPhone(ProjectPlan):
     def test_main_folders(self):
         for d in ("05 Ressourcen", "Controlling", "Privates", "Ressourcen alt", c.PATHS["inbox"], c.PATHS["projects"]):
             (self.v / d).mkdir(parents=True, exist_ok=True)
-        L = filing.main_level(self.v, "Controlling", True)["dirs"]
-        self.assertEqual([d["rel"] for d in L], [c.PATHS["inbox"], c.PATHS["projects"], "05 Ressourcen", "Controlling"])
-        self.assertEqual([d["rel"] for d in L if d.get("open")], [c.PATHS["projects"]])
+        usual = [c.PATHS["inbox"], c.PATHS["projects"], "05 Ressourcen", "Controlling"]
+        self.assertEqual(filing.usual_folders(self.v, "Controlling"), usual)
+        deep, top = c.PATHS["projects"] + "/Zebra/Tief", lambda: server.folder_level(CFG, self.v, "", True, True)["dirs"]
+        (self.v / deep).mkdir(parents=True)
+        with mock.patch.object(server.vorlagen, "shared_dir", lambda *a: "Controlling"):
+            L = top()
+            self.assertEqual(([d["rel"] for d in L], [d["rel"] for d in L if d.get("open")]), (usual, [c.PATHS["projects"]]))
+            for rel, on in ((deep, True), ("Privates", True), ("Controlling", False)):
+                server.file_mark(self.v, {"path": rel, "fav": on})
+            self.assertEqual([d["rel"] for d in top()], usual[:3] + ["Privates", deep])             # taken out stays out
+            for m in server.file_marks(self.v):
+                server.file_mark(self.v, {"path": m["rel"], "fav": False})
+            self.assertEqual(top(), [])
+            (self.v / "06 Resources").mkdir()
+            self.assertEqual([d["rel"] for d in top()], ["06 Resources"])                          # a usual folder that comes later gets its star too
 
     def test_hint_keeps_the_number_of_its_task(self):
         st = {"hint": {"k": "angebot:1", "t": "x", "date": "2026-12-30"}}

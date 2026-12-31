@@ -63,16 +63,22 @@ def level(vault, rel="", files=False):
     return {"dir": d.relative_to(root).as_posix() if d != root else "", "dirs": dirs, "files": out}
 
 
-def main_level(vault, shared="", files=False):
-    """The folders somebody needs every day, in the shape of level(): inbox, projects, resources and the folder for the documents of all projects (shared).
-    open: the projects come unfolded. Without any of them the whole vault is shown."""
+def usual_folders(vault, shared=""):
+    """The folders somebody needs every day: inbox, projects, resources and the folder for the documents of all projects (shared). They start as favourites."""
     root = vault.resolve()
     res = [e.name for e in os.scandir(root) if RESOURCES.fullmatch(e.name) and e.is_dir()]
-    want = [r for r in dict.fromkeys(_tidy(x) for x in (c.PATHS["inbox"], c.PATHS["projects"], *sorted(res), shared)) if r and (root / r).is_dir()]
+    return [r for r in dict.fromkeys(_tidy(x) for x in (c.PATHS["inbox"], c.PATHS["projects"], *sorted(res), shared)) if r and (root / r).is_dir()]
+
+
+def favorite_level(vault, favorites, shared="", files=False):
+    """The favourite folders side by side, in the shape of level(), wherever they lie: the usual ones first, the others by name. open: the projects come unfolded."""
+    root, first = vault.resolve(), usual_folders(vault, shared)
+    have = {_tidy(x) for x in favorites}
+    want = [x for x in first if x in have] + sorted((x for x in have if x not in first and (root / x).is_dir()), key=lambda x: (x.rpartition("/")[2].casefold(), x))
     ups = {u: {d["rel"]: d for d in level(vault, u, files)["dirs"]} for u in {r.rpartition("/")[0] for r in want}}
     dirs = [ups[r.rpartition("/")[0]].get(r) for r in want]
     dirs = [dict(d, open=True) if d["rel"] == c.PATHS["projects"] else d for d in dirs if d]
-    return {"dir": "", "dirs": dirs, "files": []} if dirs else level(vault, "", files)
+    return {"dir": "", "dirs": dirs, "files": []}
 
 
 def check(vault, rel):

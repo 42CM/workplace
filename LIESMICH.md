@@ -31,6 +31,14 @@ Eng begrenzt und mit Sicherungskopie: Aufgaben abhaken, verschieben oder ins Arc
 
 work/place ist kostenlos und wird ohne Gewähr bereitgestellt. Es gibt keinen Support. Die Nutzung geschieht auf eigene Verantwortung. Soweit gesetzlich zulässig, haftet der Herausgeber nicht für Schäden oder Datenverluste. Bitte sichere deine Daten selbst. Mehr unter „Rechtliche Hinweise“. Lizenz: EUPL-1.2 (Datei LICENSE). Die ausführliche Version steht in der README und im Handbuch.
 
+## Neu in 2.36.0
+
+Auf der Seite „Dateien“ bestimmst du mit einem Stern selbst, welche Ordner und Dateien vorn stehen.
+
+- **Favoriten-Ordner:** Aus „Wichtige Ordner“ wird „Favoriten-Ordner“. Rechte Maustaste auf einen beliebigen Ordner im ganzen Vault, dann „Zu Favoriten“. Inbox, Projekte, Ressourcen und Controlling tragen am Anfang schon einen Stern, du kannst ihn wegnehmen.
+- **Favoriten-Dateien:** Oben in der Mitte stehen deine Dateien mit Stern. Sind es viele, scrollst du in der Liste.
+- **Stern am Namen:** Ordner und Dateien mit Stern erkennst du auch im ganzen Vault und im Projekt unter „Dokumente“.
+
 ## Neu in 2.35.0
 
 Die Seite „Dateien“ zeigt zuerst deine wichtigen Ordner und ist schneller bereit, und Regeldateien wie CLAUDE.md sind vor versehentlichen Änderungen geschützt.
