@@ -2926,9 +2926,55 @@ class Landmarks(Basis):
     def test_answer_of_the_ai(self):
         rows = [{"key": "a" * 14}, {"key": "b" * 14}]
         self.assertIsNone(landmarks.parse("Das kann ich nicht.", rows))
-        r = landmarks.parse('```json\n[{"nr": 2, "muster": "gate", "titel": " Ja ", "gewicht": 9}, {"nr": 7, "muster": "gate"}, {"nr": 1, "muster": "unbekannt"}]\n```', rows)
-        self.assertEqual([(x["kind"], x["title"], x["weight"]) for x in r], [("", "", 0), ("gate", "Ja", 3)])
+        r = landmarks.parse('```json\n[{"nr": 2, "muster": "gate", "titel": " Der Landkreis Beispiel gibt das Portal frei ", "gewicht": 9}, {"nr": 7, "muster": "gate"}, {"nr": 1, "muster": "unbekannt"}]\n```', rows)
+        self.assertEqual([(x["kind"], x["title"], x["weight"]) for x in r], [("", "", 0), ("gate", "Der Landkreis Beispiel gibt das Portal frei", 3)])
         self.assertEqual(len(landmarks.parse("[]", rows)), 2)
+
+    def test_an_unclear_title_of_the_ai_is_not_shown(self):
+        """Since 2.37.0: the AI checks its own title, and a last rule sorts out what nobody understands."""
+        good = "Der Landkreis Beispiel gibt das Budget für das neue Portal frei"
+        ask = lambda title, more="": landmarks.parse('[{"nr": 1, "muster": "gate", "titel": "%s", "gewicht": 2%s}]' % (title, more), [{"key": "a" * 14}])[0]["title"]
+        self.assertEqual((ask(good), ask(good, ', "klar": true'), ask(good, ', "klar": false')), (good, good, ""))
+        for bad in ("Ja", "Freigabe da", "4711 123456 XY AB", "Konzept_neu_v2 liegt beim Landkreis Beispiel", "Angebot.docx an den Landkreis Beispiel geschickt"):
+            self.assertEqual(ask(bad), "", bad)
+
+    def test_titles_from_older_rules_are_read_once_more(self):
+        text = "Der Vorstand entscheidet sich nächste Woche."
+        key, row = landmarks.key_of(text), {"kind": "fork", "title": "A statt B", "weight": 3, "checked": "2026-12-11T08:00", "mark": ""}
+        old = landmarks.RECHECK_BEFORE
+        try:
+            landmarks.RECHECK_BEFORE = "2026-12-12T00:00"
+            marks, todo = self.collect("Wurde das Konzept fertiggestellt?\n\n" + text, {key: row})[:2]
+            self.assertEqual(([m[3] for m in marks], [r["again"] for r in todo], todo[-1]["key"]), (["A statt B"], [0, 1], key))      # stays on display, new lines come first
+            self.assertEqual(self.collect(text, {key: dict(row, checked="2026-12-12T08:00")})[1], [])
+            self.assertEqual(self.collect(text, {key: dict(row, kind="")})[1], [])
+        finally:
+            landmarks.RECHECK_BEFORE = old
+
+    def test_a_cryptic_file_shows_its_heading(self):
+        import bilanz
+        import docx
+        import document_peek
+        for name, want in (("4711_123456_XYZ_AB_CD", True), ("Scan0012", True), ("IMG_20260304", True), ("AGB 2026", False), ("Vita", False), ("Konzept Beteiligung 2026-11-02", False), ("2026-11-02_Angebot_Musterstadt_v3", False)):
+            self.assertEqual(document_peek.cryptic(name), want, name)
+        d = docx.Document()
+        d.add_heading("Rahmenvertrag Beratung", 0)
+        d.add_paragraph("Der Landkreis Beispiel und Alex Beispiel vereinbaren eine Beratung über zwei Jahre mit festen Tagen.")
+        (self.v / "Projekte" / "Ablage").mkdir(parents=True, exist_ok=True)
+        f = self.v / "Projekte" / "Ablage" / "4711_123456_XYZ_AB_CD.docx"
+        d.save(str(f))
+        broken = f.with_name("9999_888777_AB.pdf")
+        broken.write_bytes(b"no pdf")
+        before = f.read_bytes()
+        r = document_peek.peek(f)
+        self.assertEqual((r["title"], r["lead"].startswith("Der Landkreis Beispiel und")), ("Rahmenvertrag Beratung", True))
+        self.assertEqual(document_peek.peek(broken), {"title": "", "lead": "", "pages": 0})
+        L = bilanz.shown_names(self.v, [{"t": x.stem, "r": x.relative_to(self.v).as_posix()} for x in (f, broken)] + [{"t": "Konzept Beteiligung 2026-11-02 v2", "r": "Projekte/K.docx"}])
+        self.assertEqual([x["n"] for x in L], ["Rahmenvertrag Beratung", "", "Konzept Beteiligung"])
+        self.assertEqual((f.read_bytes(), f.exists()), (before, True))
+        self.assertEqual(server.landmark_document(self.v, {"rel": f.relative_to(self.v).as_posix()})["title"], "Rahmenvertrag Beratung")
+        for rel in ("", "../x.pdf", "Projekte/fehlt.pdf", "Projekte"):
+            self.assertRaises(c.Conflict, server.landmark_document, self.v, {"rel": rel})
 
     def test_titles_make_sense_on_their_own(self):
         """Since 2.1.15: no file names, no fragments, no text that needs its neighbours."""
