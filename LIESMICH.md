@@ -38,6 +38,7 @@ Auf der Seite „Dateien“ bestimmst du mit einem Stern selbst, welche Ordner u
 - **Favoriten-Ordner:** Aus „Wichtige Ordner“ wird „Favoriten-Ordner“. Rechte Maustaste auf einen beliebigen Ordner im ganzen Vault, dann „Zu Favoriten“. Inbox, Projekte, Ressourcen und Controlling tragen am Anfang schon einen Stern, du kannst ihn wegnehmen.
 - **Favoriten-Dateien:** Oben in der Mitte stehen deine Dateien mit Stern. Sind es viele, scrollst du in der Liste.
 - **Stern am Namen:** Ordner und Dateien mit Stern erkennst du auch im ganzen Vault und im Projekt unter „Dokumente“.
+- **Behoben:** Beim Kunden stehen jetzt auch Termine am Wochenende und in den nächsten drei Monaten. Ein Kunde ohne Gespräch zeigt „noch kein Gespräch erfasst“.
 
 ## Neu in 2.35.0
 
