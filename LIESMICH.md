@@ -31,6 +31,17 @@ Eng begrenzt und mit Sicherungskopie: Aufgaben abhaken, verschieben oder ins Arc
 
 work/place ist kostenlos und wird ohne Gewähr bereitgestellt. Es gibt keinen Support. Die Nutzung geschieht auf eigene Verantwortung. Soweit gesetzlich zulässig, haftet der Herausgeber nicht für Schäden oder Datenverluste. Bitte sichere deine Daten selbst. Mehr unter „Rechtliche Hinweise“. Lizenz: EUPL-1.2 (Datei LICENSE). Die ausführliche Version steht in der README und im Handbuch.
 
+## Neu in 2.35.0
+
+Die Seite „Dateien“ zeigt zuerst deine wichtigen Ordner und ist schneller bereit, und Regeldateien wie CLAUDE.md sind vor versehentlichen Änderungen geschützt.
+
+- **Wichtige Ordner:** Links stehen zuerst nur Inbox, Projekte, Ressourcen und Controlling, die Projekte sind aufgeklappt. „Ganzer Vault“ darüber zeigt alles.
+- **Schneller bereit:** work/place liest die Liste der Dateien schon beim Start im Hintergrund, nicht erst, wenn du die Seite öffnest.
+- **Geschützte Dateien:** Regeln für die KI und Dateien, mit denen work/place selbst arbeitet, öffnen nur zum Lesen. Ändern geht erst nach einer Warnung und deiner Zustimmung.
+- **Vom Hinweis zur Aufgabe:** Machst du auf „Heute“ aus dem Hinweis des Tages eine Aufgabe, führt „Aufgabe öffnen“ direkt dorthin.
+- **Handy, ein Knopf für alles:** Unter „Einsprechen“ sprichst du Notizen, Aufgaben, Zusagen, Termine und Aufträge für Dokumente in einem Zug. Termine schlägt die KI am PC vor. Für die neue Beschriftung lädst du das Webspace-Paket einmal neu hoch (Einstellungen › Handy).
+- **Handy, richtiger Tag:** Kommt ein Diktat erst am nächsten Tag am PC an, rechnet die KI „morgen“ vom Tag der Aufnahme aus.
+
 ## Neu in 2.34.0
 
 Bei den „Meilensteinen“ in der Zeitreise ist weniger los, damit du das Wichtige schneller siehst.

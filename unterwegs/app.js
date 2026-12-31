@@ -432,7 +432,7 @@ function stopp(abbruch) { if (!S.aufnahme) return; S.aufnahme.abbruch = !!abbruc
 /* ---------------------------------------------------------- Hauptansicht */
 const SPERRE_MIN = 5;             // nach 5 Minuten im Hintergrund wieder Gesichtserkennung
 const ZWECK = {
-  diktat: {wort: "Einsprechen", unter: "Diktat, Aufgabe oder Auftrag", ablage: "Landet in deiner Daily Note von heute. Die KI ordnet Aufgaben, Zusagen und Aufträge zu."},
+  diktat: {wort: "Einsprechen", unter: "Alles, was dir einfällt", ablage: "Notiz, Aufgabe, Zusage, Termin oder Dokument: Die KI erkennt es selbst. Dein Text steht wörtlich in der Daily Note von heute."},
   notiz: {wort: "Notiz einsprechen", unter: "", ablage: "Landet in der Daily Note von heute. Die KI ordnet sie als Gespräch ein und überträgt sie ins Projekt."},
   auftrag: {wort: "Auftrag einsprechen", unter: "z. B. Präsentation für Kunde X zum Thema Y", ablage: "Die KI baut das Dokument am PC. Du siehst unter „Vom PC“, wenn es fertig ist."},
   merken: {wort: "Merk dir", unter: "Regel, Vorliebe oder Schreibweise", ablage: "work/place merkt es sich für alle künftigen Aufträge."},

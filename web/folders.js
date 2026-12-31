@@ -9,6 +9,8 @@
       drop   (rel, dir) => …, eine Datei wurde auf einen Ordner gezogen
       any    true: Ordner, in die nichts von Hand kommt, sehen aus wie alle anderen (zum Ansehen)
       more   dir => HTML am Ende der Zeile
+      main   true: ganz oben nur die wichtigen Ordner, die der Server nennt. Projekte sind aufgeklappt
+      wide   () => …, ein Weg führt aus den wichtigen Ordnern heraus: Die Stelle zeigt danach alle (main ist dann aus)
       root   Ordner, mit dem der Baum beginnt, sonst der ganze Vault
       tag    dir => HTML hinter dem Namen
       count  dir => Zahl der neuen Dateien darin, tip() für den Zeitraum
@@ -17,7 +19,7 @@
 "use strict";
 const FOL = {}, folUp = r => r.split("/").slice(0, -1).join("/");
 const folWay = r => r.split("/").map((_, i, L) => L.slice(0, i + 1).join("/"));
-function folMount(id, o){ const F = FOL[id] = Object.assign(FOL[id] || {open: {}, at: {}, top: 0}, {pick: null, files: false, max: 0, row: null, drop: null, cur: "", sel: "", any: false, count: null, root: "", tag: null, more: null}, o), el = document.getElementById(id); if(!el) return;
+function folMount(id, o){ const F = FOL[id] = Object.assign(FOL[id] || {open: {}, at: {}, top: 0}, {pick: null, files: false, max: 0, row: null, drop: null, cur: "", sel: "", any: false, count: null, root: "", tag: null, more: null, main: false, wide: null}, o), el = document.getElementById(id); if(!el) return;
  const goal = F.sel || folUp(F.cur); if(goal && F.goal !== goal){ F.goal = goal; F.show = true; (F.sel ? [...folWay(goal).slice(0, -1)] : folWay(goal)).forEach(d => { F.open[d] = true }) }
  el.onscroll = () => { F.top = el.scrollTop }; el.onkeydown = e => { const a = e.target.closest(".folr"); if(a && e.target === a && (e.key === "Enter" || e.key === " ")){ e.preventDefault(); a.click() } };
  if(F.drop){ const hit = e => e.target.closest && e.target.closest(".folr:not(.no)"), off = () => el.querySelectorAll(".over").forEach(x => x.classList.remove("over"));
@@ -25,7 +27,7 @@ function folMount(id, o){ const F = FOL[id] = Object.assign(FOL[id] || {open: {}
   el.ondragover = e => { if(!F.drag) return; off(); const a = hit(e); if(a){ e.preventDefault(); a.classList.add("over") } }; el.ondrop = e => { if(!F.drag) return; e.preventDefault(); const a = hit(e), r = F.drag; F.drag = ""; off(); if(a && a.dataset.dir !== folUp(r)) F.drop(r, a.dataset.dir) } }
  folPaint(id); folLoad(id, F.root) }
 /* Reads a folder and every open one inside it. fresh: read again what is already known */
-async function folLoad(id, dir, fresh){ const F = FOL[id]; if(!F.at[dir] || fresh){ try { F.at[dir] = await API("/api/v2/place/level", {dir, files: F.files}) } catch(e){ if(dir === F.root) F.err = e.message; delete F.open[dir]; return folPaint(id) } F.err = ""; folPaint(id) }
+async function folLoad(id, dir, fresh){ const F = FOL[id]; if(!F.at[dir] || fresh){ try { const main = F.main && dir === F.root, r = await API("/api/v2/place/level", {dir, files: F.files, ...(main ? {main} : {})}); if(main !== (F.main && dir === F.root)) return; F.at[dir] = r; r.dirs.forEach(d => { if(d.open && !(d.rel in F.open)) F.open[d.rel] = true }) } catch(e){ if(dir === F.root) F.err = e.message; delete F.open[dir]; return folPaint(id) } F.err = ""; folPaint(id) }
  await Promise.all(F.at[dir].dirs.filter(d => F.open[d.rel]).map(d => folLoad(id, d.rel, fresh))) }
 const folFresh = id => FOL[id] && document.getElementById(id) ? folLoad(id, FOL[id].root, true) : null;
 const folNew = (n, F) => n ? `<em class="nw" title="${esc(F.tip())}">${n} neu</em>` : "";
@@ -39,7 +41,7 @@ function folPaint(id){ const F = FOL[id], el = document.getElementById(id); if(!
  if(k !== undefined){ const a = [...el.querySelectorAll(".folr")].find(x => x.dataset.dir === k); if(a) a.focus({preventScroll: true}) }
  if(r !== undefined){ const a = [...el.querySelectorAll(".folf [data-rel]")].find(x => x.dataset.rel === r); if(a) a.focus({preventScroll: true}) }
  if(F.show){ const a = el.querySelector(".folr.on") || F.cur && [...el.querySelectorAll(".folf")].find(x => x.dataset.rel === F.cur); if(a){ F.show = false; el.scrollTop = Math.max(0, a.getBoundingClientRect().top - el.getBoundingClientRect().top + el.scrollTop - 60); F.top = el.scrollTop } } }
-async function folShow(id, dir){ const F = FOL[id]; if(!F) return; folWay(dir).forEach(d => { F.open[d] = true }); await folLoad(id, F.root); folPaint(id); const el = document.getElementById(id), a = el && [...el.querySelectorAll(".folr")].find(x => x.dataset.dir === dir); if(!a) return;
+async function folShow(id, dir){ const F = FOL[id]; if(!F) return; if(F.main){ await folLoad(id, F.root); if(F.main && !((F.at[F.root] || {}).dirs || []).some(d => (dir + "/").startsWith(d.rel + "/"))) F.wide() } folWay(dir).forEach(d => { F.open[d] = true }); await folLoad(id, F.root); folPaint(id); const el = document.getElementById(id), a = el && [...el.querySelectorAll(".folr")].find(x => x.dataset.dir === dir); if(!a) return;
  el.scrollTop = Math.max(0, a.getBoundingClientRect().top - el.getBoundingClientRect().top + el.scrollTop - 40); F.top = el.scrollTop; a.classList.add("look"); setTimeout(() => a.classList.remove("look"), 2000) }
 const FOLACT = {
  folTog: a => { const i = a.indexOf("|"), id = a.slice(0, i), d = a.slice(i + 1), F = FOL[id]; F.open[d] = !F.open[d]; folPaint(id); if(F.open[d]) return folLoad(id, d) },
