@@ -3,6 +3,7 @@
    MODE=alt node contacts-4.js <adresse> <arbeitsordner> <ergebnisordner> */
 const kit = require("./kit.js"), fs = require("fs"), path = require("path"), MODE = process.env.MODE;
 (async () => { const T = await kit("contacts-4-" + MODE), {page, ok, click, fill, until, wait} = T, A = (a, g) => `[data-act="${a}"]` + (g === undefined ? "" : `[data-arg="${g}"]`), D = s => "#dlg " + s, K = "#v-kunden ", V = "#v-einstellungen ";
+ const go = T.go; T.go = async (...a) => { const r = await go(...a); if(a[0] === "kunden") await page.evaluate(() => document.querySelectorAll('#v-kunden [data-act="fold"][aria-expanded="false"]').forEach(b => b.click())); return r };      // gekürzte Listen aufklappen
 const toast = () => page.innerText("#toast"), open = () => page.evaluate(() => document.querySelector("#ovl").classList.contains("on")), txt = s => page.locator(s).locator("visible=true").first().innerText({timeout: 2500}).catch(() => ""), I = () => T.file("00 Cockpit/Institutionen.md"), row = n => I().split("\n").find(l => l.startsWith("| " + n)) || "", near = n => page.locator(K + ".kuq", {hasText: n}).first();
 T.expect(/^409|^400|^404/);
 if(MODE === "alt") await T.part("Alter Vault: Funktion eintragen, Vorschlag zuordnen, lösen", async () => {

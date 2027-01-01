@@ -1,7 +1,7 @@
 {
  "about": "Datenkatalog von work/place: jede Angabe mit Bedeutung und einzigem Ort. Geprüft von werkzeuge/catalog_check.py. Änderungen nur mit Freigabe des Inhabers.",
  "baseline": {"version": "2.6.0", "fields": 498},
- "approval": {"date": "2027-01-01", "what": "2.39.0: Foresight mit den Tabellen topic, source, study, finding, topic_study_off, topic_event und forecast, Einstellungen foresight, foresight_folders_off und foresight_next_search (wöchentliche Suche nach Studien). Umzug der Quellen: Die Listen in Quellen.md und Veranstaltungen.md sind nur noch Ausgabe. Zusammenfassung der News (news-summary.json) im Zwischenspeicher data. Einstellung avatar_style (Zeichenstil der Avatare)", "fingerprint": "796e49848e1681bb"},
+ "approval": {"date": "2027-01-01", "what": "2.39.0: Foresight mit den Tabellen topic, source, study, finding, topic_study_off, topic_event und forecast, Einstellungen foresight, foresight_folders_off und foresight_next_search (wöchentliche Suche nach Studien). Umzug der Quellen: Die Listen in Quellen.md und Veranstaltungen.md sind nur noch Ausgabe. Zusammenfassung der News (news-summary.json) im Zwischenspeicher data. Neues Aussehen: Einstellungen glass_background, glass_strength, glass_mode, icon_set und avatar_style, eigenes Bild background.jpg", "fingerprint": "796e49848e1681bb"},
  "tables": {
   "absence": {
    "name": "Abwesenheit",
