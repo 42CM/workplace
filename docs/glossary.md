@@ -124,6 +124,7 @@ The rule covers names only. Interface texts are still needed in German and Engli
 | `upgrade.py` | upgrade (UI: „Umstellung“) | moves a database of an older version once to the tables of today, after a complete copy |
 | `project_basics.py` | shared helpers for project data | new ids, comparison of names, state and percentage of a task |
 | `privacy.py`, `forget` | data deletion (UI: „Daten endgültig löschen“) | removes a person from the database for good, the name becomes „Gelöschte Person“ with a number |
+| `organisation_tag`, `tag_hints`, `refused` | tag of an organisation (UI: „Tags“), found tags („Vorschläge“), rejected or removed tag | given by the user only; what notes and projects contain is a suggestion |
 | `zugehoerig`, `former` | membership (UI: „Gehört zu“, „Früher“) | person at an organisation with position and period, `main` marks the current main employer |
 | `alias.kind` | name or keyword (UI: „weitere Namen“, „Termine erkennen an“) | another spelling of a name, or a word that recognises the meetings of a project |
 | `contract`, `contracts.py`, `web/contracts.js` | contract (UI: „Auftrag“, menu item „Controlling“) | agreement with a client: term, folder, deadlines; the name in the interface is `PAGE_NAMES` |

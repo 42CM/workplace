@@ -18,6 +18,7 @@ from pathlib import Path
 
 import cockpit as c
 import daten
+import kern
 import news_summary
 import project_status
 
@@ -967,18 +968,27 @@ def _last_contact(k, today):
     return max((x for x in ds if x and x <= today), default="")
 
 
-def _client_tags(projects, sections, hide):
-    """Schlagwörter eines Kunden: die seiner Projekte und die aus den Abschnitten zu diesem Kunden. Schlagwörter im Kopf einer Daily Note
+def _found_tags(projects, sections, hide):
+    """Gefundene Schlagwörter zu einem Kunden: die seiner Projekte und die aus den Abschnitten zu diesem Kunden. Schlagwörter im Kopf einer Daily Note
     gelten für den ganzen Tag, also auch für andere Kunden, und zählen hier deshalb nicht."""
     n = {}
-    for p in projects:
-        for t in p["tags"]:
+    for tags in projects:
+        for t in tags:
             n[t] = n.get(t, 0) + 2
     for text in sections:
         for t in c.text_tags(text):
             if t.lower() not in hide and t.lower() != "daily":
                 n[t] = n.get(t, 0) + 1
-    return sorted(n, key=lambda t: -n[t])[:12]
+    return sorted(n, key=lambda t: -n[t])
+
+
+def organisation_tags(ix, view, hide):
+    """tags: was der Nutzer der Organisation gegeben hat. tag_hints: in Projekten und Notizen gefunden, noch nicht entschieden."""
+    have = ix.tags.get(str(ix.items[view["rel"]]["fm"].get("id") or "")) or {"set": [], "refused": []}
+    clean = lambda L: [t for t in (kern.tag(x) for x in L) if t and t != "projekt"]
+    projects = [clean(c.as_list(ix.items[r]["fm"].get("tags"))) for r in ix.items[view["rel"]]["projekte"]]
+    found = clean(_found_tags(projects, ["%s\n%s" % (s["h"], "\n".join(s["text"])) for s in view["abschnitte"]], hide))
+    return {"tags": have["set"], "tag_hints": [t for t in dict.fromkeys(found) if t not in have["set"] + have["refused"]][:12]}
 
 
 def kunden_details(kunden, d, cfg):
@@ -1088,7 +1098,6 @@ def kunden_details(kunden, d, cfg):
                       [{"name": q["name"], "funktion": q["funktion"], "inst": q["org"], "inst_name": q["org"], "roles": [], "src": "projekt", "status": q["status"],
                         "project": ", ".join(q["via"]), "projects": q["via"], "other": True, "n": 0, "last": q["letzter"], "rel": q["rel"]} for q in ov["extern"]]
                 k["codes"] = []
-                found = ["%s\n%s" % (sc["h"], "\n".join(sc["text"])) for sc in ov["abschnitte"]]
                 by = {}
                 for sc in ov["abschnitte"]:
                     n = by.setdefault(sc["daily"], {"date": sc["datum"], "path": sc["daily"], "title": sc["datum"], "secs": [], "kontakte": []})
@@ -1101,7 +1110,7 @@ def kunden_details(kunden, d, cfg):
                 notes = list(by.values())
                 k["notes"] = notes
         k["people"] = out
-        k["tags"] = _client_tags(P, found, hide)
+        k.update(organisation_tags(c.LAST["ix"], ov, hide) if ov is not None else {"tags": _found_tags([p["tags"] for p in P], found, hide)[:12]})
         # „Vereinbart“ ohne Doppelungen mit Aufgaben und Zusagen
         todo_t = [_toks(t["text"]) for t in d.get("todos") or [] if t.get("project") in pnames]
         seen, ver = list(todo_t), []

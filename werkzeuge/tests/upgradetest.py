@@ -414,13 +414,13 @@ def files():
         assert take_over.run(k.db, find, src) is None and q("SELECT count(*) FROM aufgabe") == before
 
 
-def no_foresight(db):
-    for t in reversed(upgrade.FORESIGHT):
+def without_added(db, tables=upgrade.ADDED):
+    for t in reversed(tables):
         db.execute("DROP TABLE " + t)
 
 
 def marks():
-    """From 2.7.0 on only two columns (2.28.0) and the tables of Foresight (2.39.0) are added. Records, log and the report of the big move stay, so earlier changes can still be taken back."""
+    """From 2.7.0 on only two columns (2.28.0) and the tables of Foresight (2.39.0) and the tags (2.40.0) are added. Records, log and the report of the big move stay, so earlier changes can still be taken back."""
     with folder(sample) as d:
         p = d / "System" / "kern.db"
         with K.Kern(d) as k:
@@ -430,12 +430,12 @@ def marks():
         db = sqlite3.connect(str(p), isolation_level=None)
         db.execute("ALTER TABLE document DROP COLUMN favorite")
         db.execute("ALTER TABLE document DROP COLUMN color")
-        no_foresight(db)
+        without_added(db)
         db.execute("PRAGMA user_version = 270")
         db.close()
         before = content(p)
         with K.Kern(d) as k:
-            assert content(d / "System" / "kern vor 2.39.0.db") == before, "die Kopie ist der Stand vorher"
+            assert content(d / "System" / "kern vor 2.40.0.db") == before, "die Kopie ist der Stand vorher"
             assert upgrade.note(k.db) == note and k.marks() == {}
             assert [tuple(r) for r in k.db.execute("SELECT path, favorite, color FROM document WHERE path LIKE '%Plan.docx'")] == [("Projekte/Beispiel/Plan.docx", 0, "")]
             k.undo(last)
@@ -444,18 +444,18 @@ def marks():
             schema.build(new)
             assert shape(k.db) == shape(new)
         K.Kern(d).close()
-        assert len(list((d / "System").glob("kern vor 2.39.0*"))) == 1
+        assert len(list((d / "System").glob("kern vor 2.40.0*"))) == 1
 
 
 def foresight():
-    """2.39.0 adds seven empty tables to a database of 2.28.0. Every other record stays, and an error in between changes nothing."""
+    """2.39.0 and 2.40.0 add empty tables to a database of 2.28.0. Every other record stays, and an error in between changes nothing."""
     with folder(sample) as d:
         p = d / "System" / "kern.db"
         with K.Kern(d) as k:
             k.document("Projekte/Beispiel/Plan.docx")
             k.db.execute("UPDATE document SET favorite = 1, color = 'teal'")
         db = sqlite3.connect(str(p), isolation_level=None)
-        no_foresight(db)
+        without_added(db)
         db.execute("PRAGMA user_version = 280")
         db.close()
         before, lock = content(p), schema.lock
@@ -475,13 +475,32 @@ def foresight():
             new = sqlite3.connect(":memory:", isolation_level=None)
             schema.build(new)
             assert shape(k.db) == shape(new)
-            assert not any(k.db.execute("SELECT count(*) FROM " + t).fetchone()[0] for t in upgrade.FORESIGHT)
-        assert content(d / "System" / "kern vor 2.39.0.db") == before, "die Kopie ist der Stand vorher"
+            assert not any(k.db.execute("SELECT count(*) FROM " + t).fetchone()[0] for t in upgrade.ADDED)
+        assert content(d / "System" / "kern vor 2.40.0.db") == before, "die Kopie ist der Stand vorher"
         gone = set(before) - set(content(p))
         assert gone <= {280}, gone
 
 
-CASES = (values, two_states, same_shape, way_back, old_words, tasks, files, marks, foresight)
+def tags():
+    """2.40.0 adds one empty table to a database of 2.39.0. The topics in it stay."""
+    with folder(sample) as d:
+        p = d / "System" / "kern.db"
+        with K.Kern(d) as k:
+            k.db.execute("INSERT INTO topic (id, name) VALUES ('top-1', 'Hafenlogistik')")
+        db = sqlite3.connect(str(p), isolation_level=None)
+        without_added(db, ("organisation_tag",))
+        db.execute("PRAGMA user_version = 290")
+        db.close()
+        before = content(p)
+        with K.Kern(d) as k:
+            new = sqlite3.connect(":memory:", isolation_level=None)
+            schema.build(new)
+            assert shape(k.db) == shape(new)
+            assert [r[0] for r in k.db.execute("SELECT name FROM topic")] == ["Hafenlogistik"] and not k.db.execute("SELECT count(*) FROM organisation_tag").fetchone()[0]
+        assert content(d / "System" / "kern vor 2.40.0.db") == before, "die Kopie ist der Stand vorher"
+
+
+CASES = (values, two_states, same_shape, way_back, old_words, tasks, files, marks, foresight, tags)
 
 
 if __name__ == "__main__":

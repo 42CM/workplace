@@ -7852,6 +7852,23 @@ def nicht_ueberholt(jetzt, vorher, data):
             raise c.Conflict("„%s“ wurde inzwischen an anderer Stelle geändert (jetzt: %s). Bitte schließen und neu öffnen." % (K.LABELS.get(f, f), glatt(jetzt.get(f))[:80] or "leer"))
 
 
+def organisation_tags_act(cfg, req):
+    """Give an organisation tags (add) and take some away or refuse suggestions (drop)."""
+    vault = Path(cfg["vault_path"])
+    if not workplace.kern_on(vault):
+        raise c.Conflict("Keine Datenbank in diesem Arbeitsbereich")
+    words = lambda f: [str(x) for x in req[f]][:40] if isinstance(req.get(f), list) else []
+
+    def act(k):
+        _, hit = k.find(str(req.get("name") or ""), "organisation")
+        if not hit:
+            raise c.Conflict("Organisation nicht gefunden")
+        return {"ok": True, "undo": k.change_tags(hit["id"], words("add"), words("drop")), "tags": k.tags(hit["id"])}
+    r = workplace.kern_write(vault, cfg, act)
+    ui_refresh_soon()
+    return r
+
+
 def kern_do(cfg, req):
     vault = Path(cfg["vault_path"])
     if not workplace.kern_on(vault):
@@ -11330,13 +11347,16 @@ class Handler(c.Handler):
                 hit = ix and (ix.find(str(req.get("name") or ""), "organisation") or ix.find(workplace.hiess(str(req.get("name") or ""), "organisation") or "-", "organisation"))
                 if not hit:
                     raise c.Conflict("„%s“ steht nicht als Organisation in deinen Kontakten." % str(req.get("name") or ""))
-                return ok(ix.org_view(hit["rel"]))
+                v = ix.org_view(hit["rel"])
+                return ok(dict(v, **neu.organisation_tags(ix, v, c.LAST.get("hide_tags", set()))))
+            if path == "/api/v3/org/tags":
+                return ok(organisation_tags_act(load_cfg(), req))
             if path == "/api/v3/org-logo":
                 return ok(org_logo_act(load_cfg(), req))
             if path == "/api/v3/org/save":
                 if not c.WORKPLACE:
                     raise c.Conflict("Organisationen gibt es nur im work/place-Ordner")
-                f = {k: req[k] for k in ("art", "kurz", "region", "ort", "adresse", "website", "telefon", "email", "notiz", "notiz_alt", "alias", "kundenstatus", "wiedervorlage", "neuer_name", "vorher") if k in req}
+                f = {k: req[k] for k in ("art", "kurz", "region", "ort", "adresse", "website", "telefon", "email", "notiz", "notiz_alt", "alias", "kundenstatus", "wiedervorlage", "tags", "neuer_name", "vorher") if k in req}
                 r = workplace.wp_org_save(vault, cfg, str(req.get("name") or ""), f, bool(req.get("create")))
                 if req.get("create"):
                     stamm_bald(cfg, str(req.get("name") or ""))
