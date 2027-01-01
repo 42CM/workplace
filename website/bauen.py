@@ -18,6 +18,7 @@ import json
 import re
 import recht
 import installation
+import second_brain
 import seiten
 import start
 import shutil
@@ -145,6 +146,7 @@ def mark(cls="mk"):
 PAGES = {  # Schlüssel: (Pfad de, Pfad en)
     "home": ("index.html", "en/index.html"),
     "features": ("funktionen.html", "en/features.html"),
+    "brain": ("second-brain.html", "en/second-brain.html"),
     "download": ("download.html", "en/download.html"),
     "manual": ("handbuch/index.html", "en/manual/index.html"),
     "imprint": ("impressum.html", "en/imprint.html"),
@@ -199,7 +201,7 @@ HB_IMG = {"unterwegs": "handy", "dokfenster": "dokfenster", "praesentation": "pr
 # Ausnahme zur Neutral-Regel (Entscheidung des Inhabers 20.12.2026): work/place läuft nur mit Claude.
 # Bei Voraussetzung und Einrichtung wird das klar gesagt. KEEP schützt diese Stellen vor neutral().
 KEEP = "§CLAUDE§"
-KEEP_OBS = "§OBSIDIAN§"   # nur auf der Seite Daten und Sicherheit (seiten.py)
+KEEP_OBS = "§OBSIDIAN§"   # nur auf den Seiten „Daten und Sicherheit“ (seiten.py) und „Second Brain“ (second_brain.py)
 KEEP_CHAPTERS = {"ki", "st-claude"}
 
 
@@ -258,13 +260,13 @@ def hb_path(lang, cid):
 # ---------------------------------------------------------------- Texte
 TXT = {
  "de": {
-  "nav": [("features", "Funktionen"), ("manual", "Handbuch"), ("install", "Installation")],
+  "nav": [("features", "Funktionen"), ("brain", "Second Brain"), ("manual", "Handbuch"), ("install", "Installation")],
   "nav_proj": "Projekt", "nav_proj_items": [("contribute", "Mitmachen"), (REPO_URL + "/issues", "Fehler melden"), (REPO_URL, "Quellcode")],
   "nav_sub": "Untermenü %s", "nav_all": "Alle Kapitel im Überblick", "nav_film": "Film ansehen", "new_win": "öffnet in neuem Fenster", "m_all": "Alle Kapitel",
   "dl_btn": "Download", "lang_sel": "Sprache", "menu": "Menü", "skip": "Zum Inhalt springen",
   "draft": "Entwurf, noch nicht veröffentlicht",
   "foot_tag": "Die Desktop-App, die deinen Arbeitstag managt. Open Source.",
-  "foot_cols": [("Produkt", [("features", "Funktionen"), ("download", "Download"), ("changes", "Neuigkeiten"), ("home#filme", "Filme")]),
+  "foot_cols": [("Produkt", [("features", "Funktionen"), ("brain", "Second Brain"), ("download", "Download"), ("changes", "Neuigkeiten"), ("home#filme", "Filme")]),
                 ("Hilfe", [("manual", "Handbuch"), ("install", "Installation"), ("download#voraussetzungen", "Voraussetzungen"), ("data", "Daten und Sicherheit"), ("home#fragen", "Häufige Fragen")]),
                 ("Projekt", [("contribute", "Mitmachen"), (REPO_URL, "Quellcode auf GitHub"), (REPO_URL + "/issues", "Fehler melden"), ("imprint", "Impressum"), ("privacy", "Datenschutz")])],
   "foot_note": "Alle Bildschirmfotos zeigen work/place mit erfundenen Beispieldaten.",
@@ -406,13 +408,13 @@ TXT = {
                    "<h2>Links zu GitHub</h2><p>Download und Quellcode liegen bei GitHub. Beim Aufruf gelten die Datenschutzbestimmungen von GitHub.</p>"),
  },
  "en": {
-  "nav": [("features", "Features"), ("manual", "Manual"), ("install", "Installation")],
+  "nav": [("features", "Features"), ("brain", "Second brain"), ("manual", "Manual"), ("install", "Installation")],
   "nav_proj": "Project", "nav_proj_items": [("contribute", "Contribute"), (REPO_URL + "/issues", "Report a bug"), (REPO_URL, "Source code")],
   "nav_sub": "%s submenu", "nav_all": "All chapters at a glance", "nav_film": "Watch the film", "new_win": "opens in a new window", "m_all": "All chapters",
   "dl_btn": "Download", "lang_sel": "Language", "menu": "Menu", "skip": "Skip to content",
   "draft": "Draft, not yet published",
   "foot_tag": "The desktop app that manages your working day. Open source.",
-  "foot_cols": [("Product", [("features", "Features"), ("download", "Download"), ("changes", "What's new"), ("home#filme", "Films")]),
+  "foot_cols": [("Product", [("features", "Features"), ("brain", "Second brain"), ("download", "Download"), ("changes", "What's new"), ("home#filme", "Films")]),
                 ("Help", [("manual", "Manual"), ("install", "Installation"), ("download#voraussetzungen", "Requirements"), ("data", "Data and security"), ("home#fragen", "FAQ")]),
                 ("Project", [("contribute", "Contribute"), (REPO_URL, "Source code on GitHub"), (REPO_URL + "/issues", "Report a bug"), ("imprint", "Imprint"), ("privacy", "Privacy")])],
   "foot_note": "All screenshots show a work/place with made-up sample data.",
@@ -1497,6 +1499,32 @@ def page_info(lang, key):
     return path, layout(lang, path, other, I["title"], body, cur=key, desc=I["lead"][:160])
 
 
+def page_brain(lang):
+    """Seite „Second Brain“: oben das Modell auf einen Blick, darunter dieselben drei Ebenen ausführlich. work/place ist der Rahmen um die beiden anderen."""
+    B = second_brain.T[lang]
+    path, other = PAGES["brain"][0 if lang == "de" else 1], PAGES["brain"][1 if lang == "de" else 0]
+    verweis = lambda t: re.sub(r"(\[\[.*?\]\])", r"<i>\1</i>", t)
+    file = lambda d: f'<div class="sbx"><div class="cap">{d["cap"]}</div>' + "".join("<p>" + (f"<b>{verweis(a)}</b>" if a else "") + verweis(b) + "</p>" for a, b in d["ex"]) + "</div>"
+    text = lambda d, extra="": f'<h2>{d["h"]}</h2><p class="lead">{d["p"]}</p>' + extra
+    tech = lambda d, extra="": '<div class="tech">' + "".join(f"<p>{x}</p>" for x in d["tech"]) + extra + "</div>"
+    more = f'<p><a href="{link(lang, path, "data")}">{B["notes"]["more"]}</a></p>'
+    box = lambda k, t: f'<div class="{k}"><b>{t[0]}</b><span>{t[1]}</span></div>'
+    body = f"""<div class="wrap sb">
+<div class="sbtop"><div><div class="eyebrow">{B['title']}</div><h1>{B['h']}</h1><p class="lead">{B['lead']}</p></div>
+<div class="model" role="img" aria-label="{E(B['m_label'])}"><div class="mt"><b>work/place</b><span>{B['m_top']}</span></div>{box('ma', B['m_ai'])}<div class="mx"><span>↑ {B['m_up']}</span><span>{B['m_down']} ↓</span></div>{box('mn', B['m_notes'])}</div></div>
+<div class="sbf">
+<section class="lv">{'<div>' + text(B['top']) + '</div>' + img(lang, path, 'heute', B['top']['alt'], zoom=False) + tech(B['top'])}</section>
+<p class="ln">{B['l1']}</p>
+<section class="lv la"><div>{text(B['ai'])}</div>{file(B['ai'])}{tech(B['ai'])}</section>
+<p class="ln">{B['l2']}</p>
+<section class="lv lf"><div>{text(B['notes'])}</div>{file(B['notes'])}{tech(B['notes'], more)}</section>
+<section class="lv le"><h2>{B['end_h']}</h2><p class="lead">{B['end']}</p></section>
+</div>
+<section class="sbv"><div><h2>{B['v_h']}</h2><p>{B['v']}</p></div><div><a class="btn p" href="{second_brain.VIDEO}" rel="noopener">{B['v_b']}</a><a class="btn s" href="{second_brain.CHANNEL}" rel="noopener">{B['v_c']}</a><p class="small mute">{B['v_n']}</p></div></section>
+</div>"""
+    return path, layout(lang, path, other, B["title"], body, cur="brain", desc=B["lead"][:160])
+
+
 def dl_icon():
     return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>'
 
@@ -1580,7 +1608,7 @@ def main():
     css.write_text(css.read_text(encoding="utf-8") + "\n" + pk3_css() + "\n", encoding="utf-8")
     pages = []
     for lang in ("de", "en"):
-        pages += [page_home(lang), page_features(lang), page_download(lang), page_legal(lang, "imprint"), page_legal(lang, "privacy"), page_changes(lang), page_install(lang), page_info(lang, "data"), page_info(lang, "contribute")]
+        pages += [page_home(lang), page_features(lang), page_download(lang), page_legal(lang, "imprint"), page_legal(lang, "privacy"), page_changes(lang), page_install(lang), page_info(lang, "data"), page_info(lang, "contribute"), page_brain(lang)]
         pages += page_manual(lang)
     for p, h in pages:
         f = OUT / p

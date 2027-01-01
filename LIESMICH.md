@@ -40,6 +40,13 @@ Tippen statt sprechen: In der Handy-App steht neben jedem Mikrofon jetzt ein Sti
 - **Angefangenes bleibt:** Gehst du vor dem Senden zurück, wartet dein Text bei genau diesem Projekt oder Kunden. Ein Punkt am Stift erinnert daran. Schließt du die App ganz, ist er weg.
 - **Einmal hochladen:** Damit das auf dem Handy ankommt, erstelle unter Einstellungen › Handy das Webspace-Paket neu und lade es hoch. Die Kopplung bleibt.
 
+## Neu in 2.38.0
+
+Website und Handbuch zeigen jetzt, wie aus deinen Notizen ein Second Brain wird, das mitdenkt.
+
+- **Neue Seite „Second Brain“:** Die Website erklärt in drei Ebenen, was work/place, die KI und deine Notizen jeweils für dich tun und wo deine Daten liegen.
+- **Im Handbuch:** Unter „So arbeitet work/place“ steht an erster Stelle, was dir ein Second Brain abnimmt.
+
 ## Neu in 2.37.0
 
 In der Zeitreise verstehst du jetzt jedes Schild, und bei den Meilensteinen kannst du jeden Titel in Ruhe lesen.
