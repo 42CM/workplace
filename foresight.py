@@ -23,9 +23,10 @@ import bilanz
 import cockpit as c
 
 MOST_PERIODS = 20                               # longest curve in years. A note with an older date counts from its first point on
-MENTIONS = 3                                    # so often a word has to stand in a project before the project counts
+MENTIONS = 3                                    # so often a word has to stand in a project before the project counts. A tag of a note counts as often
 STRONGEST = 3                                   # or the topic is one of the strongest in the text
 DEPTH = ((20, 100), (10, 80), (4, 60), (2, 40), (1, 20))      # projects so far: points
+NEAR = .6                                       # so large a share of common projects makes two topics look like one
 FLOOR = 3                                       # the strongest topic counts as at least so many projects
 MEASURES = ("depth", "practice", "sharing", "demand")
 WEIGHTS = {"depth": 40, "practice": 40, "sharing": 20, "demand": 0}
@@ -84,10 +85,12 @@ def read_work(vault, demand=(), off=()):
         if str(fm.get("kennzeichen") or "").strip().casefold() == "privat":
             closed.add(key)
             continue
-        u = units.setdefault(key, {"id": key, "title": key.split("/")[-1], "texts": [], "dates": set(), "changed": 0, "talks": set(), "demand": set()})
+        u = units.setdefault(key, {"id": key, "title": key.split("/")[-1], "texts": [], "dates": set(), "changed": 0, "talks": set(), "demand": set(), "tags": set()})
         date = bilanz.fest(fm, p.stem)
-        u["texts"].append(p.stem + "\n" + body)
+        tags = [str(t).lstrip("#").strip() for t in c.as_list(fm.get("tags"))]
+        u["texts"].append("\n".join([p.stem, *tags * MENTIONS, body]))
         u["changed"] = max(u["changed"], mt)
+        u["tags"] |= set(tags) | set(c.text_tags(body))
         if date:
             u["dates"].add(date)
         if TALK.search(p.stem):
@@ -136,6 +139,8 @@ def count(units, days, topics, today):
     n = min(MOST_PERIODS, int((today - dt.date.fromisoformat(since)).days // 365.25) + 1)
     out = {t["id"]: dict({k: [0] * n for k in ("active", "projects", "sharing", "demand")}, all=0, days=sum(1 for d in days if _hits(rx[t["id"]], d)), subs={}) for t in topics}
 
+    both_in = {t: set() for t in out}
+
     def from_then_on(row, dates):
         for w in range(min((w for w in (period(d, today, n) for d in dates) if w is not None), default=n), n):
             row[w] += 1
@@ -148,13 +153,24 @@ def count(units, days, topics, today):
                 out[t]["active"][w] += 1
             for name, dates in (("projects", past[i]), ("sharing", u["talks"]), ("demand", u["demand"])):
                 from_then_on(out[t][name], dates)
+            both_in[t] |= {i}
     begun = [bool(L) for L in past]
     for t in topics:
         for s in t.get("subs") or []:
             out[t["id"]]["subs"][s["id"]] = {"projects": sum(1 for x, on in zip(bodies, begun) if on and _hits(s["words"], x) >= MENTIONS),
                                              "days": sum(1 for d in days if _hits(s["words"], d))}
         out[t["id"]]["all"] = sum(1 for h, x, on in zip(heads, bodies, begun) if on and (_hits(t["words"], h) or _hits(t["words"], x) >= MENTIONS))
-    return {"topics": out, "all": sum(begun), "since": since}
+    return {"topics": out, "all": sum(begun), "since": since, "near": near(both_in)}
+
+
+def near(found):
+    """[(topic, the larger topic, projects in both, projects of the first)]: most projects of a topic also belong to another one. found: {topic: set of projects}"""
+    out = []
+    for a, A in found.items():
+        best = max(((len(A & B), len(B), b) for b, B in found.items() if b != a and (len(B), b) > (len(A), a)), default=(0, 0, ""))
+        if len(A) >= MENTIONS and best[0] >= NEAR * len(A):
+            out.append((a, best[2], best[0], len(A)))
+    return sorted(out, key=lambda x: (-x[2] / x[3], -x[2], x[0]))
 
 
 def measures(counted):

@@ -5,11 +5,17 @@ a forecast that the user records on purpose: it carries its date, the database r
 Notes never change a topic, a study or a finding.
 """
 import datetime as dt
+import json
 import re
 
+import analyse
+import cockpit as c
 import events_posts
 import foresight as F
 import project_basics
+import quellen
+import quellenvorschlag
+import task_match
 
 WHAT = {"topic": "Thema", "source": "Quelle", "study": "Studie", "finding": "Aussage", "topic_event": "Ereignis"}
 TITLE = {"topic": "name", "source": "name", "study": "title", "finding": "text", "topic_event": "text"}
@@ -229,9 +235,49 @@ def switch(k, topic, study, off):
             k.db.execute("DELETE FROM topic_study_off WHERE topic_id = ? AND study_id = ?", (topic, study))
 
 
+def merge(k, topic, into):
+    """Puts a topic and its subtopics under another topic, which then also finds its projects. Nothing is deleted. Returns the log entries, for the way back."""
+    out = []
+
+    def put(rid, data):
+        before = k.db.execute("SELECT max(nr) FROM protokoll").fetchone()[0]
+        save(k, "topic", data, rid)
+        after = k.db.execute("SELECT max(nr) FROM protokoll").fetchone()[0]
+        if after != before:
+            out.append(after)
+    with k.lock, k._tx():
+        L = {t["id"]: t for t in rows(k, "topic")}
+        if topic == into or not all(t in L and not L[t]["parent_id"] for t in (topic, into)):
+            raise k.Error("Eines der beiden Themen gibt es nicht mehr. Bitte neu laden.")
+        own = lambda t, f: words(L[t][f]) or ([L[t]["name"]] if f == "words" else [])
+        for s in [t for t in L.values() if t["parent_id"] == topic]:
+            put(s["id"], {"parent_id": into})
+            k.db.execute("INSERT OR IGNORE INTO topic_study_off (topic_id, study_id) SELECT ?, study_id FROM topic_study_off WHERE topic_id = ?", (s["id"], topic))
+        put(topic, {"parent_id": into})
+        put(into, {f: "; ".join(own(into, f) + own(topic, f)) for f in ("words", "research_words")})
+    return out
+
+
+def unmerge(k, topic, numbers):
+    """Takes back what merge did, the last step first."""
+    with k.lock, k._tx():
+        for nr in sorted({int(n) for n in numbers}, reverse=True):
+            r = k.db.execute("SELECT typ FROM protokoll WHERE nr = ?", (nr,)).fetchone()
+            if not r or r["typ"] != "topic":
+                raise k.Error("Das lässt sich nicht mehr zurücknehmen.")
+            k.undo(nr)
+        k.db.execute("DELETE FROM topic_study_off WHERE topic_id IN (SELECT id FROM topic WHERE parent_id = ?) AND study_id IN (SELECT study_id FROM topic_study_off WHERE topic_id = ?)", (topic, topic))
+
+
 # ------------------------------------------------------------------ what counts for a topic
 def _used(source, finding):
     return not source or bool(source["for_clients" if finding["client_group"] else "for_foresight"])
+
+
+def projected(study, finding, today=None):
+    """A forecast of somebody else and no measurement: the year lies after the publication of a study of that kind, or after today."""
+    last = int(study["published_on"][:4]) if study["kind"] == "projection" and study["published_on"] else (today or dt.date.today()).year
+    return finding["measured"] is not None and finding["measured"] > last
 
 
 def counting(k):
@@ -240,23 +286,25 @@ def counting(k):
     topics = {t["id"]: t for t in rows(k, "topic")}
     off = {(r["topic_id"], r["study_id"]) for r in _rows(k, "SELECT * FROM topic_study_off")}
     used = {s["id"]: s for s in rows(k, "source")}
-    studies = {s["id"]: used.get(s["source_id"]) for s in rows(k, "study") if not s["off"]}
+    every = {s["id"]: s for s in rows(k, "study")}
+    studies = {i: used.get(s["source_id"]) for i, s in every.items() if not s["off"]}
     out = {t: [] for t in topics}
     for f in rows(k, "finding"):
         up = topics[f["topic_id"]]["parent_id"]
         if f["confirmed_on"] and f["study_id"] in studies and _used(studies[f["study_id"]], f) and not {(f["topic_id"], f["study_id"]), (up, f["study_id"])} & off:
+            f = dict(f, projected=projected(every[f["study_id"]], f))
             for t in {f["topic_id"], up} - {None}:
                 out[t].append(f)
     return out
 
 
 def _series(findings, group=""):
-    """{series: {study: [(year, percent)]}} of one client group, "" is the market."""
+    """{series: {study: [(year, percent)]}} of one client group, "" is the market. Only what was measured."""
     out = {}
     for f in findings:
-        if f["series"] and f["unit"] == PERCENT and f["value"] is not None and f["client_group"] == group:
+        if f["series"] and f["unit"] == PERCENT and f["value"] is not None and f["client_group"] == group and not f["projected"]:
             out.setdefault(f["series"], {}).setdefault(f["study_id"], {})[f["measured"]] = f["value"]
-    return {s: {i: sorted(p.items()) for i, p in S.items()} for s, S in out.items()}
+    return {s: {i: sorted(p.items()) for i, p in sorted(S.items())} for s, S in sorted(out.items())}
 
 
 def record(k, topic, until, today=None):
@@ -275,15 +323,15 @@ def record(k, topic, until, today=None):
     return n
 
 
-def checked(k):
+def checked(k, today=None):
     """The recorded forecasts, each with the value that was measured later by the same study, and whether it lies inside the span."""
-    real = {(f["study_id"], f["series"], f["measured"], f["topic_id"]): f["value"] for f in rows(k, "finding") if f["confirmed_on"] and not f["client_group"] and f["unit"] == PERCENT}
-    subs = {}
-    for t in rows(k, "topic"):
-        subs.setdefault(t["parent_id"] or t["id"], []).append(t["id"])
+    studies = {s["id"]: s for s in rows(k, "study")}
+    real = {(f["study_id"], f["series"], f["measured"], f["topic_id"]): f["value"] for f in rows(k, "finding")
+            if f["confirmed_on"] and not f["client_group"] and f["unit"] == PERCENT and f["study_id"] in studies and not projected(studies[f["study_id"]], f, today)}
+    top = {t["id"]: t["parent_id"] or t["id"] for t in rows(k, "topic")}            # a topic may have been put under another one since
     out = []
     for r in _rows(k, "SELECT * FROM forecast ORDER BY fixed_on, year, id"):
-        v = next((real[key] for t in [r["topic_id"]] + subs.get(r["topic_id"], []) if (key := (r["study_id"], r["series"], r["year"], t)) in real), None)
+        v = next((real[key] for t in [r["topic_id"]] + [i for i, up in top.items() if up == top.get(r["topic_id"])] if (key := (r["study_id"], r["series"], r["year"], t)) in real), None)
         out.append(dict(r, measured=v, hit=None if v is None else r["low"] <= v <= r["high"]))
     return out
 
@@ -302,13 +350,59 @@ def query(s):
     return " OR ".join('"%s"' % w.replace('"', "") for w in words(s))
 
 
+_last = {"key": None, "counted": None}            # the last count, kept in memory only
+
+
+def _count(vault, asked, topics, today, off=()):
+    """Counts the vault again only after a note, a topic, an offer or the day changed."""
+    key = json.dumps([str(vault), sorted((rel, mt) for p, rel, mt in analyse._scan(vault)), asked, topics, today.isoformat(), list(off)])
+    if _last["key"] != key:
+        _last.update(counted=F.count(*F.read_work(vault, asked, off), topics, today), key=key)
+    return _last["counted"]
+
+
+def _named(name):
+    """Two spellings of one name: small letters, hyphens and underlines as spaces."""
+    return " ".join(re.sub(r"[-_/]", " ", name.casefold()).split())
+
+
+def pair(a, b):
+    """Name of the proposal to put topic a under b, for a „Nein“ that stays."""
+    return "%s › %s" % (a, b)
+
+
+def proposals(k, vault, today=None, most=8, off=()):
+    """Topics the user could create: what stands as a topic under „Quellen“ and tags used in several projects. Names of clients and projects,
+    existing topics and refused ones stay out. Only a proposal, nothing is created."""
+    units, days = F.read_work(vault, off=off)
+    have = {_named(x) for t in rows(k, "topic") for x in [t["name"]] + words(t["words"])} | {_named(x) for u in units for x in u["id"].split("/")}
+    have |= {_named(x) for x in task_match.refused_topics(k)}
+    found = {}
+    for t in quellen.terms(vault)["themen"]:
+        if t.get("terms") and not quellenvorschlag.PLATZHALTER.match(t["name"]):
+            found.setdefault(_named(t["name"]), {"name": t["name"], "words": list(t["terms"]), "from": "sources"})
+    tags = {}
+    for u in units:
+        for t in u["tags"]:
+            if len(t) > 2 and t.lower() not in c.CONTROL_TAGS and not t.lower().startswith("status/"):
+                tags.setdefault(_named(t), {}).setdefault(u["id"], t)
+    for key, where in tags.items():
+        if len(where) >= 3:
+            name = re.sub(r"[-_/]", " ", sorted(where.values())[0])
+            found.setdefault(key, {"name": name[:1].upper() + name[1:], "words": list(dict.fromkeys([name] + sorted(set(where.values())))), "from": "tags"})
+    L = [dict(x, id=key) for key, x in found.items() if key not in have]
+    n = F.count(units, days, L, today or dt.date.today())["topics"]
+    L = [dict(x, projects=n[x["id"]]["all"], days=n[x["id"]]["days"]) for x in L]
+    return sorted((x for x in L if x["projects"]), key=lambda x: (-x["projects"], -x["days"], x["name"]))[:most]
+
+
 def view(k, vault, app, until, today=None, load=False, fetch=F._fetch):
     """Everything the page shows. load: ask OpenAlex for research numbers that are missing or old, otherwise only the cached ones."""
     today, cfg, topics, found, off = today or dt.date.today(), settings(app), rows(k, "topic"), counting(k), folders_off(app)
     tops = [t for t in topics if not t["parent_id"]]
     subs = {t["id"]: [s for s in topics if s["parent_id"] == t["id"]] for t in tops}
-    counted = F.count(*F.read_work(vault, demand(k), off), [{"id": t["id"], "words": words(t["words"]) or [t["name"]],
-                      "subs": [{"id": s["id"], "words": words(s["words"]) or [s["name"]]} for s in subs[t["id"]]]} for t in tops], today)
+    counted = _count(vault, demand(k), [{"id": t["id"], "words": words(t["words"]) or [t["name"]],
+                      "subs": [{"id": s["id"], "words": words(s["words"]) or [s["name"]]} for s in subs[t["id"]]]} for t in tops], today, off)
     points = F.measures(counted)
     res = F.research([query(t["research_words"]) for t in topics if not t["hidden"]], fetch=fetch, load=load)
     total = res["years"].get("", {})
@@ -319,16 +413,32 @@ def view(k, vault, app, until, today=None, load=False, fetch=F._fetch):
 
     def clients(t):
         return [f for f in found[t["id"]] if f["client_group"] and (not cfg["groups"] or f["client_group"] in cfg["groups"])]
+
+    def market(t):
+        return {s: dict(F.market(S, until), points=S, single={i: F.outlook(p, until) for i, p in S.items()},
+                        check=F.backtest(max(S.values(), key=len))) for s, S in _series(found[t["id"]]).items()}
+
+    def groups(t, lead):
+        """Measured values of the chosen client groups. They get an outlook only if the market answers the same question."""
+        return [{"group": g, "series": s, "study": i, "points": p, "years": F.clients_outlook(p[-1], lead[s]["points"][lead[s]["lead"]], until) if s in lead else {}}
+                for g in sorted({f["client_group"] for f in clients(t)}) for s, S in _series(found[t["id"]], g).items() for i, p in S.items()]
     out = []
     for t in tops:
         n, about, r = counted["topics"][t["id"]], clients(t), research(t)
-        value = F.score(points[t["id"]], cfg["weights"])
-        out.append(dict(t, counted={x: y for x, y in n.items() if x != "subs"}, measures=points[t["id"]], value=value, range=F.score_range(points[t["id"]], cfg["weights"]), research=r,
-                        advice=F.advice(value[-1], n["active"], bool(about), any(f["need"] for f in about), n["demand"][-1] > 0) if value else None,
-                        market={s: F.market(S, until) for s, S in _series(found[t["id"]]).items()},
+        value, span, M = F.score(points[t["id"]], cfg["weights"]), F.score_range(points[t["id"]], cfg["weights"]), market(t)
+
+        def advice(v):
+            return F.advice(v, n["active"], bool(about), any(f["need"] for f in about), n["demand"][-1] > 0)
+        out.append(dict(t, counted={x: y for x, y in n.items() if x != "subs"}, measures=points[t["id"]], value=value, range=span, research=r,
+                        advice=advice(value[-1]) if value else None, steady=bool(span) and advice(span[0]) == advice(span[1]),
+                        market=M, clients=groups(t, M),
                         subs=[dict(s, counted=n["subs"][s["id"]], research=(x := research(s)),
                                    relevance=F.relevance(n["subs"][s["id"]]["projects"], counted["all"], bool(clients(s)), x and x["growth"])) for s in subs[t["id"]]]))
-    return {"since": counted["since"], "projects": counted["all"], "topics": out, "sources": rows(k, "source"), "studies": rows(k, "study"), "findings": rows(k, "finding"),
-            "off": _rows(k, "SELECT * FROM topic_study_off ORDER BY topic_id, study_id"), "forecasts": checked(k), "settings": cfg,
+    every, names = {s["id"]: s for s in rows(k, "study")}, {t["id"]: t["name"] for t in tops}
+    no = {_named(x) for x in task_match.refused_topics(k)}
+    near = [dict(topic=a, into=b, shared=n, of=m) for a, b, n, m in counted["near"] if _named(pair(names[a], names[b])) not in no]
+    return {"since": counted["since"], "projects": counted["all"], "topics": out, "sources": rows(k, "source"), "studies": rows(k, "study"), "findings": [dict(f, projected=projected(every[f["study_id"]], f, today)) for f in rows(k, "finding") if f["study_id"] in every],
+            "off": _rows(k, "SELECT * FROM topic_study_off ORDER BY topic_id, study_id"), "forecasts": checked(k, today), "settings": cfg, "today": today.isoformat(), "until": until,
+            "needed": F.threshold(counted["all"]),
             "events": rows(k, "topic_event"), "folders": F.folders(vault, off),
-            "groups": sorted({f["client_group"] for f in rows(k, "finding")} - {""}), "missing": len(res["missing"]), "error": res["error"]}
+            "groups": sorted({f["client_group"] for f in rows(k, "finding")} - {""}), "near": near, "missing": len(res["missing"]), "error": res["error"]}

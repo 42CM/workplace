@@ -13,7 +13,7 @@ small{font-size:max(12px,.85em)}
 html,body{height:100%;margin:0}
 body{background:var(--bg);color:var(--ink);font:14px/1.45 "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;overflow:hidden}
 button{font:inherit}
-svg.ic.pk{stroke:#14161f;stroke-width:1.75;overflow:visible}#rail .ti svg.pk{width:22px;height:22px}#rail .ti:has(svg.pk){background:transparent!important}#rail button.on .ti svg.pk [fill="#ffffff"]{fill:#fff}.act .pk g,.op .pk g,ul.td li .pk g,.rows .rw .pk g,.blk .pk g,.kutags .pk g,.kuabs .pk g,.kub .pk g,.kup2 .pk g,.kua .pk g,.kut .pk g,.drow .pk g,.aufb .pk g,.aufc .pk g,small .pk g,.chip .pk g{filter:none}
+svg.ic.pk{stroke:#14161f;stroke-width:1.75;overflow:visible}#rail .ti svg.pk{width:22px;height:22px}#rail .ti:has(svg.pk){background:transparent!important}#rail button.on .ti svg.pk [fill="#ffffff"]{fill:#fff}html[data-theme=siebdruck] #rail button.on .ti svg.ic:not(.pk){color:var(--onfg);stroke:var(--onfg)}.act .pk g,.op .pk g,ul.td li .pk g,.rows .rw .pk g,.blk .pk g,.kutags .pk g,.kuabs .pk g,.kub .pk g,.kup2 .pk g,.kua .pk g,.kut .pk g,.drow .pk g,.aufb .pk g,.aufc .pk g,small .pk g,.chip .pk g{filter:none}
 svg.ic{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;flex:none;vertical-align:middle}
 .app{display:grid;grid-template-columns:212px minmax(0,1fr);height:100vh}
 /* Seitenleiste */
@@ -1292,7 +1292,7 @@ html.dark[data-theme=nuechtern] :is(.hbtn.p,.bigbtn:not(.sec)) svg.pks-nuechtern
 .hbmn{background:linear-gradient(160deg,#dce9ff,#eef3ff);border-radius:16px;padding:16px;margin:14px 0;display:grid;justify-items:end;gap:8px;max-width:520px;color:#14233f}.hbmn>p{justify-self:start;margin:0;font-weight:600}.hbmm{background:#fff;border-radius:10px;box-shadow:0 12px 28px -14px #0f1b33;padding:6px;font-size:13.5px;width:230px}.hbmm div{padding:7px 12px;border-radius:7px}.hbmm .on{background:#2f5bea;color:#fff;font-weight:600}.hbmm hr{border:0;border-top:1px solid #e3e9f4;margin:5px 0}.hbml{display:flex;gap:10px;align-items:center;background:#ffffffc0;border-radius:9px;padding:5px 12px;font-size:13px}.hbmi{outline:2px solid #2f5bea;outline-offset:3px;border-radius:5px;display:flex}.hbmi svg{width:20px;height:20px}
 @media (max-width:900px){.hbs,.hbmd{grid-template-columns:1fr}}
 </style>
-<link rel="stylesheet" href="/project-desk.css"><link rel="stylesheet" href="/files-page.css">
+<link rel="stylesheet" href="/project-desk.css"><link rel="stylesheet" href="/files-page.css"><link rel="stylesheet" href="/foresight.css">
 </head>
 <body>
 <div id="ldr"><div id="ldrm"><div class="spin"></div></div><div>Lese den Vault …</div></div>
@@ -1316,7 +1316,7 @@ html.dark[data-theme=nuechtern] :is(.hbtn.p,.bigbtn:not(.sec)) svg.pks-nuechtern
 
 <div id="wiz" role="dialog" aria-label="Einrichtung"></div>
 <div id="toast" role="status"></div>
-<script src="/shared.js"></script><script src="/people-picker.js"></script><script src="/parts.js"></script><script src="/entry-windows.js"></script><script src="/contract-name.js"></script><script src="/templates.js"></script><script src="/org-logos.js"></script><script src="/folders.js"></script><script src="/document-order.js"></script><script src="/files-page.js"></script><script src="/meeting-prep.js"></script><script src="/project-actions.js"></script><script src="/project-desk.js"></script><script src="/contracts.js"></script>
+<script src="/shared.js"></script><script src="/people-picker.js"></script><script src="/parts.js"></script><script src="/entry-windows.js"></script><script src="/contract-name.js"></script><script src="/templates.js"></script><script src="/org-logos.js"></script><script src="/folders.js"></script><script src="/document-order.js"></script><script src="/files-page.js"></script><script src="/foresight.js"></script><script src="/meeting-prep.js"></script><script src="/project-actions.js"></script><script src="/project-desk.js"></script><script src="/contracts.js"></script>
 <script>
 "use strict";
 /* ================= Grundlagen ================= */
@@ -1383,6 +1383,7 @@ const IC = {
  arrow: '<path d="M5 12h14M13 6l6 6-6 6"/>',
  pin: '<path d="M12 22s7-7 7-12a7 7 0 0 0-14 0c0 5 7 12 7 12z"/><circle cx="12" cy="10" r="2.5"/>',
  brain: '<path d="M9 4a3 3 0 0 0-3 3 3 3 0 0 0-2 5 3 3 0 0 0 2 5 3 3 0 0 0 6 1V5a3 3 0 0 0-3-1zM15 4a3 3 0 0 1 3 3 3 3 0 0 1 2 5 3 3 0 0 1-2 5 3 3 0 0 1-6 1"/>',
+ foresight: '<path d="M4 17l5-5 4 3 7-8"/><path d="M15 7h5v5"/>',
  up: '<path d="M12 19V5M6 11l6-6 6 6"/>',
  vault: '<rect x="3.5" y="4.5" width="17" height="14" rx="1.5"/><circle cx="12" cy="11.5" r="3.3"/><path d="M6.5 18.5v2M17.5 18.5v2"/>',
  db: '<ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v12c0 1.7 3.1 3 7 3s7-1.3 7-3V6M5 12c0 1.7 3.1 3 7 3s7-1.3 7-3"/>',
@@ -1675,6 +1676,7 @@ const PAGES = [
  {g: "Analyse", id: "radar", t: "Radar", i: "radar"},
  {g: "Analyse", id: "bilanz", t: "Arbeitsbilanz", i: "hour"},
  {g: "Analyse", id: "netz", t: "Wissensnetz", i: "graph"},
+ {g: "Analyse", id: "foresight", t: "Foresight", i: "foresight", wp: 1, key: 0},
  {sub: "contracts", id: "offers", t: "Angebote", i: "file", wp: 1},
  {sub: "contracts", id: "orders", t: "Aufträge", i: "file", wp: 1},
  {sub: "contracts", id: "invoices", t: "Rechnungen", i: "file", wp: 1},
@@ -1696,7 +1698,7 @@ const SUBS = {board: [["board", "Kanban", "kanban"], ["board", "Nach Datum", "da
  kunden: [["kunden", "Kunden"], ["kontakte", "Personen", "p"], ["kontakte", "Organisationen", "o"], ["kmap", "Landkarte"], ["kontakte", "Zu ergänzen", "l"]]};
 /* Kontakte (Kunden, Personen, Organisationen) gibt es nur im work/place-Ordner; im alten Modus bleibt „Kunden“ allein */
 /* Einheitlich: die Reiter einer Seite stehen als zweite Zeile unter der Überschrift, darunter Filter und Werkzeuge */
-const VTABS = {radar: () => RADV.map(([k, l]) => [l, "radView", k, RAD.view === k]).concat(ZU.st ? [["Deine Frage", "radView", "zuruf", RAD.view === "zuruf"]] : [], zuSaved().length ? [["Gemerkt · " + zuSaved().length, "radView", "gemerkt", RAD.view === "gemerkt"]] : []), bilanz: () => BILV.map(([k, l]) => [l, "bilV", k, BIL.v === k]), themen: () => [["Wärmekarte", "thV", "karte", thV === "karte"], ["Auf und ab", "thV", "trend", thV === "trend"]]};
+const VTABS = {radar: () => RADV.map(([k, l]) => [l, "radView", k, RAD.view === k]).concat(ZU.st ? [["Deine Frage", "radView", "zuruf", RAD.view === "zuruf"]] : [], zuSaved().length ? [["Gemerkt · " + zuSaved().length, "radView", "gemerkt", RAD.view === "gemerkt"]] : []), bilanz: () => BILV.map(([k, l]) => [l, "bilV", k, BIL.v === k]), themen: () => [["Wärmekarte", "thV", "karte", thV === "karte"], ["Auf und ab", "thV", "trend", thV === "trend"]], foresight: () => FS_TABS.map(([k, l]) => [l, "fsTab", k, FS.tab === k])};
 const subsOf = f => f === "kunden" && !(S && S.app && S.app.workplace) ? null : f === "board" && !(S && S.app && S.app.workplace) ? SUBS.board.slice(0, 4) : SUBS[f];
 const navT = p => p.tw && S && S.app && S.app.workplace ? p.tw : p.t;
 
@@ -1759,15 +1761,16 @@ const HEADS = {
  news: () => ["Horizont", "News: Meldungen zu deinen Kunden und Themen"],
  kontakte: () => ["Kontakte", KT.tab === "l" ? "Was zu Personen, Organisationen und Projekten noch fehlt. Die KI schlägt vor, du übernimmst, änderst oder verwirfst." : KT.tab === "o" ? "Alle Organisationen: Kunden, Partner, Netzwerk. Wer zu wem gehört und woran ihr arbeitet." : "Jede Person einmal, mit allen Organisationen, Projekten, Terminen und Zusagen"],
  papierkorb: () => ["Papierkorb", "Was work/place geändert oder entfernt hat. „Zurücknehmen“ stellt den alten Stand wieder her."],
+ foresight: () => ["Foresight", "Verdichtet Studien und Analysen und gleicht sie mit dir und deinen Kunden ab"],
  handbuch: () => ["Handbuch", "Jede Seite kurz erklärt, mit Bildschirmfoto"],
  einstellungen: () => ["Einstellungen", "Wie work/place arbeitet: Vault, Kalender, KI, Erinnerungen, Spickzettel, Update"]};
 function wsBadge(){ rgLeiste(); let el = $("#wsbadge"); const n = (S.app || {}).ws; if(!n){ if(el) el.remove(); return }
  if(!el){ el = document.createElement("button"); el.id = "wsbadge"; el.dataset.act = "wsBack"; document.body.appendChild(el) } el.textContent = "Arbeitsbereich: " + n + " · zurück wechseln" }
 /* Symbol im Seitenkopf: farbige Kachel, so hoch wie Überschrift und Unterzeile zusammen. Sets mit eigenen Piktogrammen behalten ihre Zeichnung. */
-const KOPF = {eingang: ["#7dd3fc", "#3b82f6"], board: ["#fde68a", "#f59e0b"], contracts: ["#fde68a", "#f59e0b"], woche: ["#a5b4fc", "#6366f1"], beitraege: ["#c4b5fd", "#8b5cf6"], kunden: ["#99f6e4", "#14b8a6"], tage: ["#fecaca", "#fb7185"], dateien: ["#bfdbfe", "#3b82f6"], events: ["#fef08a", "#fbbf24"], themen: ["#c7d2fe", "#7c3aed"], radar: ["#bae6fd", "#0ea5e9"], bilanz: ["#fde68a", "#f97316"], netz: ["#a7f3d0", "#10b981"], wp: ["#bfdbfe", "#3b82f6"], papierkorb: ["#cbd5e1", "#64748b"], einstellungen: ["#fbcfe8", "#d946ef"], handbuch: ["#fed7aa", "#f97316"]};
-const KOPF_B = {kunden: "kontakte", wp: "projekte"};
+const KOPF = {eingang: ["#7dd3fc", "#3b82f6"], board: ["#fde68a", "#f59e0b"], contracts: ["#fde68a", "#f59e0b"], woche: ["#a5b4fc", "#6366f1"], beitraege: ["#c4b5fd", "#8b5cf6"], kunden: ["#99f6e4", "#14b8a6"], tage: ["#fecaca", "#fb7185"], dateien: ["#bfdbfe", "#3b82f6"], events: ["#fef08a", "#fbbf24"], themen: ["#c7d2fe", "#7c3aed"], radar: ["#bae6fd", "#0ea5e9"], bilanz: ["#fde68a", "#f97316"], netz: ["#a7f3d0", "#10b981"], foresight: ["#bae6fd", "#2456c9"], wp: ["#bfdbfe", "#3b82f6"], papierkorb: ["#cbd5e1", "#64748b"], einstellungen: ["#fbcfe8", "#d946ef"], handbuch: ["#fed7aa", "#f97316"]};
+const KOPF_B = {kunden: "kontakte", wp: "projekte", foresight: "radar"};
 /* Jedes Design-Set hat eigene Kacheln und eigene Piktogramme, nur Bunt 3D zeigt die 3D-Bilder. Farben je Menügruppe: Tag, Arbeit, Nachschlagen, Analyse, System; ab dem dritten Wert die Farben für „Dunkel“ */
-const KOPF_G = {eingang: 0, board: 0, woche: 0, beitraege: 1, wp: 1, kunden: 2, dateien: 2, tage: 2, events: 2, themen: 3, radar: 3, bilanz: 3, netz: 3};
+const KOPF_G = {eingang: 0, board: 0, woche: 0, beitraege: 1, wp: 1, kunden: 2, dateien: 2, tage: 2, events: 2, themen: 3, radar: 3, bilanz: 3, netz: 3, foresight: 3};
 const KOPF_SET = {
  klassisch: [["#22c3dd", "#0891b2"], ["#5b7cf5", "#3b5bdb"], ["#1fbfa8", "#0f766e"], ["#a978f5", "#7c3aed"], ["#7c8ba3", "#475569"]],
  siebdruck: [["#ffc93c", "#ffc93c", "#5e4803", "#5e4803"], ["#ffffff", "#ffffff", "#30333f", "#30333f"], ["#ffb09f", "#ffb09f", "#6d2c20", "#6d2c20"], ["#ffe39a", "#ffe39a", "#514619", "#514619"], ["#e6decb", "#e6decb", "#3b372d", "#3b372d"]],
@@ -4046,7 +4049,7 @@ const dwRoh = () => (DW.rel || "").startsWith("gespraech:"), dwGespr = () => !!D
 async function dwListe(){ const rel = DW.rel; try { const r = await API("/api/v2/office/liste", {path: rel}); if(DW.rel === rel){ DW.list = r; dwListPaint() } } catch(_){} }
 /* Links oben: wo die offene Datei liegt, was gerade aus ihr entsteht, und der Weg zu früheren Ständen */
 const dwKopf = () => (DW.list || {}).projekt || ((DW.list || {}).folder ? "Gespräche ohne Projekt" : "Dateien und Notizen");
-R.dateien = fpPage;
+R.dateien = fpPage; R.foresight = fsPage;
 const DW_BAU = {}, dwWoHTML = () => `<small>Gespeichert unter</small><b title="${esc(DW.rel)}" data-noi18n>${esc(DW.rel.split("/").slice(0, -1).join(" › "))}</b>${Object.keys(DW_BAU).filter(r => DW_BAU[r] === DW.rel).map(r => `<div class="bau"><span class="aspin"></span><span><span>Entsteht gerade:</span> <span data-noi18n>${esc(r.split("/").pop())}</span></span></div>`).join("")}${/\.(md|txt|docx|pptx)$/i.test(DW.rel) ? `<button class="hbtn" data-act="dwStaende">${di("clock")}Frühere Stände</button>` : ""}${DW.rel === (DW.list || {}).path ? "" : `<button class="hbtn" data-act="dwMoveAsk" title="Die Datei in einen anderen Ordner legen">${ic("folder")}Verschieben …</button>`}`;
 async function dwBau(out){ DW_BAU[out] = DW.rel; dwListPaint(); const t = setInterval(async () => { let s; try { s = (await API("/api/v2/werk/stand", {out: [out]}))[out] } catch(_){ return } if(s === "wartet") return; clearInterval(t); delete DW_BAU[out]; dwListe(); if(s === "fertig") toastTo("Fertig:", out); else toast("Die KI hat die Datei nicht angelegt. Bitte noch einmal versuchen.", "err") }, 3000) }
 /* Frühere Stände: Kopien, die work/place vor jeder Änderung anlegt. Zurückgehen ist selbst eine Änderung, der jetzige Stand bleibt also erhalten. */
@@ -6081,7 +6084,7 @@ const TASKACT = {
 /* Vorbereitung von Hand abgehakt: gilt überall als fertig */
 async function prepMark(key){ const p = (S.prepplan || []).find(y => "meet|" + y.key === key), old = p && p.status; if(p) p.status = "ok"; taskPaint();
  try { await API("/api/v2/focus", {key, mark: "done"}); undoToast("Vorbereitung abgehakt.", async () => { await API("/api/v2/focus", {key, mark: ""}); if(p) p.status = old; await load() }) } catch(e){ if(p) p.status = old; taskPaint(); fail(e) } }
-Object.assign(ACT, FILEACT, FOLACT, FPACT, TASKACT, QACT, ENACT, QDACT, KUACT, FACT, ODACT, NVACT, RADACT, WPACT, KBACT, WEACT, GAPACT, KLACT, PWACT, ENTRYACT, TPLACT, OLACT, MPACT);
+Object.assign(ACT, FILEACT, FOLACT, FPACT, FSACT, TASKACT, QACT, ENACT, QDACT, KUACT, FACT, ODACT, NVACT, RADACT, WPACT, KBACT, WEACT, GAPACT, KLACT, PWACT, ENTRYACT, TPLACT, OLACT, MPACT);
 /* Text markieren und erst neben dem Dialog loslassen ist kein Klick daneben */
 let MDOWN = null; document.addEventListener("mousedown", e => { MDOWN = e.target; PTR.t = Date.now() }, true); document.addEventListener("mousemove", () => { PTR.t = Date.now() }, {capture: true, passive: true});
 /* Wird die Liste genau zwischen Drücken und Loslassen neu gezeichnet, verschluckt der Browser den Klick. Liegt unter dem Zeiger wieder
@@ -6348,7 +6351,7 @@ const HB_GRP = [
  ["day", "Tag", ["heute", "board", "pipeline", "vorbereitung", "einsprechen", "talks", "suche", "eingang", "spick", "unterwegs", "playful", "zeitreise", "spiel"]],
  ["work", "Arbeit", ["wp", "projektplan", "reporting", "contracts", "projektangebot", "billing", "projektbild", "projektweg", "aufm", "pstat", "werk", "dokfenster", "praesentation", "woche", "beitraege"]],
  ["look", "Nachschlagen", ["dateien", "kunden", "kimport", "kmap", "tage", "events", "news"]],
- ["analysis", "Analyse", ["themen", "radar", "bilanz", "netz"]],
+ ["analysis", "Analyse", ["themen", "radar", "bilanz", "netz", "foresight"]],
  ["settings", "Einstellungen", ["einstellungen", "st-allg", "st-profil", "st-look", "st-energie", "st-ordner", "datenbank", "st-vorl", "st-sicher", "st-handy", "st-quellen", "st-kanaele", "st-controlling", "st-kal", "st-vorb", "st-erin", "st-spick", "st-claude", "st-leser", "st-ueber", "st-dev"]],
  ["system", "System", ["papierkorb", "mac", "tasten", "rechtliches"]]];
 const HB = [
@@ -6589,6 +6592,15 @@ const HB = [
  {id: "radar", t: "Radar", i: "radar", w: "Das Radar zeigt, was dir sonst verborgen bleibt. Fünf feste Übersichten, jede mit einem Bild und Hinweisen in Ampelfarben: Rot heißt handeln, Gelb im Blick behalten, Grün läuft gut.",
   s: ["Beziehungen: wer wegdriftet, wer mehrere Kunden verbindet, wer neu im Umfeld auftaucht.", "Kunden: eine Matrix aus Gewicht (laufende Projekte, Erwähnungen, Ansprechpersonen) und Wärme (letzter Kontakt). Oben links stehen die wichtigen Kunden, bei denen es still geworden ist. Die Hinweise zeigen, wo niemand mit Entscheidungsrolle bekannt ist oder alles an einer einzigen Person hängt.", "Markt und Themen: eine Matrix aus Bewegung im Markt (News, Events) und deiner Präsenz (Notizen, Projekte). Unten rechts liegen die Lücken.", "Umfeld: Meldungen zu deinen Kunden und Events der nächsten Wochen, die noch auf eine Entscheidung warten. Die Kunden stehen mit vollem Namen da. work/place sucht dazu das Kürzel aus deinen Quellen bei den Organisationen in deinen Kontakten (Feld „Kürzel“). Ein Klick öffnet genau diese Organisation. Steht noch ein Kürzel da, trag es bei der passenden Organisation ein.", "Social Media: deine Themen der letzten 30 Tage und die Beitrags-Ideen dazu, darunter die Reaktionen auf deine letzten Beiträge auf den verbundenen Kanälen. Hinweise: ein Beitrag kam deutlich besser an als sonst, seit drei Wochen nichts gepostet, die LinkedIn-Statistik ist älter als einen Monat.", "Frag das Radar: Frage einsprechen oder tippen, zum Beispiel „Welche Kunden haben ein Smart-City-Thema, aber kein Projekt mit mir?“. work/place zählt die Zahlen, die KI wählt daraus das passende Bild (Radar mit eigenen Merkmalen, Matrix, Balken, Karte, Zeitlinie, Netz, Raster oder Tabelle) und schreibt Hinweise in Ampelfarben. Die Knöpfe darunter stellen Anschlussfragen. „Merken als Übersicht“ legt die Auswertung unter „Gemerkt“ ab.", "Über jedem Bild stehen Filter, zum Beispiel der Zeitraum bei Markt und Umfeld, die Rolle bei Beziehungen oder „nur mit laufendem Projekt“ bei Kunden. work/place merkt sich die Auswahl.", "Ebene LinkedIn unter Beziehungen: zeigt, wer auch auf LinkedIn mit dir verbunden ist. LinkedIn gibt das nur als Datei heraus. Fordere dort unter Einstellungen › Datenschutz die Kopie deiner Daten an, entpacke die ZIP-Datei aus der E-Mail und wähle im Radar den entpackten Ordner. work/place liest ihn nur, auf deinem Rechner.", "Projektstatus steht jetzt unter Projekte, die Landkarte der Kunden unter Kontakte."],
   v: "Die fünf Übersichten zählt work/place selbst, ohne KI. Nur „Frag das Radar“ nutzt die KI: Sie bekommt die gezählten Zahlen, darf Notizen lesen, aber nichts ändern."},
+ {id: "foresight", t: "Foresight", i: "foresight", img: "foresight", w: "Vergleicht deine Themen mit dem, was Studien über deine Kunden, den Markt und die Forschung sagen. Der Menüpunkt steht unter Analyse.",
+  s: ["Blick nach vorn: Alle Themen in einer Grafik, darunter ein Thema mit Unterthemen, Vorschlag und Quellen. Blau bist du, Violett sind deine Kunden, Orange ist der Markt. Gestrichelt ist berechnet, eine Raute ist die Prognose eines anderen. Ereignisse wie das Ende einer Förderung trägst du selbst ein.",
+   "Themen: Lege Themen selbst an oder übernimm Vorschläge aus deinem Vault. An den Begriffen erkennt die App ein Thema in deinen Notizen. Ähnliche Themen lassen sich zusammenlegen, auch das geht zurück. Oben wählst du, welche Bereiche des Vaults zählen. Die Notizen bleiben unverändert.",
+   "Neu für dich: Lass die KI Studien suchen. Die App liest jede Aussage in der Quelle nach, fasst gleiche zusammen und gleicht sie mit dir und deinen Kunden ab. Gezählt wird erst, was du übernimmst.",
+   "Vorschläge der KI: Bei jedem Thema leitet die KI offene Punkte, Fortbildung und mögliche Angebote ab. Ein Klick macht daraus eine Aufgabe.",
+   "Quellen: Hier stehen alle Studien, auch die selbst eingetragenen. Jede bekommt eine Belegstufe und lässt sich abschalten, für alle Themen oder nur für eines.",
+   "Auswertung: Zeigt für jedes Thema, ob du anbieten, ausbauen, nachfragen oder loslassen solltest, mit Begründung und nächstem Schritt als Aufgabe.",
+   "Messung: Mit Reglern bestimmst du, was bei dir zählt. Vorhersagen hältst du mit Datum fest und siehst später, ob sie gestimmt haben.",
+   "Dein Stand zählt ab Beginn des Vaults und endet heute. Ein Ausblick auf den Markt erscheint erst ab fünf Messjahren derselben Studie."]},
  {id: "netz", t: "Wissensnetz", i: "graph", img: "netz", w: "Wie deine Notizen, Menschen und Themen zusammenhängen: Jede Notiz ist ein Punkt, jeder Verweis eine Linie. Der Menüpunkt steht unter Analyse.",
   s: ["Links wählst du, welche Notizarten erscheinen. Personen, Tags und einzelne Notizen ohne Verbindung lassen sich zusätzlich einblenden.",
    "Zeitraum und Kunde: Grenzt das Netz auf 30 Tage, 3 Monate oder 12 Monate ein oder auf einen Kunden.",

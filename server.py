@@ -41,6 +41,8 @@ import analyse
 import quellen
 import quellenvorschlag
 import source_list
+import study_search
+import topic_ideas
 import vorlagen
 import daten
 import kern as K
@@ -167,6 +169,7 @@ APP_DEFAULTS = {
     # Rechnungen (ab 2.3.0): eigene Angaben, Steuernummer und Bankverbindung stehen nur hier in der lokalen config.json
     "talks": {},                # Gespräche aufnehmen: Aufbewahrung, Länge, Spracherkennung, Sprechertrennung. Felder und Startwerte in conversation.py
     "foresight_folders_off": [],  # Bereiche des Vaults (oberster Ordner), die in Foresight nicht mitzählen
+    "foresight_next_search": "",                   # Foresight: Tag der nächsten wöchentlichen Suche nach Studien, leer heißt aus (study_search.py)
     "foresight": {},            # Gewichte der Kennzahlen und gewählte Kundengruppen, Felder und Startwerte in foresight_data.py
     "controlling": {},          # Einstellungen › Controlling, Felder und Startwerte in controlling.py
     "invoice_sender": {}, "invoice_format": "JJJJ-NNN", "invoice_start": 1, "invoice_start_year": 0,
@@ -1952,6 +1955,10 @@ def _pump():
                                    vorschlag.region_prompt(q["payload"]["orgs"]), ("--allowedTools", "WebSearch,WebFetch"))
         elif q["kind"] == "quellen":
             j = c.start_claude_job(vault, "quellen:" + dt.datetime.now().strftime("%H%M%S"), q["payload"]["label"], q["payload"]["prompt"], quellenvorschlag.TOOLS)
+        elif q["kind"] == "studies":
+            j = c.start_claude_job(vault, "studies:" + dt.datetime.now().strftime("%H%M%S"), STUDY_LABEL, study_search.prompt(q["payload"]), study_search.TOOLS)
+        elif q["kind"] == "ideas":
+            j = c.start_claude_job(vault, "ideas:" + dt.datetime.now().strftime("%H%M%S"), IDEAS_LABEL, topic_ideas.prompt(q["payload"]), topic_ideas.TOOLS)
         elif q["kind"] == "plan":
             if q["payload"].get("fill"):            # gelesen wird erst, wenn der Auftrag an der Reihe ist
                 q["payload"].update(fill_order(vault, q["payload"]["fill"]))
@@ -1971,6 +1978,10 @@ def _pump():
     except Exception as ex:
         if q["kind"] == "quellen":
             quellen_ki_ende(fehler="Die Suche ließ sich nicht starten.")
+        if q["kind"] == "studies":
+            _studies.update(running=False, error="Die Suche ließ sich nicht starten.")
+        if q["kind"] == "ideas":
+            _ideas[q["payload"]["topic"]] = {"error": "Der Auftrag an die KI ließ sich nicht starten."}
         if q["kind"] == "plan":
             _plan_jobs[q["payload"]["project"]] = {"state": "error", "error": str(ex) if isinstance(ex, c.Conflict) else "Der Auftrag an die KI ließ sich nicht starten.", "text": q["payload"]["text"]}
             threading.Thread(target=pump, daemon=True).start()          # das nächste Projekt wartet nicht darauf
@@ -2026,6 +2037,10 @@ def _watch(j, q):
             traceback.print_exc()
     if q["kind"] == "quellen":
         threading.Thread(target=quellen_ki_fertig, args=(j,), daemon=True).start()
+    if q["kind"] == "studies":
+        threading.Thread(target=studies_done, args=(j, q["payload"]), daemon=True).start()
+    if q["kind"] == "ideas":
+        ideas_done(j, q["payload"])
     if q["kind"] == "plan":
         plan_job_done(j, q["payload"])
     if q["kind"] == "talk":
@@ -2118,7 +2133,7 @@ def _watch(j, q):
         lab = j.get("label") or q["kind"]
         if j["status"] == "failed":
             akt_log("%s: nicht geklappt (%s)" % (lab, (j.get("message") or "")[:90]), "fehler")
-        elif q["kind"] not in ("regionen", "stamm", "quellen", "dateien", "landmarks", "otherpath", "plan"):          # melden ihr Ergebnis selbst
+        elif q["kind"] not in ("regionen", "stamm", "quellen", "dateien", "landmarks", "otherpath", "plan", "studies", "ideas"):          # melden ihr Ergebnis selbst
             akt_log("%s: fertig" % lab, "ok", "file:" + q["payload"]["out"] if q["kind"] == "doc" and q["payload"].get("out") else "werk" if q["kind"] == "doc" else "page:eingang" if q["kind"] == "routine" and q["payload"] in AUFR_NAMEN else "")
     except Exception:
         traceback.print_exc()
@@ -9626,10 +9641,121 @@ def beitraege_set(cfg, req):
     return {"ok": True}
 
 
+STUDY_LABEL = "Studien zu deinen Themen suchen"
+_studies = {"running": False}           # the last search, kept until the program ends: the studies themselves are in the database
+_studies_lock = threading.Lock()
+
+
+def studies_state(k, app):
+    return dict({x: y for x, y in _studies.items() if x != "vault"}, groups=study_search.groups(k), claude=_claude["status"], weekly=str(app.get("foresight_next_search") or ""))
+
+
+def studies_start(vault, k, data, front=True):
+    if not c.find_claude():
+        raise c.Conflict("Das KI-Programm ist nicht installiert. Einrichten unter Einstellungen › KI & Aufnahme.")
+    if _claude["status"] in ("abgemeldet", "fehlt"):
+        raise c.Conflict("Die KI ist nicht angemeldet. Anmelden unter Einstellungen › KI & Aufnahme.")
+    o = study_search.order(k, str(data.get("topic") or ""), data.get("groups") if isinstance(data.get("groups"), list) else [], data.get("wish") or "")
+    with _studies_lock:                 # a double click or two windows: one search
+        if _studies["running"]:
+            return
+        _studies.clear()
+        _studies.update(running=True, vault=str(vault), skipped=o["skipped"])
+    enqueue("studies", o, front=front)
+
+
+def studies_weekly(cfg, today=None):
+    """Once a week, only if switched on, and not while proposals still wait for an answer."""
+    today, vault = today or dt.date.today(), Path(cfg["vault_path"])
+    due = str(cfg["app"].get("foresight_next_search") or "")
+    if not due or due > today.isoformat() or cfg.get("beispiel") or _studies["running"] or not workplace.kern_on(vault):
+        return 0
+
+    def run(k):
+        if any(not f["confirmed_on"] for f in foresight_data.rows(k, "finding")) or not foresight_data.rows(k, "topic"):
+            return 0
+        studies_start(vault, k, {"groups": foresight_data.settings(cfg["app"])["groups"] or study_search.groups(k)}, front=False)
+        return 1
+    try:
+        started = workplace.kern_read(vault, run)
+    except (c.Conflict, K.KernFehler) as ex:
+        print("Studiensuche:", ex)
+        return 0
+    if started:
+        save_cfg_patch({"foresight_next_search": (today + dt.timedelta(days=7)).isoformat()})
+    return started
+
+
+VS_DAILY.append(studies_weekly)
+
+
+def studies_done(j, o):
+    """Reads the answer, opens every source again and enters what stands there as unconfirmed."""
+    res = {"error": "Die Studien ließen sich nicht auswerten."}
+    try:
+        found = None if j["status"] == "failed" else study_search.parse(Path(j["log"]).read_text(encoding="utf-8", errors="ignore"), o)
+        if found is None:
+            res = {"error": (j.get("message") or "Die KI hat nicht geantwortet.")[:200] if j["status"] == "failed" else "Die KI hat keine lesbare Liste geliefert. Bitte noch einmal versuchen."}
+            return
+        good, dropped = study_search.check(found)
+        vault = Path(load_cfg()["vault_path"])
+        if str(vault) != _studies.get("vault"):         # another folder was opened meanwhile, its topics are others
+            res = {"error": "Während der Suche wurde ein anderer Arbeitsbereich geöffnet. Bitte noch einmal suchen."}
+            return
+        n = workplace.kern_read(vault, lambda k: study_search.store(k, good)) if good else 0
+        res = {"error": "", "found": n, "dropped": dropped}
+        akt_log("Foresight: %s zum Bestätigen" % ("1 Studie" if n == 1 else "%d Studien" % n), "info", "page:foresight" if n else "")
+    except Exception:
+        traceback.print_exc()
+    finally:
+        if res["error"]:
+            akt_log("Foresight, Studiensuche: " + res["error"][:120], "fehler")
+        _studies.update(res, running=False)
+
+
+IDEAS_LABEL = "Vorschläge zu einem Thema in Foresight"
+_ideas = {}                             # {topic: {"running": True} or {"error": "…"} or {"found": n}}, kept until the program ends
+_ideas_lock = threading.Lock()
+
+
+def ideas_start(vault, k, cfg, topic, until):
+    """The AI suggests open questions, learning and offers for one topic (topic_ideas.py)."""
+    if not c.find_claude():
+        raise c.Conflict("Das KI-Programm ist nicht installiert. Einrichten unter Einstellungen › KI & Aufnahme.")
+    if _claude["status"] in ("abgemeldet", "fehlt"):
+        raise c.Conflict("Die KI ist nicht angemeldet. Anmelden unter Einstellungen › KI & Aufnahme.")
+    o = topic_ideas.order(k, foresight_data.view(k, vault, cfg["app"], until), topic)
+    with _ideas_lock:                   # a double click or two windows: one order
+        if _ideas.get(topic, {}).get("running"):
+            return
+        _ideas[topic] = {"running": True}
+    enqueue("ideas", dict(o, vault=str(vault)), front=True)
+
+
+def ideas_done(j, o):
+    res = {"error": "Die Vorschläge ließen sich nicht auswerten."}
+    try:
+        found = None if j["status"] == "failed" else topic_ideas.parse(Path(j["log"]).read_text(encoding="utf-8", errors="ignore"), o)
+        vault = Path(load_cfg()["vault_path"])
+        if found is None:
+            res = {"error": (j.get("message") or "Die KI hat nicht geantwortet.")[:200] if j["status"] == "failed" else "Die KI hat keine lesbare Antwort geliefert. Bitte noch einmal versuchen."}
+        elif str(vault) != o["vault"]:  # another folder was opened meanwhile, its topics are others
+            res = {"error": "Inzwischen wurde ein anderer Arbeitsbereich geöffnet. Bitte noch einmal versuchen."}
+        else:
+            res = {"found": workplace.kern_read(vault, lambda k: topic_ideas.store(k, o["topic"], found))}
+    except Exception:
+        traceback.print_exc()
+    finally:
+        if res.get("error"):
+            akt_log("Foresight, Vorschläge: " + res["error"][:120], "fehler")
+        _ideas[o["topic"]] = res
+
+
 def foresight_act(cfg, req):
     """Foresight: lesen, Themen, Studien und Aussagen ändern, Quellen abwählen, Vorhersage festhalten, Gewichte und Kundengruppen merken."""
     op, table, rid, vault = str(req.get("op") or "view"), str(req.get("table") or ""), str(req.get("id") or ""), Path(cfg["vault_path"])
     data = req.get("data") if isinstance(req.get("data"), dict) else {}
+    ids = req.get("ids") if isinstance(req.get("ids"), list) else []
     until = dt.date.today().year + 5
     if op == "settings":
         try:
@@ -9638,12 +9764,54 @@ def foresight_act(cfg, req):
             raise c.Conflict("Unbekannte Einstellung für Foresight")
         save_cfg_patch({"foresight": v})
         return {"ok": True, "settings": v}
+    if op == "folders":                     # Bereiche des Vaults, die nicht mitzählen
+        save_cfg_patch({"foresight_folders_off": foresight_data.folders_off({"foresight_folders_off": data.get("off")})})
+        return {"ok": True}
+    if op == "study_weekly":                # from tomorrow on, today there is the button
+        day = "" if as_bool(req.get("off")) else (dt.date.today() + dt.timedelta(days=1)).isoformat()
+        save_cfg_patch({"foresight_next_search": day})
+        return {"ok": True, "weekly": day}
     if not workplace.kern_on(vault):
         raise c.Conflict("Foresight braucht die Datenbank. Einrichten unter Einstellungen › Datenbank.")
     if op in ("view", "research"):          # „research“ fragt OpenAlex nach fehlenden Zahlen, „view“ nimmt die gespeicherten
-        return dict(workplace.kern_read(vault, lambda k: foresight_data.view(k, vault, cfg["app"], until, load=op == "research")), ok=True)
+        app = cfg["app"]
+        if "weights" in data:               # Vorschau beim Ziehen an einem Regler, gemerkt wird erst mit „settings“
+            try:
+                app = dict(app, foresight=foresight_data.clean_settings(dict(app.get("foresight") or {}, weights=data["weights"])))
+            except (ValueError, TypeError, AttributeError):
+                raise c.Conflict("Unbekannte Einstellung für Foresight")
+        return dict(workplace.kern_read(vault, lambda k: dict(foresight_data.view(k, vault, app, until, load=op == "research"), ideas=topic_ideas.rows(k))), ok=True)
+    if op == "ideas_state":
+        return {"ok": True, "ideas": dict(_ideas)}
+    if op == "idea_task":                   # erst beantwortet, dann angelegt: ein zweiter Klick legt keine zweite Aufgabe an
+        name, text = workplace.kern_read(vault, lambda k: topic_ideas.answer(k, rid, "accepted"))
+        try:
+            return radar_task(cfg, {"text": "%s: %s" % (name, text)})
+        except Exception:
+            workplace.kern_read(vault, lambda k: topic_ideas.answer(k, rid, "open", "accepted"))
+            raise
+    if op == "proposals":
+        return dict(list=workplace.kern_read(vault, lambda k: foresight_data.proposals(k, vault, off=foresight_data.folders_off(cfg["app"]))), ok=True)
 
     def run(k):
+        if op == "study_search":
+            studies_start(vault, k, data)
+            return studies_state(k, cfg["app"])
+        if op == "ideas":
+            ideas_start(vault, k, cfg, rid, until)
+            return {"ideas": dict(_ideas)}
+        if op == "idea_no":                 # mit „off“ zurück zu offen
+            topic_ideas.answer(k, rid, *(("open", "rejected") if as_bool(req.get("off")) else ("rejected",)))
+            return {}
+        if op == "study_state":
+            return studies_state(k, cfg["app"])
+        if op == "confirm":
+            return {"ids": study_search.confirm(k, ids, not as_bool(req.get("off")))}
+        if op == "dismiss":
+            return {"back": study_search.dismiss(k, ids)}
+        if op == "restore":
+            study_search.restore(k, ids)
+            return {}
         if op == "save":
             with k.lock, k._tx():           # der Name des Herausgebers im Fenster einer Studie: eine Quelle entsteht nur zusammen mit ihr
                 more = {"source_id": foresight_data.source_for(k, data["source"])} if table == "study" and "source" in data else {}
@@ -9653,6 +9821,16 @@ def foresight_act(cfg, req):
             return {"id": rid, "undo": k.db.execute("SELECT max(nr) FROM protokoll").fetchone()[0]}
         if op == "switch":
             foresight_data.switch(k, str(req.get("topic") or ""), str(req.get("study") or ""), as_bool(req.get("off")))
+            return {}
+        if op == "merge":
+            return {"back": foresight_data.merge(k, rid, str(req.get("into") or ""))}
+        if op == "unmerge":
+            foresight_data.unmerge(k, rid, ids)
+            return {}
+        if op == "refuse":
+            return {"said": task_match.refuse_topic(k, str(req.get("name") or ""))}
+        if op == "ask_again":
+            task_match.ask_again(k, [rid])
             return {}
         if op == "record":
             return {"count": foresight_data.record(k, rid, until)}
@@ -10678,7 +10856,7 @@ class Handler(c.Handler):
                 page = lang_page("project-window.html" if path == "/project" else "project-picture.html").decode("utf-8").replace("<html ", '<html data-theme="%s"%s ' % (
                     re.sub(r"[^a-z]", "", str(A_.get("theme") or "klassisch")), " data-dark" if A_.get("theme_dark") else ""), 1)
                 return self.send(200, page.encode("utf-8"), "text/html; charset=utf-8")
-            if path in ("/shared.js", "/shared.css", "/people-picker.js", "/parts.js", "/entry-windows.js", "/project-window.js", "/project-window.css", "/project-board.js", "/project-desk.js", "/project-actions.js", "/templates.js", "/org-logos.js", "/folders.js", "/document-order.js", "/files-page.js", "/files-page.css", "/meeting-prep.js", "/project-desk.css", "/contracts.js", "/reporting.js", "/billing.js", "/project-picture.js", "/project-picture.css"):
+            if path in ("/shared.js", "/shared.css", "/people-picker.js", "/parts.js", "/entry-windows.js", "/project-window.js", "/project-window.css", "/project-board.js", "/project-desk.js", "/project-actions.js", "/templates.js", "/org-logos.js", "/folders.js", "/document-order.js", "/files-page.js", "/files-page.css", "/foresight.js", "/foresight.css", "/meeting-prep.js", "/project-desk.css", "/contracts.js", "/reporting.js", "/billing.js", "/project-picture.js", "/project-picture.css"):
                 return self.send(200, (c.WEB_DIR / path[1:]).read_bytes(), ("text/css" if path.endswith("css") else "application/javascript") + "; charset=utf-8")
             if path == "/contract-name.js":
                 return self.send(200, ("window.CONTRACT_NAME = %s; window.STATES = %s; window.PAUSED = %s;" % tuple(json.dumps(x, ensure_ascii=False) for x in (contracts.PAGE_NAMES_EN if ui_lang() == "en" else contracts.PAGE_NAMES, project_status.STATES, project_status.PAUSED))).encode("utf-8"), "application/javascript; charset=utf-8")

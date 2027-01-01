@@ -5,11 +5,13 @@
 All names, topics and numbers are invented.
 """
 import datetime as dt
+import json
 import hashlib
 import os
 import sys
 import tempfile
 import unittest
+from unittest import mock
 from pathlib import Path
 
 os.environ["BRIEFING_DATA"] = tempfile.mkdtemp(prefix="wp-foresighttest-")
@@ -18,6 +20,10 @@ import cockpit as c  # noqa: E402
 import foresight as F  # noqa: E402
 import foresight_data as D  # noqa: E402
 import kern  # noqa: E402
+import study_search as S  # noqa: E402
+import task_match  # noqa: E402
+import topic_ideas as I  # noqa: E402
+import task_match  # noqa: E402
 
 c.PATHS.update(c.WP_PATHS)
 TODAY = dt.date(2027, 1, 1)
@@ -337,9 +343,41 @@ class Data(unittest.TestCase):
         self.assertEqual([x["hit"] for x in D.checked(self.k)], [None] * 4)
         low, high = (D.checked(self.k)[0][x] for x in ("low", "high"))
         f = self.finding(series="Häfen", unit="%", value=(low + high) / 2, measured=2028)
-        self.assertEqual([x["hit"] for x in D.checked(self.k)], [True, None, None, None])
+        self.assertEqual([x["hit"] for x in D.checked(self.k, dt.date(2029, 1, 1))], [True, None, None, None])
         D.save(self.k, "finding", {"value": high + 1, "confirmed_on": "2029-01-01"}, f)
-        self.assertEqual(D.checked(self.k)[0]["hit"], False)
+        self.assertEqual(D.checked(self.k, dt.date(2029, 1, 1))[0]["hit"], False)
+
+    def test_a_forecast_of_others_is_no_measurement(self):
+        self.series()
+        before = self.view()["topics"][0]["market"]
+        other = D.save(self.k, "study", {"title": "Ausblick", "kind": "projection", "published_on": "2025-03"})
+        for y, v in ((2024, 20), (2026, 70), (2030, 90)):
+            self.finding(series="Häfen", unit="%", value=v, measured=y, study_id=other)
+        r = self.view()
+        self.assertEqual([(f["measured"], f["projected"]) for f in r["findings"] if f["study_id"] == other], [(2024, False), (2026, True), (2030, True)])
+        self.assertEqual(r["topics"][0]["market"]["Häfen"]["points"][other], [(2024, 20)])
+        self.assertEqual(r["topics"][0]["market"]["Häfen"]["years"], before["Häfen"]["years"])
+
+    def test_topics_are_merged_and_taken_apart_again(self):
+        big = D.save(self.k, "topic", {"name": "Schifffahrt", "words": "Schiff"})
+        D.switch(self.k, self.top, self.study, True)
+        self.finding(topic_id=self.sub)
+        files = {CITY + "P%d/2026-0%d-01 Notiz.md" % (i, i): "Schiff " * 3 + ("Hafenlogistik " * 3 if i < 4 else "") for i in range(1, 6)}
+        r = self.view(files)
+        self.assertEqual(r["near"], [{"topic": self.top, "into": big, "shared": 3, "of": 3}])
+        said = task_match.refuse_topic(self.k, D.pair("Hafenlogistik", "Schifffahrt"))
+        self.assertEqual(self.view(files)["near"], [])
+        task_match.ask_again(self.k, [said])
+        was = [dict(t, changed=None) for t in D.rows(self.k, "topic")]
+        back = D.merge(self.k, self.top, big)
+        self.assertEqual({t["name"]: (t["parent_id"], t["words"]) for t in D.rows(self.k, "topic")}, {"Hafenlogistik": (big, ""), "Kranführung": (big, ""), "Schifffahrt": (None, "Schiff; Hafenlogistik")})
+        self.assertEqual(D.counting(self.k)[big], [])                     # a study that was switched off stays off
+        for a, b in ((self.top, big), (big, big)):
+            with self.assertRaises(self.k.Error):
+                D.merge(self.k, a, b)
+        D.unmerge(self.k, self.top, back)
+        self.assertEqual([dict(t, changed=None) for t in D.rows(self.k, "topic")], was)
+        self.assertEqual(D._rows(self.k, "SELECT topic_id FROM topic_study_off"), [{"topic_id": self.top}])
 
     def test_market_and_clients_stay_apart(self):
         self.series(client_group="Hafenbetriebe")
@@ -350,6 +388,226 @@ class Data(unittest.TestCase):
         self.assertEqual(D.settings({"foresight": {"weights": {"depth": "viel"}}}), {"weights": F.WEIGHTS, "groups": []})
         with self.assertRaises(ValueError):
             D.clean_settings({"weights": {"depth": 101}})
+
+    def test_counts_again_only_after_a_change(self):
+        root, calls, real = vault({CITY + "Kai/2026-12-20 Notiz.md": "Hafenlogistik " * 3}), [], F.count
+        look = lambda day=TODAY: D.view(self.k, root, {}, 2031, day)["topics"][0]["counted"]["projects"][-1]
+        with mock.patch.object(F, "count", side_effect=lambda *a: calls.append(1) or real(*a)):
+            self.assertEqual([look(), look(), len(calls)], [1, 1, 1])
+            (root / CITY / "Mole").mkdir()
+            (root / CITY / "Mole/2026-12-21 Notiz.md").write_text("Hafenlogistik " * 3, encoding="utf-8")
+            self.assertEqual([look(), len(calls)], [2, 2])
+            D.save(self.k, "topic", {"words": "Kaimauer"}, self.top)
+            self.assertEqual([look(), len(calls)], [0, 3])
+
+    def test_proposals_from_tags(self):
+        """A tag in three projects is proposed, a client, an existing topic and a refused one are not."""
+        files = {CITY + "P%d/2026-0%d-01 Notiz.md" % (i, i): "---\ntags: [bienen-zucht, stadt-musterstadt, hafenlogistik, einmal%d]\n---\nText" % i for i in range(1, 4)}
+        L = D.proposals(self.k, vault(files), TODAY)
+        self.assertEqual([(x["name"], x["projects"], x["from"]) for x in L], [("Bienen zucht", 3, "tags")])
+        said = task_match.refuse_topic(self.k, L[0]["name"])
+        self.assertEqual(D.proposals(self.k, vault(files), TODAY), [])
+        task_match.ask_again(self.k, [said])
+        self.assertEqual(len(D.proposals(self.k, vault(files), TODAY)), 1)
+        D.save(self.k, "topic", {"name": L[0]["name"], "words": ";".join(L[0]["words"])})
+        self.assertEqual(D.proposals(self.k, vault(files), TODAY), [])
+
+    def test_clients_get_an_outlook_only_with_the_same_question(self):
+        for year, value in SERIES:
+            self.finding(series="Anteil", unit="%", value=value, measured=year, confirmed_on="2027-01-01")
+        self.finding(client_group="Kommunen", series="Anteil", unit="%", value=20, measured=2026, confirmed_on="2027-01-01")
+        self.finding(client_group="Kommunen", series="Andere Frage", unit="%", value=20, measured=2026, confirmed_on="2027-01-01")
+        t = self.view()["topics"][0]
+        self.assertEqual([(g["series"], bool(g["years"])) for g in t["clients"]], [("Andere Frage", False), ("Anteil", True)])
+        self.assertEqual((t["market"]["Anteil"]["points"], len(t["market"]["Anteil"]["check"])), ({self.study: SERIES}, 2))
+
+
+PAGE = "Hafenmonitor 2026. Im Jahr 2026 hatten 12,5\u00a0Prozent der befragten Kommunen einen Plan f\u00fcr den Hafen. In 2025 only 9 percent of the harbours had cranes."
+SAID = {"thema": "Hafenlogistik", "gruppe": "Kommunen", "text": "12,5 % der Kommunen haben einen Hafenplan.", "zitat": "hatten 12,5 Prozent der befragten Kommunen einen Plan", "wert": 12.5, "jahr": 2026, "reihe": "Kommunen mit Plan", "bedarf": True}
+FOUND = {"titel": "Hafenmonitor", "herausgeber": "Institut Muster", "url": "https://www.example.org/monitor", "art": "survey", "beleg": "B", "erschienen": "2026-05", "befragte": 400}
+
+
+class Studies(unittest.TestCase):
+    """Studies the AI looks for: what is sent, what is believed, and that nothing counts before the user says yes."""
+    setUp, tearDown = Data.setUp, Data.tearDown
+
+    def order(self, **kw):
+        return S.order(self.k, **{"names": ["Kommunen"], **kw})
+
+    def answer(self, *studies):
+        return S.parse("Ich habe gesucht.\nSTUDIEN: " + json.dumps(list(studies), ensure_ascii=False), self.order())
+
+    def found(self, *said, **study):
+        return self.answer(dict(FOUND, aussagen=list(said or [SAID]), **study))
+
+    def test_client_groups_from_names(self):
+        for i, name in enumerate(("Stadt Musterstadt", "Landkreis Beispiel", "Muster GmbH", "Irgendwer")):
+            self.k.db.execute("INSERT INTO organisation (id, name, art) VALUES (?, ?, 'kunde')", ("org-%d" % i, name))
+        self.assertEqual(S.groups(self.k), ["Kommunen", "Unternehmen"])
+
+    def test_names_from_the_database_are_never_sent(self):
+        self.k.db.execute("INSERT INTO organisation (id, name, art) VALUES ('org-1', 'Stadt Musterstadt', 'kunde')")
+        self.k.db.execute("INSERT INTO person (id, name) VALUES ('per-1', 'Erika Musterfrau')")
+        for kw in ({"wish": "Was braucht die stadt musterstadt?"}, {"names": ["Stadt Musterstadt"]}, {"wish": "Frag Erika Musterfrau"}):
+            with self.assertRaises(self.k.Error):
+                self.order(**kw)
+        D.save(self.k, "topic", {"name": "Hafen Stadt Musterstadt"})
+        o = self.order()
+        self.assertEqual(([t["name"] for t in o["topics"]], o["skipped"]), (["Hafenlogistik"], ["Hafen Stadt Musterstadt"]))
+        self.assertNotIn("Musterstadt", S.prompt(o))
+        self.assertIn("- Hafenlogistik: Kranführung", S.prompt(o))
+
+    def test_refused_studies_are_not_offered_again(self):
+        D.delete(self.k, "study", self.study)
+        self.assertEqual(self.found(url="http://example.org/hafen/"), [])
+
+    def test_unreadable_answers(self):
+        for text in ("", "STUDIEN: [kaputt]", "STUDIEN: {}"):
+            self.assertIsNone(S.parse(text, self.order()))
+        self.assertEqual(S.parse("STUDIEN: []", self.order()), [])
+        self.assertEqual(self.answer("x", 3, {"titel": "Ohne Adresse", "aussagen": [SAID]}, dict(FOUND, url="file:///etc/passwd", aussagen=[SAID])), [])
+
+    def test_what_does_not_fit_is_left_out(self):
+        for wrong in ({"thema": "Fischzucht"}, {"gruppe": "Stadt Musterstadt"}, {"wert": 130}, {"wert": "viel"}, {"jahr": None}, {"zitat": "kurz"}):
+            self.assertEqual(self.found(dict(SAID, **wrong)), [], wrong)
+        s = self.found(dict(SAID, thema="hafenlogistik › Kranführung"), art="unsinn", beleg="A+", befragte="viele", erschienen="neulich")[0]
+        self.assertEqual((s["findings"][0]["topic_id"], s["kind"], s["grade"], s["sample"], s["published_on"]), (self.sub, "", "", None, ""))
+
+    def test_only_what_stands_in_the_source_is_kept(self):
+        says = lambda **kw: dict(SAID, **kw)
+        good, dropped = S.check(self.found(SAID, says(wert=13), says(jahr=2024), says(zitat="hatten 99 Prozent der befragten Kommunen einen Plan", wert=99),
+                                           says(zitat="only 9 percent of the harbours had cranes.", wert=9, jahr=2025)), lambda url: PAGE)
+        self.assertEqual(([f["value"] for f in good[0]["findings"]], dropped), ([12.5, 9], 3))
+
+        def gone(url):
+            raise OSError("weg")
+        self.assertEqual(S.check(self.found(), gone), ([], 1))
+
+    def test_pages_become_text(self):
+        self.assertTrue(S.stands(self.found()[0]["findings"][0], S._html("<script>var x='9'</script><p>Im Jahr 2026 hatten <b>12</b>,5&nbsp;Prozent der be\u00adfragten\n Kommunen einen Plan</p>".encode(), None)))
+        for url in ("http://127.0.0.1/x", "http://192.168.0.1/", "file:///etc/passwd", "http://rechner/"):
+            with self.assertRaises(ValueError):
+                S.fetch(url)
+
+    def test_proposals_count_after_the_user_said_yes(self):
+        good, _ = S.check(self.found(), lambda url: PAGE)
+        self.assertEqual((S.store(self.k, good), S.store(self.k, good)), (1, 0))             # the same study is entered once
+        study = next(s["id"] for s in D.rows(self.k, "study") if s["title"] == "Hafenmonitor")
+        self.assertEqual(D.counting(self.k)[self.top], [])
+        ids = S.confirm(self.k, [f["id"] for f in D.rows(self.k, "finding") if f["study_id"] == study])
+        self.assertEqual([(f["id"], f["value"], f["client_group"]) for f in D.counting(self.k)[self.top]], [(ids[0], 12.5, "Kommunen")])
+        S.confirm(self.k, ids, False)
+        self.assertEqual(D.counting(self.k)[self.top], [])
+        house = lambda: [(s["name"], s["for_clients"]) for s in D.rows(self.k, "source")]
+        self.assertEqual(house(), [("Institut Muster", 1)])
+        back = S.dismiss(self.k, ids)
+        self.assertEqual(house(), [])                                     # no empty source is left behind
+        self.assertEqual(([s["title"] for s in D.rows(self.k, "study")], D.rows(self.k, "finding")), (["Hafenstudie"], []))
+        self.assertEqual(self.found(), [])                                # a no stays a no
+        S.restore(self.k, back)
+        self.assertEqual(house(), [("Institut Muster", 1)])
+        self.assertEqual(([s["id"] for s in D.rows(self.k, "study")][0], [f["id"] for f in D.rows(self.k, "finding")]), (study, ids))
+
+    def test_dismiss_leaves_the_rest_of_a_study(self):
+        good, _ = S.check(self.found(SAID, dict(SAID, text="9 % der Häfen haben Kräne.", zitat="only 9 percent of the harbours had cranes.", wert=9, jahr=2025)), lambda url: PAGE)
+        S.store(self.k, good)
+        one, two = (f["id"] for f in D.rows(self.k, "finding"))
+        S.confirm(self.k, [one])
+        S.dismiss(self.k, [one, two])                                     # what is confirmed is not taken away
+        self.assertEqual(([f["id"] for f in D.rows(self.k, "finding")], len(D.rows(self.k, "study"))), ([one], 2))
+
+    def test_weekly_search(self):
+        """Only if switched on and due, and not while a statement waits for an answer."""
+        import server
+        sent, kept = [], []
+        go = lambda due, **kw: server.studies_weekly({"vault_path": "x", "app": {"foresight_next_search": due}, **kw}, TODAY)
+        with mock.patch.multiple(server.workplace, kern_on=lambda v: True, kern_read=lambda v, f: f(self.k)), mock.patch.object(server.c, "find_claude", lambda: "x"), \
+                mock.patch.dict(server._claude, status="ok"), mock.patch.dict(server._studies, {"running": False}, clear=True), \
+                mock.patch.multiple(server, enqueue=lambda kind, *a, **kw: sent.append(kind), save_cfg_patch=kept.append):
+            self.assertEqual((go(""), go("2027-01-02"), go("2026-12-01", beispiel=True)), (0, 0, 0))
+            f = D.save(self.k, "finding", {"topic_id": self.top, "study_id": self.study, "text": "Wartet noch"})
+            self.assertEqual(go("2026-12-01"), 0)
+            D.save(self.k, "finding", {"confirmed_on": "2027-01-01"}, f)
+            self.assertEqual((go("2027-01-01"), sent, kept), (1, ["studies"], [{"foresight_next_search": "2027-01-08"}]))
+            self.assertEqual(go("2027-01-01"), 0)                         # one search at a time
+
+    def test_deleted_topic_leaves_no_empty_study(self):
+        good, _ = S.check(self.found(), lambda url: PAGE)
+        D.delete(self.k, "topic", self.top)
+        self.assertEqual(S.store(self.k, good), 0)
+        self.assertEqual([s["title"] for s in D.rows(self.k, "study")], ["Hafenstudie"])
+
+
+class Ideas(unittest.TestCase):
+    """Ideas of the AI for one topic: what is sent, what is believed, and that they wait for an answer."""
+    setUp, tearDown, finding, view = Data.setUp, Data.tearDown, Data.finding, Data.view
+
+    def order(self):
+        return I.order(self.k, self.view(), self.top)
+
+    def answer(self, o=None, **kinds):
+        return I.parse("Kurz überlegt.\nIDEEN: " + json.dumps(kinds, ensure_ascii=False), o or self.order())
+
+    def test_only_confirmed_statements_without_names_are_sent(self):
+        self.k.db.execute("INSERT INTO organisation (id, name, art) VALUES ('org-1', 'Stadt Musterstadt', 'kunde')")
+        self.finding(text="12,5 % haben einen Plan.", value=12.5, unit="%", measured=2026, series="Plan", client_group="Kommunen", need=1)
+        self.finding(text="In der Stadt Musterstadt fehlt ein Kran.")
+        self.finding(text="Noch unbestätigt, aber lang genug.", confirmed_on=None)
+        o = self.order()
+        self.assertEqual([f["text"] for f in o["says"]], ["12,5 % haben einen Plan."])
+        text = I.prompt(o)
+        self.assertIn("1. [Kommunen, 2026, Bedarf] 12,5 % haben einen Plan. (12,5 %)", text)
+        self.assertNotIn("Musterstadt", text)
+        D.save(self.k, "topic", {"name": "Hafen Stadt Musterstadt"}, self.top)
+        with self.assertRaises(self.k.Error):
+            self.order()
+
+    def test_what_does_not_follow_from_the_material_is_left_out(self):
+        need, market = self.finding(text="12,5 % haben einen Plan.", value=12.5, unit="%", measured=2026, series="Plan", client_group="Kommunen"), self.finding(text="Der Markt wächst weiter.")
+        o, x = self.order(), lambda text, *n: {"text": text, "belege": list(n)}
+        self.assertEqual(self.answer(o, offen=[x("Welche Kunden haben schon einen Plan?", 1), x("Warum haben 40 Prozent keinen Plan?", 1), x("Gibt es diese Aussage überhaupt?", 9), x("Zu kurz", 1)],
+                                     fortbildung=[x("Ein Beispiel für Hafenpläne selbst durcharbeiten")], angebot=[x("Hafenplan in einer Werkstatt erarbeiten", 1, 2), x("Den wachsenden Markt begleiten helfen", 2), x("Noch ein Angebot ganz ohne Beleg")]),
+                         [("open", "Welche Kunden haben schon einen Plan?", [need]), ("learn", "Ein Beispiel für Hafenpläne selbst durcharbeiten", []), ("offer", "Hafenplan in einer Werkstatt erarbeiten", [need, market])])
+        self.assertEqual(len(self.answer(o, offen=[x(w + " ist hier die wichtigste offene Frage?") for w in ("Finanzierung", "Zuständigkeit", "Ausbildungsstand", "Winterbetrieb")])), I.MOST)
+        for bad in ("nichts", "IDEEN: {kaputt}", "IDEEN: []"):
+            self.assertIsNone(I.parse(bad, o))
+        self.assertEqual(I.parse('IDEEN: {"offen": "x", "angebot": [1, {"text": "Ohne Belege geht es hier nicht", "belege": [true]}]}', o), [])
+
+    def test_ideas_wait_for_an_answer(self):
+        f = self.finding(text="Vielen fehlt ein Plan.", client_group="Kommunen")
+        I.store(self.k, self.top, [("open", "Wer hat schon einen Plan?", []), ("learn", "Hafenpläne vergleichen und lesen", []), ("offer", "Hafenplan in einer Werkstatt", [f])])
+        ids = {r["kind"]: r["id"] for r in I.rows(self.k)}
+        self.assertEqual(I.answer(self.k, ids["open"], "accepted"), ("Hafenlogistik", "Wer hat schon einen Plan?"))
+        with self.assertRaises(self.k.Error):                             # a second click makes no second task
+            I.answer(self.k, ids["open"], "accepted")
+        I.answer(self.k, ids["learn"], "rejected")
+        self.assertEqual([(r["kind"], r["status"]) for r in I.rows(self.k)], [("open", "accepted"), ("offer", "open")])
+        self.assertEqual(task_match.refused_topics(self.k), [])           # a refused idea is no refused topic
+        self.assertEqual(self.answer(fortbildung=[{"text": "Hafenpläne vergleichen und lesen.", "belege": []}]), [])     # a no stays a no
+        D.save(self.k, "study", {"off": 1}, self.study)
+        self.assertEqual([r["kind"] for r in I.rows(self.k)], ["open"])   # without its statement an offer is not shown
+        D.save(self.k, "study", {"off": 0}, self.study)
+        I.answer(self.k, ids["learn"], "open", "rejected")
+        self.assertEqual(I.store(self.k, self.top, []), 0)
+        self.assertEqual(len(I.rows(self.k)), 3)                          # an empty answer takes nothing away
+        with mock.patch.object(task_match.tasks, "now", lambda: "2099-01-01T00:00:00"):
+            I.store(self.k, self.top, [("open", "Was kostet der Betrieb im Winter?", [])])
+        self.assertEqual([r["text"] for r in I.rows(self.k)], ["Was kostet der Betrieb im Winter?"])
+        D.delete(self.k, "topic", self.top)
+        self.assertEqual((I.rows(self.k), I.store(self.k, self.top, [("open", "Gibt es das Thema noch?", [])])), ([], 0))
+
+    def test_answer_of_the_ai_reaches_the_topic(self):
+        import server
+        log = Path(tempfile.mkdtemp(prefix="ideas-")) / "log"
+        log.write_text('IDEEN: {"offen": [{"text": "Wer kümmert sich um den Betrieb?", "belege": []}]}', encoding="utf-8")
+        o = dict(self.order(), vault="x")
+        with mock.patch.object(server.workplace, "kern_read", lambda v, f: f(self.k)), mock.patch.object(server, "load_cfg", lambda: {"vault_path": "x"}), \
+                mock.patch.object(server, "akt_log", lambda *a: None), mock.patch.dict(server._ideas, clear=True):
+            server.ideas_done({"status": "done", "log": str(log)}, o)
+            self.assertEqual((server._ideas[self.top], [r["text"] for r in I.rows(self.k)]), ({"found": 1}, ["Wer kümmert sich um den Betrieb?"]))
+            server.ideas_done({"status": "failed", "log": str(log), "message": "Kontingent"}, o)
+            server.ideas_done({"status": "done", "log": str(log)}, dict(o, vault="y"))
+            self.assertIn("anderer Arbeitsbereich", server._ideas[self.top]["error"])
 
 
 if __name__ == "__main__":
