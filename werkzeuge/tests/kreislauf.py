@@ -7,6 +7,7 @@ Jeder Schritt ändert etwas auf einem Weg (Datenbankseite, Board, Projektseite, 
 Programm) und vergleicht danach ALLE Wege: Datenbank, Notizdatei, Board, Projektseite, Kontakte, Kalender, Protokoll.
 Nur gegen einen Teststand laufen lassen, nie gegen einen echten Ordner.
 """
+import base64
 import datetime as dt
 import fnmatch
 import json
@@ -1409,6 +1410,24 @@ def _():
     empty = post("/api/v2/file/folder", dir=new, name="Leer")["rel"]
     post("/api/v2/file/folder_trash", path=empty)
     ist("leerer Ordner im Papierkorb", (V / empty).exists(), False)
+
+
+@fall("Darstellung: eigenes Hintergrundbild speichern, Unbrauchbares ablehnen, wieder entfernen")
+def _():
+    raw = b"\xff\xd8\xff\xe0" + b"Probe"      # der Server prüft nur die Kennung eines JPEG, das Bild rechnet vorher die Oberfläche
+    look = lambda: {k: ui()[k] for k in ("glass_background", "picture")}
+    before = look()
+    r = post("/api/v3/background", data="data:image/jpeg;base64," + base64.b64encode(raw).decode())
+    ist("gewählt", look(), {"glass_background": "own", "picture": r["picture"]})
+    ist("dasselbe Bild kommt zurück", urllib.request.urlopen(urllib.request.Request(B + "/api/v3/background", headers={"X-Cockpit": "1"}), timeout=60).read() == raw, True)
+    try:
+        post("/api/v3/background", data="data:image/png;base64," + base64.b64encode(b"kein Bild").decode())
+        ist("Unbrauchbares abgelehnt", False, True)
+    except Nein:
+        ist("das gute Bild bleibt", look()["picture"], r["picture"])
+    post("/api/v3/background", data="")
+    ist("entfernt", look(), {"glass_background": "morning", "picture": 0})
+    post("/api/settings", app={"glass_background": before["glass_background"]})
 
 
 # Alles, was die Oberfläche aufrufen kann, ist entweder oben geprüft oder steht hier mit dem Grund, warum es keinen Eintrag der
