@@ -4107,7 +4107,9 @@ def open_with(cfg):
 
 
 def _note_path(vault, rel):
-    rel = re.sub(r"[#|^].*$", "", str(rel or "")).strip()
+    rel = str(rel or "").strip()
+    if not (rel and c.inside(vault, vault / rel) and (vault / rel).is_file()):      # Ordner im Papierkorb heißen wie die Aufgabe, auch mit „#“
+        rel = re.sub(r"[#|^].*$", "", rel).strip()
     if "/" in rel and c.inside(vault, vault / rel) and not (vault / rel).exists():
         if (vault / (rel + ".md")).is_file():        # Wikilink mit Pfad, wie üblich ohne „.md“
             rel += ".md"

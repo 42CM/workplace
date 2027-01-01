@@ -37,6 +37,7 @@ work/place ist aufgeräumt: Alter Code, den keine Funktion mehr nutzt, ist entfe
 
 - **Aufgeräumt:** Reste früherer Ansichten, der alten Design-Sets und einer wirkungslosen Einstellung sind weg. Deine Daten ändern sich dadurch nicht.
 - **Vorlagen:** Bei den Projektvorlagen stehen die Knöpfe zum Öffnen und Hinzufügen wieder rechts neben dem Namen.
+- **Papierkorb:** „Protokoll ansehen“ öffnet jetzt auch dann, wenn der Name der gelöschten Aufgabe ein # enthält.
 
 ## Neu in 2.39.0
 
