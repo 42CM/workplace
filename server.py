@@ -6590,6 +6590,15 @@ def uw_projects(cfg, data, pinned, now):
     return [dict(x, favorit=x["id"] in pinned) for x in _uw["cards"]]
 
 
+def uw_client_year(cfg):
+    """Verlauf über 12 Monate je Kunde fürs Handy, aus derselben Auswertung wie am PC. Neu gerechnet wird höchstens jede Stunde und im Hintergrund,
+    bis dahin gilt der letzte Stand."""
+    if _an["data"] is None or time.time() - _an["at"] > 3600:
+        analyse_get(cfg)
+    data = _an["data"]
+    return lambda name: analyse.client_year(data, name)
+
+
 def uw_spiegel(cfg, url, token, geraete, force=False):
     """Tagesansicht je gekoppeltem Handy verschlüsselt hochladen: bei Änderung sofort, sonst alle 10 Minuten (zeigt „PC aktiv“)."""
     if not geraete:
@@ -6612,7 +6621,7 @@ def uw_spiegel(cfg, url, token, geraete, force=False):
     sp = unterwegs.spiegel(data, st.get("vorschlaege") or [], ampel(), st.get("mobil_log") or [], jobs, now, un.split()[0] if un else "",
                            hint=hint, kunde_status=st.get("kunde_status") or {}, fertig=fertig,
                            prep_on=bool(cfg["app"].get("unterwegs_vorbereitung", True)), personen=uw_personen(cfg, data),
-                           projects=uw_projects(cfg, data, st.get("wp_pinned") or [], now))
+                           projects=uw_projects(cfg, data, st.get("wp_pinned") or [], now), client_year=uw_client_year(cfg))
     kern = unterwegs.spiegel_kern(sp)
     _uw["spiegel_at"] = time.time()
     if not force and kern == _uw["kern"] and time.time() - (_uw.get("spiegel_voll") or 0) < 600:

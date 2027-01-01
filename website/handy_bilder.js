@@ -4,7 +4,7 @@
 const {chromium} = require("playwright");
 const fs = require("fs"), path = require("path");
 const APP = path.join(__dirname, "..", "unterwegs"), ZIEL = path.join(__dirname, "bilder");
-const TYP = {".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".png": "image/png", ".webmanifest": "application/json"};
+const TYP = {".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".png": "image/png", ".webmanifest": "application/json", ".jpg": "image/jpeg", ".woff2": "font/woff2"};
 const T = (key, start, end, titel, kunde, mehr) => Object.assign({key, start: "2026-12-" + start, end: "2026-12-" + end, titel, kunde}, mehr || {});
 const ref = n => ({path: "Beispiel.md", line: n, raw: ""});
 const abst = T("a", "18T10:30", "18T11:30", "Abstimmung Datenplattform", "Muster Logistik GmbH", {
@@ -23,9 +23,9 @@ const SPIEGEL = {
   tage: [{datum: "2026-12-18", termine: [T("w", "18T09:00", "18T09:30", "Wochenplanung", ""), abst, T("t", "18T16:00", "18T16:30", "Telefonat Rahmenvertrag", "Beispiel Maschinenbau AG")]}],
   aufgaben: [{text: "Zahlen von Tom Schulz einarbeiten", projekt: "Rahmenvertrag", ref: ref(1)}],
   kunden: [
-    {name: "Probe Handel KG", aktiv: true, tage: 34, zusagen: [{mine: true, person: "Petra Lang", text: "Ablauf Workshop senden", faellig: "2026-12-21"}], zusagen_n: 1, personen: ["Petra Lang"]},
-    {name: "Muster Logistik GmbH", aktiv: true, tage: 1, zusagen: [{mine: false, person: "Jan Hofmann", text: "Liste der Datenquellen", faellig: "2026-12-18"}], zusagen_n: 1, personen: ["Anna Weber", "Jan Hofmann"]},
-    {name: "Beispiel Maschinenbau AG", aktiv: true, tage: 2, zusagen: [], zusagen_n: 0, personen: ["Tom Schulz", "Lea Kraus"]}],
+    {name: "Probe Handel KG", aktiv: true, year: [5, 7, 8, 8, 7, 6, 6, 4, 3, 2, 1, 0], tage: 34, zusagen: [{mine: true, person: "Petra Lang", text: "Ablauf Workshop senden", faellig: "2026-12-21"}], zusagen_n: 1, personen: ["Petra Lang"]},
+    {name: "Muster Logistik GmbH", aktiv: true, year: [1, 2, 2, 4, 3, 5, 5, 4, 6, 7, 8, 9], tage: 1, zusagen: [{mine: false, person: "Jan Hofmann", text: "Liste der Datenquellen", faellig: "2026-12-18"}], zusagen_n: 1, personen: ["Anna Weber", "Jan Hofmann"]},
+    {name: "Beispiel Maschinenbau AG", aktiv: true, year: [2, 2, 3, 3, 5, 4, 4, 6, 5, 7, 6, 8], tage: 2, zusagen: [], zusagen_n: 0, personen: ["Tom Schulz", "Lea Kraus"]}],
   projekte: [
     P("Datenplattform", "Muster Logistik GmbH", "Beauftragt", true, "2026-12-17", [["prep", "Termin in 3 Tagen ohne Vorbereitung"]], ["2026-12-21T10:00", "Lenkungskreis"],
       [["Folien an Anna Weber schicken", "2026-12-18", true], ["Zeitplan Phase 2 abstimmen", "2026-12-28"], ["Angebot für Workshop prüfen", ""]], ["Anna Weber", "Jan Hofmann"], [["2027-01-08", "Phase 1 abgeschlossen", "meilenstein"]],
