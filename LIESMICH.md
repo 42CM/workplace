@@ -35,6 +35,10 @@ work/place ist kostenlos und wird ohne Gewähr bereitgestellt. Es gibt keinen Su
 
 work/place hat ein neues Aussehen, fasst dir die News zusammen und zeigt mit Foresight, wo du, deine Kunden und die Forschung bei einem Thema stehen.
 
+- **Hintergrund und Glas:** Unter Einstellungen › Darstellung wählst du ein Bild oder lädst ein eigenes hoch. Ein Regler stellt das Glas von klar bis milchig, dazu hell, dunkel oder automatisch.
+- **Symbole:** Die acht Design-Sets entfallen. Ihre Symbole kannst du weiter wählen, neu ist „Fein“.
+- **Radar:** Beziehungen stehen in einem Kreis mit vier Ringen, je nachdem, wie lange der letzte Kontakt her ist. Kunden stehen in vier Feldern, daneben die Kunden-Wärme.
+- **Avatare:** Menschen, Roboter, Fuchs und Eule sind neu gezeichnet, wahlweise als Porzellan oder Aquarell. Den Stil wählst du unter „Profilbild und Name“.
 - **Foresight:** Die neue Seite unter „Analyse“ vergleicht deinen Stand zu einem Thema mit Studien über deine Kunden, den Markt und die Forschung. Du legst Themen aus Vorschlägen an, und jede Aussage zählt erst, wenn du sie übernimmst.
 - **Quellen und KI:** Alle Quellen stehen jetzt in einer Liste. Fünf Symbole zeigen, wofür du jede nutzt: News, Events, Foresight, Kunden und Überblick. Deine bisherigen Quellen ziehen beim ersten Start einmal um, vorher entstehen Sicherungskopien. Danach änderst du sie nur noch hier und nicht mehr in der Notiz „Quellen“.
 - **News zusammengefasst:** Auf „Heute“ fasst die KI einmal am Morgen die wichtigsten Themen der letzten fünf Tage zusammen, jedes mit seinen Quellen. Den Auftrag „News zusammenfassen“ schaltest du unter Einstellungen › Vorbereitung & Routinen ein und aus.

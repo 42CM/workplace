@@ -90,6 +90,7 @@ The rule covers names only. Interface texts are still needed in German and Engli
 | `topic_ideas.py` | ideas of the AI for one topic (UI: „Vorschläge der KI“, „Offene Punkte“, „Fortbildung“, „Mögliche Angebote“) | wait in the table `suggestion` with `target_table` „topic“ until the user answers |
 | `proposals`, `refuse_topic` | proposed topics (UI: „Vorschläge aus deinem Vault“) | from the topics under „Quellen“ and from tags, without the AI; a no is stored like every other no in `suggestion` |
 | `web/files-page.js`, `fpMount` | folders, history and preview (UI: „Dateien“, „Projekte › Dokumente“) | the one view for finding files, used wherever files of a folder are shown |
+| `web/avatar-styles.js`, `avatar_style`, `porcelain`, `watercolor` | drawing style of the figures (UI: „Zeichenstil“, „Porzellan“, „Aquarell“) | how people, fox, owl and robot are drawn, with hand, party hat and sunglasses in the same style |
 | `web/radar-views.js`, `peopleCircle`, `customerTiles`, `customerWarmth`, `customerYear` | radar pictures (UI: „Radar › Beziehungen“, „Radar › Kunden“, „Verlauf über 12 Monate“) | the circle with four rings, the four tiles by weight and warmth, the list beside them and the year of a customer |
 | `frozen`, `written` in `filing.py` | files that stay as they are | an issued invoice, a sent offer, a file written from the database |
 | `web/folders.js`, `folMount` | folders of the vault as a tree (UI: „Alle Ordner“, „Anderer Ort …“) | the same tree for choosing, moving and browsing |
