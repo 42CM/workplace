@@ -8,6 +8,7 @@ import contextlib
 import datetime as dt
 import hashlib
 import io
+import inspect
 import json
 import os
 import re
@@ -4244,6 +4245,13 @@ class ProtectedAndPhone(ProjectPlan):
             self.assertEqual(server.uw_spoken(bad), "")
         self.assertIn("Gesprochen wurde das Diktat am 29.12.2026", mobil.handy_prompt("", [], "29.12.2026", True))
         self.assertNotIn("TERMIN:", mobil.handy_prompt("", []))
+
+
+class ServerQueue(unittest.TestCase):
+    def test_room_for_all_files_of_the_page(self):
+        """With the default of 5, Windows refused single files at the start and the window stayed at „Lese den Vault …“."""
+        self.assertGreaterEqual(server.Server.request_queue_size, 128)
+        self.assertIn("srv = Server((", inspect.getsource(server.start_server))
 
 
 if __name__ == "__main__":

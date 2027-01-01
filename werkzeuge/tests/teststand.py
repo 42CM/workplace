@@ -309,7 +309,7 @@ def aufbauen(ziel: Path, port: int, vorlage=None, neu=False, seen=""):
     cfg.update(vault_path="" if neu else str(v), port=port, calendar_html_url="", calendar_folder_id="", calendar_url="", calendar_file="")
     a = cfg.setdefault("app", {})
     a.update(mobil_on=False, mobil_dir="", unterwegs_on=False, unterwegs_url="", backup_on=False, backup_dir=str(ziel / "sicher"),
-             update_source="", update_every="off", prep_auto=False, stamm_web=False, workspaces=[], tpl_dir="", lang="de")
+             update_source="", update_every="off", prep_auto=False, stamm_web=False, workspaces=[], tpl_dir="", contacts_sync={}, lang="de")
     a["routines"] = {k: dict(r, on=False) for k, r in (a.get("routines") or {}).items() if isinstance(r, dict)}
     (ziel / "data" / "config.json").write_text(json.dumps(cfg, ensure_ascii=False, indent=1), encoding="utf-8")
     # Die Neuerungen nach einem Update prüft releasetest.js, die übrigen Tests sollen das Fenster nicht vorfinden
@@ -479,6 +479,9 @@ def main():
         return f
     server.os_open = merken("Datei")
     server.open_url = merken("Adresse")
+    server.set_clipboard = merken("Zwischenablage")
+    vault_of_passwords = server.secret_store._Memory()
+    server.secret_store._store = lambda: vault_of_passwords          # never the password store of the computer
     server.tasks_note.QUIET = 2          # im Betrieb ruht eine Notiz 30 Sekunden, bevor neue Aufgaben daraus übernommen werden
     if o.fence is not None:
         tempfile.tempdir = str(ziel / "tmp")

@@ -11473,13 +11473,18 @@ def files_warm():
         traceback.print_exc()
 
 
+class Server(ThreadingHTTPServer):
+    """The page loads dozens of files at once. With the default queue of 5, Windows refuses some of them and the window stays at „Lese den Vault …“."""
+    request_queue_size = 128
+
+
 def start_server():
     release_notes_start()      # vor keep_theme: danach steht in jeder config.json etwas
     keep_theme()
     keep_reader_roles()
     cfg = load_cfg()
     port = int(cfg["port"])
-    srv = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+    srv = Server(("127.0.0.1", port), Handler)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     conversation.recover(TALK.root)
     threading.Thread(target=scheduler, daemon=True).start()

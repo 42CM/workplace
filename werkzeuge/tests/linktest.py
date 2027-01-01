@@ -228,7 +228,7 @@ def differences(old, new):
 def quiet_config(cfg, vault):
     """Settings without anything that reaches beyond the copy."""
     cfg.update(vault_path=str(vault), calendar_html_url="", calendar_folder_id="", calendar_url="", calendar_file="")
-    cfg.setdefault("app", {}).update(mobil_on=False, mobil_dir="", unterwegs_on=False, unterwegs_url="", backup_on=False, backup_dir="", update_source="", update_every="off", prep_auto=False, stamm_web=False, workspaces=[])
+    cfg.setdefault("app", {}).update(mobil_on=False, mobil_dir="", unterwegs_on=False, unterwegs_url="", backup_on=False, backup_dir="", update_source="", update_every="off", prep_auto=False, stamm_web=False, workspaces=[], contacts_sync={})
     return cfg
 
 

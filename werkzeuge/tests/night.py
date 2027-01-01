@@ -56,7 +56,7 @@ class Night:
     def __init__(self, o):
         self.o, self.out = o, Path(o.ordner).resolve()
         self.out.mkdir(parents=True, exist_ok=True)
-        self.copy = self.out / "r"
+        self.copy = Path(tempfile.mkdtemp(prefix="w"))          # short, because Windows allows only 260 characters for a path
         self.end, self.spent, self.steps, self.lock, self.tokens = time.time() + o.hours * 3600, 0.0, {}, threading.Lock(), {}
 
     def note(self, step, **k):
@@ -195,18 +195,18 @@ class Night:
             shutil.rmtree(self.out / "source", ignore_errors=True)
             link_world.build(self.out / "source")
             vault, data = self.out / "source" / "vault", self.out / "source" / "data"
-            self.copy = self.out.parent / (self.out.name + "-r")
         else:
             vault, data = Path(o.vault).resolve(), Path(o.data).resolve()
         self.closed = [str(vault), str(data)]
-        for f in ("data.json", "found.json"):
-            (self.copy / f).unlink(missing_ok=True)
         self.fixed("linktest", [sys.executable, str(HERE / "linktest.py"), "--real", str(vault), str(data), str(self.copy), "--browser"] + (["--old", o.old] if o.old else []), 60, [self.copy / "stand.log"])
         if (self.copy / "data.json").exists():          # without a fresh copy the night ends here, and the report says so
             if o.only != "agents":
                 self.clicks()
             self.agents()
         report(self)
+        for f in ("report.md", "data.json", "control-list.json"):          # the copy of the notes goes, what was found stays
+            if (self.copy / f).exists():
+                shutil.copy2(self.copy / f, self.out / f)
 
     def clicks(self):
         s = None
@@ -351,4 +351,8 @@ if __name__ == "__main__":
         ap.error("--vault und --data fehlen")
     sys.path.insert(0, str(HERE))
     awake()
-    Night(a).run()
+    night = Night(a)
+    try:
+        night.run()
+    finally:
+        shutil.rmtree(night.copy, ignore_errors=True)
