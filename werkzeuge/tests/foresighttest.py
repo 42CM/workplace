@@ -262,6 +262,31 @@ class Data(unittest.TestCase):
         D.save(self.k, "finding", {"text": "Etwas anderes"}, f)               # the user confirmed the former text
         self.assertEqual(n(), [0, 0])
 
+    def test_source(self):
+        """One source for all studies of a publisher. Its two switches decide what counts, a study without a source counts as before."""
+        src = D.source_for(self.k, "Institut Muster", True)
+        self.assertEqual((D.source_for(self.k, " institut  MUSTER "), D.source_for(self.k, " "), len(D.rows(self.k, "source"))), (src, None, 1))
+        self.finding()
+        self.finding(client_group="Häfen")
+        n = lambda: [f["client_group"] for f in D.counting(self.k)[self.top]]
+        self.assertEqual(n(), ["", "Häfen"])
+        D.save(self.k, "study", {"source_id": src}, self.study)
+        for use, left in (("for_foresight", ["Häfen"]), ("for_clients", [""])):
+            D.save(self.k, "source", {use: False}, src)
+            self.assertEqual(n(), left)
+            self.undo()
+        self.assertEqual(n(), ["", "Häfen"])
+        with self.assertRaises(self.k.Error):
+            D.delete(self.k, "source", src)                                     # has a study
+        D.save(self.k, "study", {"source_id": None}, self.study)
+        D.delete(self.k, "source", src)
+        self.refused("study", {"source_id": src}, self.study)
+        news = D.save(self.k, "source", {"name": "Hafenblatt", "news_url": "https://example.org/feed/", "news_kind": "rss", "for_news": True})
+        for bad in ({"name": "hafenblatt"}, {"name": "X Y", "news_url": "https://example.org/feed"}, {"name": "X Y", "website": "javascript:1"}, {"name": "X Y", "origin": "weg"}, {"name": ""}):
+            self.refused("source", bad)
+        self.undo()
+        self.assertEqual((D.rows(self.k, "source"), bool(news)), ([], True))
+
     def test_view(self):
         text = "Kranführung in der Hafenlogistik. " * 3
         self.finding(topic_id=self.sub, client_group="Hafenbetriebe", need=True)

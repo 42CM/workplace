@@ -241,10 +241,19 @@ CREATE TABLE suggestion (
 CREATE TABLE topic (
   id TEXT PRIMARY KEY, parent_id TEXT REFERENCES topic(id), name TEXT NOT NULL CHECK (length(trim(name)) >= 2), words TEXT NOT NULL DEFAULT '',
   research_words TEXT NOT NULL DEFAULT '', position INTEGER NOT NULL DEFAULT 0, hidden INTEGER NOT NULL DEFAULT 0 CHECK (hidden IN (0,1)), created TEXT, changed TEXT, deleted TEXT);
+-- a source of news, events and studies. The five for_ fields say what it is used for
+CREATE TABLE source (
+  id TEXT PRIMARY KEY, name TEXT NOT NULL CHECK (length(trim(name)) >= 2),
+  origin TEXT NOT NULL DEFAULT 'news' CHECK (origin IN ('news','events','statistics','research','association','consulting','clients')), about TEXT NOT NULL DEFAULT '',
+  website TEXT NOT NULL DEFAULT '', news_url TEXT NOT NULL DEFAULT '', news_kind TEXT NOT NULL DEFAULT '' CHECK (news_kind IN ('','rss','web','podcast','paywall')),
+  calendar_url TEXT NOT NULL DEFAULT '', relation TEXT NOT NULL DEFAULT '', sells INTEGER NOT NULL DEFAULT 0 CHECK (sells IN (0,1)),
+  for_news INTEGER NOT NULL DEFAULT 0 CHECK (for_news IN (0,1)), for_events INTEGER NOT NULL DEFAULT 0 CHECK (for_events IN (0,1)),
+  for_foresight INTEGER NOT NULL DEFAULT 0 CHECK (for_foresight IN (0,1)), for_clients INTEGER NOT NULL DEFAULT 0 CHECK (for_clients IN (0,1)),
+  for_overview INTEGER NOT NULL DEFAULT 0 CHECK (for_overview IN (0,1)), created TEXT, changed TEXT, deleted TEXT);
 CREATE TABLE study (
-  id TEXT PRIMARY KEY, title TEXT NOT NULL CHECK (length(trim(title)) >= 2), publisher TEXT NOT NULL DEFAULT '', url TEXT NOT NULL DEFAULT '',
+  id TEXT PRIMARY KEY, title TEXT NOT NULL CHECK (length(trim(title)) >= 2), source_id TEXT REFERENCES source(id), url TEXT NOT NULL DEFAULT '',
   kind TEXT NOT NULL DEFAULT '' CHECK (kind IN ('','survey','statistics','research','projection')), grade TEXT NOT NULL DEFAULT '' CHECK (grade IN ('','A','B','C','D')),
-  sells INTEGER NOT NULL DEFAULT 0 CHECK (sells IN (0,1)), published_on TEXT, sample INTEGER CHECK (sample >= 1), off INTEGER NOT NULL DEFAULT 0 CHECK (off IN (0,1)),
+  published_on TEXT, sample INTEGER CHECK (sample >= 1), off INTEGER NOT NULL DEFAULT 0 CHECK (off IN (0,1)),
   created TEXT, changed TEXT, deleted TEXT);
 CREATE TABLE finding (
   id TEXT PRIMARY KEY, topic_id TEXT NOT NULL REFERENCES topic(id), study_id TEXT NOT NULL REFERENCES study(id), client_group TEXT NOT NULL DEFAULT '',

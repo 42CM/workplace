@@ -448,7 +448,7 @@ def marks():
 
 
 def foresight():
-    """2.39.0 adds five empty tables to a database of 2.28.0. Every other record stays, and an error in between changes nothing."""
+    """2.39.0 adds six empty tables to a database of 2.28.0. Every other record stays, and an error in between changes nothing."""
     with folder(sample) as d:
         p = d / "System" / "kern.db"
         with K.Kern(d) as k:
