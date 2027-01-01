@@ -9547,6 +9547,7 @@ def foresight_act(cfg, req):
     """Foresight: lesen, Themen, Studien und Aussagen ändern, Quellen abwählen, Vorhersage festhalten, Gewichte und Kundengruppen merken."""
     op, table, rid, vault = str(req.get("op") or "view"), str(req.get("table") or ""), str(req.get("id") or ""), Path(cfg["vault_path"])
     data = req.get("data") if isinstance(req.get("data"), dict) else {}
+    ids = req.get("ids") if isinstance(req.get("ids"), list) else []
     until = dt.date.today().year + 5
     if op == "settings":
         try:
@@ -9575,7 +9576,12 @@ def foresight_act(cfg, req):
         if op == "study_state":
             return studies_state(k)
         if op == "confirm":
-            return {"ids": study_search.confirm(k, rid, not as_bool(req.get("off")), req.get("ids") if isinstance(req.get("ids"), list) else [])}
+            return {"ids": study_search.confirm(k, ids, not as_bool(req.get("off")))}
+        if op == "dismiss":
+            return {"back": study_search.dismiss(k, ids)}
+        if op == "restore":
+            study_search.restore(k, ids)
+            return {}
         if op == "save":
             with k.lock, k._tx():           # der Name des Herausgebers im Fenster einer Studie: eine Quelle entsteht nur zusammen mit ihr
                 more = {"source_id": foresight_data.source_for(k, data["source"])} if table == "study" and "source" in data else {}

@@ -251,10 +251,35 @@ def store(k, studies):
     return n
 
 
-def confirm(k, study, on=True, ids=()):
-    """Confirms all open statements of a study at once. on=False takes that back for the given ones. Returns the ids."""
-    L = [f["id"] for f in D.rows(k, "finding") if f["study_id"] == study and (not f["confirmed_on"] if on else f["id"] in ids)]
+def confirm(k, ids, on=True):
+    """Confirms open statements, on=False takes that back. Returns the ids that changed."""
+    L = [f["id"] for f in D.rows(k, "finding") if f["id"] in ids and bool(f["confirmed_on"]) != on]
     with k.lock, k._tx():
         for i in L:
             D.save(k, "finding", {"confirmed_on": dt.date.today().isoformat() if on else None}, i)
     return L
+
+
+def dismiss(k, ids):
+    """Takes open statements away, and a study with nothing left. It stays known and is not searched again. Returns the log entries, for the way back."""
+    last, out = lambda: k.db.execute("SELECT max(nr) FROM protokoll").fetchone()[0], []
+    with k.lock, k._tx():
+        L = [f for f in D.rows(k, "finding") if f["id"] in ids and not f["confirmed_on"]]
+        for f in L:
+            D.delete(k, "finding", f["id"])
+            out.append(last())
+        left = {f["study_id"] for f in D.rows(k, "finding")}
+        for study in sorted({f["study_id"] for f in L} - left):
+            D.delete(k, "study", study)
+            out.append(last())
+    return out
+
+
+def restore(k, numbers):
+    """Takes back what dismiss did, the last step first."""
+    with k.lock, k._tx():
+        for nr in sorted({int(n) for n in numbers}, reverse=True):
+            r = k.db.execute("SELECT typ FROM protokoll WHERE nr = ?", (nr,)).fetchone()
+            if not r or r["typ"] not in ("study", "finding"):
+                raise k.Error("Das lässt sich nicht mehr zurücknehmen.")
+            k.undo(nr)

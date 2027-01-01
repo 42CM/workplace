@@ -460,10 +460,23 @@ class Studies(unittest.TestCase):
         self.assertEqual((S.store(self.k, good), S.store(self.k, good)), (1, 0))             # the same study is entered once
         study = next(s["id"] for s in D.rows(self.k, "study") if s["title"] == "Hafenmonitor")
         self.assertEqual(D.counting(self.k)[self.top], [])
-        ids = S.confirm(self.k, study)
+        ids = S.confirm(self.k, [f["id"] for f in D.rows(self.k, "finding") if f["study_id"] == study])
         self.assertEqual([(f["id"], f["value"], f["client_group"]) for f in D.counting(self.k)[self.top]], [(ids[0], 12.5, "Kommunen")])
-        S.confirm(self.k, study, False, ids)
+        S.confirm(self.k, ids, False)
         self.assertEqual(D.counting(self.k)[self.top], [])
+        back = S.dismiss(self.k, ids)
+        self.assertEqual(([s["title"] for s in D.rows(self.k, "study")], D.rows(self.k, "finding")), (["Hafenstudie"], []))
+        self.assertEqual(self.found(), [])                                # a no stays a no
+        S.restore(self.k, back)
+        self.assertEqual(([s["id"] for s in D.rows(self.k, "study")][0], [f["id"] for f in D.rows(self.k, "finding")]), (study, ids))
+
+    def test_dismiss_leaves_the_rest_of_a_study(self):
+        good, _ = S.check(self.found(SAID, dict(SAID, text="9 % der Häfen haben Kräne.", zitat="only 9 percent of the harbours had cranes.", wert=9, jahr=2025)), lambda url: PAGE)
+        S.store(self.k, good)
+        one, two = (f["id"] for f in D.rows(self.k, "finding"))
+        S.confirm(self.k, [one])
+        S.dismiss(self.k, [one, two])                                     # what is confirmed is not taken away
+        self.assertEqual(([f["id"] for f in D.rows(self.k, "finding")], len(D.rows(self.k, "study"))), ([one], 2))
 
     def test_deleted_topic_leaves_no_empty_study(self):
         good, _ = S.check(self.found(), lambda url: PAGE)
