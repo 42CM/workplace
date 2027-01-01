@@ -272,13 +272,18 @@ TXT = {
   "ch_lead": "Jede neue Version von work/place, mit dem, was sich für dich ändert. Die Liste kommt direkt aus dem Quellcode und ist bei jedem Stand der Website aktuell.",
   "ch_ver": "Version", "ch_older": "Ältere Versionen anzeigen", "ch_note": "",
   "ch_all": "Alle früheren Versionen auf GitHub",
-  "title_home": "work/place: dein Second Brain als Arbeitsplatz. Kostenlos für Windows und Mac",
-  "desc": "Dein Second Brain als Arbeitsplatz. work/place ist eine kostenlose Open-Source-App für Windows und Mac: Sie verbindet deine Notizen mit Terminen, Menschen und Projekten, bereitet mit KI deine Termine vor, behält Zusagen im Blick und sagt dir, woran du noch nicht gedacht hast.",
+  "title_home": "work/place: vorbereitet in jeden Termin. Kostenlos für Windows und Mac",
+  "desc": "Vorbereitet in jeden Termin, mit freiem Kopf. work/place ist eine kostenlose Open-Source-App für Windows und Mac: Sie bereitet mit KI deine Termine vor, behält Zusagen im Blick und sagt dir, woran du noch nicht gedacht hast.",
   "kicker": "Open Source für Windows und Mac", "kicker_v": "Version " + VERSION,
   "h1": "Dein Arbeitstag, <span>vorbereitet.</span>",
   "lead": "work/place liest deinen Obsidian-Vault und deinen Kalender. Zusammen mit Claude bereitet die App Termine vor, ordnet Diktate ein und zeigt jeden Morgen, was heute zählt. Entscheiden tust du.",
   "cta2": "Film ansehen",
   "facts": ["Kostenlos und quelloffen", "Windows und Mac (Vorschau)", "Deutsch und Englisch", "Läuft auf deinem Rechner"],
+  "fl1": ("Daran hast du noch nicht gedacht", "Muster Logistik GmbH", "Seit fünf Wochen kein Kontakt, nächste Woche tagt der Vorstand."),
+  "fl2": ("Vorschlag", "Region ergänzen?", "Probe Handel KG sitzt laut eigener Website in Musterland.", "Übernehmen", "Später"),
+  "fl3": ("Als Nächstes", "06:45 Morgenbriefing · 10:30 Vorbereitung Abstimmung Datenplattform"),
+  "status": [["hear", "Hört zu …"], ["think", "Claude bereitet den Termin um 10:30 vor"], ["prep", "Briefing für morgen entsteht"],
+             ["done", "Gespeichert in der Daily Note"], ["aha", "Ein Hinweis wartet auf dich"]],
   "p_eyebrow": "Grundsätze", "p_h": "Eine App, die mitdenkt, und dir die Entscheidung lässt.",
   "p_lead": "work/place erledigt viel im Hintergrund. Drei Regeln gelten für jede Automatik.",
   "principles": [("Du siehst, was läuft.", "Oben rechts zeigt die Statusanzeige, was gerade arbeitet, was auf dein Ja wartet und was als Nächstes geplant ist."),
@@ -297,6 +302,18 @@ TXT = {
            ("entscheidung", "Was hakt diese Woche?", "work/place prüft jedes laufende Projekt auf fünf Signale: Termin ohne Vorbereitung, Aufgaben über der Frist, Angebot ohne Antwort, lange Funkstille, kein nächster Schritt.", "„Onlineshop-Relaunch: Termin noch nicht vorbereitet“"),
            ("punkte", "Analyse auf Zuruf", "Stell dem Radar eine Frage. work/place zählt die passenden Zahlen, die KI wählt das Bild, das die Frage am klarsten beantwortet, und schlägt drei Anschlussfragen vor.", "„Welche Kunden haben seit dem Sommer kein Angebot bekommen?“")],
   "f_eyebrow": "Rundgang", "f_h": "Alles an einem Ort, der zu dir passt.",
+  "feats": [("heute", "Heute", "Dein Tag auf einen Blick: Kalender links, Aufgaben für heute rechts, in der Mitte alles zum ausgewählten Punkt. Darunter Daily Notes, News und Events.",
+             ["Ein Klick auf Termin, Aufgabe, Notiz, News oder Event zeigt Einzelheiten und passende Knöpfe", "Freie Zeit wird sichtbar und lässt sich verplanen", "Spickzettel für den nächsten Termin, immer im Vordergrund"]),
+            ("wp", "Projekte als Schreibtisch", "Jedes Projekt hat einen eigenen Schreibtisch mit Aufgaben, Terminen, Zusagen, Dokumenten und den beteiligten Menschen.",
+             ["Einsprechen, Aufgabe anlegen, Termin vorbereiten mit einem Klick", "„Was hakt diese Woche?“ und Projektstatus je Phase", "Aufträge an Claude direkt aus dem Projekt"]),
+            ("woche", "Kalender mit Plan", "Eine oder vier Wochen als Zeitraster. Große Termine bekommen eingeplante Vorbereitungszeit, Lücken werden zu Vorschlägen.",
+             ["Outlook- oder ICS-Kalender", "Monat, Jahr und Kalenderwoche immer im Blick", "Vorbereitung großer Termine im Blick", "Energiekurve des Tages"]),
+            ("kontakte", "Kontakte mit Gedächtnis", "Jede Person steht einmal in der Datenbank und gehört zu so vielen Kunden und Organisationen, wie es passt. Frühere Arbeitgeber bleiben mit Zeitraum sichtbar. Dazu Projekte, Zusagen, Gespräche und Daily Notes. Die KI sucht fehlende Angaben auf öffentlichen Internetseiten und schlägt sie mit Quelle vor. Du übernimmst, änderst oder verwirfst.",
+             ["Adressbuch aus der eigenen Cloud automatisch abgleichen oder per Datei übernehmen, ohne Doppelte", "Listen von A bis Z, mit Filter, Gruppen und Sortierung", "Vorschläge ab dem ersten Buchstaben", "Beliebig viele Personen einem Projekt zuordnen, auch per Sprache", "Doppelte Kunden, Organisationen und Personen erkennen und zusammenführen, mit Rückgängig", "Landkarte: ein Klick auf ein Bundesland zeigt deine Organisationen dort"]),
+            ("radar", "Radar mit fünf Blickwinkeln", "Beziehungen, Kunden, Markt und Themen, Umfeld und Social Media. Jede Übersicht zeigt ein Bild und darunter Hinweise in Ampelfarben: Rot handeln, Gelb im Blick behalten, Grün läuft gut.",
+             ["„Frag das Radar“: jede Frage per Sprache, die KI wählt das passende Bild", "Kunden als Matrix aus Gewicht und Wärme", "Auswertungen merken und mit neuen Zahlen wiederholen"]),
+            ("werk", "Dokumente mit Claude", "Präsentationen, Konzepte, Angebote und Protokolle. Du sagst, was entstehen soll, work/place sammelt die passenden Notizen und Vorlagen.",
+             ["Auftrag einfach diktieren, auch oben in der Kopfzeile", "Eigene Vorlagen und die des Kunden", "Ergebnis als neue Datei, auf Wunsch als PDF"])],
   "film_eyebrow": "Filme", "film_h": "work/place in Bewegung.",
   "film_lead": "Zwei kurze Filme zeigen die App: einer gibt den Überblick, einer erklärt die Funktionen Schritt für Schritt.",
   "films": [("work/place im Überblick", "Ein Tag mit work/place: was es für dich vorbereitet und wie es sich anfühlt. Mit Text im Bild, ohne Ton."),
@@ -403,13 +420,18 @@ TXT = {
   "ch_lead": "Every new version of work/place, with what changes for you. The list comes straight from the source code and is current with every update of this website.",
   "ch_ver": "Version", "ch_older": "Show older versions", "ch_note": "Release notes are in English from version 2.4.0. Older ones are in German only.",
   "ch_all": "All earlier versions on GitHub",
-  "title_home": "work/place: your second brain, at work. Free for Windows and Mac",
-  "desc": "Your second brain, at work. work/place is a free open-source app for Windows and Mac: it connects your notes with meetings, people and projects, uses AI to prepare your meetings, keeps track of commitments and tells you what you haven't thought of yet.",
+  "title_home": "work/place: walk into every meeting prepared. Free for Windows and Mac",
+  "desc": "Walk into every meeting prepared, with a clear head. work/place is a free open-source app for Windows and Mac: it uses AI to prepare your meetings, keeps track of commitments and tells you what you haven't thought of yet.",
   "kicker": "Open source for Windows and Mac", "kicker_v": "Version " + VERSION,
   "h1": "Your working day, <span>prepared.</span>",
   "lead": "work/place reads your Obsidian vault and your calendar. Together with Claude it prepares meetings, sorts your dictations and shows you every morning what matters today. You make the decisions.",
   "cta2": "Watch the film",
   "facts": ["Free and open source", "Windows and Mac (preview)", "English and German", "Runs on your computer"],
+  "fl1": ("You haven't thought of this yet", "Muster Logistik GmbH", "No contact for five weeks, the board meets next week."),
+  "fl2": ("Suggestion", "Add the region?", "According to its own website, Probe Handel KG is based in Musterland.", "Accept", "Later"),
+  "fl3": ("Up next", "06:45 Morning briefing · 10:30 Preparation for the data platform meeting"),
+  "status": [["hear", "Listening …"], ["think", "Claude is preparing the 10:30 meeting"], ["prep", "Tomorrow's briefing is being written"],
+             ["done", "Saved to the daily note"], ["aha", "A hint is waiting for you"]],
   "p_eyebrow": "Principles", "p_h": "An app that thinks ahead and leaves the decision to you.",
   "p_lead": "work/place does a lot in the background. Three rules apply to every automation.",
   "principles": [("You see what is running.", "The status display at the top right shows what is working, what is waiting for your yes and what is planned next."),
@@ -428,6 +450,18 @@ TXT = {
            ("entscheidung", "What's stuck this week?", "work/place checks every running project for five signals: meeting without preparation, overdue tasks, offer without reply, long silence, no next step.", "“Online shop relaunch: meeting not yet prepared”"),
            ("punkte", "Analysis on demand", "Ask the radar a question. work/place counts the matching numbers, the AI picks the chart that answers it most clearly and suggests three follow-up questions.", "“Which clients haven't had an offer since the summer?”")],
   "f_eyebrow": "Tour", "f_h": "Everything in one place that fits you.",
+  "feats": [("heute", "Today", "Your day at a glance: calendar on the left, today's tasks on the right, everything about the selected item in the middle. Below: daily notes, news and events.",
+             ["A click on a meeting, task, note, news item or event shows details and matching buttons", "Free time becomes visible and can be planned", "Cheat sheet for the next meeting, always on top"]),
+            ("wp", "Projects as a desk", "Every project has its own desk with tasks, meetings, commitments, documents and the people involved.",
+             ["Dictate a note, add a task, prepare a meeting in one click", "“What's stuck this week?” and project status by phase", "Tasks for Claude straight from the project"]),
+            ("woche", "Calendar with a plan", "One or four weeks as a time grid. Big meetings get planned preparation time, gaps turn into suggestions.",
+             ["Outlook or ICS calendar", "Month, year and calendar week always in view", "Preparation for big meetings in view", "Energy curve of the day"]),
+            ("kontakte", "Contacts with memory", "Each person is in the database once and belongs to as many clients and organisations as needed. Previous employers stay visible with their period. Plus projects, commitments, conversations and daily notes. The AI looks for missing details on public web pages and suggests them with their source. You accept, edit or reject.",
+             ["Sync the address book from your own cloud automatically or take it over as a file, without duplicates", "Lists from A to Z, with filters, groups and sorting", "Suggestions from the first letter", "Assign any number of people to a project, also by voice", "Find and merge duplicate clients, organisations and people, with undo", "Map: click a state to see your organisations there"]),
+            ("radar", "Radar with five perspectives", "Relationships, clients, market and topics, surroundings and social media. Each view shows a picture with hints in traffic-light colours below: red means act, yellow keep an eye on it, green is going well.",
+             ["“Ask the radar”: any question by voice, the AI picks the right chart", "Clients as a matrix of weight and warmth", "Save analyses and rerun them with fresh numbers"]),
+            ("werk", "Documents with Claude", "Presentations, concepts, offers and minutes. You say what you need, work/place gathers the right notes and templates.",
+             ["Just dictate the task, also from the header bar", "Your own templates and your client's", "Result as a new file, PDF on request"])],
   "film_eyebrow": "Films", "film_h": "work/place in motion.",
   "film_lead": "Two short films show the app: one gives the overview, one explains the features step by step.",
   "films": [("work/place at a glance", "A day with work/place: what it prepares for you and how it feels. Captions in German, no sound."),
@@ -901,7 +935,7 @@ def neutral(html, lang):
 HOME = {
  "de": {
   "kicker": "Kostenlos · Open Source · für Windows und Mac",
-  "h1": "Dein Second Brain. <span>Als Arbeitsplatz.</span>",
+  "h1": "Vorbereitet in jeden Termin. <span>Mit freiem Kopf.</span>",
   "lead": "Für alle, die viele Termine, Kunden und Projekte unter einen Hut bringen. work/place denkt einen Schritt voraus: Es bereitet deine Termine vor, behält deine Zusagen im Blick und sagt dir, woran du noch nicht gedacht hast. Du sprichst, work/place ordnet. Du entscheidest.",
   "cta2": "Film ansehen",
   "desk_eyebrow": "Alles auf einen Blick",
@@ -951,7 +985,7 @@ HOME = {
  },
  "en": {
   "kicker": "Free · Open source · for Windows and Mac",
-  "h1": "Your second brain, <span>at work.</span>",
+  "h1": "Walk into every meeting prepared. <span>With a clear head.</span>",
   "lead": "For everyone juggling lots of meetings, clients and projects. work/place thinks one step ahead: it prepares your meetings, keeps track of your commitments and tells you what you haven't thought of yet. You speak, work/place sorts. You decide.",
   "cta2": "Watch the film",
   "desk_eyebrow": "Everything at a glance",
@@ -1020,9 +1054,9 @@ def wirkung(lang, path, w, n):
 def page_home(lang):
     T, H, S = TXT[lang], HOME[lang], start.S[lang]
     path, other = PAGES["home"][0 if lang == "de" else 1], PAGES["home"][1 if lang == "de" else 0]
+    f1, f2 = T["fl1"], T["fl2"]
+    status = json.dumps(T["status"], ensure_ascii=False)
     hb = lambda c: rel(path, hb_path(lang, c))
-    I = S["idea"]
-    idea = "".join(f'<div class="rv"><div class="is is-{k}"><b>{E(t)}</b>{E(x)}</div><h3>{E(h)}</h3><p>{E(p)}</p></div>' for k, t, x, h, p in I["steps"])
     tiles = "".join(f'<a class="wt rv" href="#{w["id"]}">{pk(w["i"])}<span><b>{E(w["k"])}</b><small>{E(" · ".join(f[0] for f in w["fx"][:3]))}</small></span></a>' for w in S["wirk"])
     wirk = [wirkung(lang, path, w, n) for n, w in enumerate(S["wirk"])]
     trust = "".join(f'<div class="card rv"><div class="ico">{pk(i)}</div><h3>{E(h)}</h3><p>{E(x)}</p></div>' for i, h, x in S["tr"])
@@ -1038,14 +1072,16 @@ def page_home(lang):
   <div class="cta">{dl}<a class="btn s ghost" href="#filme"><span class="pl"></span>{E(H['cta2'])}</a></div>
   <p class="micro">{E(H['micro'])}</p>
  </div>
+ <div class="stage tilt">
+  <div class="win"><div class="bar"><i></i><i></i><i></i><span>work/place</span></div>{img(lang, path, 'heute', T['feats'][0][1], cls='', zoom=False, lazy=False)}</div>
+  <div class="float f1"><div class="tag">{pk('idee', 'pk-s')} {E(f1[0])}</div><b>{E(f1[1])}</b>{E(f1[2])}</div>
+  <div class="float f2 acc"><div class="tag">{pk('claude', 'pk-s')} {E(f2[0])}</div><b>{E(f2[1])}</b>{E(f2[2])}<div class="row"><span class="chip go">✓ {E(f2[3])}</span><span class="chip" style="background:#f1f4f9;color:var(--mut)">{E(f2[4])}</span></div></div>
+  <div class="float f3"><div class="status" data-status='{E(status)}'>{mark()}<span class="dot"></span><span class="t">{E(T['status'][0][1])}</span></div></div>
+ </div>
 </div></section>
 
-<section id="idee"><div class="wrap">
- <div class="head rv"><div class="eyebrow">{E(I['eyebrow'])}</div><h2>{E(I['h'])}</h2><p>{E(I['p'])}</p></div>
- <div class="idea">{idea}</div>
-</div></section>
-<section class="wirkung alt"><div class="wrap">
- <div class="head rv"><div class="eyebrow">{E(S['w_eyebrow'])}</div><h2>{E(S['w_h'])}</h2><p>{E(S['w_p'])}</p></div>
+<section class="wirkung"><div class="wrap">
+ <div class="head rv"><div class="eyebrow">{E(S['w_eyebrow'])}</div><h2>{E(S['w_h'])}</h2></div>
  <div class="wts">{tiles}</div>
 </div></section>
 {"".join(wirk[:4])}
