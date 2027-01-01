@@ -16,6 +16,8 @@ os.environ["BRIEFING_DATA"] = tempfile.mkdtemp(prefix="wp-foresighttest-")
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 import cockpit as c  # noqa: E402
 import foresight as F  # noqa: E402
+import foresight_data as D  # noqa: E402
+import kern  # noqa: E402
 
 c.PATHS.update(c.WP_PATHS)
 TODAY = dt.date(2027, 1, 1)
@@ -188,6 +190,119 @@ class Outlook(unittest.TestCase):
 
     def test_backtest(self):
         self.assertEqual([(r[0], r[4]) for r in F.backtest(SERIES)], [(2025, 26), (2026, 37)])
+
+
+class Data(unittest.TestCase):
+    """Topics, studies and findings in a database in memory."""
+    def setUp(self):
+        F.CACHE.unlink(missing_ok=True)
+        self.k = kern.Kern(Path(tempfile.mkdtemp(prefix="foresight-")), path=":memory:")
+        self.top = D.save(self.k, "topic", {"name": "Hafenlogistik", "research_words": "port logistics; harbour"})
+        self.sub = D.save(self.k, "topic", {"name": "Kranführung", "parent_id": self.top})
+        self.study = D.save(self.k, "study", {"title": "Hafenstudie", "url": "https://example.org/hafen", "grade": "B", "sample": "1200"})
+
+    def tearDown(self):
+        self.k.close()
+
+    def finding(self, **v):
+        return D.save(self.k, "finding", dict({"topic_id": self.top, "study_id": self.study, "text": "Anteil digitaler Häfen", "confirmed_on": "2027-01-01"}, **v))
+
+    def series(self, **more):
+        return [self.finding(series="Häfen", unit="%", value=v, measured=y, **more) for y, v in SERIES]
+
+    def view(self, files=None, app=None, **kw):
+        return D.view(self.k, vault(files or {}), app or {}, 2031, TODAY, **kw)
+
+    def refused(self, table, data, rid=None):
+        with self.assertRaises(self.k.Error):
+            D.save(self.k, table, data, rid)
+
+    def undo(self):
+        self.k.undo(self.k.db.execute("SELECT max(nr) FROM protokoll").fetchone()[0])
+
+    def test_wrong_values_are_refused(self):
+        before = list(self.k.db.iterdump())
+        for table, data, rid in (("topic", {"name": " "}, None), ("topic", {"name": "hafenlogistik"}, None), ("topic", {"name": "Dritte Ebene", "parent_id": self.sub}, None),
+                                 ("topic", {"parent_id": self.top}, self.top), ("study", {"title": "X Y", "url": "javascript:alert(1)"}, None), ("study", {"title": "Doppelt", "url": "https://example.org/hafen/"}, None),
+                                 ("study", {"title": "X Y", "published_on": "2026-13"}, None), ("study", {"title": "X Y", "grade": "E"}, None), ("study", {"title": "X Y", "sample": "viele"}, None),
+                                 ("finding", {"topic_id": "top-x", "study_id": self.study, "text": "Text"}, None)):
+            self.refused(table, data, rid)
+        for v in ({"value": 5}, {"measured": 2026}, {"value": "nan", "measured": 2026}, {"value": 120, "unit": "%", "measured": 2026}, {"value": 5, "measured": 26}, {"confirmed_on": "gestern"}, {"text": ""}):
+            with self.assertRaises(self.k.Error):
+                self.finding(**v)
+        other = D.save(self.k, "topic", {"name": "Bienenzucht"})
+        self.refused("topic", {"parent_id": other}, self.top)                 # has a subtopic of its own
+        D.delete(self.k, "topic", other)
+        self.assertEqual([x for x in self.k.db.iterdump() if "INSERT" in x and "protokoll" not in x and other not in x and "sqlite_seq" not in x],
+                         [x for x in before if "INSERT" in x and "protokoll" not in x and "sqlite_seq" not in x])
+
+    def test_delete_and_take_back(self):
+        self.finding(topic_id=self.sub)
+        D.delete(self.k, "topic", self.top)
+        self.assertEqual((D.rows(self.k, "topic"), D.rows(self.k, "finding"), self.view()["topics"]), ([], [], []))
+        self.undo()
+        self.assertEqual((len(D.rows(self.k, "topic")), len(D.rows(self.k, "finding"))), (2, 1))
+        D.save(self.k, "study", {"title": "Anders"}, self.study)
+        self.undo()
+        self.assertEqual(D.rows(self.k, "study")[0]["title"], "Hafenstudie")
+
+    def test_only_confirmed_and_chosen_sources_count(self):
+        n = lambda: [len(D.counting(self.k)[t]) for t in (self.top, self.sub)]
+        f = self.finding(topic_id=self.sub, client_group="Häfen", confirmed_on=None)
+        self.assertEqual(n(), [0, 0])
+        D.save(self.k, "finding", {"confirmed_on": "2027-01-01"}, f)
+        self.assertEqual(n(), [1, 1])
+        for where in (self.top, self.sub):
+            D.switch(self.k, where, self.study, True)
+            self.assertEqual(n(), [0, 0])
+            D.switch(self.k, where, self.study, False)
+        D.save(self.k, "study", {"off": True}, self.study)
+        self.assertEqual(n(), [0, 0])
+        D.save(self.k, "study", {"off": False}, self.study)
+        D.save(self.k, "finding", {"text": "Etwas anderes"}, f)               # the user confirmed the former text
+        self.assertEqual(n(), [0, 0])
+
+    def test_view(self):
+        text = "Kranführung in der Hafenlogistik. " * 3
+        self.finding(topic_id=self.sub, client_group="Hafenbetriebe", need=True)
+        files = {CITY + "Kai %d/2026-05-01 Notiz.md" % i: text for i in range(3)}
+        r = self.view(files)
+        t = r["topics"][0]
+        self.assertEqual((r["projects"], r["since"], t["counted"]["projects"], t["subs"][0]["relevance"]), (3, "2026-05-01", [3], "now"))
+        self.assertEqual((t["advice"], r["groups"], t["research"]), ("extend", ["Hafenbetriebe"], None))
+        self.assertEqual(self.view()["topics"][0]["subs"][0]["relevance"], "gap")
+        self.assertEqual(self.view(files, {"foresight": {"groups": ["Reedereien"]}})["topics"][0]["subs"][0]["relevance"], "quiet")
+        self.assertIsNone(self.view(files, {"foresight": {"weights": dict.fromkeys(F.MEASURES, 0)}})["topics"][0]["value"])
+
+    def test_only_research_words_leave_the_computer(self):
+        asked = []
+        r = self.view({CITY + "Kai/2026-05-01 Notiz.md": "Hafenlogistik " * 3}, load=True, fetch=lambda q: asked.append(q) or {str(y): 1000 for y in range(2015, 2028)})
+        self.assertEqual(asked, ["", '"port logistics" OR "harbour"'])
+        self.assertEqual(r["topics"][0]["research"]["growth"], 1)
+
+    def test_forecast_stays_and_is_checked(self):
+        self.series()
+        self.assertEqual(D.record(self.k, self.top, 2031, TODAY), 4)           # 2028 to 2031, this year is no forecast
+        self.assertEqual(D.record(self.k, self.top, 2031, TODAY), 0)
+        for sql in ("UPDATE forecast SET high = 100", "DELETE FROM forecast"):
+            with self.assertRaisesRegex(Exception, "frozen"):
+                self.k.db.execute(sql)
+        self.assertEqual([x["hit"] for x in D.checked(self.k)], [None] * 4)
+        low, high = (D.checked(self.k)[0][x] for x in ("low", "high"))
+        f = self.finding(series="Häfen", unit="%", value=(low + high) / 2, measured=2028)
+        self.assertEqual([x["hit"] for x in D.checked(self.k)], [True, None, None, None])
+        D.save(self.k, "finding", {"value": high + 1, "confirmed_on": "2029-01-01"}, f)
+        self.assertEqual(D.checked(self.k)[0]["hit"], False)
+
+    def test_market_and_clients_stay_apart(self):
+        self.series(client_group="Hafenbetriebe")
+        self.assertEqual((self.view()["topics"][0]["market"], D.record(self.k, self.top, 2031, TODAY)), ({}, 0))
+
+    def test_settings(self):
+        self.assertEqual(D.settings({}), {"weights": F.WEIGHTS, "groups": []})
+        self.assertEqual(D.settings({"foresight": {"weights": {"depth": "viel"}}}), {"weights": F.WEIGHTS, "groups": []})
+        with self.assertRaises(ValueError):
+            D.clean_settings({"weights": {"depth": 101}})
 
 
 if __name__ == "__main__":

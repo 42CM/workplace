@@ -1,7 +1,7 @@
 {
  "about": "Datenkatalog von work/place: jede Angabe mit Bedeutung und einzigem Ort. Geprüft von werkzeuge/catalog_check.py. Änderungen nur mit Freigabe des Inhabers.",
  "baseline": {"version": "2.6.0", "fields": 498},
- "approval": {"date": "2026-12-31", "what": "2.36.0: document.favorite gilt auch für Ordner, kein neues Feld", "fingerprint": "13e2ab186889e356"},
+ "approval": {"date": "2027-01-01", "what": "2.39.0: fünf Tabellen für Foresight (topic, study, finding, topic_study_off, forecast) mit 48 Feldern und die Einstellung foresight", "fingerprint": "95ce9cca2b14b23d"},
  "tables": {
   "absence": {
    "name": "Abwesenheit",
@@ -790,6 +790,79 @@
     "alt": {"meaning": "Bildbeschreibung", "kind": "fact", "plan": "keep", "since": "2.7.0", "differs": "Text für Menschen, die das Bild nicht sehen"},
     "by_ai": {"meaning": "von der KI vorgeschlagen", "kind": "fact", "plan": "keep", "since": "2.7.0", "differs": "Herkunft des Bildvorschlags"}
    }
+  },
+  "topic": {
+   "name": "Thema in Foresight",
+   "fields": {
+    "id": {"meaning": "eindeutige Kennung", "kind": "technical", "plan": "keep", "since": "2.39.0"},
+    "parent_id": {"meaning": "übergeordnetes Thema", "kind": "link", "plan": "keep", "since": "2.39.0"},
+    "name": {"meaning": "Name", "kind": "fact", "plan": "keep", "since": "2.39.0", "differs": "Fachthema des Nutzers, kein Projekt und kein Strang"},
+    "words": {"meaning": "Suchwörter für den Vault", "kind": "fact", "plan": "keep", "since": "2.39.0", "differs": "zählt Vorhaben zum Thema, die Suchwörter in Quellen.md wählen Überschriften der News aus"},
+    "research_words": {"meaning": "Suchwörter für die Forschung", "kind": "fact", "plan": "keep", "since": "2.39.0", "differs": "meist englische Fachbegriffe, nur sie gehen an OpenAlex"},
+    "position": {"meaning": "Reihenfolge", "kind": "technical", "plan": "keep", "since": "2.39.0"},
+    "hidden": {"meaning": "als nicht relevant ausgeblendet", "kind": "fact", "plan": "keep", "since": "2.39.0", "differs": "Entscheidung des Nutzers, das Thema bleibt mit allen Aussagen erhalten"},
+    "created": {"meaning": "angelegt am", "kind": "technical", "plan": "keep", "since": "2.39.0"},
+    "changed": {"meaning": "geändert am", "kind": "technical", "plan": "keep", "since": "2.39.0"},
+    "deleted": {"meaning": "gelöscht am", "kind": "technical", "plan": "keep", "since": "2.39.0"}
+   }
+  },
+  "study": {
+   "name": "Studie",
+   "fields": {
+    "id": {"meaning": "eindeutige Kennung", "kind": "technical", "plan": "keep", "since": "2.39.0"},
+    "title": {"meaning": "Titel", "kind": "fact", "plan": "keep", "since": "2.39.0", "differs": "Titel einer fremden Veröffentlichung, kein eigenes Dokument"},
+    "publisher": {"meaning": "Herausgeber", "kind": "fact", "plan": "keep", "since": "2.39.0", "differs": "Einrichtung hinter der Studie, sie muss kein Kontakt sein"},
+    "url": {"meaning": "Adresse im Internet", "kind": "fact", "plan": "keep", "since": "2.39.0", "differs": "Fundstelle der Veröffentlichung, keine Datei im Vault"},
+    "kind": {"meaning": "Art der Studie", "kind": "fact", "plan": "keep", "since": "2.39.0", "differs": "Befragung, Statistik, Forschung oder fremde Prognose"},
+    "grade": {"meaning": "Belegstufe A bis D", "kind": "fact", "plan": "keep", "since": "2.39.0", "differs": "Güte des Belegs, unabhängig vom Inhalt der Aussage"},
+    "sells": {"meaning": "verkauft selbst Leistungen dazu", "kind": "fact", "plan": "keep", "since": "2.39.0", "differs": "eigenes Interesse des Herausgebers, geht nicht in die Belegstufe ein"},
+    "published_on": {"meaning": "erschienen am", "kind": "fact", "plan": "keep", "since": "2.39.0", "differs": "Tag der Veröffentlichung, gemessen wurde meist früher"},
+    "sample": {"meaning": "Stichprobe", "kind": "fact", "plan": "keep", "since": "2.39.0", "differs": "Zahl der Befragten oder untersuchten Fälle"},
+    "off": {"meaning": "für alle Themen abgeschaltet", "kind": "fact", "plan": "keep", "since": "2.39.0", "differs": "gilt überall, topic_study_off gilt nur für ein Thema"},
+    "created": {"meaning": "angelegt am", "kind": "technical", "plan": "keep", "since": "2.39.0"},
+    "changed": {"meaning": "geändert am", "kind": "technical", "plan": "keep", "since": "2.39.0"},
+    "deleted": {"meaning": "gelöscht am", "kind": "technical", "plan": "keep", "since": "2.39.0"}
+   }
+  },
+  "finding": {
+   "name": "Aussage einer Studie",
+   "fields": {
+    "id": {"meaning": "eindeutige Kennung", "kind": "technical", "plan": "keep", "since": "2.39.0"},
+    "topic_id": {"meaning": "Thema", "kind": "link", "plan": "keep", "since": "2.39.0"},
+    "study_id": {"meaning": "Studie", "kind": "link", "plan": "keep", "since": "2.39.0"},
+    "client_group": {"meaning": "Kundengruppe, leer heißt Markt", "kind": "fact", "plan": "keep", "since": "2.39.0", "differs": "Gruppe wie Kommunen, nie der Name eines Kunden"},
+    "text": {"meaning": "was die Studie sagt", "kind": "fact", "plan": "keep", "since": "2.39.0", "differs": "Aussage einer fremden Studie, kein Eintrag im Logbuch eines Projekts"},
+    "series": {"meaning": "Messreihe", "kind": "fact", "plan": "keep", "since": "2.39.0", "differs": "gleiche Reihe heißt gleiche Frage, nur solche Werte werden verglichen"},
+    "unit": {"meaning": "Einheit des Wertes", "kind": "fact", "plan": "keep", "since": "2.39.0", "differs": "Einheit eines fremden Wertes, nicht einer Messgröße im Projekt"},
+    "value": {"meaning": "Wert", "kind": "fact", "plan": "keep", "since": "2.39.0", "differs": "gemessen von der Studie, nicht vom Nutzer in einem Projekt"},
+    "measured": {"meaning": "Jahr der Messung", "kind": "fact", "plan": "keep", "since": "2.39.0", "differs": "Jahr der Erhebung, nicht das der Veröffentlichung"},
+    "need": {"meaning": "zeigt einen Bedarf", "kind": "fact", "plan": "keep", "since": "2.39.0", "differs": "Einordnung für den Vorschlag, ob sich ein Angebot lohnt"},
+    "confirmed_on": {"meaning": "vom Nutzer bestätigt am", "kind": "fact", "plan": "keep", "since": "2.39.0", "differs": "erst danach zählt die Aussage, Vorschläge der KI sind unbestätigt"},
+    "created": {"meaning": "angelegt am", "kind": "technical", "plan": "keep", "since": "2.39.0"},
+    "changed": {"meaning": "geändert am", "kind": "technical", "plan": "keep", "since": "2.39.0"},
+    "deleted": {"meaning": "gelöscht am", "kind": "technical", "plan": "keep", "since": "2.39.0"}
+   }
+  },
+  "topic_study_off": {
+   "name": "Abgewählte Quelle",
+   "fields": {
+    "topic_id": {"meaning": "Thema, bei dem die Studie nicht zählt", "kind": "link", "plan": "keep", "since": "2.39.0"},
+    "study_id": {"meaning": "Studie, die dort nicht zählt", "kind": "link", "plan": "keep", "since": "2.39.0"}
+   }
+  },
+  "forecast": {
+   "name": "Festgehaltene Vorhersage",
+   "fields": {
+    "id": {"meaning": "eindeutige Kennung", "kind": "technical", "plan": "keep", "since": "2.39.0"},
+    "topic_id": {"meaning": "Thema", "kind": "link", "plan": "keep", "since": "2.39.0"},
+    "study_id": {"meaning": "Studie, deren Reihe fortgeschrieben wurde", "kind": "link", "plan": "keep", "since": "2.39.0"},
+    "series": {"meaning": "Messreihe", "kind": "frozen", "plan": "keep", "since": "2.39.0", "note": "trägt ein Datum und ändert sich nicht mehr"},
+    "year": {"meaning": "Zieljahr", "kind": "frozen", "plan": "keep", "since": "2.39.0", "note": "trägt ein Datum und ändert sich nicht mehr"},
+    "low": {"meaning": "unterer Wert", "kind": "frozen", "plan": "keep", "since": "2.39.0", "note": "trägt ein Datum und ändert sich nicht mehr"},
+    "middle": {"meaning": "mittlerer Wert", "kind": "frozen", "plan": "keep", "since": "2.39.0", "note": "trägt ein Datum und ändert sich nicht mehr"},
+    "high": {"meaning": "oberer Wert", "kind": "frozen", "plan": "keep", "since": "2.39.0", "note": "trägt ein Datum und ändert sich nicht mehr"},
+    "fixed_on": {"meaning": "festgehalten am", "kind": "frozen", "plan": "keep", "since": "2.39.0", "note": "trägt ein Datum und ändert sich nicht mehr"}
+   }
   }
  },
  "stores": {
@@ -854,7 +927,8 @@
    "invoice": ["controlling", "invoice_format", "invoice_start", "invoice_start_year"],
    "display": ["avatar", "avatar_anim", "avatar_every", "avatar_eyes", "avatar_icon", "avatar_me", "float_clickthrough", "float_compact", "float_hide_meeting", "float_hide_share", "float_on_start", "float_opacity", "float_px", "float_py", "float_x", "float_y", "hidden_tags", "lang", "logo_anim", "main_hide_share", "photo_anim", "photo_ring", "theme", "theme_dark", "theme_farben", "ui_zoom"],
    "ai": ["claude_target", "doc_hint_docx", "doc_hint_pptx", "doc_model", "hotkeys_on", "internal_series", "landmarks_auto", "leser", "optional_meetings", "prep_auto", "prep_evening", "prep_from", "prep_until", "quellen_auto", "routines", "stamm_web", "style_file", "talks", "whisper_model", "whisper_vocab"],
-   "system": ["backup_clean", "backup_day", "backup_dir", "backup_every", "backup_keep_full", "backup_keep_min", "backup_keep_notes", "backup_max_gb", "backup_on", "backup_scope", "backup_time", "contacts_sync", "dev_mode", "mobil_dir", "mobil_every", "mobil_on", "phone_private_projects", "port", "setup_done", "unterwegs_kontakte", "unterwegs_on", "unterwegs_url", "unterwegs_vorbereitung", "update_every", "update_source"]
+   "system": ["backup_clean", "backup_day", "backup_dir", "backup_every", "backup_keep_full", "backup_keep_min", "backup_keep_notes", "backup_max_gb", "backup_on", "backup_scope", "backup_time", "contacts_sync", "dev_mode", "mobil_dir", "mobil_every", "mobil_on", "phone_private_projects", "port", "setup_done", "unterwegs_kontakte", "unterwegs_on", "unterwegs_url", "unterwegs_vorbereitung", "update_every", "update_source"],
+   "foresight": ["foresight"]
   },
   "data_folder": {
    "aliases.json": {"meaning": "Zuordnung von Terminen bis 2.6", "plan": "drop", "note": "einmal übernommen, danach nicht mehr gelesen"},
@@ -862,7 +936,7 @@
    "aufnahmen": {"meaning": "Tonaufnahmen bis zum Einlesen", "plan": "keep"},
    "backup": {"meaning": "Sicherungen von Programm und Einstellungen", "plan": "keep"},
    "config.json": {"meaning": "Einstellungen, Einträge siehe settings", "plan": "keep"},
-   "data": {"meaning": "Zwischenspeicher für Kalender und Nachrichten", "plan": "keep"},
+   "data": {"meaning": "Zwischenspeicher für Kalender, Nachrichten und Forschungszahlen", "plan": "keep"},
    "firmenlogo.png": {"meaning": "Firmenlogo", "plan": "keep"},
    "gesicht.ico": {"meaning": "Symbol aus dem Profilbild", "plan": "keep"},
    "gesicht.png": {"meaning": "Profilbild als Symbol", "plan": "keep"},
@@ -929,7 +1003,8 @@
   "tasks_note.py": ["aufgabe"],
   "upgrade.py": ["*", "change_item", "change_request", "contract", "log_entry", "meta", "picture_entry", "project_plan", "projekt", "rate", "team_member", "time_entry", "work_package"],
   "upgrade_tasks.py": ["*", "meta", "suggestion"],
-  "workplace.py": ["meta", "projekt"]
+  "workplace.py": ["meta", "projekt"],
+  "foresight_data.py": ["forecast", "topic_study_off"]
  },
  "open_database": ["daten.py", "kern.py", "landmarks.py", "upgrade.py"],
  "old_paths": {

@@ -1085,7 +1085,7 @@ class Kern:
                 return project_plan.undo(self, r)
             if r["typ"] == "aufgabe":
                 return tasks.undo(self, r)
-            if r["typ"] in ("event", "post"):
+            if r["typ"] in ("event", "post", "topic", "study", "finding"):
                 return events_posts.undo(self, r)
             if r["typ"] not in TYPES or not r["ref_id"] or r["aktion"] in project_plan.FINAL:
                 raise KernFehler("Dieser Eintrag lässt sich hier nicht zurücknehmen")

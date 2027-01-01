@@ -33,6 +33,7 @@ import evidence as N  # noqa: E402
 import invoices as I  # noqa: E402
 import offer  # noqa: E402
 import events_posts  # noqa: E402
+import foresight_data  # noqa: E402
 import project_plan as P  # noqa: E402
 import tasks  # noqa: E402
 import tasks_note  # noqa: E402
@@ -41,6 +42,8 @@ from billingtest import SENDER, Case, day  # noqa: E402
 PAGE, OFFER, PLAN, REPORT, CONTROL, INVOICE, SHEET = "page", "offer", "plan", "report", "controlling", "invoice", "timesheet"
 CONTACTS, MEETINGS, FILE, HEAD, TODAY, LINE, PROMISES, BOARD = "contacts", "meetings", "file", "note head", "today", "note line", "promises", "board"
 EVENTS, EVENT_NOTE, POSTS, POST_NOTE = "events", "event note", "posts", "post note"
+FORESIGHT = "foresight"
+EMPTY = tempfile.mkdtemp(prefix="wp-storagetest-")          # Foresight also counts notes, here there are none
 PROJECT_TABLES = ("project_plan", "work_package", "milestone", "goal", "indicator", "measurement", "log_entry", "evaluation", "strand", "contract", "rate", "contract_deadline", "criterion", "current_state",
                   "time_entry", "team_member", "evidence", "invoice", "invoice_line", "change_request", "baseline", "baseline_package", "document_version")
 
@@ -118,6 +121,9 @@ class Everyday(World):
         i["aufgabe"] = tasks.save(k, {"text": "Unterlage schicken", "projekt_id": i["projekt"], "frist": day(3), "pfad": "01 Daily Notes/Notiz.md", "people": {"gets": [i["kim"]]}})
         i["event"] = events_posts.save(k, "event", {"title": "Fachtag", "starts_on": day(9), "status": "geplant"})
         i["post"] = events_posts.save(k, "post", {"title": "Rückblick", "text": "Entwurf", "images": [{"path": "Bilder/a.png", "alt": "Bild"}]})
+        i["topic"] = foresight_data.save(k, "topic", {"name": "Hafenlogistik"})
+        i["study"] = foresight_data.save(k, "study", {"title": "Hafenstudie"})
+        i["finding"] = foresight_data.save(k, "finding", {"topic_id": i["topic"], "study_id": i["study"], "text": "Häfen planen digital", "value": 12, "measured": 2026, "unit": "%"})
 
     def outputs(self):
         k, i = self.w.k, self.id
@@ -128,7 +134,8 @@ class Everyday(World):
         v, task = P.view(k, k.name_of("projekt", i["projekt"])), tasks.get(k, i["aufgabe"])
         return {CONTACTS: every("person", "organisation"), MEETINGS: every("termin"), FILE: js(files).replace("\\n", "\n"), HEAD: "\n".join(x for f, x in k.project_frontmatter(i["projekt"]).items() if f != "aliases"), PAGE: js(v), BOARD: js(board.view(k, v)["tasks"]),
                 TODAY: js(tasks_note.cards(k, dt.date.today())), LINE: tasks_note.line_of(task), PROMISES: events_posts.promises_note(k),
-                EVENTS: js(events_posts.rows(k, "event")), EVENT_NOTE: events_posts.events_note(k, ""), POSTS: js(events_posts.rows(k, "post")), POST_NOTE: events_posts.posts_note(k)}
+                EVENTS: js(events_posts.rows(k, "event")), EVENT_NOTE: events_posts.events_note(k, ""), POSTS: js(events_posts.rows(k, "post")), POST_NOTE: events_posts.posts_note(k),
+                FORESIGHT: js(foresight_data.view(k, EMPTY, {}, 2031))}
 
     def put(self, table, field, value):
         k, i = self.w.k, self.id
@@ -142,6 +149,8 @@ class Everyday(World):
             return tasks.save(k, {field: value}, i["aufgabe"])
         if table == "document":
             return k.moved("01 Daily Notes/Notiz.md", value)
+        if table in ("topic", "study", "finding"):
+            return foresight_data.save(k, table, {field: value}, i[table])
         if table == "post_image":
             return events_posts.save(k, "post", {"images": [{"path": "Bilder/a.png", field: value}]}, i["post"])
         return events_posts.save(k, table, {field: value}, i[table])
@@ -231,11 +240,15 @@ EVERYDAY = [
     ("Titel eines Beitrags", "post", "title", (POSTS, POST_NOTE)),
     ("Text eines Beitrags", "post", "text", (POSTS, POST_NOTE)),
     ("Bildbeschreibung", "post_image", "alt", (POSTS, POST_NOTE)),
+    ("Name eines Themas oder Unterthemas", "topic", "name", (FORESIGHT,)),
+    ("Titel einer Studie", "study", "title", (FORESIGHT,)),
+    ("Aussage einer Studie", "finding", "text", (FORESIGHT,)),
+    ("Wert aus einer Studie", "finding", "value", {None: 61.25, FORESIGHT: "61.25"}),
 ]
 # Columns that are no source of a value of their own, with the reason
 LINKS = "id document_id projekt_id package_id contract_id milestone_id strand_id goal_id indicator_id evidence_id person_id termin_id rate_id parent_id invoice_id invoice_line_id change_id baseline_id organisation_id responsible_id approved_by_id accepted_by_id " \
         "collected_by owner_id decided_by_id recipient_id contact_id client_id cancels_id " \
-        "kunde_id ref_id post_id termin_id predecessor_id aufgabe_nr parent_nr log_id target_id".split()
+        "kunde_id ref_id post_id topic_id study_id termin_id predecessor_id aufgabe_nr parent_nr log_id target_id".split()
 TECH = "created changed deleted position board_position erstellt geaendert geloescht nr".split()
 OWN = {     # shown on the project page only, or chosen from a list: one field, checked by the click tests of the pages
     "project_plan": "client_budget_cents", "work_package": "planned_is_estimate remaining_days expenses_cents optional status done_on approved_on kind billing price_cents priority progress_percent waiting_for",
@@ -251,10 +264,12 @@ OWN = {     # shown on the project page only, or chosen from a list: one field, 
     "termin": "ende kalender_id quelle entfallen kal_key frueher hinweise fuer", "meeting_project": "main", "teilnahme": "", "aufgabe": "status spalte priority erledigt", "task_person": "role",
     "event": "starts_on ends_on relation kind status link", "post": "status occasion topic format reason check_first", "post_image": "by_ai", "absence": "starts_on ends_on",
     "suggestion": "target_table payload text source_path source_place status", "change_item": "target_table field old_value new_value", "evidence_use": "required", "package_dependency": "kind lag_days",
-    "goal_package": "", "package_meeting": "", "package_member": "", "picture_entry": "entry hidden", "document": "favorite color", "landmark": "key kind title weight checked mark other reason"}
+    "goal_package": "", "package_meeting": "", "package_member": "", "picture_entry": "entry hidden", "document": "favorite color", "landmark": "key kind title weight checked mark other reason",
+    "topic": "words research_words hidden", "study": "publisher url kind grade sells published_on sample off", "finding": "client_group series unit measured need confirmed_on", "topic_study_off": ""}
 NO_FACTS = {"meta": "Zähler und Versionsnummer der Datenbank", "protokoll": "frühere Stände für Rückgängig, wird nie als Quelle gelesen", "spiegel": "Prüfsummen der geschriebenen Dateien"}
 FROZEN = {  # dated states that never change again
-    "document_version": "kind number version issued_on valid_until total_cents content file_path status", "invoice": "snapshot xml", "baseline": "version reason fixed_on", "baseline_package": "name starts_on ends_on days cents optional"}
+    "document_version": "kind number version issued_on valid_until total_cents content file_path status", "invoice": "snapshot xml", "baseline": "version reason fixed_on", "baseline_package": "name starts_on ends_on days cents optional",
+    "forecast": "series year low middle high fixed_on"}
 
 
 def _case(entry):
@@ -302,7 +317,8 @@ OLD = {("projekt", "name"): "Datenplattform", ("organisation", "name"): None, ("
 
 OLD_EVERYDAY = {("person", "name"): "Kim Muster", ("person", "telefon"): "0100 100", ("zugehoerig", "funktion"): "Vorstand", ("organisation", "kurz"): "MUS", ("organisation", "ort"): "Nordstadt", ("organisation", "adresse"): "Marktplatz 7",
                 ("termin", "titel"): "Abstimmung", ("termin", "beginn"): day(2) + "T10:00", ("aufgabe", "text"): "Unterlage schicken", ("document", "path"): "Notiz.md", ("event", "title"): "Fachtag",
-                ("post", "title"): "Rückblick", ("post", "text"): "Entwurf"}
+                ("post", "title"): "Rückblick", ("post", "text"): "Entwurf",
+                ("topic", "name"): "Hafenlogistik", ("study", "title"): "Hafenstudie", ("finding", "text"): "Häfen planen digital"}
 
 
 def cells_with(k, text):
@@ -358,7 +374,7 @@ def one_way():
         note.parent.mkdir(parents=True)
         note.write_text("# Notiz\n\n" + w.outputs()[LINE] + "\n", encoding="utf-8")
         k.mirror()
-        before = {t: [dict(r) for r in k.db.execute("SELECT * FROM %s ORDER BY 1" % t)] for t in ("person", "organisation", "termin", "aufgabe", "task_person", "zugehoerig", "event", "post")}
+        before = {t: [dict(r) for r in k.db.execute("SELECT * FROM %s ORDER BY 1" % t)] for t in ("person", "organisation", "termin", "aufgabe", "task_person", "zugehoerig", "event", "post", "topic", "study", "finding")}
         swap = (("Kim Muster", M % "Hand"), ("0100 100", "0999 999"), ("Vorstand", M % "Hand"), ("Abstimmung", M % "Hand"), ("Unterlage schicken", M % "Hand"), ("- [ ]", "- [x]"), (day(3), day(8)))
         files, changed = [note] + [p for d in ("Personen", "Organisationen", "Termine") for p in sorted((vault / d).rglob("*.md"))], 0
         for p in files:
