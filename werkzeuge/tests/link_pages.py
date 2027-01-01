@@ -58,7 +58,7 @@ for k in ui["kunden"]:
         n = phone_clients[k["name"]]["tage"]
         pages["Handy"] = (today - dt.timedelta(days=n)).isoformat() if n is not None else ""
     o.update(client=True, projects=list(k["projects"]), sections=[{"path": n["path"], "h": s["h"], "p": s["p"] + s["a"] + s["t"]} for n in k["notes"] for s in n["secs"]], talks=[t["path"] for t in k["talks"]],
-             people=[{"name": p["name"], "other": bool(p.get("other")), "last": day(p["last"])} for p in k["people"] if p.get("src") != "vorschlag"], tags=list(k["tags"]),
+             people=[{"name": p["name"], "other": bool(p.get("other")), "last": day(p["last"])} for p in k["people"] if p.get("src") != "vorschlag"], tags=list(k.get("tag_hints", k["tags"])),
              phone_people=(phone_clients.get(k["name"]) or {}).get("personen"), quiet=k["name"] in still)
 projects = {}
 for p in workplace.projects():
