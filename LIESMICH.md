@@ -33,10 +33,10 @@ work/place ist kostenlos und wird ohne Gewähr bereitgestellt. Es gibt keinen Su
 
 ## Neu in 2.38.0
 
-Du siehst im Handbuch, wofür work/place gedacht ist: als Arbeitsplatz für dein Second Brain, dein zweites Gehirn.
+Website und Handbuch zeigen jetzt, wie aus deinen Notizen ein Second Brain wird, das mitdenkt.
 
-- **Der Gedanke dahinter:** Im Handbuch unter „So arbeitet work/place“ steht jetzt an erster Stelle, warum du am Inhalt arbeitest und Dokumente daraus entstehen.
-- **Startseite der Website:** Sie beginnt mit derselben Idee. Alle Funktionen und Filme stehen wie bisher darunter.
+- **Neue Seite „Second Brain“:** Die Website erklärt in drei Ebenen, was work/place, die KI und deine Notizen jeweils für dich tun und wo deine Daten liegen.
+- **Im Handbuch:** Unter „So arbeitet work/place“ steht an erster Stelle, was dir ein Second Brain abnimmt.
 
 ## Neu in 2.37.0
 

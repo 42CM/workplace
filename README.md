@@ -17,9 +17,9 @@ A desktop app for Windows and macOS (preview) that reads your Obsidian vault and
 
 *All screenshots show a sample vault with invented names. Its notes are in German, the interface is set to English.*
 
-## The idea
+## Your second brain as a workplace
 
-work/place was created to make a second brain of Markdown files visible and to work in it. Notes, meetings, people, tasks and documents of a project are kept together. You work on the content, and documents and presentations are results of it. If you already keep an Obsidian vault, you can use it as it is.
+What you know, discuss and plan comes together in one place. Your notes are the foundation, Claude thinks along, and work/place connects the two into a workplace that thinks one step ahead. You decide. If you already keep an Obsidian vault, you can use it as it is.
 
 - **Who it is for:** people with many meetings, clients and projects who keep their notes in Markdown.
 - **What it works on:** an ordinary folder of Markdown files. Obsidian is not required. Both programs can work on the same folder side by side.

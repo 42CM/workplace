@@ -1,0 +1,73 @@
+"""Texte der Seite „Second Brain“ (Deutsch und Englisch). Drei Ebenen: work/place umschließt Claude und die Notizen.
+
+Jede Ebene nennt zuerst den Nutzen (p), dann die Technik dahinter (tech). Zusagen wie „datenschutzkonform“ stehen hier
+bewusst nicht: Das hängt auch vom Einsatz beim Nutzer ab. Beschrieben wird nur, was wo liegt und wer es wann liest.
+Die Einzelheiten stehen auf der Seite „Daten und Sicherheit“ (seiten.py)."""
+
+VIDEO = "https://www.youtube.com/watch?v=NVUCQ-pzBn4"
+CHANNEL = "https://www.youtube.com/@Julian-Ivanov"
+
+T = {
+"de": {
+  "title": "Second Brain",
+  "h": "Dein Wissen.<br>Ein Mitdenker.<br>Ein Arbeitsplatz.",
+  "lead": "Ein Second Brain ist ein Ort außerhalb deines Kopfes, an dem du festhältst, was du weißt, besprichst und planst. Drei Ebenen greifen dafür ineinander.",
+  "m_label": "Modell: work/place umschließt Claude und deine Notizen und verbindet beide.",
+  "m_top": "verbindet und organisiert", "m_ai": ("§CLAUDE§", "versteht und schreibt"), "m_notes": ("Deine Notizen", "halten dein Wissen fest"),
+  "m_up": "passende Notizen", "m_down": "Vorschläge",
+  "top": {"h": "work/place zeigt dir, was zählt",
+    "p": "Tagesplan, Projekte, Vorbereitung und Dokumente auf einer Oberfläche. Du arbeitest hier, ohne Dateien zu suchen.",
+    "tech": ["Im Hintergrund läuft die Automatisierung. work/place liest deinen Kalender und deinen Notizordner, erinnert an Fristen und lässt Termine rechtzeitig vorbereiten.",
+             "Aufgaben, Termine, Projekte und Kontakte stehen in einer kleinen Datenbank im Notizordner. So hat jede Angabe genau einen Platz, und jede Seite zeigt denselben Stand. Suchen, zählen und erinnern geschieht auf deinem Rechner, ohne KI."],
+    "alt": "Seite Heute in work/place: Kalender, ausgewählter Termin und Aufgaben, mit erfundenen Beispieldaten"},
+  "l1": "work/place gibt den Auftrag und nennt die passenden Notizen.",
+  "ai": {"h": "§CLAUDE§ denkt mit",
+    "p": "Hier ist die KI am Werk. Sie liest, was zu deiner Aufgabe passt, ordnet Gesprochenes ein und bereitet dich auf Termine vor.",
+    "tech": ["§CLAUDE§ erkennt in deinem Text Menschen, Projekte und Zusagen und verbindet sie mit dem, was du früher notiert hast. So knüpft ein Entwurf an eure letzten Gespräche an. Deine Regeln stehen in einer Textdatei, die du selbst anpasst.",
+             "Für einen Auftrag gehen die dafür gelesenen Notizen an Anthropic in den USA. §CLAUDE§ löscht nichts und verschickt nichts. Vorschläge gelten erst nach deinem Ja."],
+    "cap": "Aus drei Sätzen wird Ordnung", "ex": [("Du sprichst ein", "„War gerade bei Alex Beispiel. Die Stadt Musterstadt will im Mai starten. Ich schicke bis Freitag das Angebot.“"), ("§CLAUDE§ erkennt", "Entscheidung: Start im Mai<br>Zusage: Angebot bis Freitag<br>Projekt: Datenplattform")]},
+  "l2": "§CLAUDE§ liest davon und schreibt das Ergebnis zurück.",
+  "notes": {"h": "Deine Notizen bilden das Fundament",
+    "p": "Daily Notes, Gespräche und Projekte gehören dir. Sie bleiben lesbar, auch ohne work/place und mit jeder anderen KI.",
+    "tech": ["Alle Notizen liegen als einfache Textdateien in einem Ordner auf deinem Rechner. Das Format heißt Markdown. Jeder Texteditor öffnet es, §OBSIDIAN§ zeigt es besonders übersichtlich. Auch Gesprochenes wird auf deinem Rechner zu Text.",
+             "work/place hat keinen eigenen Server, verlangt kein Konto und sendet keine Nutzungsstatistik. Inhalte verlassen deinen Rechner nur bei einem KI-Auftrag oder über Verbindungen, die du selbst einrichtest. Die Handy-App ist freiwillig und überträgt verschlüsselt."],
+    "more": "Alles zu Daten und Sicherheit",
+    "cap": "Tage / 2027-03-09.md", "ex": [("# Dienstag · Musterstadt", ""), ("## Gespräch mit [[Alex Beispiel]]", "Start der [[Datenplattform]] im Mai gewünscht."), ("", "- [ ] Angebot schicken bis Freitag")]},
+  "end_h": "Zusammen denken sie voraus.",
+  "end": "work/place ist die Klammer. Es bringt dein Wissen und die KI im richtigen Moment zusammen und organisiert daraus deine Arbeit. Je mehr du festhältst, desto besser wird das Ergebnis.",
+  "v_h": "Selbst aufbauen lernen",
+  "v": "Der Entwickler von work/place hat das meiste darüber bei Julian Ivanov gelernt. In seinem Video zeigt er auf Deutsch, wie du mit §CLAUDE§ und §OBSIDIAN§ ein zweites Gehirn einrichtest: Ordner anlegen, der KI deine Regeln geben und täglich damit arbeiten.",
+  "v_b": "Video auf YouTube ansehen", "v_c": "Kanal von Julian Ivanov", "v_n": "Die Links führen zu YouTube. Diese Seite lädt von dort nichts.",
+ },
+"en": {
+  "title": "Second brain",
+  "h": "Your knowledge.<br>A thinking partner.<br>A workplace.",
+  "lead": "A second brain is a place outside your head where you keep what you know, discuss and plan. Three layers work together for this.",
+  "m_label": "Model: work/place surrounds Claude and your notes and connects the two.",
+  "m_top": "connects and organises", "m_ai": ("§CLAUDE§", "understands and writes"), "m_notes": ("Your notes", "hold your knowledge"),
+  "m_up": "matching notes", "m_down": "suggestions",
+  "top": {"h": "work/place shows you what matters",
+    "p": "Day plan, projects, preparation and documents in one interface. You work here without searching for files.",
+    "tech": ["Automation runs in the background. work/place reads your calendar and your notes folder, reminds you of deadlines and has meetings prepared in good time.",
+             "Tasks, meetings, projects and contacts are kept in a small database in the notes folder. Every piece of information has exactly one place, and every page shows the same state. Searching, counting and reminding happen on your computer, without AI."],
+    "alt": "Today page in work/place: calendar, selected meeting and tasks, with invented sample data"},
+  "l1": "work/place gives the task and names the matching notes.",
+  "ai": {"h": "§CLAUDE§ thinks along",
+    "p": "This is where the AI works. It reads what fits your task, sorts what you have dictated and prepares you for meetings.",
+    "tech": ["§CLAUDE§ recognises people, projects and commitments in your text and connects them with what you noted earlier. A draft can build on your last conversations. Your rules are in a text file that you adapt yourself.",
+             "For a task, the notes read for it go to Anthropic in the USA. §CLAUDE§ deletes nothing and sends nothing to anyone. Suggestions only count once you say yes."],
+    "cap": "Three sentences, sorted", "ex": [("You dictate", "“Just met Alex Beispiel. The city of Musterstadt wants to start in May. I will send the quote by Friday.”"), ("§CLAUDE§ recognises", "Decision: start in May<br>Commitment: quote by Friday<br>Project: data platform")]},
+  "l2": "§CLAUDE§ reads from them and writes the result back.",
+  "notes": {"h": "Your notes are the foundation",
+    "p": "Daily notes, conversations and projects belong to you. They stay readable, even without work/place and with any other AI.",
+    "tech": ["All notes are simple text files in a folder on your computer. The format is called Markdown. Any text editor opens it, and §OBSIDIAN§ shows it especially clearly. Dictation is turned into text on your computer too.",
+             "work/place has no server of its own, needs no account and sends no usage statistics. Content leaves your computer only for an AI task or through connections you set up yourself. The mobile app is optional and transfers data encrypted."],
+    "more": "All about data and security",
+    "cap": "Tage / 2027-03-09.md", "ex": [("# Tuesday · Musterstadt", ""), ("## Conversation with [[Alex Beispiel]]", "Wants the [[data platform]] to start in May."), ("", "- [ ] Send the quote by Friday")]},
+  "end_h": "Together they think ahead.",
+  "end": "work/place is the frame around both. It brings your knowledge and the AI together at the right moment and organises your work from it. The more you record, the better the result.",
+  "v_h": "Learn to build your own",
+  "v": "The developer of work/place learned most of this from Julian Ivanov. In his German-language video he shows how to set up a second brain with §CLAUDE§ and §OBSIDIAN§: create folders, give the AI your rules and work with it every day.",
+  "v_b": "Watch the video on YouTube", "v_c": "Julian Ivanov’s channel", "v_n": "The links lead to YouTube. This page loads nothing from there.",
+ },
+}
