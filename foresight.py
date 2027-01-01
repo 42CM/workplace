@@ -23,7 +23,7 @@ import bilanz
 import cockpit as c
 
 MOST_PERIODS = 20                               # longest curve in years. A note with an older date counts from its first point on
-MENTIONS = 3                                    # so often a word has to stand in a project before the project counts
+MENTIONS = 3                                    # so often a word has to stand in a project before the project counts. A tag of a note counts as often
 STRONGEST = 3                                   # or the topic is one of the strongest in the text
 DEPTH = ((20, 100), (10, 80), (4, 60), (2, 40), (1, 20))      # projects so far: points
 FLOOR = 3                                       # the strongest topic counts as at least so many projects
@@ -84,10 +84,12 @@ def read_work(vault, demand=(), off=()):
         if str(fm.get("kennzeichen") or "").strip().casefold() == "privat":
             closed.add(key)
             continue
-        u = units.setdefault(key, {"id": key, "title": key.split("/")[-1], "texts": [], "dates": set(), "changed": 0, "talks": set(), "demand": set()})
+        u = units.setdefault(key, {"id": key, "title": key.split("/")[-1], "texts": [], "dates": set(), "changed": 0, "talks": set(), "demand": set(), "tags": set()})
         date = bilanz.fest(fm, p.stem)
-        u["texts"].append(p.stem + "\n" + body)
+        tags = [str(t).lstrip("#").strip() for t in c.as_list(fm.get("tags"))]
+        u["texts"].append("\n".join([p.stem, *tags * MENTIONS, body]))
         u["changed"] = max(u["changed"], mt)
+        u["tags"] |= set(tags) | set(c.text_tags(body))
         if date:
             u["dates"].add(date)
         if TALK.search(p.stem):

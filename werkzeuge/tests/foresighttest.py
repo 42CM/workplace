@@ -10,6 +10,7 @@ import os
 import sys
 import tempfile
 import unittest
+from unittest import mock
 from pathlib import Path
 
 os.environ["BRIEFING_DATA"] = tempfile.mkdtemp(prefix="wp-foresighttest-")
@@ -18,6 +19,7 @@ import cockpit as c  # noqa: E402
 import foresight as F  # noqa: E402
 import foresight_data as D  # noqa: E402
 import kern  # noqa: E402
+import task_match  # noqa: E402
 
 c.PATHS.update(c.WP_PATHS)
 TODAY = dt.date(2027, 1, 1)
@@ -350,6 +352,38 @@ class Data(unittest.TestCase):
         self.assertEqual(D.settings({"foresight": {"weights": {"depth": "viel"}}}), {"weights": F.WEIGHTS, "groups": []})
         with self.assertRaises(ValueError):
             D.clean_settings({"weights": {"depth": 101}})
+
+    def test_counts_again_only_after_a_change(self):
+        root, calls, real = vault({CITY + "Kai/2026-12-20 Notiz.md": "Hafenlogistik " * 3}), [], F.count
+        look = lambda day=TODAY: D.view(self.k, root, {}, 2031, day)["topics"][0]["counted"]["projects"][-1]
+        with mock.patch.object(F, "count", side_effect=lambda *a: calls.append(1) or real(*a)):
+            self.assertEqual([look(), look(), len(calls)], [1, 1, 1])
+            (root / CITY / "Mole").mkdir()
+            (root / CITY / "Mole/2026-12-21 Notiz.md").write_text("Hafenlogistik " * 3, encoding="utf-8")
+            self.assertEqual([look(), len(calls)], [2, 2])
+            D.save(self.k, "topic", {"words": "Kaimauer"}, self.top)
+            self.assertEqual([look(), len(calls)], [0, 3])
+
+    def test_proposals_from_tags(self):
+        """A tag in three projects is proposed, a client, an existing topic and a refused one are not."""
+        files = {CITY + "P%d/2026-0%d-01 Notiz.md" % (i, i): "---\ntags: [bienen-zucht, stadt-musterstadt, hafenlogistik, einmal%d]\n---\nText" % i for i in range(1, 4)}
+        L = D.proposals(self.k, vault(files), TODAY)
+        self.assertEqual([(x["name"], x["projects"], x["from"]) for x in L], [("Bienen zucht", 3, "tags")])
+        said = task_match.refuse_topic(self.k, L[0]["name"])
+        self.assertEqual(D.proposals(self.k, vault(files), TODAY), [])
+        task_match.ask_again(self.k, [said])
+        self.assertEqual(len(D.proposals(self.k, vault(files), TODAY)), 1)
+        D.save(self.k, "topic", {"name": L[0]["name"], "words": ";".join(L[0]["words"])})
+        self.assertEqual(D.proposals(self.k, vault(files), TODAY), [])
+
+    def test_clients_get_an_outlook_only_with_the_same_question(self):
+        for year, value in SERIES:
+            self.finding(series="Anteil", unit="%", value=value, measured=year, confirmed_on="2027-01-01")
+        self.finding(client_group="Kommunen", series="Anteil", unit="%", value=20, measured=2026, confirmed_on="2027-01-01")
+        self.finding(client_group="Kommunen", series="Andere Frage", unit="%", value=20, measured=2026, confirmed_on="2027-01-01")
+        t = self.view()["topics"][0]
+        self.assertEqual([(g["series"], bool(g["years"])) for g in t["clients"]], [("Andere Frage", False), ("Anteil", True)])
+        self.assertEqual((t["market"]["Anteil"]["points"], len(t["market"]["Anteil"]["check"])), ({self.study: SERIES}, 2))
 
 
 if __name__ == "__main__":

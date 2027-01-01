@@ -9504,7 +9504,15 @@ def foresight_act(cfg, req):
     if not workplace.kern_on(vault):
         raise c.Conflict("Foresight braucht die Datenbank. Einrichten unter Einstellungen › Datenbank.")
     if op in ("view", "research"):          # „research“ fragt OpenAlex nach fehlenden Zahlen, „view“ nimmt die gespeicherten
-        return dict(workplace.kern_read(vault, lambda k: foresight_data.view(k, vault, cfg["app"], until, load=op == "research")), ok=True)
+        app = cfg["app"]
+        if "weights" in data:               # Vorschau beim Ziehen an einem Regler, gemerkt wird erst mit „settings“
+            try:
+                app = dict(app, foresight=foresight_data.clean_settings(dict(app.get("foresight") or {}, weights=data["weights"])))
+            except (ValueError, TypeError, AttributeError):
+                raise c.Conflict("Unbekannte Einstellung für Foresight")
+        return dict(workplace.kern_read(vault, lambda k: foresight_data.view(k, vault, app, until, load=op == "research")), ok=True)
+    if op == "proposals":
+        return dict(list=workplace.kern_read(vault, lambda k: foresight_data.proposals(k, vault)), ok=True)
 
     def run(k):
         if op == "save":
@@ -9516,6 +9524,11 @@ def foresight_act(cfg, req):
             return {"id": rid, "undo": k.db.execute("SELECT max(nr) FROM protokoll").fetchone()[0]}
         if op == "switch":
             foresight_data.switch(k, str(req.get("topic") or ""), str(req.get("study") or ""), as_bool(req.get("off")))
+            return {}
+        if op == "refuse":
+            return {"said": task_match.refuse_topic(k, str(req.get("name") or ""))}
+        if op == "ask_again":
+            task_match.ask_again(k, [rid])
             return {}
         if op == "record":
             return {"count": foresight_data.record(k, rid, until)}
@@ -10541,7 +10554,7 @@ class Handler(c.Handler):
                 page = lang_page("project-window.html" if path == "/project" else "project-picture.html").decode("utf-8").replace("<html ", '<html data-theme="%s"%s ' % (
                     re.sub(r"[^a-z]", "", str(A_.get("theme") or "klassisch")), " data-dark" if A_.get("theme_dark") else ""), 1)
                 return self.send(200, page.encode("utf-8"), "text/html; charset=utf-8")
-            if path in ("/shared.js", "/shared.css", "/people-picker.js", "/parts.js", "/entry-windows.js", "/project-window.js", "/project-window.css", "/project-board.js", "/project-desk.js", "/project-actions.js", "/templates.js", "/org-logos.js", "/folders.js", "/document-order.js", "/files-page.js", "/files-page.css", "/meeting-prep.js", "/project-desk.css", "/contracts.js", "/reporting.js", "/billing.js", "/project-picture.js", "/project-picture.css"):
+            if path in ("/shared.js", "/shared.css", "/people-picker.js", "/parts.js", "/entry-windows.js", "/project-window.js", "/project-window.css", "/project-board.js", "/project-desk.js", "/project-actions.js", "/templates.js", "/org-logos.js", "/folders.js", "/document-order.js", "/files-page.js", "/files-page.css", "/foresight.js", "/foresight.css", "/meeting-prep.js", "/project-desk.css", "/contracts.js", "/reporting.js", "/billing.js", "/project-picture.js", "/project-picture.css"):
                 return self.send(200, (c.WEB_DIR / path[1:]).read_bytes(), ("text/css" if path.endswith("css") else "application/javascript") + "; charset=utf-8")
             if path == "/contract-name.js":
                 return self.send(200, ("window.CONTRACT_NAME = %s; window.STATES = %s; window.PAUSED = %s;" % tuple(json.dumps(x, ensure_ascii=False) for x in (contracts.PAGE_NAMES_EN if ui_lang() == "en" else contracts.PAGE_NAMES, project_status.STATES, project_status.PAUSED))).encode("utf-8"), "application/javascript; charset=utf-8")

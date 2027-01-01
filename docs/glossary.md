@@ -84,6 +84,8 @@ The rule covers names only. Interface texts are still needed in German and Engli
 | `file_history.py`, `events`, `bulks`, `understand` | what happened to files (UI: „Verlauf“, „neu“) | reads folders, times and the log, stores nothing; many files at once are one transfer; a spoken question becomes kind, day and words |
 | `favorite`, `color` of `document`; `marks`, `mark`, `MARK` | favourite of a file or folder, colour of a folder (UI: „Favoriten-Dateien“, „Favoriten-Ordner“, „Farbe“) | stand in the database at the path of the file or folder and move along with it |
 | `give_name`, `folder_keep`, `link_forms`, `former` | rename (UI: „Umbenennen“) | gives a file or folder another name and lets the links follow; says why a folder keeps its name; knows the earlier paths of a file |
+| `web/foresight.js`, `fsPage` | foresight page (UI: „Foresight“ with „Blick nach vorn“, „Themen“, „Auswertung“, „Quellen“, „Messung“) | draws what `foresight_data.view` returns, calculates nothing itself |
+| `proposals`, `refuse_topic` | proposed topics (UI: „Vorschläge aus deinem Vault“) | from the topics under „Quellen“ and from tags, without the AI; a no is stored like every other no in `suggestion` |
 | `web/files-page.js`, `fpMount` | folders, history and preview (UI: „Dateien“, „Projekte › Dokumente“) | the one view for finding files, used wherever files of a folder are shown |
 | `frozen`, `written` in `filing.py` | files that stay as they are | an issued invoice, a sent offer, a file written from the database |
 | `web/folders.js`, `folMount` | folders of the vault as a tree (UI: „Alle Ordner“, „Anderer Ort …“) | the same tree for choosing, moving and browsing |

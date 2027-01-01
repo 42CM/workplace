@@ -50,6 +50,21 @@ def refuse_imports(k, no, taken=()):
         k.db.execute("UPDATE suggestion SET deleted = ?, changed = ? WHERE projekt_id IS NULL AND target_id IS NULL AND status = 'rejected' AND payload = ?", (now, now, json.dumps({IMPORT: key}, ensure_ascii=False)))
 
 
+def refuse_topic(k, name):
+    """Foresight does not propose this topic again. Returns the id for ask_again()."""
+    now, rid, name = tasks.now(), "sug-" + uuid.uuid4().hex[:8], " ".join(str(name).split())[:200]
+    if len(name) < 2:
+        raise k.Error("Bitte einen Namen eintragen.")
+    with k.lock, k._tx():
+        k.db.execute("INSERT INTO suggestion (id, projekt_id, target_table, target_id, payload, text, status, created, changed) VALUES (?,NULL,'topic',NULL,?,?,'rejected',?,?)",
+                     (rid, json.dumps({"name": name}, ensure_ascii=False), name, now, now))
+    return rid
+
+
+def refused_topics(k):
+    return [r[0] for r in k.db.execute("SELECT text FROM suggestion WHERE target_table = 'topic' AND status = 'rejected' AND deleted IS NULL")]
+
+
 def answered_lines(k):
     """Keys of the lines in notes the user has decided about (note_findings.py)."""
     return {json.loads(r[0]).get("line") for r in k.db.execute("SELECT payload FROM suggestion WHERE projekt_id IS NULL AND target_id IS NULL AND status <> 'open' AND deleted IS NULL")} - {None}
