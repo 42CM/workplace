@@ -236,6 +236,6 @@ const DESKACT = {
  deskStrandM: (a, el) => { const s = deskStrand(a), B = (f, cur, O) => `<div class="ph">${O.map(([k, t]) => `<button class="${(cur || "") === k ? "on" : ""}" aria-pressed="${(cur || "") === k}" data-act="deskStrandSet" data-arg="${a}|${f}|${k}">${t}</button>`).join("")}</div>`; wpPopup(el, `<b>${esc(s.name)}</b><h6>Stand</h6>${B("status", s.status, Object.entries(DESK_STATE))}<h6>Deine Rolle</h6>${B("role", s.role, [["", "offen"], ...Object.entries(DESK_ROLE)])}<hr><a data-act="planOpen" data-arg="${a}">${ic("pen")}Strang ändern</a><a data-act="planOpen" data-arg="board">${ic("board")}Board öffnen</a>`) },
  deskStrandSet: a => { const [id, f, k] = a.split("|"), s = deskStrand(id); if(s[f] === k) return; s[f] = k; wpSeq++; R.wp(); return deskDo("save", {table: "strand", id, data: {[f]: k}}, f === "status" ? `Strang: ${DESK_STATE[k]}.` : "Rolle geändert.") }
 };
-/* Ein anderes Design-Set gilt sofort auch im Projektmanagement und in den Ansichten darin */
-function deskTheme(){ const H = document.documentElement; let f = document.querySelector("#wpfr iframe"); while(f && f.contentDocument && f.contentDocument.documentElement){ const d = f.contentDocument.documentElement; d.dataset.theme = H.dataset.theme; d.toggleAttribute("data-dark", H.classList.contains("dark")); f = f.contentDocument.querySelector("#view iframe") } }
-new MutationObserver(deskTheme).observe(document.documentElement, {attributes: true, attributeFilter: ["data-theme", "class"]});
+/* Ein anderes Aussehen gilt sofort auch im Projektmanagement und in den Ansichten darin */
+function deskLook(){ let f = document.querySelector("#wpfr iframe"); while(f && f.contentWindow && f.contentDocument){ const w = f.contentWindow; if(w.Glass) w.Glass.apply(Glass.look); f = f.contentDocument.querySelector("#view iframe") } }
+new MutationObserver(deskLook).observe(document.documentElement, {attributes: true, attributeFilter: ["style", "class"]});

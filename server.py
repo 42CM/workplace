@@ -38,6 +38,7 @@ import document_peek
 import einsortieren
 import entries
 import analyse
+import appearance
 import quellen
 import quellenvorschlag
 import vorlagen
@@ -124,8 +125,8 @@ APP_DEFAULTS = {
     "main_hide_share": True,
     "avatar": "", "avatar_anim": "dezent", "avatar_every": 14, "avatar_eyes": True, "avatar_me": {}, "photo_anim": True, "photo_ring": True,
     "setup_done": False,
-    "theme": "klassisch", "theme_dark": False,     # Design-Set (Einstellungen › Darstellung)
-    "theme_farben": {},     # je Set „hintergrund+hauptfarbe“, leer = wie im Set
+    "glass_background": "morning", "glass_strength": 45, "glass_mode": "auto",     # Aussehen (Einstellungen › Darstellung), erlaubte Werte in appearance.py
+    "icon_set": "fine",
     "ui_zoom": 100,         # Größe der Oberfläche in Prozent (Strg + / Strg −), gilt für alle Fenster außer dem Spickzettel
     "logo_anim": True,                             # Bewegtes Logo (Einstellungen › Darstellung)
     "stamm_web": True,
@@ -196,7 +197,7 @@ def load_cfg():
     return cfg
 
 
-def save_cfg_patch(patch_app=None, patch_root=None):
+def save_cfg_patch(patch_app=None, patch_root=None, drop_app=()):
     """Schreibt Änderungen in config.json, ohne andere Einträge (z. B. den Kalender-Link) anzufassen."""
     with _cfg_lock:
         raw = {}
@@ -204,9 +205,9 @@ def save_cfg_patch(patch_app=None, patch_root=None):
             raw = json.loads(c.CONFIG_PATH.read_text(encoding="utf-8-sig") or "{}")
         if patch_root:
             raw.update(patch_root)
-        if patch_app:
-            app = raw.get("app") or {}
-            app.update(patch_app)
+        if patch_app or drop_app:
+            app = {k: v for k, v in (raw.get("app") or {}).items() if k not in drop_app}
+            app.update(patch_app or {})
             raw["app"] = app
         tmp = c.CONFIG_PATH.with_suffix(".tmp")
         tmp.write_text(json.dumps(raw, ensure_ascii=False, indent=2), encoding="utf-8")
@@ -4045,6 +4046,22 @@ def note_read(vault, rel):
     txt = raw.decode("utf-8-sig", errors="replace").replace("\r\n", "\n")
     rel = f.relative_to(vault.resolve()).as_posix()
     return {"text": txt, "mtime": f.stat().st_mtime, "name": f.stem, "rel": rel, "guard": filing.guard(rel)}
+
+
+def background_set(data):
+    """Eigenes Hintergrundbild ablegen oder entfernen. Das alte kommt in den Sicherungsordner, gelöscht wird nichts."""
+    f = DATA_DIR / "background.jpg"
+    try:
+        raw = appearance.picture_bytes(data) if data else None
+    except ValueError as ex:
+        raise c.Conflict(str(ex))
+    if f.exists():
+        f.replace(_backup_name("background-", ".jpg"))
+    if raw:
+        f.write_bytes(raw)
+    save_cfg_patch({"glass_background": "own" if raw else APP_DEFAULTS["glass_background"]})
+    ui_refresh_soon()
+    return {"picture": appearance.picture_state(DATA_DIR / "background.jpg")}
 
 
 def firmenlogo_stand():
@@ -7911,14 +7928,14 @@ def tr_en(text):
 
 def lang_page(name):
     """HTML-Seite mit Sprache: Bei Englisch kommen Wörterbuch und Übersetzer vor das erste Skript."""
-    raw = (c.WEB_DIR / name).read_bytes().decode("utf-8")
+    raw = appearance.page((c.WEB_DIR / name).read_bytes().decode("utf-8"), load_cfg()["app"], appearance.picture_state(DATA_DIR / "background.jpg"))
     try:
         L = ui_lang()
     except Exception:
         L = "de"
     if L != "de" and (c.WEB_DIR / "i18n" / (L + ".js")).exists():
         tag = '<script>window.LANG="%s"</script><script src="/i18n/%s.js"></script><script src="/i18n/engine.js"></script>' % (L, L)
-        raw = raw.replace('<html lang="de">', '<html lang="%s">' % L, 1)
+        raw = raw.replace(' lang="de">', ' lang="%s">' % L, 1)
         i = raw.find("<script")
         raw = raw[:i] + tag + raw[i:] if i >= 0 else raw + tag
     if IS_MAC:      # Tastenkürzel (⌃⌥, ⌘) und Finder statt Explorer in der Anzeige
@@ -10060,11 +10077,9 @@ def ws_switch(path):
     return {"name": w["name"], "path": path}
 
 
-THEMES = ("klassisch", "siebdruck", "sanft", "nuechtern", "natur", "weltraum", "pixel", "bunt")
-THEME_FARBE_RE = re.compile(r"(?:weiss|grau|blau|mint|flieder|rose|sand)?\+(?:blau|tuerkis|gruen|violett|pink|orange|rot|anthrazit)?")   # Hintergrund+Hauptfarbe, siehe FB_B und FB_H in cockpit.html
 HM_RE = re.compile(r"(?:[01]?\d|2[0-3]):[0-5]\d")
 ZOOM_STEP = 10
-NUM_RANGES = {"float_opacity": (0.2, 1.0), "ui_zoom": (80, 150), "remind_before_min": (0, 240), "avatar_every": (1, 3600),
+NUM_RANGES = {"float_opacity": (0.2, 1.0), "ui_zoom": (80, 150), "glass_strength": (0, 100), "remind_before_min": (0, 240), "avatar_every": (1, 3600),
               "backup_day": (0, 6), "backup_keep_full": (1, 3650), "backup_keep_notes": (1, 3650), "backup_keep_min": (1, 50), "backup_max_gb": (0, 100000), "mobil_every": (2, 60), "float_x": (-10000, 10000), "float_y": (-10000, 10000)}
 
 
@@ -10074,7 +10089,7 @@ def as_bool(v):
     return bool(v)
 
 
-NUM_LABELS = {"remind_before_min": "Vor Gesprächen erinnern", "mobil_every": "Status neu schreiben alle", "avatar_every": "Wie oft", "float_opacity": "Deckkraft", "ui_zoom": "Größe der Oberfläche",
+NUM_LABELS = {"remind_before_min": "Vor Gesprächen erinnern", "mobil_every": "Status neu schreiben alle", "avatar_every": "Wie oft", "float_opacity": "Deckkraft", "glass_strength": "Glas", "ui_zoom": "Größe der Oberfläche",
               "backup_day": "Wochentag der Sicherung", "backup_max_gb": "Höchstens belegen", "invoice_start": "Laufende Nummer beginnt bei"}
 
 
@@ -10133,11 +10148,8 @@ def settings_save(req):
                 raise c.Conflict("Das Ende der Mittagspause muss nach dem Beginn liegen")
         elif k == "lang" and v not in LANGS and v != "auto":
             raise c.Conflict("Unbekannte Sprache")
-        elif k == "theme" and v not in THEMES:
-            raise c.Conflict("Unbekanntes Design-Set")
-        elif k == "theme_farben":
-            if not isinstance(v, dict) or any(a not in THEMES or not THEME_FARBE_RE.fullmatch(str(b)) for a, b in v.items()):
-                raise c.Conflict("Unbekannte Farbwahl")
+        elif k in appearance.CHOICES and v not in appearance.CHOICES[k][0]:
+            raise c.Conflict(appearance.CHOICES[k][1])
         elif k == "backup_every" and v not in ("stündlich", "täglich", "wöchentlich"):
             raise c.Conflict("Unbekannter Abstand für die Sicherung")
         elif k == "backup_scope" and v not in ("alles", "notizen", "wechsel"):
@@ -10336,12 +10348,12 @@ def keep_reader_roles():
         save_cfg_patch({"leser": READER_ROLES_BEFORE_2112 if used else []})
 
 
-def keep_theme():
-    """Seit 2.1.9 beginnen neue Installationen mit dem ruhigen Set „Klassisch“. Wer work/place schon eingerichtet hat und nie ein Set gewählt hat, behält das bisherige.
-    Der Wert steht danach in config.json, deshalb entscheidet nur der erste Start."""
-    app, used = raw_app_config()
-    if app is not None and "theme" not in app:
-        save_cfg_patch({"theme": "siebdruck" if used else APP_DEFAULTS["theme"]})
+def move_theme():
+    """Seit dem neuen Aussehen gibt es keine Design-Sets mehr. Nimmt ihre Einträge einmal aus config.json heraus, eine dunkle Fläche bleibt dunkel."""
+    app, _ = raw_app_config()
+    if app and any(k in app for k in appearance.REPLACED):
+        dark = (app.get("theme_dark") or app.get("theme") == "weltraum") and "glass_mode" not in app
+        save_cfg_patch({"glass_mode": "dark"} if dark else None, drop_app=appearance.REPLACED)
 
 
 def setup_needed():
@@ -10502,6 +10514,9 @@ class Handler(c.Handler):
             if path.startswith("/vendor/"):      # Fremde Bausteine: Umrisse der Bundesländer (CC BY 4.0) und Three.js (MIT), Lizenztexte liegen daneben
                 name = path.rsplit("/", 1)[-1]
                 f = c.WEB_DIR / "vendor" / name
+                if path.startswith("/vendor/fonts/") and re.fullmatch(r"[a-z-]+\.woff2", name):
+                    f = c.WEB_DIR / "vendor" / "fonts" / name
+                    return self.send(200, f.read_bytes(), "font/woff2") if f.exists() else self.send(404, "{}")
                 if re.fullmatch(r"[a-z0-9_.-]+\.(js|css)", name) and f.exists():
                     return self.send(200, f.read_bytes(), ("text/css" if name.endswith(".css") else "application/javascript") + "; charset=utf-8")
                 return self.send(404, json.dumps({"error": "nicht gefunden"}))
@@ -10510,6 +10525,12 @@ class Handler(c.Handler):
                 f = c.WEB_DIR / "bilder" / name
                 if re.fullmatch(r"[a-z0-9-]+\.png", name) and f.exists():
                     return self.send(200, f.read_bytes(), "image/png")
+                return self.send(404, json.dumps({"error": "nicht gefunden"}))
+            if path.startswith("/glass/"):       # Hintergrundbilder, selbst gerechnet, ohne fremde Rechte
+                name = path.rsplit("/", 1)[-1]
+                f = c.WEB_DIR / "glass" / name
+                if re.fullmatch(r"[a-z]+\.jpg", name) and f.exists():
+                    return self.send(200, f.read_bytes(), "image/jpeg")
                 return self.send(404, json.dumps({"error": "nicht gefunden"}))
             if path.startswith("/handbuch/"):
                 name = path.rsplit("/", 1)[-1]
@@ -10520,11 +10541,9 @@ class Handler(c.Handler):
             if path == "/float":
                 return self.send(200, lang_page("float.html"), "text/html; charset=utf-8")
             if path in ("/project", "/picture"):           # Fenster „Projektmanagement“ und „Projektbild“
-                A_ = load_cfg()["app"]
-                page = lang_page("project-window.html" if path == "/project" else "project-picture.html").decode("utf-8").replace("<html ", '<html data-theme="%s"%s ' % (
-                    re.sub(r"[^a-z]", "", str(A_.get("theme") or "klassisch")), " data-dark" if A_.get("theme_dark") else ""), 1)
-                return self.send(200, page.encode("utf-8"), "text/html; charset=utf-8")
-            if path in ("/shared.js", "/shared.css", "/people-picker.js", "/parts.js", "/entry-windows.js", "/project-window.js", "/project-window.css", "/project-board.js", "/project-desk.js", "/project-actions.js", "/templates.js", "/org-logos.js", "/folders.js", "/document-order.js", "/files-page.js", "/files-page.css", "/meeting-prep.js", "/project-desk.css", "/contracts.js", "/reporting.js", "/billing.js", "/project-picture.js", "/project-picture.css"):
+                page = lang_page("project-window.html" if path == "/project" else "project-picture.html")
+                return self.send(200, page, "text/html; charset=utf-8")
+            if path in ("/shared.js", "/shared.css", "/glass.js", "/glass.css", "/people-picker.js", "/parts.js", "/entry-windows.js", "/project-window.js", "/project-window.css", "/project-board.js", "/project-desk.js", "/project-actions.js", "/templates.js", "/org-logos.js", "/folders.js", "/document-order.js", "/files-page.js", "/files-page.css", "/meeting-prep.js", "/project-desk.css", "/contracts.js", "/reporting.js", "/billing.js", "/project-picture.js", "/project-picture.css"):
                 return self.send(200, (c.WEB_DIR / path[1:]).read_bytes(), ("text/css" if path.endswith("css") else "application/javascript") + "; charset=utf-8")
             if path == "/contract-name.js":
                 return self.send(200, ("window.CONTRACT_NAME = %s; window.STATES = %s; window.PAUSED = %s;" % tuple(json.dumps(x, ensure_ascii=False) for x in (contracts.PAGE_NAMES_EN if ui_lang() == "en" else contracts.PAGE_NAMES, project_status.STATES, project_status.PAUSED))).encode("utf-8"), "application/javascript; charset=utf-8")
@@ -10538,7 +10557,7 @@ class Handler(c.Handler):
                 if data is None:
                     return self.send(500, json.dumps({"error": _ui["error"] or "Daten nicht verfügbar"}, ensure_ascii=False))
                 CFG = load_cfg(); A = CFG["app"]; ST = named_state(Path(CFG.get("vault_path") or ""))
-                return self.send(200, json.dumps(dict(data, eingang=inbox_jetzt(data), aufr={"diff": len(_notes["diff"]), "match": _notes["match"]}, ver=_ui.get("have", 0), built_at=int(_ui.get("built", 0) * 1000), ampel=ampel(), workday=[CFG.get("workday_start", 8), CFG.get("workday_end", 18)], app=dict({k: A[k] for k in ("prep_evening", "prep_auto", "claude_target", "user_name", "user_role", "doc_hint_pptx", "doc_hint_docx", "avatar", "avatar_anim", "avatar_every", "avatar_eyes", "avatar_icon", "avatar_me", "photo_anim", "photo_ring", "setup_done", "energy", "theme", "theme_dark", "theme_farben", "lang", "stamm_web", "logo_anim", "ui_zoom")}, web_filled=ST.get("web_filled", {}), lang_eff=ui_lang(A), photo=(DATA_DIR / "profilbild.jpg").exists(), photo_rand=(DATA_DIR / "profilbild-rand.jpg").exists(), face=(DATA_DIR / "gesicht.png").exists(), logo=firmenlogo_stand(), org_logos=org_logo_names(Path(CFG.get("vault_path") or "")), setup_needed=setup_needed(), release_notes=release_notes_pending(), ws=ws_badge(CFG), beispiel=beispiel_info(CFG), open_with=open_with(CFG), obsidian=obsidian_installed(), lunch=A.get("lunch", ""), kunde_status=ST.get("kunde_status", {}), kunde_wv={k: v for k, v in ST.get("kunde_wv", {}).items() if v > dt.date.today().isoformat()}, workplace=c.WORKPLACE, company=A.get("company", ""), kanban=kanban_get(), wp_recent=[n for n in ST.get("wp_recent", []) if n in {p["name"] for p in workplace.project_list(data)}][:5], ft=FILE_TOKEN)), ensure_ascii=False))
+                return self.send(200, json.dumps(dict(data, eingang=inbox_jetzt(data), aufr={"diff": len(_notes["diff"]), "match": _notes["match"]}, ver=_ui.get("have", 0), built_at=int(_ui.get("built", 0) * 1000), ampel=ampel(), workday=[CFG.get("workday_start", 8), CFG.get("workday_end", 18)], app=dict({k: A[k] for k in ("prep_evening", "prep_auto", "claude_target", "user_name", "user_role", "doc_hint_pptx", "doc_hint_docx", "avatar", "avatar_anim", "avatar_every", "avatar_eyes", "avatar_icon", "avatar_me", "photo_anim", "photo_ring", "setup_done", "energy", *appearance.KEYS, "lang", "stamm_web", "logo_anim", "ui_zoom")}, web_filled=ST.get("web_filled", {}), lang_eff=ui_lang(A), photo=(DATA_DIR / "profilbild.jpg").exists(), photo_rand=(DATA_DIR / "profilbild-rand.jpg").exists(), face=(DATA_DIR / "gesicht.png").exists(), logo=firmenlogo_stand(), picture=appearance.picture_state(DATA_DIR / "background.jpg"), org_logos=org_logo_names(Path(CFG.get("vault_path") or "")), setup_needed=setup_needed(), release_notes=release_notes_pending(), ws=ws_badge(CFG), beispiel=beispiel_info(CFG), open_with=open_with(CFG), obsidian=obsidian_installed(), lunch=A.get("lunch", ""), kunde_status=ST.get("kunde_status", {}), kunde_wv={k: v for k, v in ST.get("kunde_wv", {}).items() if v > dt.date.today().isoformat()}, workplace=c.WORKPLACE, company=A.get("company", ""), kanban=kanban_get(), wp_recent=[n for n in ST.get("wp_recent", []) if n in {p["name"] for p in workplace.project_list(data)}][:5], ft=FILE_TOKEN)), ensure_ascii=False))
             if path == "/api/float":
                 return self.send(200, json.dumps(float_data(), ensure_ascii=False))
             if path == "/api/status":
@@ -10557,6 +10576,11 @@ class Handler(c.Handler):
                 f = DATA_DIR / "profilbild.jpg"
                 if q.get("rand") and (DATA_DIR / "profilbild-rand.jpg").exists():
                     f = DATA_DIR / "profilbild-rand.jpg"
+                if not f.exists():
+                    return self.send(404, json.dumps({"error": "kein Bild"}))
+                return self.send(200, f.read_bytes(), "image/jpeg")
+            if path == "/api/v3/background":
+                f = DATA_DIR / "background.jpg"
                 if not f.exists():
                     return self.send(404, json.dumps({"error": "kein Bild"}))
                 return self.send(200, f.read_bytes(), "image/jpeg")
@@ -11306,6 +11330,8 @@ class Handler(c.Handler):
                     save_cfg_patch({"user_name": str(req.get("name") or "").strip()[:60]})
                 ui_refresh_soon()
                 return ok({"photo": f.exists()})
+            if path == "/api/v3/background":
+                return ok(background_set(str(req.get("data") or "")))
             if path == "/api/v2/firmenlogo":    # die Oberfläche schickt immer ein PNG; leer heißt entfernen
                 return ok(firmenlogo_set(str(req.get("data") or "")))
             if path == "/api/v2/face":    # rundes Gesicht fürs App-Symbol; das alte wandert in backup/
@@ -11494,8 +11520,8 @@ def files_warm():
 
 
 def start_server():
-    release_notes_start()      # vor keep_theme: danach steht in jeder config.json etwas
-    keep_theme()
+    release_notes_start()      # vor move_theme: danach steht in jeder config.json etwas
+    move_theme()
     keep_reader_roles()
     cfg = load_cfg()
     port = int(cfg["port"])

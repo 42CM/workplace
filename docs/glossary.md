@@ -298,6 +298,10 @@ These names belong to people's data and never change.
 | `mit`, `ohne` | with, without |
 | `offen` | open |
 | `zusammenführen` | merge (`merge_orgs`, the entry that goes is `drop`, the one that stays is `keep`) |
+| `Aussehen` | look (`Glass.look`, `data-look`) |
+| `Hintergrund` | background (`glass_background`), the picture behind the panels |
+| `Glas` | glass (`glass_strength`: 0 clear, 100 frosted) |
+| `Symbole` | icon set (`icon_set`) |
 | `weg` | gone, removed (also: path, way) |
 
 A word is missing? Please add it to this page in your pull request.

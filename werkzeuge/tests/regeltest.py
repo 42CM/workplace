@@ -23,6 +23,7 @@ from unittest import mock
 os.environ.setdefault("BRIEFING_DATA", tempfile.mkdtemp(prefix="wp-regeltest-"))
 os.environ.setdefault("WORKPLACE_DATA", os.environ["BRIEFING_DATA"])
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+import appearance  # noqa: E402
 import aufgaben  # noqa: E402
 import beispiel  # noqa: E402
 import bilanz  # noqa: E402
@@ -871,19 +872,6 @@ class ClientTags(Basis):
 
     def test_only_own_sections_without_database(self):
         self.assertEqual(self.tags(False), [["web-app", "smart-city"], ["beteiligung", "vergaberecht"]])
-
-
-class Farben(unittest.TestCase):
-    def test_nur_bekannte_farben(self):
-        self.assertTrue(server.THEME_FARBE_RE.fullmatch("blau+blau") and server.THEME_FARBE_RE.fullmatch("+pink") and server.THEME_FARBE_RE.fullmatch("weiss+"))
-        self.assertFalse(server.THEME_FARBE_RE.fullmatch("blau") or server.THEME_FARBE_RE.fullmatch("x;}+blau"))
-
-    def test_auswahl_und_pruefung_passen_zusammen(self):
-        html = (Path(__file__).resolve().parents[2] / "web" / "cockpit.html").read_text(encoding="utf-8")
-        for name, muster in (("FB_B", "%s+"), ("FB_H", "+%s")):
-            block = html.split("const %s = {" % name, 1)[1].split("};", 1)[0]
-            for k in re.findall(r"(\w+): \[\"", block):
-                self.assertTrue(server.THEME_FARBE_RE.fullmatch(muster % k), k)
 
 
 class Kleines(Basis):
@@ -3183,29 +3171,42 @@ class Landmarks(Basis):
 
 
 class FirstSetup(unittest.TestCase):
-    """Seit 2.1.9: ruhiges Aussehen für neue Installationen, Vorschlag für den Notizordner, verwechselte Kalender-Links."""
+    """Aussehen beim ersten Start, Vorschlag für den Notizordner, verwechselte Kalender-Links."""
 
-    def theme_after_start(self, text):
+    def look_after_start(self, text):
         old = c.CONFIG_PATH
         with tempfile.TemporaryDirectory() as d:
             c.CONFIG_PATH = Path(d) / "config.json"
             try:
                 if text is not None:
                     c.CONFIG_PATH.write_text(text, encoding="utf-8-sig")
-                server.keep_theme()
-                server.keep_theme()
-                raw = c.CONFIG_PATH.read_text(encoding="utf-8-sig")
+                server.move_theme()
+                server.move_theme()
+                raw = c.CONFIG_PATH.read_text(encoding="utf-8-sig") if c.CONFIG_PATH.exists() else None
                 try:
-                    return json.loads(raw)["app"]["theme"]
+                    return raw and json.loads(raw).get("app")
                 except ValueError:
                     return raw
             finally:
                 c.CONFIG_PATH = old
 
-    def test_only_new_installations_start_with_classic_look(self):
-        for text, want in ((None, "klassisch"), ('{ "vault_path": "" }', "klassisch"), ('{"vault_path": "/tmp/x"}', "siebdruck"),
-                           ('{"vault_path": "", "app": {"setup_done": true}}', "siebdruck"), ('{"vault_path": "/tmp/x", "app": {"theme": "natur"}}', "natur"), ("{kaputt", "{kaputt")):
-            self.assertEqual(self.theme_after_start(text), want, text)
+    def test_design_sets_leave_the_settings(self):
+        """Die Design-Sets sind abgelöst: Ihre Einträge verschwinden, alles andere bleibt, eine dunkle Fläche bleibt dunkel."""
+        for text, want in ((None, None), ('{"vault_path": "/tmp/x"}', None), ('{"app": {"lang": "en", "theme": "natur", "theme_farben": {}}}', {"lang": "en"}),
+                           ('{"app": {"theme": "klassisch", "theme_dark": true}}', {"glass_mode": "dark"}), ('{"app": {"theme": "weltraum"}}', {"glass_mode": "dark"}),
+                           ('{"app": {"theme": "pixel", "theme_dark": true, "glass_mode": "light"}}', {"glass_mode": "light"}), ("{kaputt", "{kaputt")):
+            self.assertEqual(self.look_after_start(text), want, text)
+
+    def test_own_background(self):
+        """Nur JPEG, nichts Fremdes. Ein ersetztes Bild liegt danach im Sicherungsordner."""
+        import base64
+        jpg = lambda x: "data:image/jpeg;base64," + base64.b64encode(b"\xff\xd8\xff" + x).decode()
+        for bad in ("", "data:image/png;base64,iVBORw0K", "kein Bild", "<svg/>"):
+            self.assertRaises(ValueError, appearance.picture_bytes, bad)
+        self.assertEqual(appearance.picture_bytes(jpg(b"eins")), b"\xff\xd8\xffeins")
+        self.assertEqual(set(appearance.KEYS) - set(server.APP_DEFAULTS), set())
+        for k, (allowed, _) in appearance.CHOICES.items():
+            self.assertIn(server.APP_DEFAULTS[k], allowed)
 
     def test_calendar_links(self):
         n = einrichtung.calendar_link

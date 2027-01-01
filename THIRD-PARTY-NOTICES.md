@@ -6,6 +6,7 @@
 |---|---|---|---|
 | Umrisse der Bundesländer (Map of Germany, Victor Cazanave, svg-maps), auf die Flächen gekürzt und gerundet | `web/vendor/deutschland.js` | CC-BY-4.0 | `web/vendor/LIZENZ-Deutschlandkarte.txt` |
 | Three.js r160 (three.js authors), unverändert; zeichnet Zeitreise und Projektweg | `web/vendor/three.min.js` | MIT | `web/vendor/LIZENZ-three.txt` |
+| Urbanist (The Urbanist Project Authors), unveränderte Schriftdateien mit lateinischen Zeichen | `web/vendor/fonts/` | OFL-1.1 | `web/vendor/LIZENZ-Urbanist.txt` |
 | Orte und Postleitzahlen in Deutschland (GeoNames, geonames.org), ausgewählt, gerundet und zusammengefasst mit `werkzeuge/build_places.py` | `web/places.json` | CC-BY-4.0 | https://creativecommons.org/licenses/by/4.0/ |
 | Fluent Emoji | `web/bilder/` | MIT | `web/bilder/LIZENZ-Fluent-Emoji.txt` |
 
@@ -53,6 +54,6 @@ The speech model is downloaded on first dictation under its own licence. Program
 
 ## Verträglichkeit mit der EUPL-1.2 / Compatibility
 
-Workplace steht unter der EUPL-1.2. Die mitgelieferten Bestandteile (CC-BY-4.0, MIT) und die nachgeladenen Pakete (BSD, MIT, MIT-CMU, Apache-2.0, LGPL-3.0) sind damit verträglich: Sie werden unter ihren eigenen Lizenzen genutzt; Änderungen stehen oben in der Tabelle. pystray, recurring-ical-events und x-wr-timezone (LGPL-3.0) werden nicht mitgeliefert, sondern beim Installieren als eigene, unveränderte Pakete geladen.
+Workplace steht unter der EUPL-1.2. Die mitgelieferten Bestandteile (CC-BY-4.0, MIT, OFL-1.1) und die nachgeladenen Pakete (BSD, MIT, MIT-CMU, Apache-2.0, LGPL-3.0) sind damit verträglich: Sie werden unter ihren eigenen Lizenzen genutzt; Änderungen stehen oben in der Tabelle. pystray, recurring-ical-events und x-wr-timezone (LGPL-3.0) werden nicht mitgeliefert, sondern beim Installieren als eigene, unveränderte Pakete geladen.
 
 Workplace is licensed under the EUPL-1.2. The bundled components and the installed packages listed above are used under their own licences (changes are noted in the table) and are compatible with it.
