@@ -464,10 +464,14 @@ class Studies(unittest.TestCase):
         self.assertEqual([(f["id"], f["value"], f["client_group"]) for f in D.counting(self.k)[self.top]], [(ids[0], 12.5, "Kommunen")])
         S.confirm(self.k, ids, False)
         self.assertEqual(D.counting(self.k)[self.top], [])
+        house = lambda: [(s["name"], s["for_clients"]) for s in D.rows(self.k, "source")]
+        self.assertEqual(house(), [("Institut Muster", 1)])
         back = S.dismiss(self.k, ids)
+        self.assertEqual(house(), [])                                     # no empty source is left behind
         self.assertEqual(([s["title"] for s in D.rows(self.k, "study")], D.rows(self.k, "finding")), (["Hafenstudie"], []))
         self.assertEqual(self.found(), [])                                # a no stays a no
         S.restore(self.k, back)
+        self.assertEqual(house(), [("Institut Muster", 1)])
         self.assertEqual(([s["id"] for s in D.rows(self.k, "study")][0], [f["id"] for f in D.rows(self.k, "finding")]), (study, ids))
 
     def test_dismiss_leaves_the_rest_of_a_study(self):

@@ -150,7 +150,7 @@ def parse(text, o):
         if L:
             known.add(key)
             date, sample = D._line(x.get("erschienen"), 10), str(x.get("befragte") or "")
-            out.append({"title": title, "publisher": D._line(x.get("herausgeber"), 200), "url": url, "kind": x.get("art") if x.get("art") in D.KINDS else "",
+            out.append({"title": title, "source": D._line(x.get("herausgeber"), 200), "url": url, "kind": x.get("art") if x.get("art") in D.KINDS else "",
                         "grade": x.get("beleg") if x.get("beleg") in ("A", "B", "C", "D") else "", "sells": x.get("verkauft") is True,
                         "published_on": date if D._date(date, True) else "", "sample": int(sample) if re.fullmatch(r"[1-9]\d{0,8}", sample) else None, "findings": L})
     return out
@@ -238,7 +238,8 @@ def store(k, studies):
     for s in studies:
         try:
             with k.lock, k._tx():
-                study = D.save(k, "study", {f: s[f] for f in D.FIELDS["study"] if f in s})
+                source = D.source_for(k, s["source"], s["sells"], "statistics" if s["kind"] == "statistics" else "research")
+                study = D.save(k, "study", dict({f: s[f] for f in D.FIELDS["study"] if f in s}, source_id=source))
                 topics = {t["id"] for t in D.rows(k, "topic")}
                 L = [f for f in s["findings"] if f["topic_id"] in topics]
                 if not L:
@@ -261,7 +262,8 @@ def confirm(k, ids, on=True):
 
 
 def dismiss(k, ids):
-    """Takes open statements away, and a study with nothing left. It stays known and is not searched again. Returns the log entries, for the way back."""
+    """Takes open statements away, then a study with nothing left and a source nobody uses or has filled in. The study stays known and is not searched again.
+    Returns the log entries, for the way back."""
     last, out = lambda: k.db.execute("SELECT max(nr) FROM protokoll").fetchone()[0], []
     with k.lock, k._tx():
         L = [f for f in D.rows(k, "finding") if f["id"] in ids and not f["confirmed_on"]]
@@ -269,9 +271,16 @@ def dismiss(k, ids):
             D.delete(k, "finding", f["id"])
             out.append(last())
         left = {f["study_id"] for f in D.rows(k, "finding")}
-        for study in sorted({f["study_id"] for f in L} - left):
+        gone = {f["study_id"] for f in L} - left
+        sources = {s["source_id"] for s in D.rows(k, "study") if s["id"] in gone}
+        for study in sorted(gone):
             D.delete(k, "study", study)
             out.append(last())
+        needed = {s["source_id"] for s in D.rows(k, "study")}
+        for s in D.rows(k, "source"):
+            if s["id"] in sources - needed and s["changed"] == s["created"] and not any(s[x] for x in ("for_news", "for_events", "for_overview")):
+                D.delete(k, "source", s["id"])
+                out.append(last())
     return out
 
 
@@ -280,6 +289,6 @@ def restore(k, numbers):
     with k.lock, k._tx():
         for nr in sorted({int(n) for n in numbers}, reverse=True):
             r = k.db.execute("SELECT typ FROM protokoll WHERE nr = ?", (nr,)).fetchone()
-            if not r or r["typ"] not in ("study", "finding"):
+            if not r or r["typ"] not in ("source", "study", "finding"):
                 raise k.Error("Das lässt sich nicht mehr zurücknehmen.")
             k.undo(nr)

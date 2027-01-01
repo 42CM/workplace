@@ -2,6 +2,8 @@
 window.I18N = window.I18N || {};
 window.I18N.en = {
 "full": {
+"zählt nicht für Kunden": "does not count for clients",
+"zählt nicht für den Markt": "does not count for the market",
 "Einmal pro Woche selbst suchen": "Search once a week automatically",
 "Ausgeschaltet. Jede Suche nutzt dein KI-Kontingent.": "Switched off. Every search uses your AI quota.",
 "Neu für dich": "New for you",
@@ -238,7 +240,6 @@ window.I18N.en = {
 "Befragte": "Respondents",
 "Quellen zu Markt und Forschung": "Sources on market and research",
 "verkauft selbst Leistungen dazu": "sells related services itself",
-"Herausgeber verkauft selbst Leistungen dazu": "Publisher sells related services itself",
 "Offenes Verzeichnis wissenschaftlicher Arbeiten. Gezählt werden Artikel in Fachzeitschriften, je Million Artikel. Gefragt wird nur nach den Suchbegriffen, die du bei einem Thema einträgst.": "Open index of scientific papers. Journal articles are counted, per million articles. Only the search terms you enter for a topic are sent.",
 "Belegstufen": "Levels of evidence",
 "Belegstufe": "Level of evidence",
