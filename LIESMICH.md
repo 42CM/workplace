@@ -38,6 +38,17 @@ Du siehst im Handbuch, wofür work/place gedacht ist: als Arbeitsplatz für dein
 - **Der Gedanke dahinter:** Im Handbuch unter „So arbeitet work/place“ steht jetzt an erster Stelle, warum du am Inhalt arbeitest und Dokumente daraus entstehen.
 - **Startseite der Website:** Sie beginnt mit derselben Idee. Alle Funktionen und Filme stehen wie bisher darunter.
 
+## Neu in 2.37.0
+
+In der Zeitreise verstehst du jetzt jedes Schild, und bei den Meilensteinen kannst du jeden Titel in Ruhe lesen.
+
+- **Verständliche Dokumente:** Statt Nummern und Kürzeln steht am Weg der Titel aus dem Dokument. Daneben siehst du die ersten Sätze, bei PDF die erste Seite, und warum das Dokument ausgewählt wurde. Die Datei behält ihren Namen.
+- **Kunde und Projekt:** Beides steht jetzt bei jedem Moment, im Flug, am Weg und in der Liste.
+- **Ruhige Meilensteine:** Der Flug hält an jedem Moment an, bis du den Titel gelesen hast. Nichts blitzt mehr auf oder verschwindet und kommt wieder.
+- **Neue Rakete:** Durch die Meilensteine fliegst du jetzt mit einer kleinen rot-weißen Rakete. Der Bug zeigt immer in Flugrichtung, auch wenn du zurückfliegst.
+- **Schneller am Fernrohr:** Auf dem Gipfel öffnet sich das Fernrohr nach gut zwei Sekunden.
+- **Titel mit Qualitätsprüfung:** Die KI schreibt zu jedem Moment einen ganzen Satz und prüft, ob ihn auch jemand versteht, der die Notiz nicht kennt. Ältere Titel sieht sie sich nach und nach noch einmal an.
+
 ## Neu in 2.36.0
 
 Auf der Seite „Dateien“ bestimmst du mit einem Stern selbst, welche Ordner und Dateien vorn stehen.

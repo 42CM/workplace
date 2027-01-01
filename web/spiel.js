@@ -55,7 +55,7 @@ function daten(B){
  const wo = iso => W[Math.floor(tage(ab, iso) / 7)];
  const gesehen = new Set(); I.forEach(x => { const o = x[0] >= W[0].ab && wo(x[0]), neu = (x[5] || []).filter(q => !gesehen.has(q)); neu.forEach(q => gesehen.add(q)); if(!o) return;
   o.L.push({k: x[2], c: farbe(x[1]), p: nm(x[1]), iso: x[0], t: x[3]}); if(FREI.test(x[3])) o.frei = 1; neu.forEach(q => o.S.push({n: B.leute[q], iso: x[0], p: nm(x[1])})) });
- B.docs.forEach(d => { const o = d.d >= W[0].ab && d.d <= heute && wo(d.d); if(o) o.D.push({t: dateiName(d.t), iso: d.d, p: nm(d.p), x: d.x}) });
+ B.docs.forEach(d => { const o = d.d >= W[0].ab && d.d <= heute && wo(d.d); if(o) o.D.push({t: d.n || dateiName(d.t), iso: d.d, p: nm(d.p), x: d.x}) });
  /* Momente (landmarks.py) und Urlaub aus der Zeitreise: höchstens zwei je Woche, Prägendes und Wichtiges zuerst. Am Spiel selbst ändern sie nichts. */
  if(window.LM){ (B.marks || []).forEach(m => { const o = m[0] >= W[0].ab && m[0] <= heute && wo(m[0]); if(o && LM.KIND[m[2]] && !(m[13] && m[13].state !== "done")) o.M.push({k: m[2], iso: m[0], t: m[3], p: nm(m[1]), key: m[5], w: m[6], sh: m[7], grund: m[11] || ""}) }); W.forEach(o => { o.M = o.M.sort((a, b) => b.sh - a.sh || b.w - a.w).slice(0, 2) });
   (B.away || []).forEach(([a, b]) => { if(tage(a, b) < 2) return; W.forEach(o => { if(o.ab <= b && plus(o.ab, 6) >= a){ o.frei = 1; if(a >= o.ab || !o.w) o.M.unshift({k: "away", iso: a, t: tr("Urlaub"), p: "", w: 1, frei: 1}) } }) }) }

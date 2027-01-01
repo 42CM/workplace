@@ -1405,7 +1405,7 @@ OHNE_EINTRAG = {
     "Einstellungen, Einrichtung und Technik": """/api/app /api/settings /api/status /api/update /api/update/apply /api/dnd /api/open /api/float /api/claude/*
         /api/routine/run /api/v2/aktiv /api/v2/analyse /api/v2/stand /api/v2/avatar /api/v2/face /api/v2/firmenlogo /api/v3/org-logo /api/v2/release_notes /api/v2/release_notes/seen /api/v2/pick_folder /api/v2/setup/* /api/v2/struct/*
         /api/v2/ws/* /api/v2/backup/clean /api/v2/backup/plan /api/v2/quellen/* /api/v2/tpl/status /api/prep/info /api/v2/inbox/desktop /api/rec/start /api/rec/stop""",
-    "Zeigt nur an oder sucht": "/api/v3/entry /api/v2/files/* /api/v2/place/* /api/v2/talk/list /api/v3/daily/suche /api/v3/daily/today /api/v2/trash /api/v2/aufgaben/plan /api/v2/hinweis /api/v3/ids",
+    "Zeigt nur an oder sucht": "/api/v3/entry /api/v2/files/* /api/v2/place/* /api/v2/talk/list /api/v3/daily/suche /api/v3/daily/today /api/v2/trash /api/v2/aufgaben/plan /api/v2/hinweis /api/v3/ids /api/v2/landmarks/document",
     "Dateien und Dokumente, keine Einträge": "/api/v2/office/* /api/v2/file /api/v2/export /api/v2/pdf /api/v2/werk/* /api/v2/inbox/upload /api/v2/eingang/* /api/v2/trash/archive",
     "Handy: Kopplung und Übertragung (Inhalt oben im Fall „Handy“ geprüft)": "/api/v2/mobil/* /api/v2/unterwegs/*",
     "Texte ohne eigenen Eintrag: abgehakte Vorbereitung, Beiträge, News, Veranstaltungen, Tageshinweis": """/api/v2/focus /api/v2/beitraege* /api/v2/social/* /api/news/refresh
