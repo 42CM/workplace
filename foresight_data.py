@@ -1,4 +1,4 @@
-"""Foresight: topics, studies and what they say (from 2.39.0: tables topic, study, finding, topic_study_off and forecast), and the picture of a topic.
+"""Foresight: topics, studies and what they say (from 2.39.0: tables topic, source, study, finding, topic_study_off and forecast), and the picture of a topic.
 
 Everything the page shows is calculated here from these tables, the vault (foresight.py) and the cached research numbers. None of it is stored, except
 a forecast that the user records on purpose: it carries its date, the database refuses every change, and later it shows how often Foresight was right.
@@ -11,15 +11,19 @@ import events_posts
 import foresight as F
 import project_basics
 
-WHAT = {"topic": "Thema", "study": "Studie", "finding": "Aussage"}
-TITLE = {"topic": "name", "study": "title", "finding": "text"}
-SAYS = {"topic": "Das Thema", "study": "Die Studie", "finding": "Die Aussage"}
-PREFIX = {"topic": "top", "study": "stu", "finding": "fin"}
+WHAT = {"topic": "Thema", "source": "Quelle", "study": "Studie", "finding": "Aussage"}
+TITLE = {"topic": "name", "source": "name", "study": "title", "finding": "text"}
+SAYS = {"topic": "Das Thema", "source": "Die Quelle", "study": "Die Studie", "finding": "Die Aussage"}
+PREFIX = {"topic": "top", "source": "src", "study": "stu", "finding": "fin"}
 KINDS = ("", "survey", "statistics", "research", "projection")
+USES = ("for_news", "for_events", "for_foresight", "for_clients", "for_overview")
+ORIGINS = ("news", "events", "statistics", "research", "association", "consulting", "clients")
+NEWS_KINDS = ("", "rss", "web", "podcast", "paywall")
 FIELDS = {"topic": ("parent_id", "name", "words", "research_words", "position", "hidden"),
-          "study": ("title", "publisher", "url", "kind", "grade", "sells", "published_on", "sample", "off"),
+          "source": ("name", "origin", "about", "website", "news_url", "news_kind", "calendar_url", "relation", "sells") + USES,
+          "study": ("title", "source_id", "url", "kind", "grade", "published_on", "sample", "off"),
           "finding": ("topic_id", "study_id", "client_group", "text", "series", "unit", "value", "measured", "need", "confirmed_on")}
-FLAGS, WHOLE, LINKS = ("hidden", "sells", "off", "need"), ("position", "sample", "measured"), ("parent_id", "topic_id", "study_id")
+FLAGS, WHOLE, LINKS = ("hidden", "sells", "off", "need") + USES, ("position", "sample", "measured"), ("parent_id", "topic_id", "source_id", "study_id")
 PERCENT = "%"
 DEFAULTS = {"weights": F.WEIGHTS, "groups": []}
 
@@ -58,6 +62,8 @@ def rows(k, table):
     """Records that count: not deleted, and neither is the topic or study they belong to."""
     if table == "topic":
         return _rows(k, "SELECT t.* FROM topic t LEFT JOIN topic p ON p.id = t.parent_id WHERE t.deleted IS NULL AND p.deleted IS NULL ORDER BY t.position, t.created, t.id")
+    if table == "source":
+        return _rows(k, "SELECT * FROM source WHERE deleted IS NULL ORDER BY name COLLATE NOCASE, id")
     if table == "study":
         return _rows(k, "SELECT * FROM study WHERE deleted IS NULL ORDER BY title, id")
     return _rows(k, "SELECT f.* FROM finding f JOIN topic t ON t.id = f.topic_id LEFT JOIN topic p ON p.id = t.parent_id JOIN study s ON s.id = f.study_id "
@@ -104,7 +110,7 @@ def _date(s, short):
 
 def _check(k, table, v, rid):
     if len(v.get(TITLE[table]) or "") < 2:
-        raise k.Error({"topic": "Bitte einen Namen eintragen.", "study": "Bitte einen Titel eintragen.", "finding": "Bitte eintragen, was die Studie sagt."}[table])
+        raise k.Error({"topic": "Bitte einen Namen eintragen.", "source": "Bitte einen Namen eintragen.", "study": "Bitte einen Titel eintragen.", "finding": "Bitte eintragen, was die Studie sagt."}[table])
     if table == "topic":
         up = v.get("parent_id")
         L = rows(k, "topic")
@@ -112,7 +118,18 @@ def _check(k, table, v, rid):
             raise k.Error("Ein Unterthema gehört zu einem Thema und hat selbst keine Unterthemen.")
         if any(t["name"].casefold() == v["name"].casefold() and t["parent_id"] == up and t["id"] != rid for t in L):
             raise k.Error("„%s“ gibt es schon." % v["name"])
+    elif table == "source":
+        if any(v.get(f) and not re.match(r"https?://[^\s/]+", v[f], re.I) for f in ("website", "news_url", "calendar_url")):
+            raise k.Error("Die Adresse beginnt mit http:// oder https://.")
+        if v.get("origin", "news") not in ORIGINS or v.get("news_kind", "") not in NEWS_KINDS:
+            raise k.Error("Unbekannte Herkunft oder Art")
+        bare = lambda url: url.rstrip("/").casefold()
+        for s in rows(k, "source"):
+            if s["id"] != rid and (s["name"].casefold() == v["name"].casefold() or any(v.get(f) and bare(s[f]) == bare(v[f]) for f in ("news_url", "calendar_url"))):
+                raise k.Error("Diese Quelle gibt es schon: „%s“." % s["name"])
     elif table == "study":
+        if v.get("source_id") and not any(s["id"] == v["source_id"] for s in rows(k, "source")):
+            raise k.Error("Die Quelle dazu gibt es nicht. Bitte neu laden.")
         if v.get("url") and not re.match(r"https?://[^\s/]+", v["url"], re.I):
             raise k.Error("Die Adresse beginnt mit http:// oder https://.")
         if v.get("published_on") and not _date(v["published_on"], True):
@@ -161,6 +178,16 @@ def save(k, table, data, rid=None):
     return new
 
 
+def source_for(k, name, sells=False, origin="research"):
+    """Id of the source with this name, upper and lower case aside. A new one counts for Foresight and for client studies. No name, no source."""
+    name = _line(name)
+    if not name:
+        return None
+    with k.lock, k._tx():
+        have = next((s["id"] for s in rows(k, "source") if s["name"].casefold() == name.casefold()), None)
+        return have or save(k, "source", {"name": name, "origin": origin, "sells": sells, "for_foresight": True, "for_clients": True})
+
+
 def delete(k, table, rid):
     """Marks the record as deleted. What belongs to it stays and comes back with it."""
     if table not in FIELDS:
@@ -169,6 +196,8 @@ def delete(k, table, rid):
         old = events_posts.get(k, table, rid)
         if not old or old["deleted"]:
             raise k.Error("%s gibt es nicht mehr. Bitte neu laden." % SAYS[table])
+        if table == "source" and any(s["source_id"] == rid for s in rows(k, "study")):
+            raise k.Error("Zu dieser Quelle gibt es Studien. Schalte sie aus, statt sie zu löschen.")
         events_posts._write(k, table, rid, {"deleted": dt.datetime.now().isoformat(timespec="seconds")})
         k._log(table, rid, "gelöscht", "%s gelöscht: %s" % (WHAT[table], old[TITLE[table]][:200]), old, events_posts.get(k, table, rid))
 
@@ -185,15 +214,21 @@ def switch(k, topic, study, off):
 
 
 # ------------------------------------------------------------------ what counts for a topic
+def _used(source, finding):
+    return not source or bool(source["for_clients" if finding["client_group"] else "for_foresight"])
+
+
 def counting(k):
-    """{topic id: findings that count}: confirmed by the user, of a study that is switched on. A topic also holds those of its subtopics."""
+    """{topic id: findings that count}: confirmed by the user, of a study that is switched on and a source that is used for it:
+    for_clients for what it says about a client group, for_foresight for everything else. A study without a source counts. A topic also holds those of its subtopics."""
     topics = {t["id"]: t for t in rows(k, "topic")}
     off = {(r["topic_id"], r["study_id"]) for r in _rows(k, "SELECT * FROM topic_study_off")}
-    studies = {s["id"] for s in rows(k, "study") if not s["off"]}
+    used = {s["id"]: s for s in rows(k, "source")}
+    studies = {s["id"]: used.get(s["source_id"]) for s in rows(k, "study") if not s["off"]}
     out = {t: [] for t in topics}
     for f in rows(k, "finding"):
         up = topics[f["topic_id"]]["parent_id"]
-        if f["confirmed_on"] and f["study_id"] in studies and not {(f["topic_id"], f["study_id"]), (up, f["study_id"])} & off:
+        if f["confirmed_on"] and f["study_id"] in studies and _used(studies[f["study_id"]], f) and not {(f["topic_id"], f["study_id"]), (up, f["study_id"])} & off:
             for t in {f["topic_id"], up} - {None}:
                 out[t].append(f)
     return out
@@ -277,6 +312,6 @@ def view(k, vault, app, until, today=None, load=False, fetch=F._fetch):
                         market={s: F.market(S, until) for s, S in _series(found[t["id"]]).items()},
                         subs=[dict(s, counted=n["subs"][s["id"]], research=(x := research(s)),
                                    relevance=F.relevance(n["subs"][s["id"]]["projects"], counted["all"], bool(clients(s)), x and x["growth"])) for s in subs[t["id"]]]))
-    return {"since": counted["since"], "projects": counted["all"], "topics": out, "studies": rows(k, "study"), "findings": rows(k, "finding"),
+    return {"since": counted["since"], "projects": counted["all"], "topics": out, "sources": rows(k, "source"), "studies": rows(k, "study"), "findings": rows(k, "finding"),
             "off": _rows(k, "SELECT * FROM topic_study_off ORDER BY topic_id, study_id"), "forecasts": checked(k), "settings": cfg,
             "groups": sorted({f["client_group"] for f in rows(k, "finding")} - {""}), "missing": len(res["missing"]), "error": res["error"]}

@@ -2217,7 +2217,7 @@ class NotesChangeNothing(ProjectPlan):
     """Fixed rule from 2.12.0: a change of a note, a file name or a folder outside work/place never changes the database. It only leads to a suggestion or a notice.
     These cases must not be weakened."""
     MAIN = A + "/! Strategie.md"
-    TABLES = ("person", "organisation", "projekt", "termin", "aufgabe", "task_person", "zugehoerig", "team_member", "project_plan", "current_state", "topic", "study", "finding")
+    TABLES = ("person", "organisation", "projekt", "termin", "aufgabe", "task_person", "zugehoerig", "team_member", "project_plan", "current_state", "topic", "source", "study", "finding")
 
     def setUp(self):
         super().setUp()
@@ -2255,7 +2255,10 @@ class NotesChangeNothing(ProjectPlan):
     def test_foresight_over_the_server(self):
         act = lambda **q: server.foresight_act(dict(CFG, vault_path=str(self.v), app={}), q)
         rid = act(op="save", table="topic", data={"name": "Hafenlogistik"})["id"]
-        stu = act(op="save", table="study", data={"title": "Hafenstudie"})["id"]
+        stu = act(op="save", table="study", data={"title": "Hafenstudie", "source": "Institut Muster"})["id"]
+        with self.assertRaises(server.c.Conflict):
+            act(op="save", table="study", data={"title": "", "source": "Ohne Studie"})
+        self.assertEqual([(s["name"], s["for_foresight"], s["for_news"]) for s in act()["sources"]], [("Institut Muster", 1, 0)])
         act(op="switch", topic=rid, study=stu, off=True)
         r = act()
         self.assertEqual(([t["name"] for t in r["topics"]], r["off"], act(op="record", id=rid)["count"]), (["Hafenlogistik"], [{"topic_id": rid, "study_id": stu}], 0))

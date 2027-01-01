@@ -9507,7 +9507,9 @@ def foresight_act(cfg, req):
 
     def run(k):
         if op == "save":
-            return {"id": foresight_data.save(k, table, data, rid or None)}
+            with k.lock, k._tx():           # der Name des Herausgebers im Fenster einer Studie: eine Quelle entsteht nur zusammen mit ihr
+                more = {"source_id": foresight_data.source_for(k, data["source"])} if table == "study" and "source" in data else {}
+                return {"id": foresight_data.save(k, table, dict(data, **more), rid or None)}
         if op == "delete":
             foresight_data.delete(k, table, rid)
             return {"id": rid, "undo": k.db.execute("SELECT max(nr) FROM protokoll").fetchone()[0]}

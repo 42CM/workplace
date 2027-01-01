@@ -1,7 +1,7 @@
 {
  "about": "Datenkatalog von work/place: jede Angabe mit Bedeutung und einzigem Ort. Geprüft von werkzeuge/catalog_check.py. Änderungen nur mit Freigabe des Inhabers.",
  "baseline": {"version": "2.6.0", "fields": 498},
- "approval": {"date": "2027-01-01", "what": "2.39.0: fünf Tabellen für Foresight (topic, study, finding, topic_study_off, forecast) mit 48 Feldern und die Einstellung foresight", "fingerprint": "95ce9cca2b14b23d"},
+ "approval": {"date": "2027-01-01", "what": "2.39.0: Tabelle source mit 18 Feldern, study.source_id statt publisher und sells", "fingerprint": "405a9be9a0fdd5ad"},
  "tables": {
   "absence": {
    "name": "Abwesenheit",
@@ -806,16 +806,38 @@
     "deleted": {"meaning": "gelöscht am", "kind": "technical", "plan": "keep", "since": "2.39.0"}
    }
   },
+  "source": {
+   "name": "Quelle",
+   "fields": {
+    "id": {"meaning": "eindeutige Kennung", "kind": "technical", "plan": "keep", "since": "2.39.0"},
+    "name": {"meaning": "Name", "kind": "fact", "plan": "keep", "since": "2.39.0", "differs": "Name eines Mediums oder Hauses, das etwas veröffentlicht. Es muss kein Kontakt sein"},
+    "origin": {"meaning": "Herkunft", "kind": "fact", "plan": "keep", "since": "2.39.0", "differs": "Gruppe in den Einstellungen wie Nachrichten oder Statistik, geht nicht in die Belegstufe ein"},
+    "about": {"meaning": "kurze Beschreibung", "kind": "fact", "plan": "keep", "since": "2.39.0", "differs": "eine Zeile zur Quelle, keine Notiz zu einem Kontakt"},
+    "website": {"meaning": "Webseite", "kind": "fact", "plan": "keep", "since": "2.39.0", "differs": "Startseite der Quelle, nicht die Adresse einer Studie"},
+    "news_url": {"meaning": "Adresse für Meldungen", "kind": "fact", "plan": "keep", "since": "2.39.0", "differs": "daraus liest die App die News"},
+    "news_kind": {"meaning": "Art der Meldungen", "kind": "fact", "plan": "keep", "since": "2.39.0", "differs": "Feed, Webseite, Podcast oder Bezahlschranke"},
+    "calendar_url": {"meaning": "Adresse für Termine", "kind": "fact", "plan": "keep", "since": "2.39.0", "differs": "Kalender fremder Veranstaltungen, nicht der eigene Kalender in den Einstellungen"},
+    "relation": {"meaning": "Bezug, Thema oder Kürzel einer Organisation", "kind": "fact", "plan": "keep", "since": "2.39.0", "differs": "Wort zum Einordnen der Meldungen, kein Verweis auf einen Kontakt"},
+    "sells": {"meaning": "verkauft selbst Leistungen dazu", "kind": "fact", "plan": "keep", "since": "2.39.0", "differs": "eigenes Interesse des Herausgebers, gilt für alle seine Studien"},
+    "for_news": {"meaning": "genutzt für News", "kind": "fact", "plan": "keep", "since": "2.39.0", "differs": "Meldungen erscheinen unter News"},
+    "for_events": {"meaning": "genutzt für Events", "kind": "fact", "plan": "keep", "since": "2.39.0", "differs": "Termine erscheinen unter Events"},
+    "for_foresight": {"meaning": "genutzt für Foresight", "kind": "fact", "plan": "keep", "since": "2.39.0", "differs": "Aussagen zu Markt und Forschung zählen mit"},
+    "for_clients": {"meaning": "genutzt für Kundenstudien", "kind": "fact", "plan": "keep", "since": "2.39.0", "differs": "Aussagen über Kundengruppen zählen mit"},
+    "for_overview": {"meaning": "genutzt für den Überblick", "kind": "fact", "plan": "keep", "since": "2.39.0", "differs": "Meldungen dürfen in die Zusammenfassung, unabhängig von der Seite News"},
+    "created": {"meaning": "angelegt am", "kind": "technical", "plan": "keep", "since": "2.39.0"},
+    "changed": {"meaning": "geändert am", "kind": "technical", "plan": "keep", "since": "2.39.0"},
+    "deleted": {"meaning": "gelöscht am", "kind": "technical", "plan": "keep", "since": "2.39.0"}
+   }
+  },
   "study": {
    "name": "Studie",
    "fields": {
     "id": {"meaning": "eindeutige Kennung", "kind": "technical", "plan": "keep", "since": "2.39.0"},
     "title": {"meaning": "Titel", "kind": "fact", "plan": "keep", "since": "2.39.0", "differs": "Titel einer fremden Veröffentlichung, kein eigenes Dokument"},
-    "publisher": {"meaning": "Herausgeber", "kind": "fact", "plan": "keep", "since": "2.39.0", "differs": "Einrichtung hinter der Studie, sie muss kein Kontakt sein"},
+    "source_id": {"meaning": "Quelle, die sie herausgibt", "kind": "link", "plan": "keep", "since": "2.39.0"},
     "url": {"meaning": "Adresse im Internet", "kind": "fact", "plan": "keep", "since": "2.39.0", "differs": "Fundstelle der Veröffentlichung, keine Datei im Vault"},
     "kind": {"meaning": "Art der Studie", "kind": "fact", "plan": "keep", "since": "2.39.0", "differs": "Befragung, Statistik, Forschung oder fremde Prognose"},
     "grade": {"meaning": "Belegstufe A bis D", "kind": "fact", "plan": "keep", "since": "2.39.0", "differs": "Güte des Belegs, unabhängig vom Inhalt der Aussage"},
-    "sells": {"meaning": "verkauft selbst Leistungen dazu", "kind": "fact", "plan": "keep", "since": "2.39.0", "differs": "eigenes Interesse des Herausgebers, geht nicht in die Belegstufe ein"},
     "published_on": {"meaning": "erschienen am", "kind": "fact", "plan": "keep", "since": "2.39.0", "differs": "Tag der Veröffentlichung, gemessen wurde meist früher"},
     "sample": {"meaning": "Stichprobe", "kind": "fact", "plan": "keep", "since": "2.39.0", "differs": "Zahl der Befragten oder untersuchten Fälle"},
     "off": {"meaning": "für alle Themen abgeschaltet", "kind": "fact", "plan": "keep", "since": "2.39.0", "differs": "gilt überall, topic_study_off gilt nur für ein Thema"},
