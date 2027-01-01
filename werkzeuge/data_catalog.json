@@ -1,7 +1,7 @@
 {
  "about": "Datenkatalog von work/place: jede Angabe mit Bedeutung und einzigem Ort. Geprüft von werkzeuge/catalog_check.py. Änderungen nur mit Freigabe des Inhabers.",
  "baseline": {"version": "2.6.0", "fields": 498},
- "approval": {"date": "2027-01-01", "what": "2.39.0: Foresight mit den Tabellen topic, source, study, finding, topic_study_off, topic_event und forecast, Einstellungen foresight, foresight_folders_off und foresight_next_search (wöchentliche Suche nach Studien). Umzug der Quellen: Die Listen in Quellen.md und Veranstaltungen.md sind nur noch Ausgabe. Zusammenfassung der News (news-summary.json) im Zwischenspeicher data. Neues Aussehen: Einstellungen glass_background, glass_strength, glass_mode, icon_set und avatar_style, eigenes Bild background.jpg", "fingerprint": "796e49848e1681bb"},
+ "approval": {"date": "2027-01-01", "what": "Einstellung contact_overdue_days entfernt (ohne Wirkung)", "fingerprint": "8f19e2efc3881fe2"},
  "tables": {
   "absence": {
    "name": "Abwesenheit",
@@ -957,7 +957,7 @@
   "settings": {
    "calendar": ["calendar_export", "calendar_file", "calendar_folder_id", "calendar_html_url", "calendar_stale_days", "calendar_url"],
    "folders": ["daily_subfolders", "linkedin_dir", "no_client_folders", "open_with", "tpl_dir", "tpl_roles", "vault_name", "vault_path", "workspaces"],
-   "worktime": ["contact_overdue_days", "daily_todo_days", "energy", "lunch", "quiet_in_meetings", "remind_after_on", "remind_before_min", "remind_before_on", "remind_evening_on", "remind_warten_on", "remind_zusagen_on", "workday_end", "workday_start"],
+   "worktime": ["daily_todo_days", "energy", "lunch", "quiet_in_meetings", "remind_after_on", "remind_before_min", "remind_before_on", "remind_evening_on", "remind_warten_on", "remind_zusagen_on", "workday_end", "workday_start"],
    "profile": ["company", "invoice_sender", "self_names", "user_name", "user_role"],
    "invoice": ["controlling", "invoice_format", "invoice_start", "invoice_start_year"],
    "display": ["avatar", "avatar_anim", "avatar_every", "avatar_eyes", "avatar_icon", "avatar_me", "avatar_style", "float_clickthrough", "float_compact", "float_hide_meeting", "float_hide_share", "float_on_start", "float_opacity", "float_px", "float_py", "float_x", "float_y", "glass_background", "glass_mode", "glass_strength", "hidden_tags", "icon_set", "lang", "logo_anim", "main_hide_share", "photo_anim", "photo_ring", "ui_zoom"],

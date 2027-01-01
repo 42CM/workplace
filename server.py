@@ -859,19 +859,13 @@ def build_ui():
                       "ae": AE.get(t, [[] for _ in range(13)])} for t in tags],
             "last_ahead": max((e["start"][:10] for e in d["events"]), default="")}
     # ---------- News und Events
-    nf = lambda n: {k: n.get(k) for k in ("id", "title", "source", "via", "date", "kunden", "themen", "link", "level")}
-    items = d["news"]["items"]
-    ev_items = [i for i in d["veranstaltungen"]["items"] if not i["past"] and i["status"] != "nein"]
-    ev_items.sort(key=lambda i: i["von"])
     data = {
         "version": VERSION, "today": today.isoformat(), "generated": now.isoformat(timespec="seconds"),
         "vault_name": cfg["vault_name"], "vault_path": cfg["vault_path"], "calendar": d["calendar"],
         "periods": tasks.periods(today), "plan_days": {k: v.isoformat() for k, v in tasks_note.plan_days(today).items() if v},
         "days": [x.isoformat() for x in wd], "planev": plan_days(Path(cfg["vault_path"])), "weekev": weekev, "allday": allday, "calev": calev, "calad": calad, "cap": cap,
         "todays": todays, "belegt": belegt, "upcoming": upcoming, "upcoming_p": upcoming_p,
-        "kunden": kunden, "newsK": [nf(n) for n in items if n["level"] == "kunde"][:40],
-        "newsT": [nf(n) for n in items if n["level"] == "thema"][:40],
-        "evts": [{k: i.get(k) for k in ("von", "bis", "title", "ort", "status", "open", "veranstalter", "themes", "link")} for i in ev_items],
+        "kunden": kunden,
         "heat": heat, "dailies": dailies, "rollen": {p["name"]: p["rolle"] for p in (c.LAST or {}).get("projects") or [] if p.get("rolle")},
         "zusall": zus, "follow": follow,
         "todayT": [tf(t) for t in todos if t["col"] == "today"],
@@ -3103,7 +3097,7 @@ def plan_act(cfg, req):
         notes = True
     elif op in EVIDENCE:
         new = evidence_act(vault, op, s, req, data, name)
-    elif op in ("offer_fix", "offer_word", "offer_status", "timesheet", "change_word", "report_word"):
+    elif op in ("offer_fix", "offer_word", "offer_status", "timesheet", "report_word"):
         new = offer_act(cfg, vault, name, op, s)
         notes = True
     elif op in ("save", "remove", "order", "change_package", "strand", "link", "meeting", "accept", "reject", "undo", "task_set", "merge_strands"):
@@ -7183,14 +7177,6 @@ def wp_act(cfg, req):
         r = workplace.link_add(vault, cfg, workplace.project(s("project"))["path"], s("title"), s("url"))
     elif op == "search":
         return workplace.search(vault, workplace.project(s("project"))["dir"], s("q"))
-    elif op == "open_dir":
-        p_ = workplace.project(s("project"))
-        d = (vault / (p_["dir"] if p_.get("is_dir") else str(Path(p_["path"]).parent))).resolve()
-        d.relative_to(vault.resolve())
-        if not d.is_dir():
-            raise c.Conflict("Projektordner nicht gefunden.")
-        opened = os_open(d)           # öffnet den Ordner im Explorer bzw. Finder
-        return {"ok": True, "abs": str(d), "opened": opened}
     elif op == "open_vault":      # Vault oder einen Ordner darin im Explorer zeigen, eine Datei (PDF, E-Rechnung, Nachweis) mit ihrem Programm öffnen
         d = (vault / s("rel")).resolve() if s("rel") else vault.resolve()
         d.relative_to(vault.resolve())
@@ -11871,7 +11857,7 @@ class Handler(c.Handler):
         self.rfile = __import__("io").BytesIO(body)
         # Schreibende Altwege: Neuaufbau anmelden, bevor die Antwort rausgeht. Sonst lädt die Oberfläche direkt danach
         # den alten Stand und der nächste Klick scheitert mit „Zeile wurde inzwischen geändert“.
-        self._wr_refresh = path in ("/api/news/merken", "/api/followup", "/api/capture", "/api/todo")
+        self._wr_refresh = path == "/api/news/merken"
         return super().do_POST()
 
     def send(self, code, body, ctype="application/json; charset=utf-8"):

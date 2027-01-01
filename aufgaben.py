@@ -21,7 +21,6 @@ import project_status
 SKIP_DIRS = {"Dokumente", "Artefakte", "_Archiv", "node_modules", ".git", "Sicherungen"}
 MIN_LEN = 12          # kurze Aufgaben („Anrufen“) nie zusammenlegen
 RANK = {"haupt": 0, "projekt": 1, "gespraech": 2, "sonst": 3, "daily": 4}
-REF_RE = re.compile(r"^\s*[-*]\s+↪\s")
 DATE_MARK = re.compile(r"\s*(📅|⏳)\s*(\d{4}-\d{2}-\d{2})")
 
 

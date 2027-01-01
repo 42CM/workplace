@@ -5,7 +5,6 @@ import datetime as dt
 import project_plan as P
 import project_basics as basics
 
-KINDS = {"evidence": "Nachweis", "declaration": "Erklärung", "guarantee": "Bürgschaft", "insurance": "Versicherung"}
 SOON = 60               # days before the end from which the app gives notice
 FIELDS = {"name": "line", "kind": "choice:evidence|declaration|guarantee|insurance", "organisation_id": "organisation", "issued_on": "date", "valid_until": "date", "amount_cents": "num", "file_path": "line", "note": "text"}
 P.TABLES.setdefault("evidence", {f: x for f, x in FIELDS.items() if f != "file_path"})         # the path stands in document

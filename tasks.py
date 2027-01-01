@@ -16,7 +16,6 @@ ME = []                              # names of the user (setting "self_names", 
 FIELDS = ("text", "status", "projekt_id", "package_id", "strand_id", "parent_nr", "log_id", "document_id", "frist", "geplant", "spalte", "board_position", "priority", "erledigt", "geloescht")
 QUIET = ("board_position", "document_id", "geaendert", "spalte")          # a change of these alone is no news
 ABOUT_EXISTING = "(target_table IN ('aufgabe','termin') AND target_id IS NOT NULL)"        # suggestions that do not create anything: the same task, a project for a task or meeting
-LIVE = "geloescht IS NULL AND status IN ('offen','in Arbeit','wartet')"
 SELECT = "SELECT a.*, l.text AS entry, d.path AS pfad, p.name AS projekt FROM aufgabe a LEFT JOIN log_entry l ON l.id = a.log_id LEFT JOIN document d ON d.id = a.document_id LEFT JOIN projekt p ON p.id = a.projekt_id AND p.geloescht IS NULL"
 NUMBER = re.compile(r"\s*A-(\d+)\s*")
 

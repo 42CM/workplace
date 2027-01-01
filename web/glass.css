@@ -75,7 +75,7 @@ input[type=range],input[type=checkbox],input[type=radio]{accent-color:var(--blue
 @media(min-height:760px) and (min-width:1181px){#v-heute.on{overflow:hidden}#v-heute>.hg{flex:1 1 0!important;min-height:0}#v-heute :is(.hgl,.hgr,.hgm){height:100%;min-height:0}#v-heute .hgm{grid-template-rows:minmax(0,1fr) minmax(0,206px)}#v-heute .hgm>.pnl{min-height:0;overflow:auto;scrollbar-width:thin}#v-heute .hgm>.nws{min-height:0;overflow:hidden}}
 .wptl{border-radius:20px}.kbdone{background:color-mix(in srgb,#d8f3e5 55%,transparent)}.ktfad{border-radius:16px}
 /* Text direkt auf dem Bild: ein weicher Schein hält ihn lesbar, leere Seiten bekommen ein Feld */
-.focus .pl2,.focus .hst,.view>:is(.mute,.small),.secinfo,.view .subl{text-shadow:0 0 10px rgba(var(--tint),.95),0 0 3px rgba(var(--tint),.7)}
+.focus .pl2, .focus .hst, .view>:is(.mute,.small){text-shadow:0 0 10px rgba(var(--tint),.95),0 0 3px rgba(var(--tint),.7)}
 .view>:is(.empty,.leer),.btl>.empty{border:1px solid var(--edge);border-radius:20px;background:var(--pane);box-shadow:var(--lift);padding:18px 20px;backdrop-filter:blur(var(--blur)) saturate(1.35)}
 .fr2{align-items:start}
 /* Projektmanagement: eigenes Fenster und eingebettet in die Projektseite */

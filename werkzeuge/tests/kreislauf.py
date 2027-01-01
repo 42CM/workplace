@@ -1455,7 +1455,7 @@ def _():
     wege = {p.rstrip("/") for p in re.findall(r"[\"'`](/api/[A-Za-z0-9/_-]+)", q)}
     ist("Meldung schließen", post("/api/msg/dismiss", id="gibt-es-nicht") is not None, True)
     ist("Wege ohne Prüfung", sorted(p for p in wege if p not in benutzt and not any(b.startswith(p + "/") for b in teil) and not any(fnmatch.fnmatch(p, f) or f == p + "/*" for f in frei)), [])
-    frei_op = {"open_dir", "open_vault", "open_tpl", "search", "offer_show",      # öffnet oder sucht nur
+    frei_op = {"open_vault", "open_tpl", "search", "offer_show",      # öffnet oder sucht nur
                "pin_project",                           # angeheftete Projekte: Ansicht, gemerkt in den Einstellungen
                "history", "history_text",               # Logbuch: rechnet nur aus dem, was schon da ist
                "fill_all",                              # stellt nur KI-Läufe an, Vorschläge gelten erst nach einem Klick (projectfilltest.js)

@@ -16,7 +16,6 @@ import project_status
 PAGE_NAMES = ("Controlling", "Auftrag")         # name in the menu and name of the tab in a project. Used everywhere from here, see /contract-name.js in server.py
 PAGE_NAMES_EN = ("Controlling", "Contract")
 KINDS = {"fixed": "Festpreis", "packages": "Nach Paketen", "time": "Nach Aufwand", "framework": "Rahmenvertrag"}
-STEPS = {"offer": "Angebot", "order": "Beauftragt", "delivery": "In Arbeit", "acceptance": "Abgenommen", "closed": "Abgeschlossen"}      # of call-offs; "tender" and "invoice" come from older versions
 BY_FIXED_PRICE = ("fixed", "packages")
 START_ID = "start-"         # rates of that contract, numbered as in START_RATES
 BLANK = "main"              # stands for the main contract as long as there is no record, see blank()

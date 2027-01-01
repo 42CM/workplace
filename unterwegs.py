@@ -292,10 +292,6 @@ def paket_bauen(app_dir: Path, ziel_dir: Path, url, token, version=""):
 
 
 # ---------------------------------------------------------------- Tagesansicht fürs Handy
-def _hm(iso):
-    return str(iso or "")[11:16]
-
-
 def _kurz(s, n=120):
     s = re.sub(r"\s+", " ", str(s or "")).strip().replace("[[", "").replace("]]", "")
     s = re.sub(r"\s#[\w-]+", "", s).strip()

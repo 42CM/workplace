@@ -32,7 +32,6 @@ FIELDS = {"topic": ("parent_id", "name", "words", "research_words", "position", 
           "topic_event": ("topic_id", "study_id", "happens_on", "text")}
 FLAGS, WHOLE, LINKS = ("hidden", "sells", "off", "need") + USES, ("position", "sample", "measured"), ("parent_id", "topic_id", "source_id", "study_id")
 PERCENT = "%"
-DEFAULTS = {"weights": F.WEIGHTS, "groups": []}
 
 
 def settings(app):

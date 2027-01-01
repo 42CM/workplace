@@ -17,7 +17,6 @@
   "calendar_export": true,
   "workday_start": 8,
   "workday_end": 18,
-  "contact_overdue_days": 30,
   "daily_todo_days": 21,
   "self_names": ["<Vorname Nachname>", "<Kürzel>"],
   "app": {
