@@ -28,7 +28,7 @@ const resume = p => p.evaluate(() => ZR.weiter());
 const LATER = '#zr [data-st="1"]', pace = (p, view, i) => p.evaluate(([v, i]) => store.set("zr.pace", {...store.get("zr.pace", {}), [v]: i}), [view, i]);   // Wochen je Sekunde
 /* Name → Länge in Bildern, Bild für das Standbild, Vorbereitung, Handlungen je Bild: ["to", x, y | Auswahl, Dauer], ["click"]. jumps: Sprünge im Spiel */
 const LOOPS = {
-  playful: {n: 280, still: 150, prep: async p => { await pace(p, "galaxie", 3); await travel(p, "galaxie", 26, 1); await resume(p) }, at: {4: ["to", "#zrp", 22], 28: ["click"], 38: ["to", 1080, 590, 60]}},
+  playful: {n: 280, still: 110, prep: async p => { await pace(p, "galaxie", 3); await travel(p, "galaxie", 26, 1); await resume(p) }, at: {4: ["to", "#zrp", 22], 28: ["click"], 38: ["to", 1080, 590, 60]}},
   /* angehalten auf einer vollen Woche, weiterfliegen, wieder anhalten */
   zeitreise: {n: 268, still: 20, prep: async p => { await pace(p, "karten", 2); await travel(p, "karten", 24); await resume(p); await p.click("#zrp"); await p.waitForTimeout(200); await p.click("#zrp"); await p.evaluate(() => ZR.fest(24)); await resume(p) },
     at: {8: ["to", "#zrp", 22], 32: ["click"], 194: ["click"], 202: ["to", 900, 520, 34]}},

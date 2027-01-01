@@ -34,6 +34,7 @@ import board
 import note_steps
 import beispiel
 import einrichtung
+import document_peek
 import einsortieren
 import entries
 import analyse
@@ -4203,6 +4204,7 @@ def analyse_get(cfg, force=False):
     def run():
         try:
             ui_fresh(60)            # erst der neue Stand der Notizen und Namen, dann die Auswertung
+            landmarks_rules()
             _an["data"] = analyse.build(Path(cfg["vault_path"]), cfg, want)
             _an["want"] = want
             _an["error"] = ""
@@ -5352,6 +5354,15 @@ _lm = {"running": False, "error": ""}
 _lm_lock = threading.Lock()
 
 
+def landmarks_rules():
+    """Since 2.37.0 a title has to be a sentence that a stranger understands. The first start with these rules is remembered: older titles are read once more, a few per run."""
+    st = state_get().get("landmarks") or {}
+    if not st.get("since"):
+        st = dict(st, since=dt.datetime.now().isoformat(timespec="minutes"))
+        state_update(lambda s: s.__setitem__("landmarks", st))
+    landmarks.RECHECK_BEFORE = st["since"]
+
+
 def landmarks_state(cfg):
     """For the legend of the time travel: how many lines still wait for the AI, and whether it is at work."""
     vault = str(Path(cfg["vault_path"]))
@@ -5376,11 +5387,11 @@ def landmarks_start(cfg, wanted=False):
     runs = st.get("runs", 0) if st.get("day") == today else 0
     with _lm_lock:
         known = landmarks.stored(vault)
-        rows = [r for r in bilanz.CANDIDATES.get(vault) or [] if not (known.get(r["key"]) or {}).get("checked")][:landmarks.BATCH]
+        rows = [r for r in bilanz.CANDIDATES.get(vault) or [] if r.get("again") or not (known.get(r["key"]) or {}).get("checked")][:landmarks.BATCH]
         if _lm["running"] or not rows or (runs >= landmarks.RUNS_PER_DAY and not wanted):
             return landmarks_state(cfg)
         _lm.update(running=True, error="", vault=vault)
-    state_update(lambda s: s.__setitem__("landmarks", {"day": today, "runs": runs + 1}))
+    state_update(lambda s: s.__setitem__("landmarks", {"day": today, "runs": runs + 1, "since": st.get("since") or ""}))
     enqueue("landmarks", rows)
     return landmarks_state(cfg)
 
@@ -5456,6 +5467,15 @@ def landmark_path_done(j, p):
     except Exception:
         traceback.print_exc()
         _paths[p["key"]] = {"error": "Das Gedankenspiel ließ sich nicht speichern."}
+
+
+def landmark_document(vault, req):
+    """A short look into a document at the trail: its heading and its first sentences. Nothing is stored."""
+    rel = str(req.get("rel") or "")
+    f = Path(vault) / rel
+    if not rel or ".." in Path(rel).parts or not c.inside(vault, f) or f.suffix.lower().lstrip(".") not in bilanz.DOCS or not f.is_file():
+        raise c.Conflict("Datei nicht verfügbar")
+    return document_peek.peek(f)
 
 
 def landmark_thought(req):
@@ -11035,6 +11055,8 @@ class Handler(c.Handler):
                 return ok(landmarks_state(cfg))
             if path == "/api/v2/landmarks/path":
                 return ok(landmark_path(cfg, req))
+            if path == "/api/v2/landmarks/document":
+                return ok(landmark_document(vault, req))
             if path == "/api/v2/landmarks/thought":
                 return ok(landmark_thought(req))
             if path == "/api/v2/radar/rolle":

@@ -15,6 +15,7 @@ from pathlib import Path
 
 import cockpit as c
 import daten
+import document_peek
 import landmarks
 
 DOCS = {"pptx", "ppt", "key", "odp", "docx", "doc", "odt", "pages", "rtf", "xlsx", "xls", "ods", "numbers", "pdf"}
@@ -72,7 +73,25 @@ def dokumente(vault, projekte, ab, heute):
             if ab <= x["d"] <= heute and (x["fix"] or tage[x["d"]] <= MASSE):
                 neu_[(stamm(x["t"]), x["x"])] = {k: x[k] for k in ("d", "p", "t", "x", "r")}
         out += neu_.values()
-    return sorted(out, key=lambda x: x["d"], reverse=True)[:400]
+    return shown_names(vault, sorted(out, key=lambda x: x["d"], reverse=True)[:400])
+
+
+PEEKS = 60              # so many unknown files are opened per analysis, the rest with the next one
+
+
+def shown_names(vault, docs):
+    """„n“ is what a document is called on screen: its file name without date and version, for cryptic names the heading of its first page.
+    Without a heading it stays empty and the page names the folder. The file itself keeps its name (t)."""
+    left = PEEKS
+    for d in docs:
+        d["n"] = landmarks.paper_name(d["t"]) or d["t"]
+        if document_peek.cryptic(d["t"]):
+            f = Path(vault) / d["r"]
+            seen = document_peek.known(f)
+            if seen is None and left > 0:
+                left, seen = left - 1, document_peek.peek(f)
+            d["n"] = (seen or {}).get("title") or ""
+    return docs
 
 
 BOOK_ROOT = re.compile(r"^[\d\s._-]*(bücher|buch|buchprojekte|publikationen|books?|publications)$", re.I)
@@ -292,7 +311,7 @@ def build(vault, notes, cfg, today=None):
     known = landmarks.stored(vault)
     docs = dokumente(Path(vault), P, ab, heute)
     marks, CANDIDATES[str(vault)] = landmarks.collect(sources, known, ab, heute, verweis, landmarks.papers(docs, lambda i: P[i]["name"] if P[i].get("book") else ""),
-                                                         lambda i: P[i]["name"] if i >= 0 else "")
+                                                         lambda i: P[i]["name"] + (" (Kunde: %s)" % P[i]["kunde"] if P[i].get("kunde") else "") if i >= 0 else "")
     for m in marks:
         if m[2] == "fork" and m[1] >= 0:
             dazu(m[0], m[1], "b", m[3], m[4], m[8])
