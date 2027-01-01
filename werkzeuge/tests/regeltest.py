@@ -728,6 +728,31 @@ class Karten(Basis):
         self.assertEqual(ix.people()[0]["telefon"], "0123")
 
 
+class ClientContact(unittest.TestCase):
+    """Letzter Kontakt und Ansprechpersonen eines Kunden: Projektbeteiligte anderer Organisationen zählen nicht, Kalendertermine des Projekts schon."""
+    NOW = dt.datetime(2026, 12, 31, 9, 0)
+
+    def client(self, **more):
+        return dict({"name": "Stadt Musterstadt", "org": {"letzter": ""}, "proj": [{"name": "Leitbild", "group": "active", "status": "Umsetzung", "todos": 1}],
+                     "people": [{"name": "Erika Musterfrau", "src": "kunde", "status": "aktiv", "last": "2026-06-30"},
+                                {"name": "Alex Beispiel", "src": "projekt", "other": True, "status": "aktiv", "last": "2026-12-30"}]}, **more)
+
+    def phone(self, k):
+        return unterwegs._kunden({"kunden": [k]}, self.NOW, {})[0]
+
+    def test_people_of_other_organisations_do_not_count(self):
+        x = self.phone(self.client())
+        self.assertEqual((x["personen"], x["tage"]), (["Erika Musterfrau"], 184))
+
+    def test_meeting_of_the_project_counts(self):
+        self.assertEqual(self.phone(self.client(org={"letzter": "2026-12-29"}))["tage"], 2)
+
+    def test_hint_follows_the_same_rule(self):
+        arts = lambda k: [x["k"] for x in hinweis.kandidaten({"kunden": [k], "dailyAll": [{"date": "2026-12-30", "body": "Mit Alex Beispiel gesprochen"}]}, self.NOW.date())]
+        self.assertNotIn("still:Stadt Musterstadt", arts(self.client(org={"letzter": "2026-12-29"})))
+        self.assertIn("still:Stadt Musterstadt", arts(self.client(org={"letzter": "2026-06-30"})))
+
+
 class Farben(unittest.TestCase):
     def test_nur_bekannte_farben(self):
         self.assertTrue(server.THEME_FARBE_RE.fullmatch("blau+blau") and server.THEME_FARBE_RE.fullmatch("+pink") and server.THEME_FARBE_RE.fullmatch("weiss+"))

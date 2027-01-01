@@ -3647,7 +3647,7 @@ R.kunden = () => {
    <button class="op" data-act="path" data-arg="${esc(x.path)}" title="Daily Note öffnen">${ic("open")}</button></div>` });
  const pRow = q => `<div class="kuq${q.src === "vorschlag" ? " sug" : ""}"><span class="kav" style="background:${pcol(q.name)}">${esc(ini(q.name))}</span><div><b>${(S.app || {}).workplace ? `<a class="lnk" data-act="ktEditVon" data-arg="${esc(q.name)}" title="Kontakt bearbeiten">${esc(q.name)}</a>` : esc(q.name)}${q.status === "ehemalig" ? ' <span class="ktst">ehemalig</span>' : ""}</b><small>${q.src === "vorschlag" ? "steht in Notizen zu diesem Kunden" : q.funktion || (q.roles || []).length ? esc([q.funktion, ...(q.roles || []), q.src === "projekt" && q.project ? "Projekt " + q.project : ""].filter(Boolean).join(" · ")) : `<a class="lnk kuadd" data-act="kuRole" data-arg="${esc(JSON.stringify([q.name, q.inst || (k.codes || k.inst || [])[0] || ""]))}">+ Funktion eintragen</a>`}</small></div>
   ${q.src === "vorschlag" ? `<button class="act lite" data-act="kuPAdd" data-arg="${esc(k.name + "|" + q.name)}" title="Diesem Kunden fest zuordnen">+ zuordnen</button>` : `<span class="kuc" title="${q.n === 1 ? "1 Erwähnung" : `${q.n || 0} Erwähnungen`}">${q.last ? rel(q.last) : ""}</span>`}<button class="kux" data-act="kuPDel" data-arg="${esc(k.name + "|" + q.name + "|" + (q.src === "projekt" && (q.projects || []).length < 2 ? q.project || "" : ""))}" title="${q.src === "vorschlag" ? "Gehört nicht zu diesem Kunden" : "Nicht mehr diesem Kunden zuordnen (die Person bleibt in den Notizen)"}">✕</button></div>`;
- const PPf = PP.filter(q => q.src !== "vorschlag").sort((a, b) => (a.status === "ehemalig") - (b.status === "ehemalig")), PPa = PPf.filter(q => q.status !== "ehemalig"), PPs = PP.filter(q => q.src === "vorschlag");
+ const PPx = PP.filter(q => q.other), PPf = PP.filter(q => q.src !== "vorschlag" && !q.other).sort((a, b) => (a.status === "ehemalig") - (b.status === "ehemalig")), PPa = PPf.filter(q => q.status !== "ehemalig"), PPs = PP.filter(q => q.src === "vorschlag");
  const ppl = PPf.map(pRow).join("") + (PPs.length ? `<div class="kusg">Vorschläge aus den Notizen</div>` + moreList(PPs, 8, pRow) : "");
  const ZU = (k && k.zus) || [], VB = (k && k.vereinbart) || [];
  if((S.app || {}).workplace && (!KT.d || Date.now() - (KT.t || 0) > 30000) && !KT.busy){ KT.busy = 1; ktLoad().finally(() => KT.busy = 0) }   /* Bundesland und letzter Kontakt für Filter und Sortierung */
@@ -3669,6 +3669,7 @@ R.kunden = () => {
    </div><div>
      ${tplBoxHTML(k.name, "kub kb-v", "h4")}
      ${box("people", "kb-q", `Ansprechpartner<button class="act lite kuhb" data-act="kuPNew" data-arg="${esc(k.name)}">+ Person</button>`, PPf.length, ppl || '<div class="empty">Noch niemand zugeordnet. „+ Person“ legt jemanden an.</div>')}
+     ${PPx.length ? box("link", "kb-q", "In Projekten beteiligt (andere Organisation)", PPx.length, PPx.map(q => `<div class="kuq"><span class="kav" style="background:${pcol(q.name)}">${esc(ini(q.name))}</span><div><b><a class="lnk" data-act="ktEditVon" data-arg="${esc(q.name)}" title="Kontakt bearbeiten">${esc(q.name)}</a></b><small>${esc([q.inst_name, q.project].filter(Boolean).join(" · "))}</small></div></div>`).join("")) : ""}
      ${box("cal", "kb-e", "Nächste Termine", evs.length, moreList(evs, 6, e => `<div class="kur"><a class="lnk" data-act="weekEv" data-arg="${esc(e.key)}">${DS[d0(e.start).getDay()]} ${dm(e.start)} ${hm(e.start)}</a><span>${esc(e.title)}</span></div>`) || '<div class="empty">keine in den nächsten drei Monaten</div>')}
      ${box("check", "kb-t", "Offene Aufgaben", tds.length, tds.slice(0, 7).map(t => `<div class="kur"><span class="kub2"></span><span>${esc(t.text)}</span></div>`).join("") + (tds.length > 7 ? `<button class="act lite" data-act="kuTasks" data-arg="${esc(kSel)}" title="Offene Punkte dieses Kunden zeigen">und ${tds.length - 7} weitere</button>` : "") || '<div class="empty">keine</div>')}
      ${box("talk", "kb-g", "Gespräche", T.length, moreList(T, 6, g => `<div class="kur"><em>${g.date ? dm(g.date) : ""}</em><a class="lnk" data-act="path" data-arg="${esc(g.path)}">${esc(g.title)}</a></div>`) || '<div class="empty">keine Gesprächsnotizen</div>')}
@@ -4783,7 +4784,7 @@ function klItems(k){ const D = (KT.d && !KT.d.err && KT.d.workplace && KT.d) || 
  const org = (o, x) => Object.assign({id: o.name, s1: o.name, s2: klKern(o.name), av: seal(o.name), land: [landOf(o.region)].filter(Boolean), t: klTage(o.letzter)}, x);
  if(k === "o") return D.orgs.map(o => org(o, {act: "ktOSel", h: `<b>${esc(o.name)}</b>`, sub: [orgArt(o.art), o.ort || o.region, o.personen ? o.personen + (o.personen === 1 ? " Person" : " Personen") : "", o.projekte ? o.projekte + (o.projekte === 1 ? " Projekt" : " Projekte") : ""].filter(Boolean).join(" · "),
   gr: [orgArt(o.art)], arts: [(o.art || "").toLowerCase()], hay: [o.name, o.kurz, o.ort, o.region, ...(o.alias || []), ...D.people.filter(p => (p.orgs || []).some(z => z.name === o.name)).map(p => p.name)].join(" ")}));
- return (S.kunden || []).map(x => { const o = Object.assign({}, x.org, ob.get(x.name), {name: x.name}), a = kAmpel(x), lv = a ? a.lv : "", pp = (x.people || []).filter(q => q.src !== "vorschlag");
+ return (S.kunden || []).map(x => { const o = Object.assign({}, x.org, ob.get(x.name), {name: x.name}), a = kAmpel(x), lv = a ? a.lv : "", pp = (x.people || []).filter(q => q.src !== "vorschlag" && !q.other);
   if(a && a.last && a.last > (o.letzter || "")) o.letzter = a.last;
   return org(o, {act: "kSel", h: `<b>${esc(x.name)}</b>`, amp: lv, tip: a ? a.txt : "", sub: [o.ort || o.region, x.projects.length ? x.projects.length + (x.projects.length === 1 ? " Projekt" : " Projekte") : "ohne Projekt", pp.length ? pp.length + (pp.length === 1 ? " Person" : " Personen") : ""].filter(Boolean).join(" · "),
    gr: [KL_AMP[lv]], arts: [lv || "ohne"], hay: [x.name, o.kurz, o.ort, o.region, ...(o.alias || []), ...x.projects, ...pp.map(q => q.name)].join(" ")}) }) }
@@ -7553,12 +7554,12 @@ Object.assign(ACT, {
 function kAmpel(k){ if(!k) return null; const act = (k.proj || []).filter(p => p.group === "active");
  if(!act.length) return null;
  const dt_ = x => x && typeof x === "object" ? x.date : x;
- const names = (k.people || []).map(p => String(p.name || "").toLowerCase()).filter(n => n.includes(" ")), kurz = String((k.org || {}).kurz || "").toLowerCase();
+ const own = (k.people || []).filter(p => !p.other), names = own.map(p => String(p.name || "").toLowerCase()).filter(n => n.includes(" ")), kurz = String((k.org || {}).kurz || "").toLowerCase();
  const LN = new Set(VS_LAND.flatMap(l => vsToks(l)).concat(["niedersaechsischer", "niedersaechsisches", "landesamt", "ministerium", "staedtetag", "landkreistag", "unternehmerverbaende", "geoinformation", "landesvermessung"]));
  const kw = vsToks(kShort(k.name)).filter(w => w.length >= 6 && !UMF_STOP.has(w) && !LN.has(w));
  const dl = (S.dailyAll || []).filter(dn => { const tags = (dn.tags || []).map(t => String(t).toLowerCase()), blob = ["title", "lead", "heads", "kontakte", "body"].map(f => Array.isArray(dn[f]) ? dn[f].join(" ") : String(dn[f] || "")).join(" ").toLowerCase();
   return (kurz && tags.some(t => t === kurz || t.startsWith(kurz + "-"))) || names.some(n => blob.includes(n)) || kw.some(w => vsNorm(blob).includes(w)) }).map(dn => dn.date);
- const ds = [...(k.talks || []).map(t => t.date), ...(k.people || []).map(p => dt_(p.last)), ...act.map(p => dt_(p.last_talk)), ...dl].filter(Boolean).map(d => String(d).slice(0, 10)).filter(d => /^\d{4}-\d\d-\d\d$/.test(d) && d <= TODAY).sort();
+ const ds = [...(k.talks || []).map(t => t.date), ...own.map(p => dt_(p.last)), (k.org || {}).letzter, ...act.map(p => dt_(p.last_talk)), ...dl].filter(Boolean).map(d => String(d).slice(0, 10)).filter(d => /^\d{4}-\d\d-\d\d$/.test(d) && d <= TODAY).sort();
  const last = ds[ds.length - 1], days = last ? Math.round((d0(TODAY) - d0(last)) / 864e5) : 999;
  const kd = vsNorm(kShort(k.name)).trim(), zo = (S.zusall || []).filter(z => z.mine && taskLate(z) && z.kunde && vsNorm(kShort(z.kunde)).trim() === kd).length;
  const nextEv = act.some(p => p.next_event) || clientMeetings(k.name).some(e => e.start >= TODAY);
@@ -7576,7 +7577,7 @@ function kAmpel(k){ if(!k) return null; const act = (k.proj || []).filter(p => p
 /* Der Faden eines Kunden: letztes Gespräch, offene Zusagen, nächster Termin; dazu „Nebenprojekt“ und das Durchgehen roter Kunden */
 let KWALK = [];
 function kuFaden(k, evs){ const a = kAmpel(k); if(!a) return ""; const kd = vsNorm(kShort(k.name)).trim(), zs = (S.zusall || []).filter(z => z.kunde && vsNorm(kShort(z.kunde)).trim() === kd), mine = zs.filter(z => z.mine), late = mine.filter(z => taskLate(z)).length;
- const nxt = (evs || []).find(e => e.start >= TODAY), pp = (k.people || []).filter(p => p.src !== "vorschlag").length, parts = [];
+ const nxt = (evs || []).find(e => e.start >= TODAY), pp = (k.people || []).filter(p => p.src !== "vorschlag" && !p.other).length, parts = [];
  parts.push(a.last ? `letztes Gespräch ${dm(a.last)}` : "noch kein Gespräch erfasst" + (pp ? ` (${pp} Ansprechpartner bekannt)` : ""));
  if(mine.length) parts.push(`<span class="${late ? "fzl" : ""}">du schuldest ${mine.length} ${mine.length === 1 ? "Zusage" : "Zusagen"}${late ? `, ${late} über der Frist` : ""}</span>`);
  if(zs.length - mine.length) parts.push(`du erwartest ${zs.length - mine.length} ${zs.length - mine.length === 1 ? "Zusage" : "Zusagen"}`);

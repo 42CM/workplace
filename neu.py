@@ -1069,7 +1069,7 @@ def kunden_details(kunden, d, cfg):
                 out = [{"name": q["name"], "funktion": q["funktion"], "inst": "", "inst_name": o_["name"], "roles": [], "src": "kunde", "status": q["status"],
                         "project": "", "n": len(ix.items[q["rel"]].get("kontakte") or []), "last": q["letzter"], "rel": q["rel"]} for q in ov["personen"]] + \
                       [{"name": q["name"], "funktion": q["funktion"], "inst": q["org"], "inst_name": q["org"], "roles": [], "src": "projekt", "status": q["status"],
-                        "project": ", ".join(q["via"]), "projects": q["via"], "n": 0, "last": q["letzter"], "rel": q["rel"]} for q in ov["extern"]]
+                        "project": ", ".join(q["via"]), "projects": q["via"], "other": True, "n": 0, "last": q["letzter"], "rel": q["rel"]} for q in ov["extern"]]
                 k["codes"] = []
                 by = {}
                 for sc in ov["abschnitte"]:

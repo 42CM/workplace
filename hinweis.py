@@ -34,7 +34,7 @@ def _short(t, n=110):
 def _kontakt_daily(k, data):
     """Daten der Daily Notes, die eine Person dieser Organisation nennen oder ihr Kürzel-Tag tragen.
     Gesprächsnotizen liegen oft bei einem anderen Projekt (z. B. beim Auftraggeber), der Kontakt zählt trotzdem."""
-    names = [str(p.get("name") or "").lower() for p in k.get("people") or [] if " " in str(p.get("name") or "")]
+    names = [str(p.get("name") or "").lower() for p in k.get("people") or [] if not p.get("other") and " " in str(p.get("name") or "")]
     kurz = str((k.get("org") or {}).get("kurz") or "").lower()
     out = []
     for dn in (data.get("dailyAll") or []) + (data.get("dailies") or []):
@@ -83,6 +83,7 @@ def kandidaten(data, today, bk=None):
             if not act:
                 continue
             dates = [_d(t.get("date")) for t in k.get("talks") or []] + [_d((p.get("last_talk") or {}).get("date")) for p in act]
+            dates.append(_d((k.get("org") or {}).get("letzter")))      # Kalendertermine und Notizen der Projekte
             dates = [x for x in dates if x] + _kontakt_daily(k, data)   # auch Daily Notes, in denen Personen der Organisation vorkommen
             last = max(dates) if dates else None
             if last and (today - last).days >= 35:

@@ -394,7 +394,9 @@ def _kunden(data, now, kunde_status):
         if st in ("ruht", "ehemalig"):
             continue
         ds = [t.get("date") for t in k.get("talks") or []] + [n.get("date") for n in k.get("notes") or []]
-        for p in k.get("people") or []:
+        staff = [p for p in k.get("people") or [] if not p.get("other")]      # Projektbeteiligte anderer Organisationen sind keine Ansprechpersonen des Kunden
+        ds.append((k.get("org") or {}).get("letzter"))      # wie auf der Kontaktkarte: auch Kalendertermine und Notizen der Projekte
+        for p in staff:
             last = p.get("last")
             ds.append(last.get("date") if isinstance(last, dict) else last)
         for p in k.get("proj") or []:
@@ -407,7 +409,7 @@ def _kunden(data, now, kunde_status):
                     "projekte": len(k.get("proj") or []),          # nur für Handy-Apps, die noch nicht auf 2.30.0 sind
                     "zusagen": [{"text": _kurz(z.get("text"), 90), "mine": bool(z.get("mine")), "person": _kurz(z.get("person"), 40),
                                  "faellig": z.get("due") or ""} for z in zus][:6], "zusagen_n": len(zus),
-                    "personen": [_kurz(p.get("name"), 60) for p in k.get("people") or []][:12]})
+                    "personen": [_kurz(p.get("name"), 60) for p in staff if p.get("status") != "ehemalig"][:12]})
     return out[:200]
 
 

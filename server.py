@@ -1706,7 +1706,7 @@ def kunden_kontext(e):
         if vb:
             out.append("Vereinbart laut Daily Notes:")
             out += ["- %s: %s" % (v["d"][8:10] + "." + v["d"][5:7] + ".", v["t"]) for v in vb[:6]]
-        pp = [p for p in k.get("people") or [] if (p.get("funktion") or p.get("roles")) and p.get("src") != "vorschlag"][:8]
+        pp = [p for p in k.get("people") or [] if not p.get("other") and (p.get("funktion") or p.get("roles")) and p.get("src") != "vorschlag"][:8]
         if pp:
             out.append("Ansprechpartner:")
             out += ["- %s (%s)" % (p["name"], ", ".join([p["funktion"]] + p.get("roles", [])).strip(", ")) for p in pp]
