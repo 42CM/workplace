@@ -6969,6 +6969,9 @@ window.I18N.en = {
 "Daran hast du noch nicht gedacht": "You haven't thought of this yet",
 "Darin steckt ein Auftrag an die KI.": "It contains a request to the AI.",
 "Darstellung": "Appearance",
+"1 Datei wartet in der Inbox": "1 file is waiting in the inbox",
+"Weitere kannst du hierher ziehen.": "You can drag more files here.",
+"Die KI liest die Dateien und legt sie im passenden Projekt ab. Jede Ablage lässt sich zurücknehmen.": "The AI reads the files and files them in the matching project. Every step can be undone.",
 "Hintergrund: Neun Bilder stehen bereit, von „Morgenlicht“ bis „Nacht“. Mit „Eigenes Bild wählen“ nimmst du ein eigenes. Es bleibt auf diesem Rechner.": "Background: Nine pictures are ready, from “Morning light” to “Night”. “Choose your own picture” takes one of yours. It stays on this computer.",
 "Helligkeit und Glas: „Wie das Bild“ nimmt dunkle Felder, sobald das Hintergrundbild dunkel ist. „Hell“ und „Dunkel“ gelten immer. Der Regler „Glas“ stellt ein, wie stark das Bild durch die Felder scheint.": "Brightness and glass: “Like the picture” uses dark panels as soon as the background picture is dark. “Light” and “Dark” always apply. The “Glass” slider sets how much of the picture shows through the panels.",
 "Symbole: Acht Zeichnungen für Menü, Knöpfe und Listen: Fein, Comic, Sanft, Nüchtern, Natur, Weltraum, Pixel und Bunt 3D.": "Icons: Eight drawing styles for menu, buttons and lists: Fine, Comic, Soft, Sober, Nature, Space, Pixel and Colourful 3D.",
@@ -10017,6 +10020,7 @@ window.I18N.en = {
 "Weitere # zeigen": "Show # more"
 },
 "rx": [
+["(\\d+) Dateien warten in der Inbox", "$1 files are waiting in the inbox"],
 ["Leerer Ordner: (.+)", "Empty folder: {{$1}}"],
 ["„(.+)“ geht als Name nicht\\. Bitte einen anderen wählen\\.", "“$1” does not work as a name. Please choose another one."],
 ["„(.+)“ gibt es in diesem Ordner schon\\.", "“$1” already exists in this folder."],

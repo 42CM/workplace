@@ -2074,7 +2074,7 @@ window.addEventListener("dragover", e => { if([...(e.dataTransfer || {}).types |
 window.addEventListener("drop", async e => { if(!e.dataTransfer || !e.dataTransfer.files.length) return; e.preventDefault(); dragN = 0; document.body.classList.remove("dragging"); $$(".updrop").forEach(x => x.classList.remove("updrop"));
  const tgt = (e.target.closest && e.target.closest("[data-updir]")) || (PAGE === "wp" && WP.v && WP.v.is_dir ? {dataset: {updir: WP.v.dir, upname: WP.v.name}} : null); const L = await dropEntries(e.dataTransfer.items);
  if(tgt) return dropUpload(L, tgt.dataset.updir, tgt.dataset.upname, tgt.dataset.upkind);
- if(PAGE !== "eingang") go("eingang"); setTimeout(() => dropUpload(L), 150) });
+ if(PAGE !== "eingang" && PAGE !== "dateien") go("eingang"); setTimeout(() => dropUpload(L), 150) });
 document.addEventListener("dragover", e => { const t = e.target.closest && e.target.closest("[data-updir]"); $$(".updrop").forEach(x => x !== t && x.classList.remove("updrop")); if(t){ t.classList.add("updrop"); document.body.classList.add("dragto") } else document.body.classList.remove("dragto") });
 
 /* Inbox Upload: Übersicht der Dateien, wie sie im Ordner liegen. Vorschläge und Entscheidungen stehen oben unter „Braucht deine Entscheidung“. */

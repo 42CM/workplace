@@ -33,8 +33,11 @@ def picture_bytes(data):
     return raw
 
 
+def look(app, picture):
+    return dict({k: app[k] for k in KEYS}, picture=picture)
+
+
 def page(text, app, picture):
     """Trägt die Wahl in das html-Element einer Seite ein."""
-    look = {k: app[k] for k in KEYS}
-    return text.replace("<html ", "<html data-look='%s' " % html.escape(json.dumps(dict(look, picture=picture)), quote=True), 1)
+    return text.replace("<html ", "<html data-look='%s' " % html.escape(json.dumps(look(app, picture)), quote=True), 1)
 
