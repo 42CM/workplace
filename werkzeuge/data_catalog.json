@@ -1,7 +1,7 @@
 {
  "about": "Datenkatalog von work/place: jede Angabe mit Bedeutung und einzigem Ort. Geprüft von werkzeuge/catalog_check.py. Änderungen nur mit Freigabe des Inhabers.",
  "baseline": {"version": "2.6.0", "fields": 498},
- "approval": {"date": "2026-12-31", "what": "2.36.0: document.favorite gilt auch für Ordner, kein neues Feld", "fingerprint": "13e2ab186889e356"},
+ "approval": {"date": "2027-01-01", "what": "2.39.0: Foresight mit den Tabellen topic, source, study, finding, topic_study_off, topic_event und forecast, Einstellungen foresight, foresight_folders_off und foresight_next_search (wöchentliche Suche nach Studien). Umzug der Quellen: Die Listen in Quellen.md und Veranstaltungen.md sind nur noch Ausgabe. Zusammenfassung der News (news-summary.json) im Zwischenspeicher data. Neues Aussehen: Einstellungen glass_background, glass_strength, glass_mode, icon_set und avatar_style, eigenes Bild background.jpg", "fingerprint": "796e49848e1681bb"},
  "tables": {
   "absence": {
    "name": "Abwesenheit",
@@ -790,6 +790,114 @@
     "alt": {"meaning": "Bildbeschreibung", "kind": "fact", "plan": "keep", "since": "2.7.0", "differs": "Text für Menschen, die das Bild nicht sehen"},
     "by_ai": {"meaning": "von der KI vorgeschlagen", "kind": "fact", "plan": "keep", "since": "2.7.0", "differs": "Herkunft des Bildvorschlags"}
    }
+  },
+  "topic": {
+   "name": "Thema in Foresight",
+   "fields": {
+    "id": {"meaning": "eindeutige Kennung", "kind": "technical", "plan": "keep", "since": "2.39.0"},
+    "parent_id": {"meaning": "übergeordnetes Thema", "kind": "link", "plan": "keep", "since": "2.39.0"},
+    "name": {"meaning": "Name", "kind": "fact", "plan": "keep", "since": "2.39.0", "differs": "Fachthema des Nutzers, kein Projekt und kein Strang"},
+    "words": {"meaning": "Suchwörter für den Vault", "kind": "fact", "plan": "keep", "since": "2.39.0", "differs": "zählt Vorhaben zum Thema, die Suchwörter in Quellen.md wählen Überschriften der News aus"},
+    "research_words": {"meaning": "Suchwörter für die Forschung", "kind": "fact", "plan": "keep", "since": "2.39.0", "differs": "meist englische Fachbegriffe, nur sie gehen an OpenAlex"},
+    "position": {"meaning": "Reihenfolge", "kind": "technical", "plan": "keep", "since": "2.39.0"},
+    "hidden": {"meaning": "als nicht relevant ausgeblendet", "kind": "fact", "plan": "keep", "since": "2.39.0", "differs": "Entscheidung des Nutzers, das Thema bleibt mit allen Aussagen erhalten"},
+    "created": {"meaning": "angelegt am", "kind": "technical", "plan": "keep", "since": "2.39.0"},
+    "changed": {"meaning": "geändert am", "kind": "technical", "plan": "keep", "since": "2.39.0"},
+    "deleted": {"meaning": "gelöscht am", "kind": "technical", "plan": "keep", "since": "2.39.0"}
+   }
+  },
+  "source": {
+   "name": "Quelle",
+   "fields": {
+    "id": {"meaning": "eindeutige Kennung", "kind": "technical", "plan": "keep", "since": "2.39.0"},
+    "name": {"meaning": "Name", "kind": "fact", "plan": "keep", "since": "2.39.0", "differs": "Name eines Mediums oder Hauses, das etwas veröffentlicht. Es muss kein Kontakt sein"},
+    "origin": {"meaning": "Herkunft", "kind": "fact", "plan": "keep", "since": "2.39.0", "differs": "Gruppe in den Einstellungen wie Nachrichten oder Statistik, geht nicht in die Belegstufe ein"},
+    "about": {"meaning": "kurze Beschreibung", "kind": "fact", "plan": "keep", "since": "2.39.0", "differs": "eine Zeile zur Quelle, keine Notiz zu einem Kontakt"},
+    "website": {"meaning": "Webseite", "kind": "fact", "plan": "keep", "since": "2.39.0", "differs": "Startseite der Quelle, nicht die Adresse einer Studie"},
+    "news_url": {"meaning": "Adresse für Meldungen", "kind": "fact", "plan": "keep", "since": "2.39.0", "differs": "daraus liest die App die News"},
+    "news_kind": {"meaning": "Art der Meldungen", "kind": "fact", "plan": "keep", "since": "2.39.0", "differs": "Feed, Webseite, Podcast oder Bezahlschranke"},
+    "calendar_url": {"meaning": "Adresse für Termine", "kind": "fact", "plan": "keep", "since": "2.39.0", "differs": "Kalender fremder Veranstaltungen, nicht der eigene Kalender in den Einstellungen"},
+    "relation": {"meaning": "Bezug, Thema oder Kürzel einer Organisation", "kind": "fact", "plan": "keep", "since": "2.39.0", "differs": "Wort zum Einordnen der Meldungen, kein Verweis auf einen Kontakt"},
+    "sells": {"meaning": "verkauft selbst Leistungen dazu", "kind": "fact", "plan": "keep", "since": "2.39.0", "differs": "eigenes Interesse des Herausgebers, gilt für alle seine Studien"},
+    "for_news": {"meaning": "genutzt für News", "kind": "fact", "plan": "keep", "since": "2.39.0", "differs": "Meldungen erscheinen unter News"},
+    "for_events": {"meaning": "genutzt für Events", "kind": "fact", "plan": "keep", "since": "2.39.0", "differs": "Termine erscheinen unter Events"},
+    "for_foresight": {"meaning": "genutzt für Foresight", "kind": "fact", "plan": "keep", "since": "2.39.0", "differs": "Aussagen zu Markt und Forschung zählen mit"},
+    "for_clients": {"meaning": "genutzt für Kundenstudien", "kind": "fact", "plan": "keep", "since": "2.39.0", "differs": "Aussagen über Kundengruppen zählen mit"},
+    "for_overview": {"meaning": "genutzt für den Überblick", "kind": "fact", "plan": "keep", "since": "2.39.0", "differs": "Meldungen dürfen in die Zusammenfassung, unabhängig von der Seite News"},
+    "created": {"meaning": "angelegt am", "kind": "technical", "plan": "keep", "since": "2.39.0"},
+    "changed": {"meaning": "geändert am", "kind": "technical", "plan": "keep", "since": "2.39.0"},
+    "deleted": {"meaning": "gelöscht am", "kind": "technical", "plan": "keep", "since": "2.39.0"}
+   }
+  },
+  "study": {
+   "name": "Studie",
+   "fields": {
+    "id": {"meaning": "eindeutige Kennung", "kind": "technical", "plan": "keep", "since": "2.39.0"},
+    "title": {"meaning": "Titel", "kind": "fact", "plan": "keep", "since": "2.39.0", "differs": "Titel einer fremden Veröffentlichung, kein eigenes Dokument"},
+    "source_id": {"meaning": "Quelle, die sie herausgibt", "kind": "link", "plan": "keep", "since": "2.39.0"},
+    "url": {"meaning": "Adresse im Internet", "kind": "fact", "plan": "keep", "since": "2.39.0", "differs": "Fundstelle der Veröffentlichung, keine Datei im Vault"},
+    "kind": {"meaning": "Art der Studie", "kind": "fact", "plan": "keep", "since": "2.39.0", "differs": "Befragung, Statistik, Forschung oder fremde Prognose"},
+    "grade": {"meaning": "Belegstufe A bis D", "kind": "fact", "plan": "keep", "since": "2.39.0", "differs": "Güte des Belegs, unabhängig vom Inhalt der Aussage"},
+    "published_on": {"meaning": "erschienen am", "kind": "fact", "plan": "keep", "since": "2.39.0", "differs": "Tag der Veröffentlichung, gemessen wurde meist früher"},
+    "sample": {"meaning": "Stichprobe", "kind": "fact", "plan": "keep", "since": "2.39.0", "differs": "Zahl der Befragten oder untersuchten Fälle"},
+    "off": {"meaning": "für alle Themen abgeschaltet", "kind": "fact", "plan": "keep", "since": "2.39.0", "differs": "gilt überall, topic_study_off gilt nur für ein Thema"},
+    "created": {"meaning": "angelegt am", "kind": "technical", "plan": "keep", "since": "2.39.0"},
+    "changed": {"meaning": "geändert am", "kind": "technical", "plan": "keep", "since": "2.39.0"},
+    "deleted": {"meaning": "gelöscht am", "kind": "technical", "plan": "keep", "since": "2.39.0"}
+   }
+  },
+  "finding": {
+   "name": "Aussage einer Studie",
+   "fields": {
+    "id": {"meaning": "eindeutige Kennung", "kind": "technical", "plan": "keep", "since": "2.39.0"},
+    "topic_id": {"meaning": "Thema", "kind": "link", "plan": "keep", "since": "2.39.0"},
+    "study_id": {"meaning": "Studie", "kind": "link", "plan": "keep", "since": "2.39.0"},
+    "client_group": {"meaning": "Kundengruppe, leer heißt Markt", "kind": "fact", "plan": "keep", "since": "2.39.0", "differs": "Gruppe wie Kommunen, nie der Name eines Kunden"},
+    "text": {"meaning": "was die Studie sagt", "kind": "fact", "plan": "keep", "since": "2.39.0", "differs": "Aussage einer fremden Studie, kein Eintrag im Logbuch eines Projekts"},
+    "series": {"meaning": "Messreihe", "kind": "fact", "plan": "keep", "since": "2.39.0", "differs": "gleiche Reihe heißt gleiche Frage, nur solche Werte werden verglichen"},
+    "unit": {"meaning": "Einheit des Wertes", "kind": "fact", "plan": "keep", "since": "2.39.0", "differs": "Einheit eines fremden Wertes, nicht einer Messgröße im Projekt"},
+    "value": {"meaning": "Wert", "kind": "fact", "plan": "keep", "since": "2.39.0", "differs": "gemessen von der Studie, nicht vom Nutzer in einem Projekt"},
+    "measured": {"meaning": "Jahr der Messung", "kind": "fact", "plan": "keep", "since": "2.39.0", "differs": "Jahr der Erhebung, nicht das der Veröffentlichung"},
+    "need": {"meaning": "zeigt einen Bedarf", "kind": "fact", "plan": "keep", "since": "2.39.0", "differs": "Einordnung für den Vorschlag, ob sich ein Angebot lohnt"},
+    "confirmed_on": {"meaning": "vom Nutzer bestätigt am", "kind": "fact", "plan": "keep", "since": "2.39.0", "differs": "erst danach zählt die Aussage, Vorschläge der KI sind unbestätigt"},
+    "created": {"meaning": "angelegt am", "kind": "technical", "plan": "keep", "since": "2.39.0"},
+    "changed": {"meaning": "geändert am", "kind": "technical", "plan": "keep", "since": "2.39.0"},
+    "deleted": {"meaning": "gelöscht am", "kind": "technical", "plan": "keep", "since": "2.39.0"}
+   }
+  },
+  "topic_event": {
+   "name": "Ereignis zu einem Thema",
+   "fields": {
+    "id": {"meaning": "eindeutige Kennung", "kind": "technical", "plan": "keep", "since": "2.39.0"},
+    "topic_id": {"meaning": "Thema", "kind": "link", "plan": "keep", "since": "2.39.0"},
+    "study_id": {"meaning": "Studie als Beleg", "kind": "link", "plan": "keep", "since": "2.39.0"},
+    "happens_on": {"meaning": "Zeitpunkt", "kind": "fact", "plan": "keep", "since": "2.39.0", "differs": "Jahr, Monat oder Tag von etwas, das ein ganzes Thema betrifft, kein Termin und keine Veranstaltung"},
+    "text": {"meaning": "was passiert", "kind": "fact", "plan": "keep", "since": "2.39.0", "differs": "Ereignis außerhalb der eigenen Arbeit, zum Beispiel das Ende einer Förderung"},
+    "created": {"meaning": "angelegt am", "kind": "technical", "plan": "keep", "since": "2.39.0"},
+    "changed": {"meaning": "geändert am", "kind": "technical", "plan": "keep", "since": "2.39.0"},
+    "deleted": {"meaning": "gelöscht am", "kind": "technical", "plan": "keep", "since": "2.39.0"}
+   }
+  },
+  "topic_study_off": {
+   "name": "Abgewählte Quelle",
+   "fields": {
+    "topic_id": {"meaning": "Thema, bei dem die Studie nicht zählt", "kind": "link", "plan": "keep", "since": "2.39.0"},
+    "study_id": {"meaning": "Studie, die dort nicht zählt", "kind": "link", "plan": "keep", "since": "2.39.0"}
+   }
+  },
+  "forecast": {
+   "name": "Festgehaltene Vorhersage",
+   "fields": {
+    "id": {"meaning": "eindeutige Kennung", "kind": "technical", "plan": "keep", "since": "2.39.0"},
+    "topic_id": {"meaning": "Thema", "kind": "link", "plan": "keep", "since": "2.39.0"},
+    "study_id": {"meaning": "Studie, deren Reihe fortgeschrieben wurde", "kind": "link", "plan": "keep", "since": "2.39.0"},
+    "series": {"meaning": "Messreihe", "kind": "frozen", "plan": "keep", "since": "2.39.0", "note": "trägt ein Datum und ändert sich nicht mehr"},
+    "year": {"meaning": "Zieljahr", "kind": "frozen", "plan": "keep", "since": "2.39.0", "note": "trägt ein Datum und ändert sich nicht mehr"},
+    "low": {"meaning": "unterer Wert", "kind": "frozen", "plan": "keep", "since": "2.39.0", "note": "trägt ein Datum und ändert sich nicht mehr"},
+    "middle": {"meaning": "mittlerer Wert", "kind": "frozen", "plan": "keep", "since": "2.39.0", "note": "trägt ein Datum und ändert sich nicht mehr"},
+    "high": {"meaning": "oberer Wert", "kind": "frozen", "plan": "keep", "since": "2.39.0", "note": "trägt ein Datum und ändert sich nicht mehr"},
+    "fixed_on": {"meaning": "festgehalten am", "kind": "frozen", "plan": "keep", "since": "2.39.0", "note": "trägt ein Datum und ändert sich nicht mehr"}
+   }
   }
  },
  "stores": {
@@ -852,17 +960,19 @@
    "worktime": ["contact_overdue_days", "daily_todo_days", "energy", "lunch", "quiet_in_meetings", "remind_after_on", "remind_before_min", "remind_before_on", "remind_evening_on", "remind_warten_on", "remind_zusagen_on", "workday_end", "workday_start"],
    "profile": ["company", "invoice_sender", "self_names", "user_name", "user_role"],
    "invoice": ["controlling", "invoice_format", "invoice_start", "invoice_start_year"],
-   "display": ["avatar", "avatar_anim", "avatar_every", "avatar_eyes", "avatar_icon", "avatar_me", "float_clickthrough", "float_compact", "float_hide_meeting", "float_hide_share", "float_on_start", "float_opacity", "float_px", "float_py", "float_x", "float_y", "hidden_tags", "lang", "logo_anim", "main_hide_share", "photo_anim", "photo_ring", "theme", "theme_dark", "theme_farben", "ui_zoom"],
+   "display": ["avatar", "avatar_anim", "avatar_every", "avatar_eyes", "avatar_icon", "avatar_me", "avatar_style", "float_clickthrough", "float_compact", "float_hide_meeting", "float_hide_share", "float_on_start", "float_opacity", "float_px", "float_py", "float_x", "float_y", "glass_background", "glass_mode", "glass_strength", "hidden_tags", "icon_set", "lang", "logo_anim", "main_hide_share", "photo_anim", "photo_ring", "ui_zoom"],
    "ai": ["claude_target", "doc_hint_docx", "doc_hint_pptx", "doc_model", "hotkeys_on", "internal_series", "landmarks_auto", "leser", "optional_meetings", "prep_auto", "prep_evening", "prep_from", "prep_until", "quellen_auto", "routines", "stamm_web", "style_file", "talks", "whisper_model", "whisper_vocab"],
-   "system": ["backup_clean", "backup_day", "backup_dir", "backup_every", "backup_keep_full", "backup_keep_min", "backup_keep_notes", "backup_max_gb", "backup_on", "backup_scope", "backup_time", "contacts_sync", "dev_mode", "mobil_dir", "mobil_every", "mobil_on", "phone_private_projects", "port", "setup_done", "unterwegs_kontakte", "unterwegs_on", "unterwegs_url", "unterwegs_vorbereitung", "update_every", "update_source"]
+   "system": ["backup_clean", "backup_day", "backup_dir", "backup_every", "backup_keep_full", "backup_keep_min", "backup_keep_notes", "backup_max_gb", "backup_on", "backup_scope", "backup_time", "contacts_sync", "dev_mode", "mobil_dir", "mobil_every", "mobil_on", "phone_private_projects", "port", "setup_done", "unterwegs_kontakte", "unterwegs_on", "unterwegs_url", "unterwegs_vorbereitung", "update_every", "update_source"],
+   "foresight": ["foresight", "foresight_folders_off", "foresight_next_search"]
   },
   "data_folder": {
    "aliases.json": {"meaning": "Zuordnung von Terminen bis 2.6", "plan": "drop", "note": "einmal übernommen, danach nicht mehr gelesen"},
    "app.lock": {"meaning": "Sperre gegen doppelten Start", "plan": "keep"},
    "aufnahmen": {"meaning": "Tonaufnahmen bis zum Einlesen", "plan": "keep"},
+   "background.jpg": {"meaning": "eigenes Hintergrundbild, Einstellungen › Darstellung", "plan": "keep"},
    "backup": {"meaning": "Sicherungen von Programm und Einstellungen", "plan": "keep"},
    "config.json": {"meaning": "Einstellungen, Einträge siehe settings", "plan": "keep"},
-   "data": {"meaning": "Zwischenspeicher für Kalender und Nachrichten", "plan": "keep"},
+   "data": {"meaning": "Zwischenspeicher für Kalender, Nachrichten, Forschungszahlen und die Zusammenfassung der News (news-summary.json)", "plan": "keep"},
    "firmenlogo.png": {"meaning": "Firmenlogo", "plan": "keep"},
    "gesicht.ico": {"meaning": "Symbol aus dem Profilbild", "plan": "keep"},
    "gesicht.png": {"meaning": "Profilbild als Symbol", "plan": "keep"},
@@ -884,8 +994,6 @@
   "browser": {
    "ck5.": {"meaning": "Anzeigezustand der App", "plan": "keep"},
    "wp.board": {"meaning": "gewählte Ansicht des Boards", "plan": "keep"},
-   "wp.farben": {"meaning": "Farben des Projektfensters", "plan": "keep"},
-   "wp.theme": {"meaning": "Design des Projektfensters", "plan": "keep"},
    "wu-geraet": {"meaning": "Kennung und Name des gekoppelten Handys", "plan": "keep"},
    "wu-neu": {"meaning": "Merker für die Kopplung des Handys", "plan": "keep"}
   }
@@ -897,13 +1005,13 @@
   {"file": "Dokumente (Word, PowerPoint, PDF, Excel)", "holds": "Datei", "now": "Quelle", "then": "ein Ort je Datei, Verzeichniseintrag in document"},
   {"file": "Vorlagen, AGB, Nachweise", "holds": "Datei", "now": "Quelle", "then": "bleibt"},
   {"file": "System/Logos/<Nummer der Organisation>.png", "holds": "Logo einer Organisation", "now": "Quelle, ein Bild je Organisation, abgelegt erst nach Bestätigung (ab 2.26.0)", "then": "bleibt"},
-  {"file": "Profil, Quellen, Themen", "holds": "Einstellungen als Text", "now": "Quelle", "then": "bleibt, eine Datei je Thema"},
+  {"file": "Profil, Themen und Suchbegriffe (Quellen.md)", "holds": "Einstellungen als Text", "now": "Quelle, nur die Tabelle der Quellen darin ist Ausgabe der Datenbank (Tabelle source)", "then": "bleibt, eine Datei je Thema"},
   {"file": "Zusagen.md", "holds": "Zusagen", "now": "seit 2.7.0 Ausgabe der Datenbank", "then": "bleibt"},
   {"file": "Institutionen.md", "holds": "Personen und Organisationen", "now": "seit 2.6.0 nicht mehr gelesen, sobald es eine Datenbank gibt", "then": "entbehrlich"},
   {"file": "Personen/, Organisationen/, Termine/", "holds": "Spiegeldateien", "now": "heute teils zurückgelesen", "then": "nur noch Ausgabe"},
   {"file": "Hinweise für Vorbereitungen.md", "holds": "Terminhinweise", "now": "heute Ausgabe", "then": "bleibt Ausgabe"},
   {"file": "Kalender.md, Wochenplan.md, Nachrichten.md", "holds": "Übersichten", "now": "Ausgabe", "then": "bleibt Ausgabe"},
-  {"file": "Veranstaltungen.md", "holds": "gemerkte Veranstaltungen mit Status", "now": "Quelle nur für die Liste der Kalender-Feeds, seit 2.7.0 sonst Ausgabe", "then": "bleibt"},
+  {"file": "Veranstaltungen.md", "holds": "gemerkte Veranstaltungen mit Status", "now": "Ausgabe der Datenbank, auch die Kalender unter Feeds (Tabelle source)", "then": "bleibt"},
   {"file": "Speaking-Tracker.md", "holds": "Vorträge und Anfragen mit Status", "now": "seit 2.7.0 nicht mehr gelesen", "then": "entbehrlich"},
   {"file": "Workplace Beiträge.md", "holds": "Beiträge für soziale Medien mit Status", "now": "seit 2.7.0 Ausgabe der Datenbank", "then": "bleibt"},
   {"file": "Kontakt-Log.md, Projekt-Cockpit.md, Eingang offen.md, Board-Vorschläge.md", "holds": "ältere Listen", "now": "heute teils gelesen", "then": "Inhalt einmal übernehmen, danach nur Ausgabe"},
@@ -929,7 +1037,8 @@
   "tasks_note.py": ["aufgabe"],
   "upgrade.py": ["*", "change_item", "change_request", "contract", "log_entry", "meta", "picture_entry", "project_plan", "projekt", "rate", "team_member", "time_entry", "work_package"],
   "upgrade_tasks.py": ["*", "meta", "suggestion"],
-  "workplace.py": ["meta", "projekt"]
+  "workplace.py": ["meta", "projekt"],
+  "foresight_data.py": ["forecast", "topic_study_off"]
  },
  "open_database": ["daten.py", "kern.py", "landmarks.py", "upgrade.py"],
  "old_paths": {

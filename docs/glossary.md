@@ -22,6 +22,8 @@ The rule covers names only. Interface texts are still needed in German and Engli
 
 | File | Meaning | What it does |
 |---|---|---|
+| `foresight.py` | foresight (UI: „Foresight“) | compares topics in the user's work with client studies, market and research; calculates only |
+| `foresight_data.py` | foresight data: topic (UI: „Thema“), source („Quelle“), study („Studie“), finding („Aussage“), topic event („Ereignis“), forecast („Vorhersage“) | the tables behind Foresight and what its page shows |
 | `analyse.py` | analysis | knowledge graph and radar, reads only |
 | `aufgaben.py` | tasks | gives every task one home note and one ID |
 | `bilanz.py` | work summary | what happened on which project and when, reads only |
@@ -40,8 +42,9 @@ The rule covers names only. Interface texts are still needed in German and Engli
 | `lernen.py` | learning | rules learned from the user's corrections |
 | `mobil.py` | mobile | status file and inbox through a synchronised folder |
 | `neu.py` | new | bin, bulk actions and other later additions |
-| `quellen.py` | sources | news sources, event feeds and search terms |
-| `quellenvorschlag.py` | source suggestion | AI suggestions for news and event sources |
+| `quellen.py` | sources | search terms, topics and region in `Quellen.md`, testing an address |
+| `source_list.py` | source list (UI: „Quellen und KI“) | the sources in the database, what each is used for, the one-time move out of the notes and the lists written back for reading |
+| `quellenvorschlag.py` | source suggestion | AI suggestions for news, events, topics and institutions with studies |
 | `vault_import.py`, `web/vault-import.js` | import (UI: „Vorhandene Notizen übernehmen“, „Übernahme“) | reads an existing vault once and suggests organisations, projects and people for the database |
 | `org_logos.py`, `web/org-logos.js` | logos of organisations (UI: „Logos holen“) | reads the website of an organisation, shows the logos found there and keeps the one the user accepts |
 | `contacts_import.py`, `web/contacts-import.js` | contacts import (UI: „Kontakte importieren“) | reads a vCard or CSV file from an address book and suggests new and changed contacts |
@@ -82,13 +85,20 @@ The rule covers names only. Interface texts are still needed in German and Engli
 | `file_history.py`, `events`, `bulks`, `understand` | what happened to files (UI: „Verlauf“, „neu“) | reads folders, times and the log, stores nothing; many files at once are one transfer; a spoken question becomes kind, day and words |
 | `favorite`, `color` of `document`; `marks`, `mark`, `MARK` | favourite of a file or folder, colour of a folder (UI: „Favoriten-Dateien“, „Favoriten-Ordner“, „Farbe“) | stand in the database at the path of the file or folder and move along with it |
 | `give_name`, `folder_keep`, `link_forms`, `former` | rename (UI: „Umbenennen“) | gives a file or folder another name and lets the links follow; says why a folder keeps its name; knows the earlier paths of a file |
+| `web/foresight.js`, `fsPage` | foresight page (UI: „Foresight“ with „Blick nach vorn“, „Neu für dich“, „Themen“, „Auswertung“, „Quellen“, „Messung“) | draws what `foresight_data.view` returns, calculates nothing itself |
+| `study_search.py` | search for studies (UI: „Studien suchen“, „Neu für dich“, „Übernehmen“, „Nicht wichtig“) | the AI searches by topic and client group, the app reads every quote in the source again, the result is a study with unconfirmed findings |
+| `topic_ideas.py` | ideas of the AI for one topic (UI: „Vorschläge der KI“, „Offene Punkte“, „Fortbildung“, „Mögliche Angebote“) | wait in the table `suggestion` with `target_table` „topic“ until the user answers |
+| `proposals`, `refuse_topic` | proposed topics (UI: „Vorschläge aus deinem Vault“) | from the topics under „Quellen“ and from tags, without the AI; a no is stored like every other no in `suggestion` |
 | `web/files-page.js`, `fpMount` | folders, history and preview (UI: „Dateien“, „Projekte › Dokumente“) | the one view for finding files, used wherever files of a folder are shown |
+| `web/avatar-styles.js`, `avatar_style`, `porcelain`, `watercolor` | drawing style of the figures (UI: „Zeichenstil“, „Porzellan“, „Aquarell“) | how people, fox, owl and robot are drawn, with hand, party hat and sunglasses in the same style |
+| `web/radar-views.js`, `peopleCircle`, `customerTiles`, `customerWarmth`, `customerYear` | radar pictures (UI: „Radar › Beziehungen“, „Radar › Kunden“, „Verlauf über 12 Monate“) | the circle with four rings, the four tiles by weight and warmth, the list beside them and the year of a customer |
 | `frozen`, `written` in `filing.py` | files that stay as they are | an issued invoice, a sent offer, a file written from the database |
 | `web/folders.js`, `folMount` | folders of the vault as a tree (UI: „Alle Ordner“, „Anderer Ort …“) | the same tree for choosing, moving and browsing |
 | `web/document-order.js`, `docOrder`, `docOrderSet`, `docMenu`, `wpOrder` | order for a document (UI: „Dokument erstellen“) | the one window for every document made by the AI, from the menu (`docMenu`) or for the open project (`wpOrder`) |
 | `web/entry-windows.js`, `entryWin`, `personWin`, `ENTRY` | window of an entry (UI: „Neue Aufgabe“, „Neuer Termin“, „Neue Person“ …) | one window each for person, task, appointment, organisation and project; `ENTRY` holds what differs per page |
 | `entries.py`, `similar`, `names_ok`, `same_as` | similar names (UI: „Gibt es diese Person schon?“) | asks before a person is created who is nearly called like somebody known |
 | `web/people-picker.js` | field for several people (UI: „Beteiligte“) | the same field with suggestions wherever people are chosen |
+| `web/parts.js`, `foldRows`, `foldToggle`, `FOLD`, `balanceCols`, `emptyLine` | fold, balance columns, empty line (UI: „5 mehr“, „Weniger zeigen“, „Noch leer“) | cards in two columns on the client page and in the project overview: two entries first, the rest folded, empty cards in one line |
 | `web/parts.js`, `fileRow`, `fileMenu`, `FILE`, `uploadFiles`, `noteField`, `suggestBtns` | shared parts (UI: row of a file with ⋯, upload, „Notiz“, buttons of a suggestion) | drawn in one place for all pages; `FILE` holds what differs per page |
 | `web/templates.js`, `tplChoice`, `tplRowHTML` | choice of a template (UI: „Vorlage“) | the same choice wherever a document is ordered |
 | `web/meeting-prep.js`, `prep_info`, `prep_start` | meeting preparation (UI: „Termin vorbereiten“) | what is said about a meeting becomes a briefing, a document or both |
@@ -102,6 +112,8 @@ The rule covers names only. Interface texts are still needed in German and Engli
 | `take_over.py`, `upgrade_tasks.py` | take over, upgrade | one-time move of tasks, promises, events and posts to 2.7.0 |
 | `meeting_project`, `document` | projects of a meeting, path of a file | one main project and further ones; one row per file or folder others point to |
 | `task_split.py` | split tasks (UI: „Aufteilen“) | turns one line with several tasks into one line each, keeps person, due date and source |
+| `news_summary.py`, `routinen/newssummary.md`, `newsSum`, `infoHTML` | news summary (UI: „Zusammengefasst“, „News zusammenfassen“) | the main topics of the last five days, written by the AI once a day; kept in `data/news-summary.json`, shown only on „Heute“ |
+| `newsClients`, `newsAbout` | news about a client (UI: „Kundennews“, „News zum Projekt“) | the only place that decides which client an item is about; compares whole names and whole codes |
 | `picked`, `heroBox`, `HERO` | picked item, detail panel (UI: „Ausgewählt“) | the item chosen on „Heute“ (`task`, `news`, `event`, `day`, `hint`, otherwise a calendar entry), its details and buttons |
 | `bPick`, `boardHero`, `bList`, `BL` | picked task, detail panel and lists on the board (UI: „Board“) | sections (`bFold`), filter (`bFilter`) and sorting (`bSort`) live only in the open window |
 | `past_day`, `dayRec` | past day (UI: „Nachtrag einsprechen“) | a dictation for an earlier day goes into the daily note of that day |
@@ -135,6 +147,8 @@ The rule covers names only. Interface texts are still needed in German and Engli
 | `PLAN_DRAFTS` | draft (UI: „Pakete vorschlagen“, „Lücken suchen“ …) | what the AI prepares for one page of the project, always as suggestions |
 | `project_fill.py`, `fill` | fill (UI: „Aus Notizen füllen“) | what the vault already says about a project becomes suggestions for its fields |
 | `project_fill.gather`, `missed`, `reading` | what was read (UI: „Gelesen“), what was left out (UI: „Nicht oder nur teilweise gelesen“) | the sources the AI got for filling, and those it did not get or not completely |
+| `note_highlights.py`, `highlights` | highlights (UI: „Aus den letzten Notizen“) | telling lines of the latest notes about a project, quoted, read each time and never stored |
+| `event_ignore`, `optional_meetings` | ignore (UI: „Ignorieren“, „Wieder zeigen“) | a title in the setting `optional_meetings`; with „=“ in front it has to match the whole title |
 | `related_notes`, `mentions` | notes that lie elsewhere (UI: „liegt bei“, „Vorbereitung“) | pointers to conversations and preparations about a project; a mention in a daily note changes nothing in the data |
 | `origin` | source of a suggestion (UI: small line below it) | title of the note or document the AI took an entry from |
 | `goal`, `indicator`, `measurement` | goal (UI: „Ziel“), indicator („Messgröße“), measurement („Messwert“) | what should be achieved, how it is measured, and the measured values |
@@ -164,6 +178,7 @@ The rule covers names only. Interface texts are still needed in German and Engli
 | `suggestion` | suggestion (UI: „Vorschlag“) | proposed entry of the plan, stored but without effect until accepted |
 | `web/game-objects.js` | game objects | pictures of the moments for each design set of the game |
 | `web/spiel.js` | game | the game inside the time travel view |
+| `web/sources.js` | sources (UI: „Quellen und KI“) | the list by origin with the five symbols, suggestions and the source window |
 | `topics.py`, `web/topics.js` | topics (UI: „Themen“) | fields of work, regions and the optional news search |
 | `web/fields.json` | fields of work (UI: „Arbeitsfelder“) | catalogue: topics, search terms and trade sources per field of work |
 | `web/places.json` | places | German towns and postcodes with coordinates (GeoNames) |
@@ -296,6 +311,10 @@ These names belong to people's data and never change.
 | `mit`, `ohne` | with, without |
 | `offen` | open |
 | `zusammenführen` | merge (`merge_orgs`, the entry that goes is `drop`, the one that stays is `keep`) |
+| `Aussehen` | look (`Glass.look`, `data-look`) |
+| `Hintergrund` | background (`glass_background`), the picture behind the panels |
+| `Glas` | glass (`glass_strength`: 0 clear, 100 frosted) |
+| `Symbole` | icon set (`icon_set`) |
 | `weg` | gone, removed (also: path, way) |
 
 A word is missing? Please add it to this page in your pull request.

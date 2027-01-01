@@ -125,8 +125,6 @@ textarea { resize: vertical; min-height: 84px; }
 .gross.zweit { background: var(--karte); color: var(--blau); border: 1.5px solid var(--blau); }
 
 /* ab 2.0.90: Personen, Umschalter, Einsprechen je Projekt */
-.mik { display: inline-block; width: 9px; height: 14px; border: 2px solid currentColor; border-radius: 6px; margin-right: 10px; position: relative; vertical-align: -1px; }
-.mik::after { content: ""; position: absolute; left: 50%; bottom: -6px; width: 2px; height: 4px; background: currentColor; transform: translateX(-50%); }
 .seg { display: flex; gap: 4px; padding: 4px; margin: 0 0 12px; border-radius: 24px; background: var(--karte); border: 1px solid var(--linie); }
 .seg button { all: unset; box-sizing: border-box; flex: 1; min-height: 44px; display: flex; align-items: center; justify-content: center; border-radius: 20px; font-weight: 600; font-size: 15px; color: var(--mute); cursor: pointer; }
 .seg button.an { background: var(--knopf); color: #fff; }
@@ -170,8 +168,6 @@ h2.plain { display: flex; justify-content: space-between; text-transform: none; 
 .star-btn svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; }
 .star-btn.an { color: var(--warn); } .star-btn.an svg, .star svg { fill: currentColor; }
 .star { color: var(--warn); } .star svg { width: 15px; height: 15px; vertical-align: -2px; stroke: none; }
-.inl { display: inline-flex; vertical-align: -5px; margin-right: 8px; } .inl svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-.inl svg.fill { fill: currentColor; stroke: none; }
 .report { background: var(--knopf); color: #fff; border-radius: 18px; padding: 16px; margin: 0 0 12px; }
 .report-title { font-size: 20px; line-height: 1.3; font-weight: 700; color: #fff; text-transform: none; letter-spacing: 0; margin: 0 0 6px; }
 .report p { margin: 0; }
@@ -207,4 +203,15 @@ button.step { all: unset; box-sizing: border-box; display: flex; gap: 10px; padd
 .search { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; } #suche { -webkit-appearance: none; appearance: none; min-width: 0; }
 .follow { border: 2px solid var(--blau); } .follow .blau-t { margin-top: 0; }
 :focus-visible { outline: 3px solid var(--blau); outline-offset: 2px; }
-@media (max-width: 350px) { .two { flex-wrap: wrap; } .two .knopf { flex: 1 1 auto; } .kopf .stand { font-size: 12px; } }
+@media (max-width: 350px) { .pz .ava { display: none; } .two { flex-wrap: wrap; } .two .knopf { flex: 1 1 auto; } .kopf .stand { font-size: 12px; } }
+
+/* Einsprechen, Eintippen und Vorlesen als Symbole */
+.icons { flex-wrap: nowrap; }
+.icons .knopf { flex: 1 1 0; min-width: 0; min-height: 48px; padding: 0; display: flex; align-items: center; justify-content: center; position: relative; }
+.icons .knopf svg, .talk-btn svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; width: 26px; height: 26px; }
+.icons .knopf svg.fill { fill: currentColor; stroke: none; }
+.talk { display: flex; gap: 8px; }
+.talk-btn { flex: 1; min-height: 48px; padding: 0; border: 1.5px solid var(--blau); border-radius: 24px; background: var(--blau-hell); color: var(--blau); display: flex; align-items: center; justify-content: center; position: relative; cursor: pointer; }
+.rund { position: relative; }
+.draft::after { content: ""; position: absolute; top: 4px; right: 4px; width: 12px; height: 12px; border-radius: 50%; background: var(--gelb); border: 2px solid var(--karte); }
+.icons .draft::after, .talk .draft::after { top: 8px; right: 14px; }

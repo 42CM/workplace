@@ -1,5 +1,5 @@
 /* Arbeitsfelder, Region und Quellen für alle Berufe. Gemeinsam genutzt vom Assistenten (Schritt „News & Events“) und von
-   Einstellungen › Quellen: News & Events. Beide bearbeiten dieselben Listen, die in Quellen.md › Suchbegriffe stehen.
+   Einstellungen › Quellen und KI. Beide bearbeiten dieselben Listen, die in Quellen.md › Suchbegriffe stehen.
    Wird erst bei Bedarf geladen, zusammen mit dem Themenkatalog (fields.json) und den Orten (places.json). */
 "use strict";
 const TP = {cat: null, places: null, plz: new Map(), amb: new Set(), ctx: null};
@@ -56,7 +56,7 @@ const tpWizardDefault = role => { const c = TP.ctx; if(c.asked) return; c.asked 
 /* Fachquellen zu den gewählten Feldern, jede Adresse nur einmal. extra: weitere Quellen, nicht vorausgewählt */
 function tpSources(){ const seen = new Set(); return tpFields().map(f => ({f, L: f.sources.filter(s => !seen.has(s.url) && seen.add(s.url))})).filter(x => x.L.length) }
 const tpSrcOn = s => s.url in TP.ctx.off ? !TP.ctx.off[s.url] : !s.extra;
-const tpPicked = have => tpSources().flatMap(({f, L}) => L.filter(s => !have(s.url) && tpSrcOn(s)).map(s => ({name: s.name, art: s.type, url: s.url, bezug: f.name})));
+const tpPicked = have => tpSources().flatMap(({f, L}) => L.filter(s => !have(s.url) && tpSrcOn(s)).map(s => ({name: s.name, art: s.type, url: s.url, kind: s.kind, bezug: f.name})));
 const tpScope = f => { const s = tpT().suche.find(x => x.name === f.name); return !s ? "" : /^region$/i.test(s.terms.join("")) ? "Region" : "überall" };
 /* ---------- Ansicht ---------- */
 const tpChip = (on, act, arg, label) => `<button type="button" class="tpc${on ? " on" : ""}" aria-pressed="${!!on}" data-act="${act}" data-arg="${esc(arg)}">${esc(label)}</button>`;
@@ -94,7 +94,7 @@ function tpPickHTML(have){ const L = tpSources(); if(!L.length) return "";
  return `<h3>Fachquellen</h3><p class="mute small">Haken weg, was du nicht brauchst. work/place liest diese Seiten direkt.</p>${L.map(({f, L}) => `<h4>${esc(f.name)}</h4>${L.map(s => `<label class="tpq"><input type="checkbox" data-tpsrc="${esc(s.url)}" ${have(s.url) ? "checked disabled" : tpSrcOn(s) ? "checked" : ""}><span><span data-noi18n>${esc(s.name)}</span>${have(s.url) ? `<small>schon drin</small>` : tpTag(s)}</span><i>${esc(s.kind)}</i></label>`).join("")}`).join("")}` }
 function tpHideHTML(){ const own = tpHideOwn(); return `<h3>Ausblenden</h3><p class="mute small">Steht einer dieser Begriffe in der Überschrift, erscheint die Meldung nicht. Meldungen zu deinen Themen bleiben immer sichtbar.</p>${TP.cat.hide.map(h => { const why = tpHideWhy(h), on = tpHideOn(h); return `<label class="wckl"><input type="checkbox" data-tphide="${esc(h.name)}" ${on ? "checked" : ""}><span><span>${esc(h.name)}</span><br><span class="mute" data-noi18n>${esc(h.terms.join(", "))}</span>${why && !on ? `<br><span class="mute"><span>bleibt sichtbar wegen</span> <span>${esc(why)}</span></span>` : ""}</span></label>` }).join("")}${TP.ctx.wizard && own.length ? `<p class="mute small"><span>Dazu gelten deine eigenen Begriffe:</span> <span data-noi18n>${esc(own.flatMap(x => x.terms).slice(0, 8).join(", "))}</span></p>` : ""}` }
 function tpSumHTML(){ const F = tpFields(), own = tpOwn().length; return `<div class="tpsum"><div><b>Themen:</b> ${F.length ? F.map(f => `<span>${esc(f.name)}</span>`).join(", ") : own ? "" : "<span>noch keine Auswahl</span>"}${own ? `${F.length ? " · " : ""}<span>${own === 1 ? "1 eigenes Thema" : own + " eigene Themen"}</span>` : ""}</div><div><b>Region:</b> <span>${esc(tpRegionName() || "noch keine, es gilt ganz Deutschland")}</span></div></div>` }
-const tpNote = () => `<div class="tpn"><b>Das ist nur eine erste, grobe Auswahl.</b> <span>Unter Einstellungen › Quellen: News & Events ergänzt du später eigene Suchbegriffe, Quellen, Orte und Ausblendungen.</span></div>`;
+const tpNote = () => `<div class="tpn"><b>Das ist nur eine erste, grobe Auswahl.</b> <span>Unter Einstellungen › Quellen und KI ergänzt du später eigene Suchbegriffe, Quellen, Orte und Ausblendungen.</span></div>`;
 function tpWizardHTML(have, auto){ const c = TP.ctx, H = [["Arbeitsfeld", "Was machst du beruflich?", "Danach richten sich Nachrichten, Veranstaltungen und Themen. Du kannst mehrere Felder wählen."], ["Region", "Welche Region ist für dich wichtig?", "Per Umkreis, Bundesland oder deutschlandweit. Du kannst alles kombinieren."], ["Vorschlag", "Das schlägt work/place vor", "Haken weg, was du nicht brauchst. Alles lässt sich später ändern."]];
  return `<div class="seg tpt" role="group" aria-label="News & Events">${H.map((x, i) => `<button type="button" class="${c.step === i ? "on" : ""}" aria-pressed="${c.step === i}" data-act="tpStep" data-arg="${i}">${x[0]}</button>`).join("")}</div><h2>${H[c.step][1]}</h2><p>${H[c.step][2]}</p>
  ${c.step === 0 ? tpFieldsHTML() : c.step === 1 ? tpRegionHTML() : tpSumHTML() + (tpFields().length ? "" : `<div class="tpw">Wähle zuerst mindestens ein Arbeitsfeld. Danach stehen hier passende Quellen.</div>`) + tpPickHTML(have) + tpSearchHTML() + (tpFields().length ? tpHideHTML() : "") + auto}${tpNote()}` }
@@ -103,7 +103,7 @@ const tpGo = () => { TP.ctx.touched = true; TP.ctx.redraw() };
 const tpField = n => TP.cat.fields.find(f => f.name === n);
 Object.assign(ACT, {
  tpRead: () => { const c = TP.ctx, e = $("#tp_say"); c.say = e ? e.value.trim() : ""; if(c.profile && !c.touched && c.before) Object.assign(tpT(), JSON.parse(c.before)); c.before = ""; c.profile = false; if(!c.say){ c.hint = ""; return c.redraw() } tpRead(c.say); tpGo() },
- tpAsk: async () => { try { await API("/api/v2/quellen/vorschlagen", {wunsch: TP.ctx.say}); TP.ctx.hint = ""; TP.ctx.redraw(); toast("Die KI sucht jetzt passende Themen und Quellen. Die Vorschläge findest du danach unter Einstellungen › Quellen: News & Events."); if(!TP.ctx.wizard) qLoad() } catch(e){ fail(e) } },
+ tpAsk: async () => { try { await API("/api/v2/quellen/vorschlagen", {wunsch: TP.ctx.say}); TP.ctx.hint = ""; TP.ctx.redraw(); toast("Die KI sucht jetzt passende Themen und Quellen. Die Vorschläge findest du danach unter Einstellungen › Quellen und KI."); if(!TP.ctx.wizard) qLoad() } catch(e){ fail(e) } },
  tpField: n => { const f = tpField(n), L = tpChosen(f); if(L.length) L.forEach(tpDropTopic); else tpAddField(f); tpAfterFields(); tpGo() },
  tpTopic: k => { const t = TP.cat.fields.flatMap(f => f.topics).find(x => x.key === k); if(tpTheme(k)) tpDropTopic(t); else tpAddTopic(t); tpAfterFields(); tpGo() },
  tpPlz: () => { const z = $("#tp_plz").value.trim(); if(tpAddPlz(z)) tpGo(); else TP.ctx.redraw(); const e = $("#tp_plz"); if(e){ if(TP.ctx.err) e.value = z; e.focus({preventScroll: true}) } },

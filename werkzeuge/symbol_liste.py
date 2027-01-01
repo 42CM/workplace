@@ -1,17 +1,16 @@
-"""Symbol-Liste: welche Symbole und Knöpfe die Oberfläche benutzt und ob jedes Design-Set sie hat.
+"""Symbol-Liste: welche Symbole und Knöpfe die Oberfläche benutzt und ob es jede Art der Symbole dafür gibt.
 
 Aufruf:
     python werkzeuge/symbol_liste.py            # Liste als Markdown auf die Konsole
     python werkzeuge/symbol_liste.py --pruefen  # nur prüfen, Rückgabe 1, wenn etwas fehlt
 
 Regeln:
-- Jedes Symbol, das ic("…") benutzt, braucht eine feine Linie in IC (Set „Klassisch“)
-  ein Piktogramm in PK über PKMAP (Set „Siebdruck“) und ein eigenes Motiv in PKS je Set
+- Jedes Symbol, das ic("…") benutzt, braucht eine feine Linie in IC („Fein“),
+  ein Piktogramm in PK über PKMAP („Comic“) und ein eigenes Motiv in PKS je Art
   „Sanft“, „Nüchtern“, „Natur“, „Weltraum“ und „Pixel-Retro“ (gleicher Name wie in PK, viewBox 48, eigene Bildsprache).
 - Neue Knöpfe nutzen die Klassen hbtn, hbtn p, bigbtn, bigbtn sec, act, chip oder pill.
-  Diese Klassen haben für jedes Set eine eigene Gestaltung. Eigene Knopf-Klassen ohne Set-Regeln
-  erscheinen unten unter „Knopf-Klassen ohne Set-Gestaltung“.
-- Jedes Symbol braucht außerdem ein 3D-Bild web/bilder/<name>.png (Design-Set „Bunt 3D“).
+  Ihr Aussehen steht in web/glass.css. Eigene Knopf-Klassen erscheinen unten unter „Eigene Knopf-Klassen“.
+- Jedes Symbol braucht außerdem ein 3D-Bild web/bilder/<name>.png („Bunt 3D“).
   Themen-Bilder: t-* (Termine), a-* (Event-Arten), f-* (Format), n-* (News-Themen).
 - Feste Inline-SVGs (<svg class="ic" …>) im HTML umgehen die Sets und gehören ersetzt
   (<span data-ic="name"></span> in festem HTML, sonst ic("name")).
@@ -21,7 +20,7 @@ import sys
 from pathlib import Path
 
 HTML = Path(__file__).resolve().parent.parent / "web" / "cockpit.html"
-SETS = ["klassisch", "siebdruck", "sanft", "nuechtern", "natur", "weltraum", "pixel", "bunt"]
+SETS = ["fine", "siebdruck", "sanft", "nuechtern", "natur", "weltraum", "pixel", "bunt"]
 BTN = ["hbtn", "bigbtn", "act", "chip", "pill"]
 
 
@@ -58,18 +57,17 @@ def main():
             missing.append(k)
         rows.append("| %s | %s | %s | %s | %s |" % (k, "ja" if line_ok else "**fehlt**", pk if pk_ok else "**fehlt**", " | ".join("ja" if o else "**fehlt**" for o in own) + " | " + ("ja" if img_ok else "**fehlt**"), ", ".join(sorted(used[k]))))
     inline = len(re.findall(r'<svg class="ic" viewBox', s))
-    styled = {b for b in BTN if all(re.search(r'data-theme=%s\] \.%s\b' % (t, b), s) for t in SETS[1:])}
     own_btn = sorted(set(re.findall(r'<button class="([a-z][\w-]*)', s)) - set(BTN) - {"x", "ibtn", "op", "kux", "kuup", "gg", "on"})
     if "--pruefen" in sys.argv:
-        bad = missing or inline or set(BTN) - styled
+        bad = missing or inline
         if bad:
-            print("Symbol-Liste: fehlt etwas:", ", ".join(missing), "Inline-SVGs: %d" % inline, "ohne Set-Knopf:", ", ".join(sorted(set(BTN) - styled)))
+            print("Symbol-Liste: fehlt etwas:", ", ".join(missing), "Inline-SVGs: %d" % inline)
             return 1
-        print("Symbol-Liste: vollständig (%d Symbole, %d Knopf-Klassen)." % (len(used), len(styled)))
+        print("Symbol-Liste: vollständig (%d Symbole)." % len(used))
         return 0
     print("# Symbol-Liste Workplace\n")
-    print("Sets: Klassisch (feine Linie, IC), Comic (PK), Sanft, Nüchtern, Natur, Weltraum, Pixel-Retro (je eigene Bildsprache, PKS), Bunt 3D (Bilder). %d Symbole in Gebrauch, %d fehlen.\n" % (len(used), len(missing)))
-    print("| Symbol | Klassisch | Comic | Sanft | Nüchtern | Natur | Weltraum | Pixel | Bunt 3D | Wo |\n|---|---|---|---|---|---|---|---|---|---|")
+    print("Arten: Fein (feine Linie, IC), Comic (PK), Sanft, Nüchtern, Natur, Weltraum, Pixel-Retro (je eigene Bildsprache, PKS), Bunt 3D (Bilder). %d Symbole in Gebrauch, %d fehlen.\n" % (len(used), len(missing)))
+    print("| Symbol | Fein | Comic | Sanft | Nüchtern | Natur | Weltraum | Pixel | Bunt 3D | Wo |\n|---|---|---|---|---|---|---|---|---|---|")
     print("\n".join(rows))
     print("\n## Knöpfe\n")
     for b in BTN:
@@ -80,7 +78,7 @@ def main():
     print("\n## Ein Piktogramm für mehrere Bedeutungen (eigenes Motiv prüfen)\n")
     print("\n".join("- %s: %s" % (v, ", ".join(sorted(ks))) for v, ks in sorted(dup.items(), key=lambda x: str(x[0])) if v and len(ks) > 1) or "keine")
     print("\nFeste Inline-SVGs: %d" % inline)
-    print("\n## Knopf-Klassen ohne Set-Gestaltung (prüfen)\n")
+    print("\n## Eigene Knopf-Klassen (prüfen)\n")
     print(", ".join(own_btn) or "keine")
     return 0
 

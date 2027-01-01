@@ -79,7 +79,7 @@ work = OUT / "stand"
 before, whole = U.database(tpl)
 ok("Datenbank vor der Umstellung unversehrt", whole)
 files = U.files(tpl)
-S = U.Stand(CODE, work, 8877, OUT / "stand.log", "--vorlage", str(tpl))
+S = U.Stand(CODE, work, 8877, OUT / "stand.log", "--vorlage", str(tpl), "--fence", str(VAULT), str(DATA))
 try:
     S.ready(); S.settle()
     ui = S.post("/api/ui")
@@ -125,7 +125,7 @@ for name, note in notes.items():
     for x, k in Counter(x["what"] for x in note.get("left", [])).items():
         say("     %d × %s" % (k, x))
 
-S = U.Stand(CODE, work, 8877, OUT / "stand.log", "--keep")
+S = U.Stand(CODE, work, 8877, OUT / "stand.log", "--keep", "--fence", str(VAULT), str(DATA))
 try:
     S.ready(); S.settle()
 finally:
