@@ -65,7 +65,9 @@ def forms():
         ("lower case link", "MARK Klein", "Siehe [[%s]]." % ADVICE.lower(), [ADVICE], M, []),
         ("no heading at all", None, "MARK Nur Text zur LOP und zu %s." % E, [LOP], M, [E]),
         ("two projects of two clients", "MARK Vergleich", "[[%s|Landesplattform]] und [[%s|Datenplattform]] nebeneinander." % (L, D), [LOP, DATA], [MINISTRY, CITY], []),
+        ("common word with its client", "MARK Anlauf", "In der %s läuft die Datenplattform an." % CITY, [DATA], [CITY], []),
         # what must not be attributed
+        ("common word without its client", "MARK Fachliches", "Jede Verwaltung braucht eine Datenplattform und ein Leitbild.", [], [], []),
         ("similar words only", "MARK Lesestoff", "Musterstadter Nachrichten, Leitbildner und Datenplattformen im Vergleich. Kommmentar.", [], [], []),
         ("code block", "MARK Technik privat", "```\n[[%s]]\n```" % L, [], [], []),
         ("nothing at all", "MARK Einkauf", "Milch und Brot.", [], [], []),
@@ -142,6 +144,8 @@ def build(target, today=None):
     days[day(16)][0].append(O)
     section(day(3), "only people of others", "[[%s|Leitbild]]" % main(VISION), "MARK %s liefert den Entwurf." % PP, [VISION], [COUNTY, PARTNER], [PP])
     days[day(3)][0].append(PP)
+    # the ministry: only a name in the heading, without a link, and it was a meeting all the same
+    section(day(12), "client in the heading", "MARK Termin im %s am Nachmittag" % MINISTRY, "Rundgang durch das Haus.", [], [MINISTRY], [])
     # the city: the user alone is no other organisation
     section(day(5), "only the user named", "[[%s|Datenplattform]]" % main(DATA), "MARK Alex Beispiel fasst zusammen.", [DATA], [CITY, OWN], ["Alex Beispiel"])
     for date, (listed, blocks) in days.items():
@@ -159,7 +163,7 @@ def build(target, today=None):
     talk(ADVICE, day(150), "Sprechstunde", [J])
     talk(VISION, day(184), "Vorgespräch", [O], "Die %s kam kurz zur Sprache." % DATA)          # no contact with the city
     talk(DATA, day(90), "Werkstatt", [KB, PP])
-    last = {MINISTRY: max(s["date"] for s in sections if MINISTRY in s["orgs"] and s["form"] != "organisation in the text"), CITY: day(5), COUNTY: day(16)}
+    last = {MINISTRY: day(12), CITY: day(5), COUNTY: day(16)}
     met = {n: max([s["date"] for s in sections if n in s["people"] and s["form"] != "person only in the text"] + [t["date"] for t in talks if n in t["people"]], default="") for n in PEOPLE}
     data = target / "data"
     data.mkdir()
