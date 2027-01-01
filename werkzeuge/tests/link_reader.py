@@ -18,7 +18,7 @@ from pathlib import Path
 LINK = re.compile(r"\[\[([^\[\]]+?)\]\]")
 DAY = re.compile(r"\d{4}-\d{2}-\d{2}")
 TAG = re.compile(r"(?:^|(?<=[\s(,;]))#([A-Za-zÄÖÜäöüß][\wÄÖÜäöüß/-]{1,40})")
-CANCELLED = re.compile(r"\W*(?:abgesagt|cancel|entfällt)", re.I)
+CANCELLED = re.compile(r"\b(?:abgesagt|entfällt|cancell?ed)\b", re.I)
 ASSIGN = re.compile(r"(?m)^\**(?:Projekt|Kontakt):?\**:?[ \t]*(\[\[[^\]]+\]\])[ \t]*$")
 PEOPLE_FIELDS = ("kontakte", "personen", "teilnehmende")
 
@@ -192,7 +192,7 @@ class Entry:
         if not own and flat(head) in names.link:
             own = {names.link[flat(head)]}
         own = {x for x in own if x[0] != "person"} or {x for x in names.of_text(head, head)[0] if x[0] != "person"}
-        own = set() if CANCELLED.match(head) else own
+        own = set() if CANCELLED.search(head) else own
         # whose section it is, which is more than a mention
         self.belongs = {i for k, i in own if k == "project"} | ({project} if project else set())
         self.assigned = {i for k, i in own if k == "org"} | {names.projects[i]["kunde_id"] for k, i in own if k == "project"}

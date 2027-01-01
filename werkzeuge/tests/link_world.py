@@ -147,7 +147,7 @@ def build(target, today=None):
     days[day(3)][0].append(PP)
     # the ministry: only a name in the heading, without a link, and it was a meeting all the same
     section(day(12), "project in the heading", "MARK Termin zu %s am Nachmittag" % ADVICE, "Rundgang durch das Haus.", [ADVICE], [MINISTRY], [])
-    section(day(9), "cancelled", "Abgesagt: MARK Termin zu %s" % ADVICE, "Findet nicht statt.", [ADVICE], [MINISTRY], [])
+    section(day(9), "cancelled", "Gespräch: Abgesagt: MARK Termin zu %s" % ADVICE, "Findet nicht statt.", [ADVICE], [MINISTRY], [])
     section(day(10), "client in the heading", "MARK Termin beim %s" % COUNTY, "Rundgang durch das Haus.", [], [COUNTY], [])
     # a project of the own firm with an ordinary word as its name: nobody writes the own firm next to it, so a heading is enough
     section(day(11), "own project in the heading", "MARK Runde Wissensspeicher", "Zwei Punkte.", [OWNWORK], [OWN], [])

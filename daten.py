@@ -28,7 +28,7 @@ TASK_RE = re.compile(r"^(\s*)[-*]\s+\[(.)\]\s+(.*)$")
 DUE_RE = re.compile(r"📅\s*(\d{4}-\d{2}-\d{2})")
 SCHED_RE = re.compile(r"⏳\s*(\d{4}-\d{2}-\d{2})")
 DONE_RE = re.compile(r"✅\s*(\d{4}-\d{2}-\d{2})")
-_CANCELLED = re.compile(r"\W*(?:abgesagt|cancel|entfällt)", re.I)
+_CANCELLED = re.compile(r"\b(?:abgesagt|entfällt|cancell?ed)\b", re.I)
 MARK_RE = re.compile(r"\s*🆔\s*[A-Za-z0-9_-]+|\s*(?:⏳|📅|✅|🛫)\s*\d{4}-\d{2}-\d{2}|\s*#zusage\b|\s+(?:an|von)\s+\[\[[^\]]+\]\]")
 DECIDE_RE = re.compile(r"^\s*[-*]\s+Entschieden\s+(\d{1,2}\.\d{1,2}\.(?:\d{2,4})?)\s*:\s*(.+)$", re.I)
 
@@ -589,7 +589,7 @@ class Index:
             head = [x for x in head - {None} if self.items[x]["typ"] != "person"]
             head += [p for p in perhaps if self.items[p].get("kunde") in clients(head) | own]
             # whose meeting it was: the one it belongs to, otherwise who stands in the heading. A cancelled one was none
-            s["contact"] = [] if _CANCELLED.match(s["heads"][0]) else sorted({s["org"]} - {None} or clients(head))
+            s["contact"] = [] if _CANCELLED.search(s["heads"][0]) else sorted({s["org"]} - {None} or clients(head))
 
     def _derive(self):
         met = []          # Einträge zu einer Organisation oder ihren Projekten: (Organisation, Datum, Personen). Ob sie als Kontakt zählen, steht erst fest, wenn alle Personen zugeordnet sind
