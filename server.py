@@ -44,6 +44,7 @@ import quellenvorschlag
 import source_list
 import study_search
 import topic_ideas
+import topic_words
 import vorlagen
 import daten
 import kern as K
@@ -1997,6 +1998,9 @@ def _pump():
             j = c.start_claude_job(vault, "studies:" + dt.datetime.now().strftime("%H%M%S"), STUDY_LABEL, study_search.prompt(q["payload"]), study_search.TOOLS)
         elif q["kind"] == "ideas":
             j = c.start_claude_job(vault, "ideas:" + dt.datetime.now().strftime("%H%M%S"), IDEAS_LABEL, topic_ideas.prompt(q["payload"]), topic_ideas.TOOLS)
+        elif q["kind"] == "topicwords":
+            find, o = q["payload"]["find"], q["payload"]
+            j = c.start_claude_job(vault, "topicwords:" + dt.datetime.now().strftime("%H%M%S"), TOPIC_LABELS[find], (topic_words.find_prompt if find else topic_words.complete_prompt)(o), topic_words.TOOLS)
         elif q["kind"] == "plan":
             if q["payload"].get("fill"):            # gelesen wird erst, wenn der Auftrag an der Reihe ist
                 q["payload"].update(fill_order(vault, q["payload"]["fill"]))
@@ -2017,7 +2021,9 @@ def _pump():
         if q["kind"] == "quellen":
             quellen_ki_ende(fehler="Die Suche ließ sich nicht starten.")
         if q["kind"] == "studies":
-            _studies.update(running=False, error="Die Suche ließ sich nicht starten.")
+            _studies.update(running=False, left=[], error="Die Suche ließ sich nicht starten.")
+        if q["kind"] == "topicwords":
+            topic_words_end(q["payload"], error="Der Auftrag an die KI ließ sich nicht starten.")
         if q["kind"] == "ideas":
             _ideas[q["payload"]["topic"]] = {"error": "Der Auftrag an die KI ließ sich nicht starten."}
         if q["kind"] == "plan":
@@ -2079,6 +2085,8 @@ def _watch(j, q):
         threading.Thread(target=studies_done, args=(j, q["payload"]), daemon=True).start()
     if q["kind"] == "ideas":
         ideas_done(j, q["payload"])
+    if q["kind"] == "topicwords":
+        topic_words_done(j, q["payload"])
     if q["kind"] == "plan":
         plan_job_done(j, q["payload"])
     if q["kind"] == "talk":
@@ -2176,7 +2184,7 @@ def _watch(j, q):
         lab = j.get("label") or q["kind"]
         if j["status"] == "failed":
             akt_log("%s: nicht geklappt (%s)" % (lab, (j.get("message") or "")[:90]), "fehler")
-        elif q["kind"] not in ("regionen", "stamm", "quellen", "dateien", "landmarks", "otherpath", "plan", "studies", "ideas"):          # melden ihr Ergebnis selbst
+        elif q["kind"] not in ("regionen", "stamm", "quellen", "dateien", "landmarks", "otherpath", "plan", "studies", "ideas", "topicwords"):          # melden ihr Ergebnis selbst
             akt_log("%s: fertig" % lab, "ok", "file:" + q["payload"]["out"] if q["kind"] == "doc" and q["payload"].get("out") else "werk" if q["kind"] == "doc" else "page:eingang" if q["kind"] == "routine" and q["payload"] in AUFR_NAMEN else "")
     except Exception:
         traceback.print_exc()
@@ -9708,21 +9716,32 @@ _studies_lock = threading.Lock()
 
 
 def studies_state(k, app):
-    return dict({x: y for x, y in _studies.items() if x != "vault"}, groups=study_search.groups(k), claude=_claude["status"], weekly=str(app.get("foresight_next_search") or ""))
+    return dict({x: y for x, y in _studies.items() if x not in ("vault", "left")}, groups=study_search.groups(k), claude=_claude["status"], weekly=str(app.get("foresight_next_search") or ""))
 
 
-def studies_start(vault, k, data, front=True):
+def need_ai():
     if not c.find_claude():
         raise c.Conflict("Das KI-Programm ist nicht installiert. Einrichten unter Einstellungen › KI & Aufnahme.")
     if _claude["status"] in ("abgemeldet", "fehlt"):
         raise c.Conflict("Die KI ist nicht angemeldet. Anmelden unter Einstellungen › KI & Aufnahme.")
+
+
+STUDY_TOPICS = 3                        # so many topics per order: with more of them the AI looks only at a few
+
+
+def studies_start(vault, k, data, front=True):
+    """front: the user asked, every topic gets its turn, a few per order. The weekly search is one order for all topics."""
+    need_ai()
     o = study_search.order(k, str(data.get("topic") or ""), data.get("groups") if isinstance(data.get("groups"), list) else [], data.get("wish") or "")
     with _studies_lock:                 # a double click or two windows: one search
         if _studies["running"]:
             return
         _studies.clear()
-        _studies.update(running=True, vault=str(vault), skipped=o["skipped"])
-    enqueue("studies", o, front=front)
+        L = o["topics"]
+        parts = [L[i:i + STUDY_TOPICS] for i in range(0, len(L), STUDY_TOPICS)] if front else [L]
+        orders = [dict(o, topics=part) for part in parts]
+        _studies.update(running=True, vault=str(vault), skipped=o["skipped"], of=len(L), done=0, left=orders[1:])
+    enqueue("studies", orders[0], front=front)
 
 
 def studies_weekly(cfg, today=None):
@@ -9764,14 +9783,101 @@ def studies_done(j, o):
             res = {"error": "Während der Suche wurde ein anderer Arbeitsbereich geöffnet. Bitte noch einmal suchen."}
             return
         n = workplace.kern_read(vault, lambda k: study_search.store(k, good)) if good else 0
-        res = {"error": "", "found": n, "dropped": dropped}
+        res = {"error": "", "found": n + (_studies.get("found") or 0), "dropped": dropped + (_studies.get("dropped") or 0)}
+        if _studies.get("left"):
+            nxt, res["done"] = _studies["left"].pop(0), _studies["done"] + len(o["topics"])
+            nxt["known"] = ([{"title": s["title"], "url": s["url"]} for s in found] + o["known"])[:80]         # nobody has to find the same study twice
+            _studies.update(res)
+            enqueue("studies", nxt, front=True)
+            return
+        n = res["found"]
         akt_log("Foresight: %s zum Bestätigen" % ("1 Studie" if n == 1 else "%d Studien" % n), "info", "page:foresight" if n else "")
     except Exception:
         traceback.print_exc()
     finally:
         if res["error"]:
             akt_log("Foresight, Studiensuche: " + res["error"][:120], "fehler")
-        _studies.update(res, running=False)
+        if "done" not in res:           # with „done“ the next topics have their turn
+            _studies.update(res, running=False, left=[])
+
+
+TOPIC_LABELS = {False: "Begriffe und Unterthemen in Foresight ergänzen", True: "Themen für Foresight vorschlagen"}
+_topic_words = {}                       # {topic: {"waiting": True}, {"running": True}, {"error": "…"} or the answer}, "" is the search for new topics. Kept until the program ends
+_topic_words_lock = threading.Lock()
+
+
+def topic_words_state(k):
+    have = dict(_topic_words)
+    return {"busy": [t for t, x in have.items() if x.get("running") or x.get("waiting")], "errors": {t: x["error"] for t, x in have.items() if x.get("error")},
+            "parts": topic_words.open_parts(k, have), "topics": (have.get("") or {}).get("topics")}
+
+
+def topic_words_start(vault, k, ids, off=()):
+    """ids: topics to complete, none: look for new topics. What is created while an order runs waits and goes out together with the next one."""
+    need_ai()
+    if not ids:
+        with _topic_words_lock:
+            if _topic_words.get("", {}).get("running"):
+                return
+            _topic_words[""] = {"running": True}
+        try:
+            o = topic_words.find_order(k, vault, off)
+        except Exception:
+            _topic_words.pop("", None)
+            raise
+        if not o["words"]:
+            _topic_words[""] = {"error": "In deinen Vorhaben stehen noch zu wenige Fachwörter, die mehrmals vorkommen."}
+            return
+        return enqueue("topicwords", dict(o, find=True, vault=str(vault)), front=True)
+    with _topic_words_lock:
+        for t in ids:
+            if not any(_topic_words.get(t, {}).get(x) for x in ("running", "waiting")):
+                _topic_words[t] = {"waiting": True}
+    topic_words_next(vault, k)
+
+
+def topic_words_next(vault, k):
+    with _topic_words_lock:
+        if any(x.get("running") for t, x in _topic_words.items() if t):
+            return
+        ids = [t for t, x in _topic_words.items() if x.get("waiting")][:topic_words.AT_ONCE]
+        o = topic_words.complete_order(k, ids)
+        for t in ids:
+            _topic_words.pop(t)         # deleted meanwhile
+        for t in o["skipped"]:
+            _topic_words[t] = {"error": "Der Name steht als Kunde, Projekt oder Person in deiner Datenbank. Solche Namen gehen nicht an die KI."}
+        for t in o["topics"]:
+            _topic_words[t["id"]] = {"running": True}
+    if o["topics"]:
+        enqueue("topicwords", dict(o, find=False, vault=str(vault)), front=True)
+    elif ids:                           # none of these may be sent: the next ones
+        topic_words_next(vault, k)
+
+
+def topic_words_end(o, found=None, error=""):
+    with _topic_words_lock:
+        for t in [""] if o["find"] else [t["id"] for t in o["topics"]]:
+            _topic_words[t] = {"error": error} if error else {"topics": found} if o["find"] else found.get(t) or {}
+    if error:
+        akt_log("Foresight, Themen: " + error[:120], "fehler")
+
+
+def topic_words_done(j, o):
+    found, error = None, "Die Antwort der KI ließ sich nicht auswerten."
+    try:
+        if j["status"] == "failed":
+            error = (j.get("message") or "Die KI hat nicht geantwortet.")[:200]
+        else:
+            found = (topic_words.find_parse if o["find"] else topic_words.complete_parse)(Path(j["log"]).read_text(encoding="utf-8", errors="ignore"), o)
+            error = "" if found is not None else "Die KI hat keine lesbare Antwort geliefert. Bitte noch einmal versuchen."
+    except Exception:
+        traceback.print_exc()
+    topic_words_end(o, found, error)
+    vault = Path(load_cfg()["vault_path"])
+    if str(vault) != o["vault"]:        # another folder was opened meanwhile, its topics are others
+        _topic_words.clear()
+    elif not o["find"]:
+        workplace.kern_read(vault, lambda k: topic_words_next(vault, k))
 
 
 IDEAS_LABEL = "Vorschläge zu einem Thema in Foresight"
@@ -9781,10 +9887,7 @@ _ideas_lock = threading.Lock()
 
 def ideas_start(vault, k, cfg, topic, until):
     """The AI suggests open questions, learning and offers for one topic (topic_ideas.py)."""
-    if not c.find_claude():
-        raise c.Conflict("Das KI-Programm ist nicht installiert. Einrichten unter Einstellungen › KI & Aufnahme.")
-    if _claude["status"] in ("abgemeldet", "fehlt"):
-        raise c.Conflict("Die KI ist nicht angemeldet. Anmelden unter Einstellungen › KI & Aufnahme.")
+    need_ai()
     o = topic_ideas.order(k, foresight_data.view(k, vault, cfg["app"], until), topic)
     with _ideas_lock:                   # a double click or two windows: one order
         if _ideas.get(topic, {}).get("running"):
@@ -9863,6 +9966,20 @@ def foresight_act(cfg, req):
             return {"ideas": dict(_ideas)}
         if op == "idea_no":                 # mit „off“ zurück zu offen
             topic_ideas.answer(k, rid, *(("open", "rejected") if as_bool(req.get("off")) else ("rejected",)))
+            return {}
+        if op == "words":                   # Begriffe und Unterthemen zu Themen, ohne „ids“ neue Themen
+            topic_words_start(vault, k, [str(i) for i in ids], foresight_data.folders_off(cfg["app"]))
+            return topic_words_state(k)
+        if op == "words_state":
+            return topic_words_state(k)
+        if op == "words_no":                # bis zum nächsten Auftrag weg, gelöscht wird nichts
+            _topic_words.pop(rid, None)
+            return topic_words_state(k)
+        if op == "extend":
+            new, back = foresight_data.extend(k, [x for x in data.get("list") or [] if isinstance(x, dict)][:60])
+            return {"ids": new, "back": back}
+        if op == "take_back":
+            foresight_data.take_back(k, ids)
             return {}
         if op == "study_state":
             return studies_state(k, cfg["app"])

@@ -32,6 +32,7 @@ FIELDS = {"topic": ("parent_id", "name", "words", "research_words", "position", 
           "topic_event": ("topic_id", "study_id", "happens_on", "text")}
 FLAGS, WHOLE, LINKS = ("hidden", "sells", "off", "need") + USES, ("position", "sample", "measured"), ("parent_id", "topic_id", "source_id", "study_id")
 PERCENT = "%"
+TAGGED = 5                                       # so many notes with the same tag make it a topic, even if all belong to one project
 DEFAULTS = {"weights": F.WEIGHTS, "groups": []}
 
 
@@ -258,14 +259,49 @@ def merge(k, topic, into):
     return out
 
 
-def unmerge(k, topic, numbers):
-    """Takes back what merge did, the last step first."""
+def extend(k, items):
+    """Creates topics and adds words and subtopics to existing ones, all or nothing. items: [{"id" or "name" (and "parent_id"), "words", "research_words", "subs": [{"name", …}]}].
+    Returns the ids of the topics and the log entries, for the way back."""
+    last = lambda: k.db.execute("SELECT max(nr) FROM protokoll").fetchone()[0]
+    ids, out = [], []
+
+    def put(data, rid=None):
+        before = last()
+        rid = save(k, "topic", data, rid)
+        if last() != before:
+            out.append(last())
+        return rid
+    joined = lambda x, f, old=(): "; ".join([*old, *(w for w in x.get(f) or () if isinstance(w, str))])
+    with k.lock, k._tx():
+        for x in items:
+            t = next((t for t in rows(k, "topic") if t["id"] == x.get("id")), None)
+            if x.get("id") and not t:
+                raise k.Error("Das Thema gibt es nicht mehr. Bitte neu laden.")
+            if t:                                        # without words the name counts. With the first one it has to stand among them
+                old = {"words": words(t["words"]) or ([t["name"]] if x.get("words") else []), "research_words": words(t["research_words"])}
+                rid = put({f: joined(x, f, old[f]) for f in old}, t["id"])
+            else:
+                rid = put({"name": x.get("name"), "parent_id": x.get("parent_id"), "words": joined(x, "words"), "research_words": joined(x, "research_words")})
+            for s in x.get("subs") or ():
+                put({"name": s.get("name"), "parent_id": rid, "words": joined(s, "words", [s.get("name") or ""]) if s.get("words") else "", "research_words": joined(s, "research_words")})
+            ids.append(rid)
+    return ids, out
+
+
+def take_back(k, numbers):
+    """Takes back entries of the log about topics, the last one first."""
     with k.lock, k._tx():
         for nr in sorted({int(n) for n in numbers}, reverse=True):
             r = k.db.execute("SELECT typ FROM protokoll WHERE nr = ?", (nr,)).fetchone()
             if not r or r["typ"] != "topic":
                 raise k.Error("Das lässt sich nicht mehr zurücknehmen.")
             k.undo(nr)
+
+
+def unmerge(k, topic, numbers):
+    """Takes back what merge did, the last step first."""
+    with k.lock, k._tx():
+        take_back(k, numbers)
         k.db.execute("DELETE FROM topic_study_off WHERE topic_id IN (SELECT id FROM topic WHERE parent_id = ?) AND study_id IN (SELECT study_id FROM topic_study_off WHERE topic_id = ?)", (topic, topic))
 
 
@@ -371,29 +407,36 @@ def pair(a, b):
     return "%s › %s" % (a, b)
 
 
-def proposals(k, vault, today=None, most=8, off=()):
-    """Topics the user could create: what stands as a topic under „Quellen“ and tags used in several projects. Names of clients and projects,
-    existing topics and refused ones stay out. Only a proposal, nothing is created."""
+def proposals(k, vault, today=None, most=12, off=()):
+    """Topics the user could create: what stands as a topic under „Quellen“, and tags used in several projects or in many notes, daily notes included. Names of
+    clients and persons, existing topics and refused ones stay out. So does a tag named like a project, unless other projects use it too. Only a proposal, nothing is created."""
     units, days = F.read_work(vault, off=off)
-    have = {_named(x) for t in rows(k, "topic") for x in [t["name"]] + words(t["words"])} | {_named(x) for u in units for x in u["id"].split("/")}
+    have = {_named(x) for t in rows(k, "topic") for x in [t["name"]] + words(t["words"])}
+    have |= {_named(r["name"]) for r in _rows(k, "SELECT name FROM organisation WHERE geloescht IS NULL UNION SELECT name FROM person WHERE geloescht IS NULL")}
+    folders = {}                                 # names of clients and projects: {name: projects in such a folder}
+    for u in units:
+        for part in u["id"].split("/")[1:] if u["id"].startswith(c.PATHS["projects"] + "/") else ():
+            folders.setdefault(_named(part), set()).add(u["id"])
     have |= {_named(x) for x in task_match.refused_topics(k)}
     found = {}
     for t in quellen.terms(vault)["themen"]:
         if t.get("terms") and not quellenvorschlag.PLATZHALTER.match(t["name"]):
             found.setdefault(_named(t["name"]), {"name": t["name"], "words": list(t["terms"]), "from": "sources"})
     tags = {}
-    for u in units:
-        for t in u["tags"]:
-            if len(t) > 2 and t.lower() not in c.CONTROL_TAGS and not t.lower().startswith("status/"):
-                tags.setdefault(_named(t), {}).setdefault(u["id"], t)
-    for key, where in tags.items():
-        if len(where) >= 3:
-            name = re.sub(r"[-_/]", " ", sorted(where.values())[0])
-            found.setdefault(key, {"name": name[:1].upper() + name[1:], "words": list(dict.fromkeys([name] + sorted(set(where.values())))), "from": "tags"})
+    for t, x in F.labels(vault, off).items():
+        if len(t) > 2 and t.lower() not in c.CONTROL_TAGS and not t.lower().startswith("status/"):
+            y = tags.setdefault(_named(t), {"notes": 0, "units": set(), "written": set()})
+            y["notes"], y["units"], y["written"] = y["notes"] + x["notes"], y["units"] | x["units"], y["written"] | {t}
+    for key, x in tags.items():
+        if len(x["units"]) >= 3 or x["notes"] >= TAGGED:
+            if key in folders and len(x["units"] - folders[key]) < 3:
+                continue
+            name = re.sub(r"[-_/]", " ", sorted(x["written"])[0])
+            found.setdefault(key, {"name": name[:1].upper() + name[1:], "words": list(dict.fromkeys([name] + sorted(x["written"]))), "from": "tags"})
     L = [dict(x, id=key) for key, x in found.items() if key not in have]
     n = F.count(units, days, L, today or dt.date.today())["topics"]
-    L = [dict(x, projects=n[x["id"]]["all"], days=n[x["id"]]["days"]) for x in L]
-    return sorted((x for x in L if x["projects"]), key=lambda x: (-x["projects"], -x["days"], x["name"]))[:most]
+    L = [dict(x, projects=n[x["id"]]["all"], days=n[x["id"]]["days"], tagged=tags.get(x["id"], {}).get("notes", 0)) for x in L]
+    return sorted((x for x in L if x["projects"] or x["days"]), key=lambda x: (-max(x["projects"], x["tagged"] / 3), -x["days"], x["name"]))[:most]
 
 
 def view(k, vault, app, until, today=None, load=False, fetch=F._fetch):
