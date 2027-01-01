@@ -1441,7 +1441,7 @@ OHNE_EINTRAG = {
     "Handy: Kopplung und Übertragung (Inhalt oben im Fall „Handy“ geprüft)": "/api/v2/mobil/* /api/v2/unterwegs/*",
     "Texte ohne eigenen Eintrag: abgehakte Vorbereitung, Beiträge, News, Veranstaltungen, Tageshinweis": """/api/v2/focus /api/v2/beitraege* /api/v2/social/* /api/news/refresh
         /api/event /api/v2/hinweis/set""",
-    "Eigene Tests mit derselben Datenbank (conversationtest, dictationtest)": "/api/v2/talk/* /api/v2/dictation/*",
+    "Eigene Tests mit derselben Datenbank (conversationtest, dictationtest, foresighttest, foresightpagetest)": "/api/v2/talk/* /api/v2/dictation/* /api/v2/foresight",
     "Braucht die echte KI, Ergebnis wird erst mit einem oben geprüften Klick übernommen": "/api/v2/radar/frage* /api/v2/radar/linkedin /api/v2/vorschlag/regionen",
 }
 
@@ -1449,7 +1449,7 @@ OHNE_EINTRAG = {
 @fall("Vollständig: jeder Aufruf der Oberfläche ist geprüft oder begründet")
 def _():
     web = Path(__file__).resolve().parents[2] / "web"
-    q = "".join((web / f).read_text(encoding="utf-8") for f in ("cockpit.html", "shared.js", "people-picker.js", "parts.js", "entry-windows.js", "float.html", "zeitreise.js", "spiel.js", "project-window.js", "project-picture.js", "project-desk.js", "project-actions.js", "project-board.js", "document-order.js", "conversation.js", "dictation.js", "folders.js", "files-page.js", "meeting-prep.js", "templates.js", "billing.js", "reporting.js", "contracts.js", "contacts-import.js"))
+    q = "".join((web / f).read_text(encoding="utf-8") for f in ("cockpit.html", "shared.js", "people-picker.js", "parts.js", "entry-windows.js", "float.html", "zeitreise.js", "spiel.js", "project-window.js", "project-picture.js", "project-desk.js", "project-actions.js", "project-board.js", "document-order.js", "conversation.js", "dictation.js", "folders.js", "files-page.js", "foresight.js", "meeting-prep.js", "templates.js", "billing.js", "reporting.js", "contracts.js", "contacts-import.js"))
     frei = [x for s in OHNE_EINTRAG.values() for x in s.split()]
     teil = tuple(benutzt)      # im Quelltext steht manchmal nur der Anfang eines Wegs, der Rest wird angehängt
     wege = {p.rstrip("/") for p in re.findall(r"[\"'`](/api/[A-Za-z0-9/_-]+)", q)}
@@ -1459,6 +1459,7 @@ def _():
                "pin_project",                           # angeheftete Projekte: Ansicht, gemerkt in den Einstellungen
                "history", "history_text",               # Logbuch: rechnet nur aus dem, was schon da ist
                "fill_all",                              # stellt nur KI-Läufe an, Vorschläge gelten erst nach einem Klick (projectfilltest.js)
+               "proposals", "ask_again", "record", "settings", "switch", "confirm", "dismiss", "restore", "study_search", "study_state", "study_weekly", "ideas", "ideas_state", "idea_task", "idea_no", "merge", "unmerge", "folders",   # Foresight: foresighttest.py und foresightpagetest.js
                "add", "alt", "vor"}                     # Beiträge für Social Media
     ist("Aktionen ohne Prüfung", sorted(set(re.findall(r"\bop: ?\"([a-z_]+)\"", q)) - befehle - frei_op), [])
 

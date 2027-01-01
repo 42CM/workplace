@@ -8,7 +8,7 @@ Hat sie ein eigenes Bild, kommt es zusätzlich in PICTURES.
 """
 
 # Bilder zum Durchklicken je Wirkung: (Bild, Beschriftung de, Beschriftung en). Das erste Bild steht am Anfang.
-# „spick“ und „handy-…“ sind Hochformate und bekommen in bauen.py einen eigenen Hintergrund. „anpassen“ zeigt die Design-Sets (DESIGNS).
+# „spick“ und „handy-…“ sind Hochformate und bekommen in bauen.py einen eigenen Hintergrund. „anpassen“ zeigt die Hintergründe (DESIGNS).
 PICTURES = {
  "vorbereitet": [("heute", "Heute", "Today"), ("meetingprep", "Termin vorbereiten", "Prepare a meeting"), ("spick", "Spickzettel", "Cheat sheet"), ("st-vorb", "Vorbereitung planen", "Schedule preparation")],
  "einsprechen": [("dictation", "Einsprechen und sortieren", "Dictate and sort"), ("eingang", "Inbox", "Inbox"), ("talks", "Gespräch aufnehmen", "Record a conversation"), ("vorschlag", "Vorschläge bestätigen", "Confirm suggestions"), ("tage", "Daily Notes", "Daily notes")],
@@ -26,7 +26,7 @@ PICTURES = {
 
 S = {
  "de": {
-  "lead": "Für alle, die viele Termine, Kunden und Projekte unter einen Hut bringen. work/place denkt einen Schritt voraus. Du entscheidest.",
+  "lead": "Was du weißt, besprichst und planst, kommt an einem Ort zusammen. So wird aus deinem Second Brain ein Arbeitsplatz, der einen Schritt vorausdenkt. Du entscheidest.",
   "w_eyebrow": "Wirkung und Funktionen",
   "w_h": "Was leichter wird und was dafür sorgt.",
   "w_before": "Bisher", "w_now": "Mit work/place",
@@ -140,7 +140,7 @@ S = {
    dict(id="anpassen", i="einstellungen", k="Passt zu deiner Arbeitsweise",
         h="So, wie es zu dir passt.", b="Du richtest dich nach dem Programm.",
         p="Aussehen, Sprache und Rhythmus stellst du selbst ein.",
-        fx=[("Acht Design-Sets", "Eigene Piktogramme, hell oder dunkel. Hintergrund und Hauptfarbe wählst du je Set.", "einstellungen"),
+        fx=[("Dein Hintergrund", "Neun Bilder oder ein eigenes Foto, dazu acht Symbolsätze, hell oder dunkel.", "einstellungen"),
             ("Logos deiner Kunden", "work/place sucht das Logo auf der Website deiner Kunden und Partner. Du wählst aus, danach erkennst du jede Organisation auf einen Blick.", "kunden"),
             ("Dein Firmenlogo", "Einmal hochgeladen, steht es klein oben rechts auf jeder Seite.", "einstellungen"),
             ("Routinen", "Du legst fest, wann Briefing, Vorbereitung und Wochenabschluss laufen. In der Statusanzeige siehst du, was gerade arbeitet.", "automatik"),
@@ -160,7 +160,7 @@ S = {
   "fx_jump": [("vorbereitet", "Vorbereitet"), ("schreibtisch", "Schreibtisch"), ("dokumente", "Dokumente"), ("unterwegs", "Unterwegs"), ("markt", "Markt und Kunden"), ("hintergrund", "Im Hintergrund"), ("arbeitsweise", "Arbeitsweise"), ("updates", "Updates"), ("bereiche", "Alle Bereiche"), ("zeichen", "Das Zeichen")],
  },
  "en": {
-  "lead": "For everyone juggling lots of meetings, clients and projects. work/place thinks one step ahead. You decide.",
+  "lead": "What you know, discuss and plan comes together in one place. It turns your second brain into a workplace that thinks one step ahead. You decide.",
   "w_eyebrow": "Benefits and features",
   "w_h": "What gets easier, and what makes it happen.",
   "w_before": "Until now", "w_now": "With work/place",
@@ -273,7 +273,7 @@ S = {
    dict(id="anpassen", i="einstellungen", k="Fits the way you work",
         h="Made to suit you.", b="You adapt to the program.",
         p="You set the look, language and rhythm yourself.",
-        fx=[("Eight design sets", "Their own pictograms, light or dark. You choose background and main colour for each set.", "einstellungen"),
+        fx=[("Your background", "Nine pictures or a photo of your own, plus eight symbol sets, light or dark.", "einstellungen"),
             ("Logos of your clients", "work/place finds the logo on the website of your clients and partners. You choose, and from then on you recognise each organisation at a glance.", "kunden"),
             ("Your company logo", "Upload it once and it appears small at the top right of every page.", "einstellungen"),
             ("Routines", "You decide when briefing, preparation and week review run. The status display shows what is working right now.", "automatik"),

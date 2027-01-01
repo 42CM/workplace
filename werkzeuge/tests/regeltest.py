@@ -8,6 +8,7 @@ import contextlib
 import datetime as dt
 import hashlib
 import io
+import inspect
 import json
 import os
 import re
@@ -40,6 +41,7 @@ import hinweis  # noqa: E402
 import kern as K  # noqa: E402
 import landmarks  # noqa: E402
 import mobil  # noqa: E402
+import news_summary  # noqa: E402
 import neu  # noqa: E402
 import offer  # noqa: E402
 import plan_ai  # noqa: E402
@@ -2350,7 +2352,7 @@ class NotesChangeNothing(ProjectPlan):
     """Fixed rule from 2.12.0: a change of a note, a file name or a folder outside work/place never changes the database. It only leads to a suggestion or a notice.
     These cases must not be weakened."""
     MAIN = A + "/! Strategie.md"
-    TABLES = ("person", "organisation", "projekt", "termin", "aufgabe", "task_person", "zugehoerig", "team_member", "project_plan", "current_state")
+    TABLES = ("person", "organisation", "projekt", "termin", "aufgabe", "task_person", "zugehoerig", "team_member", "project_plan", "current_state", "topic", "source", "study", "finding", "topic_event")
 
     def setUp(self):
         super().setUp()
@@ -2372,6 +2374,131 @@ class NotesChangeNothing(ProjectPlan):
 
     def items(self, asks=()):
         return workplace.kern_read(self.v, lambda k: server.note_findings.open_items(self.v, k, asks))
+
+    def test_uebernehmen_schreibt_in_die_datenbank(self):
+        alt = (c.NEWS_FILE, c.EV_FILE)
+        c.NEWS_FILE, c.EV_FILE = "System/Quellen.md", "System/Veranstaltungen.md"
+        for n in (c.NEWS_FILE, c.EV_FILE):
+            self.notiz(n, (Path(c.__file__).resolve().parent / "vorlagen/Vault/00 Cockpit" / Path(n).name).read_text(encoding="utf-8"))
+        self.addCleanup(lambda: (setattr(c, "NEWS_FILE", alt[0]), setattr(c, "EV_FILE", alt[1])))
+        portal = {"typ": "news", "name": "Portal", "url": "https://p.example.org/f", "art": "rss", "bezug": "Datenkultur"}
+        with self.assertRaises(c.Conflict):         # vor dem Umzug stünde die Quelle sonst vor den alten
+            server.quelle_uebernehmen(self.v, CFG, portal)
+        server.sources_once(CFG, self.v)
+        for d in (portal, {"typ": "event", "name": "Verband (Beispiel)", "url": "https://v.example.org/k.ics"}, {"typ": "thema", "name": "Datenkultur", "begriffe": ["Daten", "Kultur"]},
+                  {"typ": "haus", "name": "Institut", "url": "https://i.example.org/", "herkunft": "statistik", "nutzen": ["foresight"], "sells": True, "uses": ["for_clients"]}):
+            server.quelle_uebernehmen(self.v, CFG, d)
+        L = {s["name"]: s for s in workplace.kern_read(self.v, server.source_list.listing)}
+        uses = lambda n: [u for u in server.foresight_data.USES if L[n][u]]
+        self.assertEqual((uses("Portal"), uses("Verband (Beispiel)"), uses("Institut")), (["for_news", "for_overview"], ["for_events"], ["for_clients"]), "Es gilt die Wahl des Nutzers")
+        self.assertEqual((L["Institut"]["origin"], L["Institut"]["sells"], L["Portal"]["relation"]), ("statistics", 1, "Datenkultur"))
+        self.assertEqual([t["name"] for t in quellen.terms(self.v)["themen"]], ["Datenkultur"])
+        with self.assertRaises(c.Conflict):
+            server.quelle_uebernehmen(self.v, CFG, portal)
+
+    def test_notes_and_folders_make_no_topic(self):
+        """Foresight counts in the notes. A heading, a folder or a file about a topic changes its number, never the topics, studies and findings."""
+        import foresight_data as D
+        self.do(lambda k: D.save(k, "topic", {"name": "Hafenlogistik"}))
+        old = self.facts()
+        p = self.v / "Projekte" / "Stadt Musterstadt" / "Kai" / "2026-05-01 Notiz.md"
+        p.parent.mkdir(parents=True)
+        p.write_text("---\nthema: Bienenzucht\n---\n# Thema: Kranführung\nStudie: 50 % " + "Hafenlogistik " * 4, encoding="utf-8")
+        r = workplace.kern_read(self.v, lambda k: D.view(k, self.v, {}, 2031))
+        self.assertEqual([(t["name"], t["counted"]["projects"][-1]) for t in r["topics"]], [("Hafenlogistik", 1)])
+        self.assertEqual(self.facts(), old)
+
+    def test_sources_come_out_of_the_notes_only_once(self):
+        """The move reads Quellen.md and Veranstaltungen.md one time. After that a row added, changed or removed there changes nothing."""
+        old = (c.NEWS_FILE, c.EV_FILE)
+        c.NEWS_FILE, c.EV_FILE = "System/Quellen.md", "System/Veranstaltungen.md"
+        self.addCleanup(lambda: (setattr(c, "NEWS_FILE", old[0]), setattr(c, "EV_FILE", old[1])))
+        (self.v / "System").mkdir(exist_ok=True)
+        news, ev = self.v / c.NEWS_FILE, self.v / c.EV_FILE
+        news.write_text("## Medien\n\n| Quelle | Art | Adresse | Bezug | Status |\n|---|---|---|---|---|\n| Blatt | rss | https://a.example.org/f |  | aus |\n| Portal | rss | https://b.example.org/f |  |  |\n", encoding="utf-8")
+        ev.write_text("## Feeds\n\n- Verband: https://c.example.org/k.ics\n", encoding="utf-8")
+        server.sources_once(CFG, self.v)
+        was = self.facts()
+        self.assertEqual([(s["name"], s["for_news"], s["for_events"]) for s in was["source"]], sorted([("Blatt", 0, 0), ("Portal", 1, 0), ("Verband", 0, 1)], key=lambda x: [s["name"] for s in was["source"]].index(x[0])))
+        self.assertTrue(list((self.v / "System").rglob("kern vor Umzug der Quellen*.db")), "Kopie der Datenbank fehlt")
+        self.assertEqual(len(list((self.v / "System").rglob("*Quellen.txt"))), 1, "Kopie der Notiz fehlt")
+        news.write_text(news.read_text(encoding="utf-8").replace("aus |", "geprüft |").replace("| Portal", "| Anders") + "| Neu | rss | https://d.example.org/f |  |  |\n", encoding="utf-8")
+        ev.write_text("## Feeds\n\n- https://e.example.org/k.ics\n", encoding="utf-8")
+        server.sources_once(CFG, self.v)
+        workplace.kern_read(self.v, lambda k: server.events_posts.publish(self.v, k, "System", "System/Beiträge.md"))
+        self.assertEqual(self.facts(), was)
+        self.assertEqual([x["url"] for x in c.load_news_sources(self.v)], ["https://b.example.org/f"])
+        self.assertNotIn("d.example.org", news.read_text(encoding="utf-8"))
+        self.assertIn("https://c.example.org/k.ics", ev.read_text(encoding="utf-8"))
+
+    def test_sources_wait_for_a_missing_note(self):
+        """News were read before and the note is missing: it is probably not synced yet. The move must not count as done."""
+        old = (c.NEWS_FILE, c.EV_FILE, c.NEWS_DB)
+        c.NEWS_FILE, c.EV_FILE, c.NEWS_DB = "System/Quellen.md", "System/Veranstaltungen.md", self.v / "news.json"
+        self.addCleanup(lambda: [setattr(c, n, x) for n, x in zip(("NEWS_FILE", "EV_FILE", "NEWS_DB"), old)])
+        done = lambda: workplace.kern_read(self.v, server.source_list.taken)
+        c.NEWS_DB.write_text("{}", encoding="utf-8")
+        self.notiz(c.EV_FILE, "## Feeds\n\n- Verband: https://c.example.org/k.ics\n")
+        server.sources_once(CFG, self.v)
+        self.assertFalse(done())
+        self.notiz(c.NEWS_FILE, "| Quelle | Art | Adresse |\n|---|---|---|\n| Portal | rss | https://b.example.org/f |\n")
+        server.sources_once(CFG, self.v)
+        self.assertTrue(done())
+        self.assertEqual(sorted(s["name"] for s in workplace.kern_read(self.v, server.source_list.listing)), ["Portal", "Verband"])
+
+    def test_sources_end_waiting(self):
+        old = (c.NEWS_DB, server.SOURCES_WAIT)
+        c.NEWS_DB, server.SOURCES_WAIT = self.v / "news.json", 0
+        self.addCleanup(lambda: (setattr(c, "NEWS_DB", old[0]), setattr(server, "SOURCES_WAIT", old[1])))
+        c.NEWS_DB.write_text("{}", encoding="utf-8")
+        server.sources_once(CFG, self.v)
+        self.assertTrue(workplace.kern_read(self.v, server.source_list.taken))
+
+    def test_sources_over_the_server(self):
+        cfg = dict(CFG, vault_path=str(self.v), app={})
+        server.sources_once(cfg, self.v)
+        act = lambda op, **q: server.source_act(cfg, self.v, op, q)
+        get = lambda rid: next((s for s in workplace.kern_read(self.v, server.source_list.listing) if s["id"] == rid), None)
+        rid = act("save", data={"name": "Institut Beispiel", "origin": "research", "website": "https://i.example.org/", "calendar_url": "webcal:" + "//i.example.org/k.ics"})["id"]
+        self.assertEqual(get(rid)["calendar_url"], "https://i.example.org/k.ics")
+        act("use", id=rid, use="for_clients", on=True)
+        self.assertEqual(get(rid)["for_clients"], 1)
+        for bad in (dict(id=rid, use="deleted", on=True), dict(id="src-fehlt", use="for_news", on=True)):
+            with self.assertRaises(c.Conflict):
+                act("use", **bad)
+        with self.assertRaises(c.Conflict):
+            act("save", data={"name": "institut beispiel"})
+        find, server.quellenvorschlag.find = server.quellenvorschlag.find, lambda s, use: None if use == "for_events" else {"news_url": "https://i.example.org/f", "news_kind": "rss"}
+        try:
+            self.assertEqual(server.source_find(self.v, rid, "for_events"), {"found": True})
+            self.assertTrue(server.source_find(self.v, rid, "for_news")["changed"])
+        finally:
+            server.quellenvorschlag.find = find
+        self.assertEqual(get(rid)["news_url"], "https://i.example.org/f")
+        L = [{"name": "Beispiel", "art": "rss", "url": "https://f.example.org/feed", "bezug": "Werkstatt"}] * 2
+        self.assertEqual((server.sources_add(self.v, L), server.sources_add(self.v, L)), (1, 0))
+        r = act("remove", id=rid)
+        self.assertIsNone(get(rid))
+        workplace.kern_read(self.v, lambda k: k.undo(r["undo"]))
+        self.assertEqual(get(rid)["name"], "Institut Beispiel")
+
+    def test_foresight_over_the_server(self):
+        act = lambda **q: server.foresight_act(dict(CFG, vault_path=str(self.v), app={}), q)
+        rid = act(op="save", table="topic", data={"name": "Hafenlogistik"})["id"]
+        stu = act(op="save", table="study", data={"title": "Hafenstudie", "source": "Institut Muster"})["id"]
+        with self.assertRaises(server.c.Conflict):
+            act(op="save", table="study", data={"title": "", "source": "Ohne Studie"})
+        self.assertEqual([(s["name"], s["for_foresight"], s["for_news"]) for s in act()["sources"]], [("Institut Muster", 1, 0)])
+        act(op="switch", topic=rid, study=stu, off=True)
+        r = act()
+        self.assertEqual(([t["name"] for t in r["topics"]], r["off"], act(op="record", id=rid)["count"]), (["Hafenlogistik"], [{"topic_id": rid, "study_id": stu}], 0))
+        nr = act(op="delete", table="topic", id=rid)["undo"]
+        self.assertEqual(act()["topics"], [])
+        workplace.kern_read(self.v, lambda k: k.undo(nr))
+        self.assertEqual(len(act()["topics"]), 1)
+        for bad in ({"op": "save", "table": "person", "data": {"name": "Kim Muster"}}, {"op": "delete", "table": "person", "id": "per-1"}, {"op": "weg"}):
+            with self.assertRaises((server.c.Conflict, server.K.KernFehler)):
+                act(**bad)
 
     def test_renamed_and_missing_project(self):
         old = self.facts()
@@ -2710,25 +2837,9 @@ class Quellenvorschlaege(Basis):
         tag = dt.date.today().isoformat()
         data = {"kunden": [{"name": "Stadt Musterstadt", "proj": [{"name": "Strategie", "group": "active"}, {"name": "Fertig", "group": "done"}]}, {"name": "Altkunde"}],
                 "dailyAll": [{"date": tag, "heads": ["Erika Musterfrau", "Datenkultur"], "tags": ["#foerderung"], "kontakte": ["Erika Musterfrau"]}] * 2}
-        p = qv.profil(data, [{"name": "Beispiel-Fachportal", "url": "https://www.example.org/feed/"}], {"themen": [{"name": "Dein erstes Thema", "terms": ["Begriff"]}], "region": []}, [], {}, ["Altkunde"])
+        p = qv.profil(data, [{"name": "Beispiel-Fachportal", "news_url": "https://www.example.org/feed/"}], {"themen": [{"name": "Dein erstes Thema", "terms": ["Begriff"]}], "region": []}, {}, ["Altkunde"])
         self.assertEqual((p["kunden"], p["projekte"], sorted(p["notizen"]), p["quellen"], p["themen"]), (["Stadt Musterstadt"], ["Strategie (Stadt Musterstadt)"], ["Datenkultur", "foerderung"], [], []))
         self.assertNotIn("Erika", qv.prompt(p))
-
-    def test_uebernehmen_schreibt_in_die_notizen(self):
-        einrichtung.apply_wp(str(self.v))
-        alt = (c.NEWS_FILE, c.EV_FILE)
-        c.NEWS_FILE, c.EV_FILE = "System/Quellen.md", "System/Veranstaltungen.md"
-        self.addCleanup(lambda: (setattr(c, "NEWS_FILE", alt[0]), setattr(c, "EV_FILE", alt[1])))
-        for d in ({"typ": "news", "name": "Portal", "url": "https://p.example.org/f", "art": "rss", "bezug": "Datenkultur"},
-                  {"typ": "news", "name": "Google News: X", "url": qv.suche_url("X"), "art": "rss", "suche": True},
-                  {"typ": "event", "name": "Verband (Beispiel)", "url": "https://p.example.org/k.ics"}, {"typ": "thema", "name": "Datenkultur", "begriffe": ["Daten", "Kultur"]}):
-            server.quelle_uebernehmen(self.v, CFG, d)
-        q = {x["name"]: x["section"] for x in quellen.sources(self.v)["items"]}
-        self.assertEqual((q["Portal"], q["Google News: X"]), ("Deine Medien", "Kunden"))
-        self.assertEqual([(f["label"], f["url"]) for f in quellen.ev_feeds(self.v)["items"]], [("Verband Beispiel", "https://p.example.org/k.ics")])
-        self.assertEqual([t["name"] for t in quellen.terms(self.v)["themen"]], ["Datenkultur"])
-        with self.assertRaises(c.Conflict):
-            server.quelle_uebernehmen(self.v, CFG, {"typ": "news", "name": "Portal", "url": "https://p.example.org/f", "art": "rss"})
 
 
 class Arbeitsbilanz(unittest.TestCase):
@@ -3305,10 +3416,8 @@ class TopicsAndRegions(unittest.TestCase):
             text = (root / "vorlagen" / "Vault" / "00 Cockpit" / "Quellen.md").read_text(encoding="utf-8")
             text = text.replace("### Region\n", "### Region\n- **Bergland:** Bergland, Obertal\n", 1).rstrip() + "\n\n## Eigene Notizen\n\nBleibt stehen.\n"
             f.write_text(text, encoding="utf-8")
-            r = quellen.selection_save(v, {}, {"themen": [{"name": "Werkstatt", "terms": ["Rückruf"]}]}, [{"name": "Beispiel", "art": "rss", "url": "https://example.org/feed", "bezug": "Werkstatt"}] * 2)
+            quellen.terms_save(v, {}, {"themen": [{"name": "Werkstatt", "terms": ["Rückruf"]}]})
             new = f.read_text(encoding="utf-8")
-            self.assertEqual(r["added"], 1)
-            self.assertEqual(new.count("https://example.org/feed"), 1)
             for x in ("- **Bergland:** Bergland, Obertal", "- **Werkstatt:** Rückruf", "Bleibt stehen."):
                 self.assertIn(x, new)
 
@@ -4286,6 +4395,90 @@ class ProtectedAndPhone(ProjectPlan):
             self.assertEqual(server.uw_spoken(bad), "")
         self.assertIn("Gesprochen wurde das Diktat am 29.12.2026", mobil.handy_prompt("", [], "29.12.2026", True))
         self.assertNotIn("TERMIN:", mobil.handy_prompt("", []))
+
+
+class ServerQueue(unittest.TestCase):
+    def test_room_for_all_files_of_the_page(self):
+        """With the default of 5, Windows refused single files at the start and the window stayed at „Lese den Vault …“."""
+        self.assertGreaterEqual(server.Server.request_queue_size, 128)
+        self.assertIn("srv = Server((", inspect.getsource(server.start_server))
+
+
+class NewsSummary(unittest.TestCase):
+    """Zusammenfassung der News auf „Heute“: nur belegte Themen, kein Lauf ohne neue Meldungen, nichts aus dem Vault an die KI."""
+    DAY = dt.date(2026, 12, 28)
+
+    def reports(self, n=3):
+        return [{"id": "r%d" % i, "title": "Meldung %d" % i, "date": "2026-12-28T05:0%d" % i, "via": "Beispielblatt", "summary": "Anreißer %d" % i} for i in range(1, n + 1)]
+
+    def test_only_topics_with_known_reports(self):
+        L = self.reports()
+        out = 'Gern.\nNEWS-THEMEN: [{"thema": "Wärme", "text": "Frist verschoben.", "meldungen": [1, 3, 3]}, {"thema": "Erfunden", "text": "Ohne Beleg.", "meldungen": []}, {"thema": "Fremd", "text": "x", "meldungen": [9, 0, -1, true, "2"]}, 7]'
+        self.assertEqual(news_summary.parse(out, L), [{"name": "Wärme", "text": "Frist verschoben.", "reports": ["r1", "r3"]}])
+        self.assertEqual(news_summary.parse("NEWS-THEMEN: []", L), [])
+        for bad in ("", "Dazu kann ich nichts sagen.", "NEWS-THEMEN: [kaputt]", None):
+            self.assertIsNone(news_summary.parse(bad, L))
+
+    def test_days_and_new_reports(self):
+        old = dict(self.reports(1)[0], id="alt", date="2026-12-23")
+        edge = dict(old, id="rand", date="2026-12-24")
+        future = dict(old, id="morgen", date="2026-12-29")
+        self.assertEqual([n["id"] for n in news_summary.select([old, edge, future] + self.reports(2), self.DAY)], ["r2", "r1", "rand"])
+        self.assertTrue(news_summary.nothing_new([old], self.DAY, None))
+        self.assertFalse(news_summary.nothing_new([edge], self.DAY, None))
+        self.assertTrue(news_summary.nothing_new(self.reports(), self.DAY, {"at": "2026-12-28T06:30"}))
+        # eine ältere Meldung, die erst jetzt gelesen wurde, zählt als neu
+        self.assertFalse(news_summary.nothing_new([dict(edge, first_seen="2026-12-28T07:00")], self.DAY, {"at": "2026-12-28T06:30"}))
+
+    def test_view_points_to_reports(self):
+        d = {"at": "2026-12-28T06:30", "from": "2026-12-24", "to": "2026-12-28", "topics": [{"name": "A", "text": "a", "reports": ["r2", "weg"]}, {"name": "B", "text": "b", "reports": ["weg"]}]}
+        self.assertEqual(news_summary.view(d, self.reports(), self.DAY)["topics"], [{"name": "A", "text": "a", "src": [1]}])
+        self.assertIsNone(news_summary.view(d, self.reports(), self.DAY + dt.timedelta(days=8)))
+        self.assertIsNone(news_summary.view(d, [], self.DAY))
+        self.assertIsNone(news_summary.view(None, self.reports(), self.DAY))
+
+    def run_job(self, answer, status="done"):
+        """Ein Lauf wie am Morgen, die KI antwortet mit answer. Liefert den Auftrag und die Datei."""
+        sent = {}
+        with tempfile.TemporaryDirectory() as tmp:
+            f, log = Path(tmp) / "data" / "news-summary.json", Path(tmp) / "x.log"
+            log.write_text(answer, encoding="utf-8")
+            today = dt.date.today().isoformat()
+            news = [dict(n, date=today) for n in self.reports()]
+
+            def start(vault, key, label, prompt, extra=(), alone=False):
+                sent.update(key=key, prompt=prompt, extra=extra, alone=alone)
+                return {"status": status, "log": str(log), "label": label, "message": "", "key": key}
+            q = {"kind": "routine", "payload": news_summary.NAME}
+            with mock.patch.object(news_summary, "FILE", f), mock.patch.object(c, "start_claude_job", start), mock.patch.object(c, "find_claude", lambda: "claude"), \
+                    mock.patch.dict(server._ui, {"data": {"newsAll": news}}), mock.patch.multiple(server, _queue=[q], _active=[], job_running=lambda: False, akt_log=lambda *a: sent.__setitem__("note", a[0]),
+                    state_update=lambda fn: None, log_protocol=lambda t: None, load_cfg=lambda: {"vault_path": tmp, "app": {"user_name": "Alex Beispiel"}}, _watch=lambda *a: None, ui_refresh_soon=lambda: None):
+                server._pump()
+                if status == "done" and q.get("job"):
+                    server.news_summary_done(q["job"], q)
+                sent["file"] = json.loads(f.read_text(encoding="utf-8")) if f.exists() else None
+                sent["again"] = server.routine_leer(Path(tmp), news_summary.NAME)
+        return sent
+
+    def test_run_stores_topics_and_sends_only_reports(self):
+        r = self.run_job('NEWS-THEMEN: [{"thema": "Wärme", "text": "Frist verschoben.", "meldungen": [2]}]')
+        self.assertEqual(r["file"]["topics"], [{"name": "Wärme", "text": "Frist verschoben.", "reports": ["r2"]}])
+        self.assertEqual(set(r["file"]), {"at", "from", "to", "topics"})
+        self.assertTrue(r["alone"] and "WebSearch" in r["extra"][-1] and "Read" in r["extra"][-1])
+        self.assertIn("Meldung 2 | Anreißer 2", r["prompt"])
+        self.assertNotIn("{{", r["prompt"])
+        self.assertNotIn("Alex Beispiel", r["prompt"])
+        self.assertTrue(r["again"], "Ohne neue Meldung läuft die KI nicht noch einmal")
+
+    def test_unreadable_answer_keeps_file(self):
+        r = self.run_job("Das geht leider nicht.")
+        self.assertIsNone(r["file"])
+        self.assertIn("keine lesbare Antwort", r["note"])
+
+    def test_waits_for_todays_reports(self):
+        for busy, built, want in ((True, 200, False), (False, 50, False), (False, 200, True)):
+            with mock.patch.dict(c._news, {"busy": busy, "src": {"a": {"t": 100}}}), mock.patch.dict(server._ui, {"data": {"newsAll": []}, "built": built}):
+                self.assertEqual(server.news_ready(), want)
 
 
 if __name__ == "__main__":

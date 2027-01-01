@@ -191,6 +191,16 @@ def template(names, entries, met, today, busy=8, quiet=2):
                                     "projects": sorted(p["name"] for p in names.projects.values() if p["kunde_id"] == o), "entries": n[o], "confirmed": False} for o in L[:busy] + L[busy:][-quiet:]}
 
 
+def material(names, lost, doubts_):
+    """What the data checker of night.py reads: the records in short, the doubts of the fixed rules and the entries without a place."""
+    N = lambda table, ids: sorted(table[i]["name"] for i in ids if i in table)
+    return {"organisations": [{"name": o["name"], "short": o.get("kurz") or "", "kind": o["art"], "also": o["also"], "people": N(names.people, names.staff[i])} for i, o in names.orgs.items()],
+            "people": [{"name": p["name"], "also": p["also"], "organisations": sorted(o["name"] for i, o in names.orgs.items() if k in names.staff[i])} for k, p in names.people.items()],
+            "projects": [{"name": p["name"], "client": (names.orgs.get(p["kunde_id"]) or {}).get("name", ""), "people": N(names.people, names.team[i])} for i, p in names.projects.items()],
+            "doubts": [{k: d[k] for k in ("text", "suggestion", "evidence")} for d in doubts_],
+            "entries without a place": [{"note": e.path, "head": e.head, "text": e.text[:500]} for e in lost]}
+
+
 def differences(old, new):
     """What an update changes on the pages for the same vault."""
     out = []
@@ -218,8 +228,24 @@ def differences(old, new):
 def quiet_config(cfg, vault):
     """Settings without anything that reaches beyond the copy."""
     cfg.update(vault_path=str(vault), calendar_html_url="", calendar_folder_id="", calendar_url="", calendar_file="")
-    cfg.setdefault("app", {}).update(mobil_on=False, mobil_dir="", unterwegs_on=False, unterwegs_url="", backup_on=False, backup_dir="", update_source="", update_every="off", prep_auto=False, stamm_web=False, workspaces=[])
+    cfg.setdefault("app", {}).update(mobil_on=False, mobil_dir="", unterwegs_on=False, unterwegs_url="", backup_on=False, backup_dir="", update_source="", update_every="off", prep_auto=False, stamm_web=False, workspaces=[], contacts_sync={})
     return cfg
+
+
+ABSOLUTE = re.compile(r"(?:[A-Za-z]:[\\/]|\\\\|/(?:home|Users|mnt|Volumes|tmp)/|file:)")
+
+
+def only_inside(x, vault, copy_):
+    """Settings and states with every path into the copy. Paths to other places are emptied."""
+    if isinstance(x, dict):
+        return {only_inside(k, vault, copy_) if ABSOLUTE.match(k) else k: only_inside(v, vault, copy_) for k, v in x.items()}
+    if isinstance(x, list):
+        return [y for y in (only_inside(v, vault, copy_) for v in x) if y != ""] if any(isinstance(v, str) and ABSOLUTE.match(v) for v in x) else [only_inside(v, vault, copy_) for v in x]
+    if isinstance(x, str) and ABSOLUTE.match(x):
+        same = x.replace("\\", "/").casefold()
+        root = str(vault).replace("\\", "/").casefold()
+        return str(copy_) + x[len(root):] if same == root or same.startswith(root + "/") else ""
+    return x
 
 
 def show(program, vault, data, out):
@@ -418,7 +444,8 @@ def take_copy(vault, data, out):
     (out / "data").mkdir()
     for f in ("config.json", "state.json", "aliases.json"):
         if (data / f).is_file():
-            shutil.copy2(data / f, out / "data" / f)
+            x = json.loads((data / f).read_text(encoding="utf-8-sig"))
+            (out / "data" / f).write_text(json.dumps(only_inside(x, vault, out / "vault"), ensure_ascii=False), encoding="utf-8")
     f = out / "data" / "config.json"
     f.write_text(json.dumps(quiet_config(json.loads(f.read_text(encoding="utf-8-sig")), out / "vault"), ensure_ascii=False), encoding="utf-8")
     return daily, n
@@ -468,6 +495,8 @@ def real(o):
     (out / "report.md").write_text("\n".join(L) + "\n", encoding="utf-8")
     lost = [e for e in entries if not (e.projects or e.orgs or e.people)]
     (out / "without.json").write_text(json.dumps([{"path": e.path, "head": e.head} for e in lost], ensure_ascii=False, indent=1), encoding="utf-8")
+    (out / "found.json").write_text(json.dumps([{"page": f.page, "name": f.name, "text": f.text} for f in found], ensure_ascii=False), encoding="utf-8")
+    (out / "data.json").write_text(json.dumps(material(names, lost, data_), ensure_ascii=False, indent=0), encoding="utf-8")
     print("Ohne Zuordnung, von App und Zweitzählung gleich gesehen: %d" % len(lost))
     print("\nFehler der App: %d, davon neu %d\n%s" % (len(found), len(fresh), numbers(found)))
     print("\nAuffälligkeiten in den Daten: %d, davon neu %d" % (len(data_), len(fresh_data)))

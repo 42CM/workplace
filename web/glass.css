@@ -17,7 +17,7 @@ html.dark{--tint:214,234,255;--edge:rgba(214,226,255,.4);--ring:rgba(120,140,190
 html.dark.dim body::before{filter:brightness(.3) saturate(1.2) invert(1) hue-rotate(180deg)}
 html.dark:not(.dim) body::before{filter:brightness(.8) contrast(1.15) invert(1) hue-rotate(180deg)}
 /* Glasfelder: heller Rand, darunter weich gezeichnetes Bild */
-:is(.pnl,.card,.wpc,.wph2,.wprb,.wptl,.aufl,.kll,.kuhero,.kub,.kact,.smc,.btc,.tgrid,.cmd,.bcol,.kbc,.hero,.bilc,.ktc,.dwli,.dwki,.dwlo,.wpsb,.q2,.mrg){border:1px solid var(--edge)!important;border-radius:20px;background:var(--pane);box-shadow:var(--lift);backdrop-filter:blur(var(--blur)) saturate(1.35)}
+:is(.pnl,.card,.wpc,.wph2,.wprb,.wptl,.aufl,.kll,.kuhero,.kub,.kact,.smc,.btc,.tgrid,.cmd,.bcol,.kbc,.hero,.bilc,.fsx,.ktc,.dwli,.dwki,.dwlo,.wpsb,.q2,.mrg){border:1px solid var(--edge)!important;border-radius:20px;background:var(--pane);box-shadow:var(--lift);backdrop-filter:blur(var(--blur)) saturate(1.35)}
 :is(.pnl,.card,.wpc,.hero,.kub,.bilc) :is(.pnl,.card,.wpc,.hero,.kub,.q2){backdrop-filter:none;box-shadow:none;background:var(--soft)}
 :is(.smc,.cmd,.bcol,.kbc,.q2){border-radius:16px;box-shadow:none}
 .pnl .ph{border-bottom:0;font-size:16px;font-weight:500;color:var(--ink);margin-bottom:2px}.pnl .ph>svg.ic{color:var(--mut);width:17px;height:17px}.cnt{background:var(--soft);color:var(--mut);font-weight:500}
@@ -57,6 +57,7 @@ select,.qform :is(input,select),.dlg :is(input:not([type=checkbox]):not([type=ra
 input[type=range],input[type=checkbox],input[type=radio]{accent-color:var(--blue)}
 /* Fenster, Menüs, Meldungen */
 .ovl{background:rgba(190,205,228,.42);backdrop-filter:blur(7px)}.dlg{border-radius:26px;border:1px solid #fff;background:rgba(var(--tint),.9);box-shadow:0 40px 80px -34px rgba(20,36,74,.75);backdrop-filter:blur(30px) saturate(1.4);padding:24px 26px}.dlg h3{font-size:23px;font-weight:400;letter-spacing:-.025em}.dlg .bb{background:none;position:static}
+.hdr .srch{z-index:40}.hdr #sres{background:rgb(var(--tint))}        /* glass makes a layer of its own, without this the page covers the list of results */
 :is(.wppm,.wpmenu,#sres,#sug,.aktp,.wphin,.dwpop){border:1px solid #fff;border-radius:18px;box-shadow:0 26px 54px -26px rgba(20,36,74,.75);backdrop-filter:blur(26px)}
 #toast div{background:#26324d;border-radius:18px;font-weight:500}#toast div.err{background:#9f1d1d}
 /* Projekte und Projektseite: gleiche Felder ohne eigene Flächenfarbe */
@@ -71,8 +72,8 @@ input[type=range],input[type=checkbox],input[type=radio]{accent-color:var(--blue
 .hvl{border-radius:20px;border:1px solid var(--edge);background:var(--pane);box-shadow:var(--lift);backdrop-filter:blur(var(--blur)) saturate(1.35);padding:10px 16px 8px}.hvh h2{font-size:16px;font-weight:500}.hvw button{box-shadow:none;background:rgba(var(--tint),.5)}
 #v-heute{padding-bottom:16px!important}#v-heute>.hvl{position:relative}
 .pnl.loud .ph{color:var(--ink)}.pnl.loud{padding:0 18px 14px}.pnl.loud .ph{margin:0 -18px 8px;padding:0 18px}
-@media(min-height:760px) and (min-width:1181px){#v-heute.on{overflow:hidden}#v-heute>.hg{flex:1 1 0!important;min-height:0}#v-heute :is(.hgl,.hgr,.hgm){height:100%;min-height:0}#v-heute .hgm{grid-template-rows:minmax(0,1fr) minmax(0,206px)}#v-heute .hgm>.pnl{min-height:0;overflow:auto;scrollbar-width:thin}}
-.wptl{border-radius:20px}.kbdone,.kuabs{background:color-mix(in srgb,#d8f3e5 55%,transparent)}.kuabs{border-radius:20px}.ktfad{border-radius:16px}
+@media(min-height:760px) and (min-width:1181px){#v-heute.on{overflow:hidden}#v-heute>.hg{flex:1 1 0!important;min-height:0}#v-heute :is(.hgl,.hgr,.hgm){height:100%;min-height:0}#v-heute .hgm{grid-template-rows:minmax(0,1fr) minmax(0,206px)}#v-heute .hgm>.pnl{min-height:0;overflow:auto;scrollbar-width:thin}#v-heute .hgm>.nws{min-height:0;overflow:hidden}}
+.wptl{border-radius:20px}.kbdone{background:color-mix(in srgb,#d8f3e5 55%,transparent)}.ktfad{border-radius:16px}
 /* Text direkt auf dem Bild: ein weicher Schein hält ihn lesbar, leere Seiten bekommen ein Feld */
 .focus .pl2,.focus .hst,.view>:is(.mute,.small),.secinfo,.view .subl{text-shadow:0 0 10px rgba(var(--tint),.95),0 0 3px rgba(var(--tint),.7)}
 .view>:is(.empty,.leer),.btl>.empty{border:1px solid var(--edge);border-radius:20px;background:var(--pane);box-shadow:var(--lift);padding:18px 20px;backdrop-filter:blur(var(--blur)) saturate(1.35)}

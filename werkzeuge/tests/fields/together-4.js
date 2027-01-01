@@ -19,7 +19,7 @@ await part("Fehlende Angaben einer Organisation: Art, Kürzel, Ort", async () =>
  ok("Alle drei stehen in der Datenbank", await until(async () => { const o = (await T.rows("organisation")).find(o => o.id === id); return o && o.kurz === "ZZT" && o.ort === "Musterstadt" && o.art === art[1] }), (await T.rows("organisation")).find(o => o.id === id)) });
 
 await part("Zeitblock aus einer Aufgabe im Projekt", async () => {
- await T.project("Datenplattform"); await page.evaluate(() => { WP.nxAll = 1; R.wp() }); await click(A("wpNxM")); await click(".wppm " + A("pslot")); ok("Fenster nennt das Projekt", /Zeit einplanen für Datenplattform/.test(await page.innerText("#dlg h3"))); await T.fill("#zbt", "Blockprobe"); await click("#dlg " + A("pslotGo"));
+ await T.project("Datenplattform"); await page.evaluate(() => { FOLD.add("p|" + WP.name + "|points"); R.wp() }); await click(A("wpNxM")); await click(".wppm " + A("pslot")); ok("Fenster nennt das Projekt", /Zeit einplanen für Datenplattform/.test(await page.innerText("#dlg h3"))); await T.fill("#zbt", "Blockprobe"); await click("#dlg " + A("pslotGo"));
  ok("Der Block steht im Kalender", await until(async () => JSON.stringify(await (await fetch(T.URL + "/api/ui")).json()).includes("Blockprobe"), 15000)) });
 
 await part("Schalter: Start mit Windows, Daily Notes in Ordnern", async () => {

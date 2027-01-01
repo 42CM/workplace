@@ -31,6 +31,33 @@ Eng begrenzt und mit Sicherungskopie: Aufgaben abhaken, verschieben oder ins Arc
 
 work/place ist kostenlos und wird ohne Gewähr bereitgestellt. Es gibt keinen Support. Die Nutzung geschieht auf eigene Verantwortung. Soweit gesetzlich zulässig, haftet der Herausgeber nicht für Schäden oder Datenverluste. Bitte sichere deine Daten selbst. Mehr unter „Rechtliche Hinweise“. Lizenz: EUPL-1.2 (Datei LICENSE). Die ausführliche Version steht in der README und im Handbuch.
 
+## Neu in 2.39.0
+
+work/place hat ein neues Aussehen, fasst dir die News zusammen und zeigt mit Foresight, wo du, deine Kunden und die Forschung bei einem Thema stehen.
+
+- **Hintergrund und Glas:** Unter Einstellungen › Darstellung wählst du ein Bild oder lädst ein eigenes hoch. Ein Regler stellt das Glas von klar bis milchig, dazu hell, dunkel oder automatisch.
+- **Symbole:** Die acht Design-Sets entfallen. Ihre Symbole kannst du weiter wählen, neu ist „Fein“.
+- **Radar:** Beziehungen stehen in einem Kreis mit vier Ringen, je nachdem, wie lange der letzte Kontakt her ist. Kunden stehen in vier Feldern, daneben die Kunden-Wärme.
+- **Avatare:** Menschen, Roboter, Fuchs und Eule sind neu gezeichnet, wahlweise als Porzellan oder Aquarell. Den Stil wählst du unter „Profilbild und Name“.
+- **Foresight:** Die neue Seite unter „Analyse“ vergleicht deinen Stand zu einem Thema mit Studien über deine Kunden, den Markt und die Forschung. Du legst Themen aus Vorschlägen an, und jede Aussage zählt erst, wenn du sie übernimmst.
+- **Quellen und KI:** Alle Quellen stehen jetzt in einer Liste. Fünf Symbole zeigen, wofür du jede nutzt: News, Events, Foresight, Kunden und Überblick. Deine bisherigen Quellen ziehen beim ersten Start einmal um, vorher entstehen Sicherungskopien. Danach änderst du sie nur noch hier und nicht mehr in der Notiz „Quellen“.
+- **News zusammengefasst:** Auf „Heute“ fasst die KI einmal am Morgen die wichtigsten Themen der letzten fünf Tage zusammen, jedes mit seinen Quellen. Den Auftrag „News zusammenfassen“ schaltest du unter Einstellungen › Vorbereitung & Routinen ein und aus.
+- **Kundennews:** Der neue Reiter auf „Heute“ zeigt die Meldungen der letzten 14 Tage über deine Kunden. Die Daily Notes stehen jetzt rechts unter den Aufgaben.
+- **Kundenseite und Projektüberblick aufgeräumt:** Zwei gleich breite Spalten mit festen Plätzen. Lange Listen zeigen zuerst zwei Einträge, „5 mehr“ klappt sie auf. Was leer ist, steht gesammelt in einer Zeile.
+- **News zum Projekt:** Der Überblick zeigt passende Meldungen, jede mit dem Grund, warum sie dort steht.
+- **Behoben:** Meldungen erschienen teils beim falschen Kunden, wenn dessen Kürzel in einem anderen Wort steckte.
+- **Aus den letzten Notizen:** Der Projekt-Überblick zeigt, was in deinen letzten Notizen zum Projekt steht. Termine, die nicht dazugehören, blendest du mit „Ignorieren“ aus und holst sie bei Bedarf zurück.
+- **Letzter Kontakt stimmt:** Kundenkarte, Tageshinweis und Handy-App zeigen denselben Wert. Abgesagte Termine und Personen anderer Organisationen zählen nicht mehr.
+- **Nur eigene Schlagwörter:** Bei einem Kunden stehen nur noch seine eigenen Schlagwörter.
+- **Tippen in der Handy-App:** Neben jedem Mikrofon steht ein Stift. Angefangenes bleibt beim Projekt oder Kunden stehen, bis du die App schließt. Erstelle dafür unter Einstellungen › Handy das Webspace-Paket neu und lade es hoch.
+
+## Neu in 2.38.0
+
+Website und Handbuch zeigen jetzt, wie aus deinen Notizen ein Second Brain wird, das mitdenkt.
+
+- **Neue Seite „Second Brain“:** Die Website erklärt in drei Ebenen, was work/place, die KI und deine Notizen jeweils für dich tun und wo deine Daten liegen.
+- **Im Handbuch:** Unter „So arbeitet work/place“ steht an erster Stelle, was dir ein Second Brain abnimmt.
+
 ## Neu in 2.37.0
 
 In der Zeitreise verstehst du jetzt jedes Schild, und bei den Meilensteinen kannst du jeden Titel in Ruhe lesen.

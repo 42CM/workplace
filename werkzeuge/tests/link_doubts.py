@@ -88,7 +88,7 @@ def look(names, entries, met, today):
             add("Projekt abgeschlossen, aber noch in Arbeit", i, "%s ist abgeschlossen, hat aber %d neue Einträge und %d kommende Termine." % (project(i), len(L), len(later)), "Status des Projekts prüfen.",
                 ", ".join(sorted({e.path for e in L})[-2:]) or "Termin am " + later[0]["beginn"][:10])
     for t in names.meetings:
-        if t["beginn"][:10] < _before(today, 60) or re.match(r"\W*(abgesagt|cancel)", t["titel"], re.I):
+        if t["beginn"][:10] < _before(today, 60) or re.match(r".*\b(abgesagt|entfällt|cancell?ed)\b", t["titel"], re.I):
             continue
         hits = {i for k, i in names.of_text(t["titel"])[0] if k == "project"}
         if len(hits) == 1 and t["projekt_id"] not in hits:

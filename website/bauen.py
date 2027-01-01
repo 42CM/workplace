@@ -18,6 +18,7 @@ import json
 import re
 import recht
 import installation
+import second_brain
 import seiten
 import start
 import shutil
@@ -145,6 +146,7 @@ def mark(cls="mk"):
 PAGES = {  # Schlüssel: (Pfad de, Pfad en)
     "home": ("index.html", "en/index.html"),
     "features": ("funktionen.html", "en/features.html"),
+    "brain": ("second-brain.html", "en/second-brain.html"),
     "download": ("download.html", "en/download.html"),
     "manual": ("handbuch/index.html", "en/manual/index.html"),
     "imprint": ("impressum.html", "en/imprint.html"),
@@ -199,7 +201,7 @@ HB_IMG = {"unterwegs": "handy", "dokfenster": "dokfenster", "praesentation": "pr
 # Ausnahme zur Neutral-Regel (Entscheidung des Inhabers 20.12.2026): work/place läuft nur mit Claude.
 # Bei Voraussetzung und Einrichtung wird das klar gesagt. KEEP schützt diese Stellen vor neutral().
 KEEP = "§CLAUDE§"
-KEEP_OBS = "§OBSIDIAN§"   # nur auf der Seite Daten und Sicherheit (seiten.py)
+KEEP_OBS = "§OBSIDIAN§"   # nur auf den Seiten „Daten und Sicherheit“ (seiten.py) und „Second Brain“ (second_brain.py)
 KEEP_CHAPTERS = {"ki", "st-claude"}
 
 
@@ -258,13 +260,13 @@ def hb_path(lang, cid):
 # ---------------------------------------------------------------- Texte
 TXT = {
  "de": {
-  "nav": [("features", "Funktionen"), ("manual", "Handbuch"), ("install", "Installation")],
+  "nav": [("features", "Funktionen"), ("brain", "Second Brain"), ("manual", "Handbuch"), ("install", "Installation")],
   "nav_proj": "Projekt", "nav_proj_items": [("contribute", "Mitmachen"), (REPO_URL + "/issues", "Fehler melden"), (REPO_URL, "Quellcode")],
   "nav_sub": "Untermenü %s", "nav_all": "Alle Kapitel im Überblick", "nav_film": "Film ansehen", "new_win": "öffnet in neuem Fenster", "m_all": "Alle Kapitel",
   "dl_btn": "Download", "lang_sel": "Sprache", "menu": "Menü", "skip": "Zum Inhalt springen",
   "draft": "Entwurf, noch nicht veröffentlicht",
   "foot_tag": "Die Desktop-App, die deinen Arbeitstag managt. Open Source.",
-  "foot_cols": [("Produkt", [("features", "Funktionen"), ("download", "Download"), ("changes", "Neuigkeiten"), ("home#filme", "Filme")]),
+  "foot_cols": [("Produkt", [("features", "Funktionen"), ("brain", "Second Brain"), ("download", "Download"), ("changes", "Neuigkeiten"), ("home#filme", "Filme")]),
                 ("Hilfe", [("manual", "Handbuch"), ("install", "Installation"), ("download#voraussetzungen", "Voraussetzungen"), ("data", "Daten und Sicherheit"), ("home#fragen", "Häufige Fragen")]),
                 ("Projekt", [("contribute", "Mitmachen"), (REPO_URL, "Quellcode auf GitHub"), (REPO_URL + "/issues", "Fehler melden"), ("imprint", "Impressum"), ("privacy", "Datenschutz")])],
   "foot_note": "Alle Bildschirmfotos zeigen work/place mit erfundenen Beispieldaten.",
@@ -359,7 +361,7 @@ TXT = {
   "sign_p2": "Der Kopf zeigt, was work/place gerade tut. Seine Farbe wechselt mit dem Zustand der App, in der Taskleiste genauso wie im Fenster. So siehst du auf einen Blick, ob die App zuhört, arbeitet oder etwas für dich hat.",
   "sign_states": ["Bereit", "Hört zu", "KI arbeitet", "Bereitet vor", "Gespeichert", "Neuer Hinweis", "Aha-Moment", "Diktat vom Handy", "Pause", "Ohne Verbindung"],
   "fx_other_h": "Außerdem", "fx_other": [("Zweisprachig", "Deutsch und Englisch, wählbar im Assistenten oder in den Einstellungen. Claude antwortet in der gewählten Sprache."),
-                                           ("Acht Design-Sets", "Vom klaren Standard bis Comic, mit Hell und Dunkel und eigener Bildsprache je Darstellung. Hintergrund und Hauptfarbe wählst du für jedes Set selbst."),
+                                           ("Dein Hintergrund", "Neun Bilder oder ein eigenes Foto, darüber Flächen wie aus Glas. Wie klar das Glas ist, hell oder dunkel und welche Symbole du siehst, wählst du selbst."),
                                            ("Größe nach Wunsch", "Schrift, Knöpfe und Bilder zusammen größer oder kleiner stellen, von 80 bis 150 %: mit Strg und + oder −, mit dem Mausrad oder per Regler. Die Größe bleibt gespeichert."),
                                            ("Handy-App", "Einsprechen, dein Tag, Termine, Projekte, Kunden, News und Events auf dem Handy, Ende-zu-Ende verschlüsselt über deine eigene Webadresse. Einmal koppeln, danach entsperrst du mit Gesichtserkennung oder Fingerabdruck."),
                                            ("Schnell gefunden", "Eine Nummer wie A-12 oder P-3 im Suchfeld öffnet die Aufgabe oder das Projekt. Das Handbuch hat ein eigenes Suchfeld."),
@@ -406,13 +408,13 @@ TXT = {
                    "<h2>Links zu GitHub</h2><p>Download und Quellcode liegen bei GitHub. Beim Aufruf gelten die Datenschutzbestimmungen von GitHub.</p>"),
  },
  "en": {
-  "nav": [("features", "Features"), ("manual", "Manual"), ("install", "Installation")],
+  "nav": [("features", "Features"), ("brain", "Second brain"), ("manual", "Manual"), ("install", "Installation")],
   "nav_proj": "Project", "nav_proj_items": [("contribute", "Contribute"), (REPO_URL + "/issues", "Report a bug"), (REPO_URL, "Source code")],
   "nav_sub": "%s submenu", "nav_all": "All chapters at a glance", "nav_film": "Watch the film", "new_win": "opens in a new window", "m_all": "All chapters",
   "dl_btn": "Download", "lang_sel": "Language", "menu": "Menu", "skip": "Skip to content",
   "draft": "Draft, not yet published",
   "foot_tag": "The desktop app that manages your working day. Open source.",
-  "foot_cols": [("Product", [("features", "Features"), ("download", "Download"), ("changes", "What's new"), ("home#filme", "Films")]),
+  "foot_cols": [("Product", [("features", "Features"), ("brain", "Second brain"), ("download", "Download"), ("changes", "What's new"), ("home#filme", "Films")]),
                 ("Help", [("manual", "Manual"), ("install", "Installation"), ("download#voraussetzungen", "Requirements"), ("data", "Data and security"), ("home#fragen", "FAQ")]),
                 ("Project", [("contribute", "Contribute"), (REPO_URL, "Source code on GitHub"), (REPO_URL + "/issues", "Report a bug"), ("imprint", "Imprint"), ("privacy", "Privacy")])],
   "foot_note": "All screenshots show a work/place with made-up sample data.",
@@ -506,7 +508,7 @@ TXT = {
   "sign_p2": "The head shows what work/place is doing. Its colour changes with the state of the app, in the taskbar as well as in the window. So you can see at a glance whether the app is listening, working or has something for you.",
   "sign_states": ["Ready", "Listening", "AI at work", "Preparing", "Saved", "New hint", "Aha moment", "Dictation from phone", "Paused", "Offline"],
   "fx_other_h": "Also", "fx_other": [("Bilingual", "English and German, chosen in the assistant or in the settings. Claude answers in the chosen language."),
-                                       ("Eight design sets", "From the clear standard to comic, with light and dark and its own pictograms per look. You choose background and main colour for each set."),
+                                       ("Your background", "Nine pictures or a photo of your own, with surfaces like glass on top. You choose how clear the glass is, light or dark, and which symbols you see."),
                                        ("The size you need", "Make text, buttons and pictures larger or smaller together, from 80 to 150 %: with Ctrl and + or −, with the mouse wheel or with a slider. The size stays saved."),
                                        ("Phone app", "Dictate, see your day, meetings, projects, clients, news and events on your phone, end-to-end encrypted via your own web address. Pair once, then unlock with face recognition or fingerprint."),
                                        ("Found quickly", "A number such as A-12 or P-3 in the search field opens the task or project. The manual has its own search field."),
@@ -714,10 +716,8 @@ def img(lang, path, name, alt, cls="shot", zoom=True, lazy=True):
     return '<a class="%s" href="%s">%s</a>' % (cls, src, tag) if zoom else '<div class="%s">%s</div>' % (cls, tag)
 
 
-DESIGNS = {"de": [("klassisch", "Klassisch"), ("siebdruck", "Comic"), ("natur", "Natur"), ("weltraum", "Weltraum"),
-                   ("bunt", "Bunt 3D"), ("sanft", "Sanft"), ("pixel", "Pixel-Retro"), ("nuechtern", "Nüchtern")],
-           "en": [("klassisch", "Classic"), ("siebdruck", "Comic"), ("natur", "Nature"), ("weltraum", "Space"),
-                   ("bunt", "Colourful 3D"), ("sanft", "Soft"), ("pixel", "Pixel retro"), ("nuechtern", "Plain")]}
+DESIGNS = {"de": [("morning", "Morgenlicht"), ("gold", "Goldstunde"), ("milk", "Milch"), ("mountains", "Nebelberge"), ("dusk", "Abendrot"), ("night", "Nacht")],
+           "en": [("morning", "Morning light"), ("gold", "Golden hour"), ("milk", "Milk"), ("mountains", "Misty mountains"), ("dusk", "Sunset"), ("night", "Night")]}
 
 
 def picture_tabs(lang, path, items, label):
@@ -752,7 +752,7 @@ def picture_tabs(lang, path, items, label):
 
 
 def pictures(lang, path, key):
-    """Die Bilder einer Wirkung (start.PICTURES); „anpassen“ zeigt dieselbe Seite in acht Design-Sets."""
+    """Die Bilder einer Wirkung (start.PICTURES); „anpassen“ zeigt dieselbe Seite vor sechs Hintergründen."""
     label = next(w["k"] for w in start.S[lang]["wirk"] if w["id"] == key)
     if key == "anpassen":
         return picture_tabs(lang, path, [("design-" + k, n) for k, n in DESIGNS[lang]], label)
@@ -977,7 +977,7 @@ HOME = {
           ("woche", "Eine Woche, die aufgeht.", "Große Termine bekommen Vorbereitungszeit, knappe Fristen einen Vorschlag für Schreibzeit. Erst dein Ja trägt etwas ein.",
            ["Kapazitätswarnung", "Vorbereitung großer Termine eingeplant", "Energiekurve des Tages"]),
           ("look", "So, wie es zu dir passt.", "Aussehen, Sprache und Rhythmus stellst du selbst ein. work/place passt sich deiner Arbeitsweise an.",
-           ["Acht Design-Sets mit eigenen Piktogrammen und wählbaren Farben, hell oder dunkel", "Gezeichneter Avatar oder eigenes Foto", "Deutsch oder Englisch, Arbeitszeiten, Routinen und Erinnerungen"])],
+           ["Neun Hintergrundbilder oder ein eigenes Foto, acht Symbolsätze, hell oder dunkel", "Gezeichneter Avatar oder eigenes Foto", "Deutsch oder Englisch, Arbeitszeiten, Routinen und Erinnerungen"])],
   "ctl_eyebrow": "Du behältst die Kontrolle", "ctl_h": "work/place schlägt vor. Die Entscheidung bleibt bei dir.",
   "ctl_lead": "work/place schlägt vor, du entscheidest. Deine Notizen bleiben auf deinem Rechner.",
   "mid_cta_h": "Bereit, vorbereitet zu sein?", "mid_cta_p": "Kostenlos herunterladen, Installieren.cmd starten, der Assistent richtet alles ein.", "need": "Du brauchst Windows 10 oder 11 und Obsidian (kostenlos). Für Vorbereitungen, Briefings und Dokumente zusätzlich Claude Desktop mit Claude Code.", "micro": "Für Windows 10 und 11, Mac als Vorschau · ohne Konto · deine Notizen bleiben auf deinem Rechner", "dl": "Kostenlos herunterladen", "star": "Gefällt dir work/place? Ein Stern auf GitHub hilft anderen, es zu finden.",
@@ -1027,7 +1027,7 @@ HOME = {
           ("woche", "A week that works out.", "Big meetings get preparation time, tight deadlines a suggestion for writing time. Nothing is booked without your yes.",
            ["Capacity warning", "Preparation for big meetings planned in", "Energy curve of the day"]),
           ("look", "Made to suit you.", "You set the look, language and rhythm yourself. work/place adapts to the way you work.",
-           ["Eight design sets with their own pictograms and colours you can change, light or dark", "Drawn avatar or your own photo", "German or English, working hours, routines and reminders"])],
+           ["Nine background pictures or your own photo, eight symbol sets, light or dark", "Drawn avatar or your own photo", "German or English, working hours, routines and reminders"])],
   "ctl_eyebrow": "You stay in control", "ctl_h": "work/place suggests. The decision stays with you.",
   "ctl_lead": "work/place suggests, you decide. Your notes stay on your computer.",
   "mid_cta_h": "Ready to be prepared?", "mid_cta_p": "Download for free, run Installieren.cmd, the assistant sets everything up.", "need": "You need Windows 10 or 11 and Obsidian (free). For preparations, briefings and documents also Claude Desktop with Claude Code.", "micro": "For Windows 10 and 11, Mac as a preview · no account · your notes stay on your computer", "dl": "Download for free", "star": "Like work/place? A star on GitHub helps others find it.",
@@ -1497,6 +1497,32 @@ def page_info(lang, key):
     return path, layout(lang, path, other, I["title"], body, cur=key, desc=I["lead"][:160])
 
 
+def page_brain(lang):
+    """Seite „Second Brain“: oben das Modell auf einen Blick, darunter dieselben drei Ebenen ausführlich. work/place ist der Rahmen um die beiden anderen."""
+    B = second_brain.T[lang]
+    path, other = PAGES["brain"][0 if lang == "de" else 1], PAGES["brain"][1 if lang == "de" else 0]
+    verweis = lambda t: re.sub(r"(\[\[.*?\]\])", r"<i>\1</i>", t)
+    file = lambda d: f'<div class="sbx"><div class="cap">{d["cap"]}</div>' + "".join("<p>" + (f"<b>{verweis(a)}</b>" if a else "") + verweis(b) + "</p>" for a, b in d["ex"]) + "</div>"
+    text = lambda d, extra="": f'<h2>{d["h"]}</h2><p class="lead">{d["p"]}</p>' + extra
+    tech = lambda d, extra="": '<div class="tech">' + "".join(f"<p>{x}</p>" for x in d["tech"]) + extra + "</div>"
+    more = f'<p><a href="{link(lang, path, "data")}">{B["notes"]["more"]}</a></p>'
+    box = lambda k, t: f'<div class="{k}"><b>{t[0]}</b><span>{t[1]}</span></div>'
+    body = f"""<div class="wrap sb">
+<div class="sbtop"><div><div class="eyebrow">{B['title']}</div><h1>{B['h']}</h1><p class="lead">{B['lead']}</p></div>
+<div class="model" role="img" aria-label="{E(B['m_label'])}"><div class="mt"><b>work/place</b><span>{B['m_top']}</span></div>{box('ma', B['m_ai'])}<div class="mx"><span>↑ {B['m_up']}</span><span>{B['m_down']} ↓</span></div>{box('mn', B['m_notes'])}</div></div>
+<div class="sbf">
+<section class="lv">{'<div>' + text(B['top']) + '</div>' + img(lang, path, 'heute', B['top']['alt'], zoom=False) + tech(B['top'])}</section>
+<p class="ln">{B['l1']}</p>
+<section class="lv la"><div>{text(B['ai'])}</div>{file(B['ai'])}{tech(B['ai'])}</section>
+<p class="ln">{B['l2']}</p>
+<section class="lv lf"><div>{text(B['notes'])}</div>{file(B['notes'])}{tech(B['notes'], more)}</section>
+<section class="lv le"><h2>{B['end_h']}</h2><p class="lead">{B['end']}</p></section>
+</div>
+<section class="sbv"><div><h2>{B['v_h']}</h2><p>{B['v']}</p></div><div><a class="btn p" href="{second_brain.VIDEO}" rel="noopener">{B['v_b']}</a><a class="btn s" href="{second_brain.CHANNEL}" rel="noopener">{B['v_c']}</a><p class="small mute">{B['v_n']}</p></div></section>
+</div>"""
+    return path, layout(lang, path, other, B["title"], body, cur="brain", desc=B["lead"][:160])
+
+
 def dl_icon():
     return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>'
 
@@ -1580,7 +1606,7 @@ def main():
     css.write_text(css.read_text(encoding="utf-8") + "\n" + pk3_css() + "\n", encoding="utf-8")
     pages = []
     for lang in ("de", "en"):
-        pages += [page_home(lang), page_features(lang), page_download(lang), page_legal(lang, "imprint"), page_legal(lang, "privacy"), page_changes(lang), page_install(lang), page_info(lang, "data"), page_info(lang, "contribute")]
+        pages += [page_home(lang), page_features(lang), page_download(lang), page_legal(lang, "imprint"), page_legal(lang, "privacy"), page_changes(lang), page_install(lang), page_info(lang, "data"), page_info(lang, "contribute"), page_brain(lang)]
         pages += page_manual(lang)
     for p, h in pages:
         f = OUT / p

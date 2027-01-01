@@ -18,7 +18,7 @@ let last = async () => {};
 
  /* 1. Vorlagen: hochladen an vier Stellen, ein Ordner */
  const HOME = `Projekte/${ORG}/Vorlagen/`; const up = '[data-act="tplUp"]';
- await p.evaluate(o => { kSel = o; go("kunden") }, ORG); await p.waitForSelector("#v-kunden .kb-v " + up); await pick("#v-kunden .kb-v " + up, ["Kundenmaster.potx"]);
+ await p.evaluate(o => { kSel = o; go("kunden") }, ORG); await p.waitForSelector(`#v-kunden [data-upkind="tpl"] ` + up); await pick(`#v-kunden [data-upkind="tpl"] ` + up, ["Kundenmaster.potx"]);
  ok("Hochladen auf der Kundenseite", await until(() => find(V, "Kundenmaster.potx")[0] === HOME + "Kundenmaster.potx"), find(V, "Kundenmaster.potx")); ok("Die Kundenseite zeigt sie", await until(async () => /Kundenmaster/.test(await p.innerText("#v-kunden .kb-v")))); await shot("kunde");
  await p.evaluate(o => { KT.osel = o; KT.tab = "o"; go("kontakte") }, ORG); await p.evaluate(o => ACT.ktOSel ? ACT.ktOSel(o) : 0, ORG); await p.waitForSelector("#v-kontakte " + up); ok("Die Organisation zeigt dieselbe Datei", await until(async () => /Kundenmaster/.test(await p.innerText("#v-kontakte")))); await pick("#v-kontakte " + up, ["Briefbogen.dotx"]);
  ok("Hochladen bei der Organisation", await until(() => find(V, "Briefbogen.dotx")[0] === HOME + "Briefbogen.dotx"), find(V, "Briefbogen.dotx")); await shot("organisation");

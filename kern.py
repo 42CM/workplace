@@ -239,6 +239,10 @@ class Kern:
         self.db.execute("INSERT OR REPLACE INTO meta (k, v) VALUES (?, ?)", ("nr_" + typ, str(n)))
         return n
 
+    def remember(self, key, value):
+        """Keeps the report of a step that runs only once per database."""
+        self.db.execute("INSERT INTO meta (k, v) VALUES (?, ?)", (key, json.dumps(value, ensure_ascii=False)))
+
     # ------------------------------------------------------------------ Dateien
     def document(self, path):
         """Kennung eines Pfads. Jeder Pfad steht einmal in document, alle anderen Tabellen verweisen darauf."""
@@ -1085,7 +1089,7 @@ class Kern:
                 return project_plan.undo(self, r)
             if r["typ"] == "aufgabe":
                 return tasks.undo(self, r)
-            if r["typ"] in ("event", "post"):
+            if r["typ"] in ("event", "post", "topic", "source", "study", "finding", "topic_event"):
                 return events_posts.undo(self, r)
             if r["typ"] not in TYPES or not r["ref_id"] or r["aktion"] in project_plan.FINAL:
                 raise KernFehler("Dieser Eintrag lässt sich hier nicht zurücknehmen")

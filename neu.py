@@ -18,6 +18,7 @@ from pathlib import Path
 
 import cockpit as c
 import daten
+import news_summary
 import project_status
 
 TRASH_DEFAULT = "08 Lokale Dateien/Sicherungen/Cockpit-Papierkorb"
@@ -791,6 +792,7 @@ def extra(d, data, cfg, today, st, vault: Path):
                   for i in ev_items][:300],
         "evUndated": [{k: i.get(k) for k in ("id", "row", "title", "ort", "status")} for i in d["veranstaltungen"].get("undated") or []],
         "newsAll": [nf(n) for n in d["news"]["items"]][:300],
+        "newsSum": news_summary.view(news_summary.load(), d["news"]["items"][:300], today),   # Zusammenfassung für „Heute“, src = Stellen in newsAll
         "newsSrc": [x for x in (d["news"].get("sources") or []) if not x.get("bg")],
         "newsRegion": d["news"].get("region", ""),
         "newsNames": nn[0],   # Kürzel → voller Kundenname (Filter, Radar)
