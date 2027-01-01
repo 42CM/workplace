@@ -2906,6 +2906,18 @@ class Arbeitsbilanz(unittest.TestCase):
         for name, own in (("Alex Musterfrau", ["Alex"]), ("Alexandra Beispiel", ["Alex Beispiel"]), ("", ["Alex"]), ("Alex", [""]), ("Alex", [])):
             self.assertFalse(me(name, own), name)
 
+    def test_an_unknown_name_is_asked_about(self):
+        """Steht in Word ein anderer Name als in den Einstellungen, zeigte die Seite ohne Erklärung zu wenig."""
+        E = {"Erika Musterfrau": 9, "Alex Beispiel": 2, "Max Muster": 2, "Muster, Max": 5}
+        self.assertEqual(bilanz.maybe_me(E, ["Alex"]), ["Alex Beispiel", "Erika Musterfrau"])
+        self.assertEqual(bilanz.maybe_me(E, ["Alex Beispiel"]), [])
+        self.assertEqual(bilanz.maybe_me({}, ["Alex"]), [])
+        self.office("Konzept.docx", "Alex Beispiel", "2026-01-05")
+        b = bilanz.build(self.v, [], {"self_names": ["Alex"]}, self.HEUTE)
+        self.assertEqual((b["docs"], b["maybe_me"]), ([], ["Alex Beispiel"]))
+        b = bilanz.build(self.v, [], {"self_names": ["Alex", "Alex Beispiel"]}, self.HEUTE)
+        self.assertEqual(([d["t"] for d in b["docs"]], b["maybe_me"]), (["Konzept"], []))
+
     def test_the_log_names_documents_of_the_app(self):
         f = self.v / c.PATHS["cockpit"] / "Briefings" / "Protokoll Routinen.md"
         f.parent.mkdir(parents=True)

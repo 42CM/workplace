@@ -5520,6 +5520,8 @@ window.I18N.en = {
 "und 5 weitere": "and 5 more",
 "KW 5": "CW 5",
 "Arbeitsbilanz": "Work review",
+"Unter deinem Namen aus den Einstellungen gibt es keine Word-, Excel- oder PowerPoint-Dateien. Dieser Name steht in Dateien deiner Projekte. Bestätigst du ihn, zählen sie als deine.": "There are no Word, Excel or PowerPoint files under your name from the settings. This name appears in files of your projects. If you confirm it, they count as yours.",
+"Ja, das bin ich": "Yes, that is me",
 "Kernaussagen": "Key findings",
 "Zeitbild": "Timeline",
 "Bilanz": "Balance",
@@ -11400,6 +11402,8 @@ window.I18N.en = {
 ["(\\d+\\.\\d+\\.) bis (\\d+\\.\\d+\\.): (\\d+) Eintr(?:ag|äge)", "$1 to $2: $3 entries"],
 ["(\\d+\\.\\d+\\.) · (Daily Note|Gespräch|Notiz|erledigte Aufgabe|Entscheidung)", "$1 · {{$2}}"],
 ["Entscheidung: (.+)", "Decision: $1"],
+["Bist du „(.+)“\\?", "Are you “$1”?"],
+["„(.+)“ steht jetzt in den Einstellungen als dein Name\\.", "“$1” is now in the settings as your name."],
 ["(.+) gilt vier Wochen lang nicht als ruhend\\.", "$1 will not count as dormant for four weeks."],
 ["Die Arbeitsbilanz ließ sich nicht berechnen: (.+)", "The work review could not be calculated: $1"],
 [

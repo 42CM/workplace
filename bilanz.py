@@ -13,6 +13,7 @@ import datetime as dt
 import os
 import re
 import unicodedata
+from collections import Counter
 from pathlib import Path
 
 import cockpit as c
@@ -54,6 +55,16 @@ def own_names(cfg):
     return [str(n).strip() for n in [*(cfg.get("self_names") or []), (cfg.get("app") or {}).get("user_name")] if str(n or "").strip()]
 
 
+def maybe_me(editors, own):
+    """Names to ask the user about („Bist du das?“), when no document carries one of the own names: at most three, first those that share a word with
+    an own name, then the most frequent. Empty as soon as one own name fits. Nothing is assumed, the user decides. A comma separates names in the settings."""
+    if any(document_author.is_me(n, own) for n in editors):
+        return []
+    mine = {w for n in own for w in n.casefold().split()}
+    near = lambda n: bool(mine & set(n.casefold().split()))
+    return sorted((n for n, k in editors.items() if "," not in n and (near(n) or k >= 3)), key=lambda n: (not near(n), -editors[n], n))[:3]
+
+
 def worked_on(f, rel, own, made):
     """Day of the last work on a document, "" if it is not known to be work of the user. made: {path: day} of what the app created or changed."""
     who, day = document_author.last_saved(f)
@@ -67,8 +78,9 @@ def made_here(vault):
             if (at := [e["at"] for e in L if e["what"] in MADE and e["at"]])}
 
 
-def dokumente(vault, projekte, ab, heute, own=(), made=None):
-    """Dokumente, an denen der Nutzer gearbeitet hat (siehe worked_on), je Dokument nur die neueste Version."""
+def dokumente(vault, projekte, ab, heute, own=(), made=None, editors=None):
+    """Dokumente, an denen der Nutzer gearbeitet hat (siehe worked_on), je Dokument nur die neueste Version.
+    editors: counts who saved the documents last, see maybe_me."""
     out, made = [], made or {}
     for i, p in enumerate(projekte):
         if not p.get("is_dir"):
@@ -83,6 +95,9 @@ def dokumente(vault, projekte, ab, heute, own=(), made=None):
                     continue
                 rel = f.relative_to(vault).as_posix()
                 day, key = worked_on(f, rel, own, made), (stamm(f.stem), ext)
+                who = document_author.last_saved(f)[0]
+                if who and editors is not None:
+                    editors[who] += 1
                 if ab <= day <= heute and (key not in neu_ or (neu_[key]["d"], neu_[key]["t"]) < (day, f.stem)):
                     neu_[key] = {"d": day, "p": i, "t": f.stem, "x": ext, "r": rel}
         out += neu_.values()
@@ -322,7 +337,8 @@ def build(vault, notes, cfg, today=None):
                     sources.append(landmarks.Source(n["id"], 0, c.frontmatter(c.read(Path(vault) / n["id"]))[1], n["fd"], [i] if i >= 0 else [], n["kont"]))
                 dazu(n["fd"], i, "g" if n["k"] == "gespraech" else "n", re.sub(r"^\d{4}-\d{2}-\d{2}\s*[–-]?\s*", "", n["t"]) or n["t"], n["id"], n["kont"])
     known = landmarks.stored(vault)
-    docs = dokumente(Path(vault), P, ab, heute, own_names(cfg), made_here(Path(vault)))
+    editors, own_ = Counter(), own_names(cfg)
+    docs = dokumente(Path(vault), P, ab, heute, own_, made_here(Path(vault)), editors)
     marks, CANDIDATES[str(vault)] = landmarks.collect(sources, known, ab, heute, verweis, landmarks.papers(docs, lambda i: P[i]["name"] if P[i].get("book") else ""),
                                                          lambda i: P[i]["name"] + (" (Kunde: %s)" % P[i]["kunde"] if P[i].get("kunde") else "") if i >= 0 else "")
     for m in marks:
@@ -347,5 +363,5 @@ def build(vault, notes, cfg, today=None):
     marks.sort(key=lambda m: m[0])
     others = [it["name"] for it in ix.items.values() if it.get("typ") == "person"] if ix else [x for n in notes for x in n["kont"]]
     items.sort(key=lambda x: x[0])
-    return {"proj": proj, "leute": list(leute), "items": items, "docs": docs, "heute": heute,
+    return {"proj": proj, "leute": list(leute), "items": items, "docs": docs, "maybe_me": maybe_me(editors, own_), "heute": heute,
             "marks": marks, "goals": goals, "plans": ahead, "store": (Path(vault) / "System" / "kern.db").is_file(), "away": landmarks.away(vault, sources, me, others, ab, heute)}
