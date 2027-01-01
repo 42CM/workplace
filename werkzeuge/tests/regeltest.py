@@ -8,6 +8,7 @@ import contextlib
 import datetime as dt
 import hashlib
 import io
+import inspect
 import json
 import os
 import re
@@ -726,6 +727,110 @@ class Karten(Basis):
         self.assertEqual(o["letzter"], heute.isoformat())
         self.assertTrue(any("Neuer Ansprechpartner" in str(a["text"]) for a in o["abschnitte"]))
         self.assertEqual(ix.people()[0]["telefon"], "0123")
+
+
+class ClientContact(Basis):
+    """Letzter Kontakt mit einem Kunden: eine Berechnung (daten.Index.org_letzter), die Handy-App und der Tageshinweis nur anzeigen."""
+    TODAY = "2026-12-31"
+
+    def setUp(self):
+        super().setUp()
+        for name, art in (("Stadt Musterstadt", "kunde"), ("Institut Beispiel", "partner")):
+            self.notiz("Organisationen/%s.md" % name, "---\ntyp: organisation\nart: %s\n---\n# %s\n" % (art, name))
+        for name, org in (("Erika Musterfrau", "Stadt Musterstadt"), ("Alex Beispiel", "Institut Beispiel")):
+            self.notiz("Personen/%s.md" % name, "---\ntyp: person\norganisation: \"[[%s]]\"\n---\n# %s\n" % (org, name))
+        self.notiz("Projekte/Stadt Musterstadt/Leitbild/Leitbild.md", "---\ntyp: projekt\nkunde: \"[[Stadt Musterstadt]]\"\nbeteiligte: [\"[[Alex Beispiel]]\"]\n---\n# Leitbild\n")
+
+    def day(self, date, body, listed=""):
+        self.notiz("Tage/2026/%s/%s.md" % (date[:7], date), "---\ntyp: daily\ndatum: %s\nkontakte: [%s]\n---\n# Tag\n\n%s\n" % (date, listed, body))
+
+    def view(self):
+        ix = daten.Index(self.v, self.TODAY)
+        return ix.org_view("Organisationen/Stadt Musterstadt.md")
+
+    def test_people_listed_in_the_head_count(self):
+        self.day("2026-12-16", "## Abstimmung\n\nGespräch mit Erika Musterfrau.", "Erika Musterfrau, Alex Beispiel")
+        v = self.view()
+        self.assertEqual(v["letzter"], "2026-12-16")
+        self.assertEqual([p["name"] for p in v["personen"]], ["Erika Musterfrau"])
+        self.assertEqual([p["name"] for p in v["extern"]], ["Alex Beispiel"])
+
+    def test_a_mere_mention_does_not_count(self):
+        self.day("2026-12-16", "## Gedanke\n\nErika Musterfrau müsste man fragen.")
+        self.assertEqual(self.view()["letzter"], "")
+
+    def test_entry_with_only_other_organisations_does_not_count(self):
+        self.day("2026-12-10", "## [[Leitbild]]\n\nErgebnis besprochen.")
+        self.day("2026-12-20", "## [[Leitbild]]\n\nFolien mit [[Alex Beispiel]] gebaut.")
+        self.day("2026-12-21", "## [[Leitbild]]\n\nFolien mit Alex Beispiel gebaut.", "Alex Beispiel")
+        self.assertEqual(self.view()["letzter"], "2026-12-10")
+        self.day("2026-12-22", "## [[Leitbild]]\n\nMit [[Alex Beispiel]] und [[Erika Musterfrau]] gesprochen.")
+        self.assertEqual(self.view()["letzter"], "2026-12-22")
+
+    def test_talk_in_the_project_folder_counts_a_paper_does_not(self):
+        (self.v / "Projekte/Stadt Musterstadt/Leitbild/Leitbild.md").rename(self.v / "Projekte/Stadt Musterstadt/Leitbild/! Leitbild.md")
+        self.notiz("Projekte/Stadt Musterstadt/Leitbild/Gespräche/2026-11-05 Auftakt.md", "---\ntyp: gespraech\n---\n# Auftakt\n")
+        self.notiz("Projekte/Stadt Musterstadt/Leitbild/Artefakte/Konzept.md", "---\ntyp: notiz\ndatum: 2026-12-01\nprojekt: \"[[Leitbild]]\"\n---\n# Konzept\n")
+        self.assertEqual(self.view()["letzter"], "2026-11-05")
+
+    def test_daily_notes_about_the_client_without_a_linked_heading(self):
+        (self.v / "Projekte/Stadt Musterstadt/Leitbild/Leitbild.md").rename(self.v / "Projekte/Stadt Musterstadt/Leitbild/! Leitbild.md")
+        L = [("01", "Verweis", "→ [[Projekte/Stadt Musterstadt/Leitbild/! Leitbild|Leitbild]]"), ("02", "Datei", "→ [[Projekte/Stadt Musterstadt/Leitbild/Dokumente/Konzept.docx|Konzept]]"),
+             ("03", "Person", "Erika Musterfrau hat angerufen."), ("04", "Name", "Die Stadt Musterstadt plant neu."), ("05", "Fremd", "Alex Beispiel kocht. Musterstadter Brot. Ein Leitbildner.")]
+        for d, h, body in L:
+            self.day("2026-12-" + d, "## %s\n\n%s" % (h, body))
+        v = self.view()
+        self.assertEqual([s["h"] for s in v["abschnitte"]], ["Name", "Person", "Datei", "Verweis"])
+        self.assertEqual(v["letzter"], "")          # nachlesen ja, Kontakt nein
+
+    def client(self, last):
+        return {"name": "Stadt Musterstadt", "last": last, "proj": [{"name": "Leitbild", "group": "active", "status": "Umsetzung", "todos": 1, "last_talk": {"date": "2026-12-30"}}],
+                "people": [{"name": "Erika Musterfrau", "src": "kunde", "status": "aktiv", "last": "2026-12-30"},
+                           {"name": "Alex Beispiel", "src": "projekt", "other": True, "status": "aktiv", "last": "2026-12-30"}]}
+
+    def test_phone_and_hint_show_the_same_value(self):
+        now = dt.datetime(2026, 12, 31, 9, 0)
+        x = unterwegs._kunden({"kunden": [self.client("2026-06-30")]}, now, {})[0]
+        self.assertEqual((x["personen"], x["tage"]), (["Erika Musterfrau"], 184))
+        self.assertIsNone(unterwegs._kunden({"kunden": [self.client("")]}, now, {})[0]["tage"])
+        keys = lambda last: [h["k"] for h in hinweis.kandidaten({"kunden": [self.client(last)]}, now.date())]
+        self.assertIn("still:Stadt Musterstadt", keys("2026-06-30"))
+        self.assertNotIn("still:Stadt Musterstadt", keys("2026-12-20"))
+
+
+class ClientTags(Basis):
+    """A daily note about several clients: each client page shows only the tags of its own sections and projects."""
+    def setUp(self):
+        super().setUp()
+        self.old = c.WORKPLACE, dict(c.LAST)
+
+    def tearDown(self):
+        c.WORKPLACE = self.old[0]
+        c.LAST.clear()
+        c.LAST.update(self.old[1])
+        super().tearDown()
+
+    def tags(self, database):
+        day = dt.date.today().isoformat()
+        for org, folder, project in (("Stadt Musterstadt", A, "Strategie"), ("Landkreis Beispiel", B, "Leitbild")):
+            self.notiz("Organisationen/%s.md" % org, "---\ntyp: organisation\nart: kunde\n---\n# %s\n" % org)
+            self.notiz("%s/%s.md" % (folder, project), "---\ntyp: projekt\nkunde: \"[[Organisationen/%s|%s]]\"\n---\n# %s\n" % (org, org, project))
+        rel = "Tage/%s/%s/%s.md" % (day[:4], day[:7], day)
+        self.notiz(rel, "---\ntyp: daily\ndatum: %s\ntags: [daily, akquise]\n---\n# Tag\n\n## [[%s/Strategie|Strategie]]\n\nTermin zu #smart-city\n\n"
+                        "## [[%s/Leitbild|Leitbild]]\n\nRunde zu #vergaberecht\n" % (day, A, B))
+        c.WORKPLACE = database
+        c.LAST.update(ix=daten.Index(self.v), days=c.load_daily(self.v, dt.date.today(), dict(c.DEFAULT_CONFIG)), hide_tags=set())
+        row = lambda name, folder, tag: {"name": name, "dir": folder, "path": "%s/%s.md" % (folder, name), "status": "aktiv", "group": "active", "done": 0, "talks": 0,
+                                         "last_talk": None, "mtime": day, "tags": [tag], "slides": []}
+        d = {"today": day, "projects": [row("Strategie", A, "web-app"), row("Leitbild", B, "beteiligung")], "contacts": [], "todos": []}
+        ks = [{"name": "Stadt Musterstadt", "projects": ["Strategie"]}, {"name": "Landkreis Beispiel", "projects": ["Leitbild"]}]
+        return [k["tags"] for k in neu.kunden_details(ks, d, {"vault_path": str(self.v)})]
+
+    def test_only_own_sections_with_database(self):
+        self.assertEqual(self.tags(True), [["web-app", "smart-city"], ["beteiligung", "vergaberecht"]])
+
+    def test_only_own_sections_without_database(self):
+        self.assertEqual(self.tags(False), [["web-app", "smart-city"], ["beteiligung", "vergaberecht"]])
 
 
 class Farben(unittest.TestCase):
@@ -4140,6 +4245,13 @@ class ProtectedAndPhone(ProjectPlan):
             self.assertEqual(server.uw_spoken(bad), "")
         self.assertIn("Gesprochen wurde das Diktat am 29.12.2026", mobil.handy_prompt("", [], "29.12.2026", True))
         self.assertNotIn("TERMIN:", mobil.handy_prompt("", []))
+
+
+class ServerQueue(unittest.TestCase):
+    def test_room_for_all_files_of_the_page(self):
+        """With the default of 5, Windows refused single files at the start and the window stayed at „Lese den Vault …“."""
+        self.assertGreaterEqual(server.Server.request_queue_size, 128)
+        self.assertIn("srv = Server((", inspect.getsource(server.start_server))
 
 
 if __name__ == "__main__":

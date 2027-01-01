@@ -2,6 +2,7 @@
 window.I18N = window.I18N || {};
 window.I18N.en = {
 "full": {
+"Letzter Kontakt zählt, wenn jemand von diesem Kunden dabei war: als verknüpfte Person in einer Notiz, in der Liste „kontakte“ im Kopf einer Daily Note oder als Teilnehmende eines Termins. Auch Diktate, Termine und Gespräche zum Kunden oder zu seinen Projekten zählen, außer sie nennen nur Personen anderer Organisationen. Eine erstellte Datei, etwa eine Präsentation, ist noch kein Kontakt. Kundenkarte, Tageshinweis und Handy-App zeigen denselben Wert.": "Last contact counts when someone from this client was involved: as a linked person in a note, in the “kontakte” list at the top of a daily note, or as a participant in an appointment. Dictations, appointments and conversations about the client or its projects also count, unless they only name people from other organisations. A file you created, such as a presentation, is not a contact yet. The client card, the daily hint and the phone app show the same value.",
 "Dokument aus dem Ordner": "Document from the folder",
 "Ein Vertrag: Er hält fest, was vereinbart wurde.": "A contract: it records what was agreed.",
 "Ein Angebot oder Antrag: Es zeigt, worum es gehen sollte.": "An offer or application: it shows what it was meant to be about.",
@@ -9010,6 +9011,7 @@ window.I18N.en = {
 "noch kein Kontakt erfasst, kein Termin geplant": "no contact recorded yet, no appointment planned",
 "Dateien hinzufügen: landen im Ordner „Dokumente“ dieses Projekts (ohne KI, wie im Explorer). Du kannst Dateien auch direkt auf das Projekt ziehen.": "Add files: they go to this project's “Dokumente” folder (no AI, like in Explorer). You can also drag files straight onto the project.",
 "Nicht mehr diesem Kunden zuordnen (die Person bleibt in den Notizen)": "Unassign from this client (the person stays in the notes)",
+"Nicht mehr an den Projekten dieses Kunden beteiligt (die Person bleibt in den Notizen)": "No longer involved in this client’s projects (the person stays in the notes)",
 "Jede Person eine Karte: Organisation, Funktion, Projekte, Termine, Zusagen und wo sie in den Daily Notes vorkommt": "One card per person: organisation, role, projects, appointments, promises and where they appear in the Daily Notes",
 "Noch kein Gespräch erfasst · kein Termin geplant": "No conversation recorded yet · no appointment planned",
 "Kein Termin mit dieser Person.": "No appointment with this person.",

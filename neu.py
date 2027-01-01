@@ -958,6 +958,27 @@ ART_NAMES = {"kunde": "Kunde", "interessent": "Interessent", "partner": "Partner
              "intern": "Eigene Organisation"}
 
 
+def _last_contact(k, today):
+    """Letzter Kontakt für einen Kunden, der nicht als Organisation in der Datenbank steht. Sonst gilt daten.Index.org_letzter."""
+    day = lambda x: str((x.get("date") if isinstance(x, dict) else x) or "")[:10]
+    ds = [day(t) for t in k["talks"] + k["notes"]] + [day(p.get("last")) for p in k["people"] if p.get("src") != "vorschlag"]
+    return max((x for x in ds if x and x <= today), default="")
+
+
+def _client_tags(projects, sections, hide):
+    """Schlagwörter eines Kunden: die seiner Projekte und die aus den Abschnitten zu diesem Kunden. Schlagwörter im Kopf einer Daily Note
+    gelten für den ganzen Tag, also auch für andere Kunden, und zählen hier deshalb nicht."""
+    n = {}
+    for p in projects:
+        for t in p["tags"]:
+            n[t] = n.get(t, 0) + 2
+    for text in sections:
+        for t in c.text_tags(text):
+            if t.lower() not in hide and t.lower() != "daily":
+                n[t] = n.get(t, 0) + 1
+    return sorted(n, key=lambda t: -n[t])[:12]
+
+
 def kunden_details(kunden, d, cfg):
     """Mehr Inhalt je Kunde: Projekte mit Stand, Ansprechpartner, Notizen und Absprachen aus den Daily Notes,
     Gespräche, Themen. Nur lesen, nichts schreiben."""
@@ -981,7 +1002,7 @@ def kunden_details(kunden, d, cfg):
         rx = re.compile(r"(?<![\wäöüß])(" + "|".join(re.escape(x) for x in sorted(keys, key=len, reverse=True)) + r")(?![\wäöüß])", re.I) if keys else None
         pnames = [p["name"] for p in P]
         klow = [x.lower() for x in keys] if keys else []
-        notes, tags, ppl = [], {}, {}
+        notes, found, ppl = [], [], {}
         for x in sorted(days, key=lambda y: y["date"], reverse=True):
             body = x.get("_body") or ""
             if "_low" not in x:
@@ -1016,10 +1037,8 @@ def kunden_details(kunden, d, cfg):
                 secs.append({"h": head[:90], "p": pts[:3], "a": abs_[:4], "t": tds[:3], "_x": txt})
             if not secs:
                 continue
-            for t in x.get("tags") or []:
-                if t.lower() not in hide and t != "daily":
-                    tags[t] = tags.get(t, 0) + 1
-            st = " ".join(z.pop("_x") for z in secs)
+            st = "\n".join(z.pop("_x") for z in secs)
+            found.append(st)
             import workplace
             kont = workplace.section_people(x.get("kontakte") or [], st, me)
             for n in kont:
@@ -1027,11 +1046,7 @@ def kunden_details(kunden, d, cfg):
             notes.append({"date": x["date"], "path": x["path"], "title": x.get("title") or x["date"], "secs": secs[:3], "kontakte": kont[:6]})
             if len(notes) >= 10:
                 break
-        for p in P:
-            for t in p["tags"]:
-                tags[t] = tags.get(t, 0) + 2
         k["notes"] = notes
-        k["tags"] = [t for t, _ in sorted(tags.items(), key=lambda z: -z[1])][:12]
         # Ansprechpartner: Institutionen.md, Projekt-Kontakte, Gespräche, Daily Notes
         for c2 in d.get("contacts") or []:
             if set(c2.get("solid_projects") or []) & set(pnames):
@@ -1069,8 +1084,9 @@ def kunden_details(kunden, d, cfg):
                 out = [{"name": q["name"], "funktion": q["funktion"], "inst": "", "inst_name": o_["name"], "roles": [], "src": "kunde", "status": q["status"],
                         "project": "", "n": len(ix.items[q["rel"]].get("kontakte") or []), "last": q["letzter"], "rel": q["rel"]} for q in ov["personen"]] + \
                       [{"name": q["name"], "funktion": q["funktion"], "inst": q["org"], "inst_name": q["org"], "roles": [], "src": "projekt", "status": q["status"],
-                        "project": ", ".join(q["via"]), "projects": q["via"], "n": 0, "last": q["letzter"], "rel": q["rel"]} for q in ov["extern"]]
+                        "project": ", ".join(q["via"]), "projects": q["via"], "other": True, "n": 0, "last": q["letzter"], "rel": q["rel"]} for q in ov["extern"]]
                 k["codes"] = []
+                found = ["%s\n%s" % (sc["h"], "\n".join(sc["text"])) for sc in ov["abschnitte"]]
                 by = {}
                 for sc in ov["abschnitte"]:
                     n = by.setdefault(sc["daily"], {"date": sc["datum"], "path": sc["daily"], "title": sc["datum"], "secs": [], "kontakte": []})
@@ -1083,6 +1099,7 @@ def kunden_details(kunden, d, cfg):
                 notes = list(by.values())
                 k["notes"] = notes
         k["people"] = out
+        k["tags"] = _client_tags(P, found, hide)
         # „Vereinbart“ ohne Doppelungen mit Aufgaben und Zusagen
         todo_t = [_toks(t["text"]) for t in d.get("todos") or [] if t.get("project") in pnames]
         seen, ver = list(todo_t), []
@@ -1112,6 +1129,7 @@ def kunden_details(kunden, d, cfg):
             k["zus"] = [{"mine": t["mine"], "person": ix.items[t["person"]]["name"] if t["person"] else "", "text": t["text"], "due": t["due"],
                          "since": t.get("since"), "src": t["path"]} for t in ov["aufgaben"] if t["zusage"]]
             k["vereinbart"] = [{"t": d_["text"], "d": _de_iso(d_["datum"]), "kind": "entscheidung"} for d_ in ov["entscheidungen"]]
+        k["last"] = ov["letzter"] if ov else _last_contact(k, d["today"])      # Kundenseite, Tageshinweis und Handy-App zeigen diesen Wert und rechnen nicht selbst
         if ov is None:
             k["zus"] = []
             k["inst_names"] = [(insts.get("inst") or {}).get(i, {}).get("name") or i for i in (k.get("inst") or [])]

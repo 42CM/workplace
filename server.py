@@ -1706,7 +1706,7 @@ def kunden_kontext(e):
         if vb:
             out.append("Vereinbart laut Daily Notes:")
             out += ["- %s: %s" % (v["d"][8:10] + "." + v["d"][5:7] + ".", v["t"]) for v in vb[:6]]
-        pp = [p for p in k.get("people") or [] if (p.get("funktion") or p.get("roles")) and p.get("src") != "vorschlag"][:8]
+        pp = [p for p in k.get("people") or [] if not p.get("other") and (p.get("funktion") or p.get("roles")) and p.get("src") != "vorschlag"][:8]
         if pp:
             out.append("Ansprechpartner:")
             out += ["- %s (%s)" % (p["name"], ", ".join([p["funktion"]] + p.get("roles", [])).strip(", ")) for p in pp]
@@ -11473,13 +11473,18 @@ def files_warm():
         traceback.print_exc()
 
 
+class Server(ThreadingHTTPServer):
+    """The page loads dozens of files at once. With the default queue of 5, Windows refuses some of them and the window stays at „Lese den Vault …“."""
+    request_queue_size = 128
+
+
 def start_server():
     release_notes_start()      # vor keep_theme: danach steht in jeder config.json etwas
     keep_theme()
     keep_reader_roles()
     cfg = load_cfg()
     port = int(cfg["port"])
-    srv = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+    srv = Server(("127.0.0.1", port), Handler)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     conversation.recover(TALK.root)
     threading.Thread(target=scheduler, daemon=True).start()

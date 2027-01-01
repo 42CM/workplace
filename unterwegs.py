@@ -393,21 +393,15 @@ def _kunden(data, now, kunde_status):
         st = (kunde_status or {}).get(k.get("name")) or ""
         if st in ("ruht", "ehemalig"):
             continue
-        ds = [t.get("date") for t in k.get("talks") or []] + [n.get("date") for n in k.get("notes") or []]
-        for p in k.get("people") or []:
-            last = p.get("last")
-            ds.append(last.get("date") if isinstance(last, dict) else last)
-        for p in k.get("proj") or []:
-            ds.append((p.get("last_talk") or {}).get("date"))
-        ds = sorted(str(x)[:10] for x in ds if x and re.fullmatch(r"\d{4}-\d\d-\d\d", str(x)[:10]) and str(x)[:10] <= today.isoformat())
-        last = ds[-1] if ds else ""
+        last = k.get("last") or ""
+        staff = [p for p in k.get("people") or [] if not p.get("other")]      # Projektbeteiligte anderer Organisationen sind keine Ansprechpersonen des Kunden
         zus = sorted((z for z in k.get("zus") or [] if not z.get("done")), key=lambda z: (not z.get("mine"), z.get("due") or "9999"))
         out.append({"name": _kurz(k.get("name"), 60), "tage": (today - dt.date.fromisoformat(last)).days if last else None,
                     "aktiv": st != "nebenprojekt" and any(p.get("group") == "active" for p in k.get("proj") or []),
                     "projekte": len(k.get("proj") or []),          # nur für Handy-Apps, die noch nicht auf 2.30.0 sind
                     "zusagen": [{"text": _kurz(z.get("text"), 90), "mine": bool(z.get("mine")), "person": _kurz(z.get("person"), 40),
                                  "faellig": z.get("due") or ""} for z in zus][:6], "zusagen_n": len(zus),
-                    "personen": [_kurz(p.get("name"), 60) for p in k.get("people") or []][:12]})
+                    "personen": [_kurz(p.get("name"), 60) for p in staff if p.get("status") != "ehemalig"][:12]})
     return out[:200]
 
 
