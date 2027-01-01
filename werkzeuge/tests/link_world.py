@@ -18,9 +18,10 @@ MINISTRY, CITY, COUNTY, PARTNER, OWN = "Ministerium Muster", "Stadt Musterstadt"
 ORGS = {MINISTRY: dict(art="kunde", kurz="MM", alias=["Ministerium für Muster und Beispiele"], region="Musterland"), CITY: dict(art="kunde"), COUNTY: dict(art="kunde"),
         PARTNER: dict(art="partner"), OWN: dict(art="intern")}
 PEOPLE = {"Alex Beispiel": OWN, "Erika Musterfrau": MINISTRY, "Jörg Mustermann": MINISTRY, "Karla Beispielhaft": CITY, "Olaf Erfunden": COUNTY, "Pia Platzhalter": PARTNER}
-LOP, ADVICE, DATA, VISION = "Landesplattform (LOP)", "Allgemeine Beratung", "Datenplattform", "Leitbild"
+LOP, ADVICE, DATA, VISION, OWNWORK = "Landesplattform (LOP)", "Allgemeine Beratung", "Datenplattform", "Leitbild", "Wissensspeicher"
 PROJECTS = {LOP: (MINISTRY, "Ministerium Muster (Land)", ["Alex Beispiel", "Erika Musterfrau", "Pia Platzhalter"]), ADVICE: (MINISTRY, "Ministerium Muster (Land)", ["Jörg Mustermann"]),
-            DATA: (CITY, "Musterstadt (Stadt)", ["Karla Beispielhaft", "Pia Platzhalter"]), VISION: (COUNTY, "Landkreis Beispiel", ["Olaf Erfunden", "Pia Platzhalter"])}
+            DATA: (CITY, "Musterstadt (Stadt)", ["Karla Beispielhaft", "Pia Platzhalter"]), VISION: (COUNTY, "Landkreis Beispiel", ["Olaf Erfunden", "Pia Platzhalter"]),
+            OWNWORK: (OWN, "Intern", ["Alex Beispiel"])}
 ROOT = "03 Projekte"
 folder = lambda p: "%s/%s/%s" % (ROOT, PROJECTS[p][1], p)
 main = lambda p: "%s/! %s" % (folder(p), p)
@@ -145,7 +146,13 @@ def build(target, today=None):
     section(day(3), "only people of others", "[[%s|Leitbild]]" % main(VISION), "MARK %s liefert den Entwurf." % PP, [VISION], [COUNTY, PARTNER], [PP])
     days[day(3)][0].append(PP)
     # the ministry: only a name in the heading, without a link, and it was a meeting all the same
-    section(day(12), "client in the heading", "MARK Termin im %s am Nachmittag" % MINISTRY, "Rundgang durch das Haus.", [], [MINISTRY], [])
+    section(day(12), "project in the heading", "MARK Termin zu %s am Nachmittag" % ADVICE, "Rundgang durch das Haus.", [ADVICE], [MINISTRY], [])
+    section(day(9), "cancelled", "Abgesagt: MARK Termin zu %s" % ADVICE, "Findet nicht statt.", [ADVICE], [MINISTRY], [])
+    section(day(10), "client in the heading", "MARK Termin beim %s" % COUNTY, "Rundgang durch das Haus.", [], [COUNTY], [])
+    # a project of the own firm with an ordinary word as its name: nobody writes the own firm next to it, so a heading is enough
+    section(day(11), "own project in the heading", "MARK Runde Wissensspeicher", "Zwei Punkte.", [OWNWORK], [OWN], [])
+    section(day(13), "own project in a deeper heading", "MARK Wochenplan", "### Wissensspeicher\n\nEin Punkt.", [OWNWORK], [OWN], [])
+    section(day(14), "own project only in the text", "MARK Lektüre", "Ein Wissensspeicher hilft vielen.", [], [], [])
     # the city: the user alone is no other organisation
     section(day(5), "only the user named", "[[%s|Datenplattform]]" % main(DATA), "MARK Alex Beispiel fasst zusammen.", [DATA], [CITY, OWN], ["Alex Beispiel"])
     for date, (listed, blocks) in days.items():
@@ -163,7 +170,7 @@ def build(target, today=None):
     talk(ADVICE, day(150), "Sprechstunde", [J])
     talk(VISION, day(184), "Vorgespräch", [O], "Die %s kam kurz zur Sprache." % DATA)          # no contact with the city
     talk(DATA, day(90), "Werkstatt", [KB, PP])
-    last = {MINISTRY: day(12), CITY: day(5), COUNTY: day(16)}
+    last = {MINISTRY: day(12), CITY: day(5), COUNTY: day(10)}
     met = {n: max([s["date"] for s in sections if n in s["people"] and s["form"] != "person only in the text"] + [t["date"] for t in talks if n in t["people"]], default="") for n in PEOPLE}
     data = target / "data"
     data.mkdir()

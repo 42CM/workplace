@@ -18,6 +18,7 @@ from pathlib import Path
 LINK = re.compile(r"\[\[([^\[\]]+?)\]\]")
 DAY = re.compile(r"\d{4}-\d{2}-\d{2}")
 TAG = re.compile(r"(?:^|(?<=[\s(,;]))#([A-Za-zÄÖÜäöüß][\wÄÖÜäöüß/-]{1,40})")
+CANCELLED = re.compile(r"\W*(?:abgesagt|cancel|entfällt)", re.I)
 ASSIGN = re.compile(r"(?m)^\**(?:Projekt|Kontakt):?\**:?[ \t]*(\[\[[^\]]+\]\])[ \t]*$")
 PEOPLE_FIELDS = ("kontakte", "personen", "teilnehmende")
 
@@ -131,7 +132,7 @@ class Names:
                 return kind, i
         return self.link.get(re.sub(r"^!\s*", "", t.rsplit("/", 1)[-1]))
 
-    def of_text(self, text):
+    def of_text(self, text, head=""):
         """Everything a text is about, and the people it points to with a link."""
         hits, linked = set(), set()
         for m in LINK.finditer(text):
@@ -145,6 +146,9 @@ class Names:
         hits |= {self.words[w] for w in found - self.topic}
         around = {i for k, i in hits if k == "org"} | {self.projects[i]["kunde_id"] for k, i in hits if k == "project"} | {o for o, staff in self.staff.items() for k, i in hits if k == "person" and i in staff}
         hits |= {self.words[w] for w in found & self.topic if self.projects[self.words[w][1]]["kunde_id"] in around}
+        # a project of the own firm: nobody writes the own firm next to it, its name in a heading is enough
+        top = " ".join(re.findall(r"(?m)^#{3,6}[ \t]+(.*)$", text)) + " " + head
+        hits |= {self.words[w] for w in found & self.topic if (self.orgs.get(self.projects[self.words[w][1]]["kunde_id"]) or {}).get("art") == "intern" and re.search(r"(?<!\w)%s(?!\w)" % re.escape(w), LINK.sub(" ", top))}
         return hits, linked
 
     def listed(self, fm, path=""):
@@ -177,7 +181,7 @@ class Entry:
 
     def __init__(self, names, kind, path, date, head, text, listed, project=None):
         self.kind, self.path, self.date, self.head, self.text, self.home = kind, path, date, head, text, project
-        hits, self.linked = names.of_text(head + "\n" + text)
+        hits, self.linked = names.of_text(head + "\n" + text, head)
         self.projects = {i for k, i in hits if k == "project"} | ({project} if project else set())
         self.people = {i for k, i in hits if k == "person"}
         self.orgs = {i for k, i in hits if k == "org"} | {names.projects[p]["kunde_id"] for p in self.projects if names.projects[p]["kunde_id"] in names.orgs}
@@ -187,7 +191,8 @@ class Entry:
         own = names.of_text((first.group() if first else "") + " " + " ".join(ASSIGN.findall(text)))[0]
         if not own and flat(head) in names.link:
             own = {names.link[flat(head)]}
-        own = {x for x in own if x[0] != "person"} or {x for x in names.of_text(head)[0] if x[0] != "person"}
+        own = {x for x in own if x[0] != "person"} or {x for x in names.of_text(head, head)[0] if x[0] != "person"}
+        own = set() if CANCELLED.match(head) else own
         # whose section it is, which is more than a mention
         self.belongs = {i for k, i in own if k == "project"} | ({project} if project else set())
         self.assigned = {i for k, i in own if k == "org"} | {names.projects[i]["kunde_id"] for k, i in own if k == "project"}

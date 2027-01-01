@@ -28,6 +28,7 @@ TASK_RE = re.compile(r"^(\s*)[-*]\s+\[(.)\]\s+(.*)$")
 DUE_RE = re.compile(r"📅\s*(\d{4}-\d{2}-\d{2})")
 SCHED_RE = re.compile(r"⏳\s*(\d{4}-\d{2}-\d{2})")
 DONE_RE = re.compile(r"✅\s*(\d{4}-\d{2}-\d{2})")
+_CANCELLED = re.compile(r"\W*(?:abgesagt|cancel|entfällt)", re.I)
 MARK_RE = re.compile(r"\s*🆔\s*[A-Za-z0-9_-]+|\s*(?:⏳|📅|✅|🛫)\s*\d{4}-\d{2}-\d{2}|\s*#zusage\b|\s+(?:an|von)\s+\[\[[^\]]+\]\]")
 DECIDE_RE = re.compile(r"^\s*[-*]\s+Entschieden\s+(\d{1,2}\.\d{1,2}\.(?:\d{2,4})?)\s*:\s*(.+)$", re.I)
 
@@ -566,6 +567,7 @@ class Index:
             """Organisations behind entries: the client of a project, the organisations of a person."""
             out = {r for r in rels if self.items[r]["typ"] == "organisation"} | {self.items[r].get("kunde") for r in rels if self.items[r]["typ"] == "projekt"}
             return (out | {o for r in rels if self.items[r]["typ"] == "person" for o in [self.items[r].get("org")] + [x for x, _ in self.items[r].get("weitere") or []]}) - {None}
+        own = {r for r, it in self.items.items() if it["typ"] == "organisation" and str(it["fm"].get("art")) == "intern"}
         for s in self.sections:
             text, code = list(s["heads"]), False
             for line in s["text"]:
@@ -577,12 +579,17 @@ class Index:
             about = {s["projekt"], s["org"], *s["personen"], *s["mentions"]}
             sure, maybe = subjects(text)
             about = (about | sure) - {None}
-            about |= {p for p in maybe if self.items[p].get("kunde") in clients(about)}      # the common word counts where its client occurs as well
+            titled = subjects(unicodedata.normalize("NFC", "\n".join(s["heads"])))[1]
+            near = clients(about)
+            about |= {p for p in maybe if self.items[p].get("kunde") in near or p in titled and self.items[p].get("kunde") in own}      # the common word counts where its client occurs as well, for an own project in a heading
             people = [x for x in about if self.items[x]["typ"] == "person"]
             s["there"] = list(dict.fromkeys(s["personen"] + [x for x in listed.get(s["daily"]) or [] if x in people]))
             s["about"] = sorted(about | clients(about))
-            head = subjects(unicodedata.normalize("NFC", s["heads"][0]))[0] - {None}
-            s["contact"] = sorted({s["org"]} - {None} or clients(x for x in head if self.items[x]["typ"] != "person"))      # whose meeting it was: the one it belongs to, otherwise who stands in the heading
+            head, perhaps = subjects(unicodedata.normalize("NFC", s["heads"][0]))
+            head = [x for x in head - {None} if self.items[x]["typ"] != "person"]
+            head += [p for p in perhaps if self.items[p].get("kunde") in clients(head) | own]
+            # whose meeting it was: the one it belongs to, otherwise who stands in the heading. A cancelled one was none
+            s["contact"] = [] if _CANCELLED.match(s["heads"][0]) else sorted({s["org"]} - {None} or clients(head))
 
     def _derive(self):
         met = []          # Einträge zu einer Organisation oder ihren Projekten: (Organisation, Datum, Personen). Ob sie als Kontakt zählen, steht erst fest, wenn alle Personen zugeordnet sind
