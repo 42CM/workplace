@@ -772,6 +772,16 @@ class ClientContact(Basis):
         self.notiz("Projekte/Stadt Musterstadt/Leitbild/Artefakte/Konzept.md", "---\ntyp: notiz\ndatum: 2026-12-01\nprojekt: \"[[Leitbild]]\"\n---\n# Konzept\n")
         self.assertEqual(self.view()["letzter"], "2026-11-05")
 
+    def test_daily_notes_about_the_client_without_a_linked_heading(self):
+        (self.v / "Projekte/Stadt Musterstadt/Leitbild/Leitbild.md").rename(self.v / "Projekte/Stadt Musterstadt/Leitbild/! Leitbild.md")
+        L = [("01", "Verweis", "→ [[Projekte/Stadt Musterstadt/Leitbild/! Leitbild|Leitbild]]"), ("02", "Datei", "→ [[Projekte/Stadt Musterstadt/Leitbild/Dokumente/Konzept.docx|Konzept]]"),
+             ("03", "Person", "Erika Musterfrau hat angerufen."), ("04", "Name", "Die Stadt Musterstadt plant neu."), ("05", "Fremd", "Alex Beispiel kocht. Musterstadter Brot. Ein Leitbildner.")]
+        for d, h, body in L:
+            self.day("2026-12-" + d, "## %s\n\n%s" % (h, body))
+        v = self.view()
+        self.assertEqual([s["h"] for s in v["abschnitte"]], ["Name", "Person", "Datei", "Verweis"])
+        self.assertEqual(v["letzter"], "")          # nachlesen ja, Kontakt nein
+
     def client(self, last):
         return {"name": "Stadt Musterstadt", "last": last, "proj": [{"name": "Leitbild", "group": "active", "status": "Umsetzung", "todos": 1, "last_talk": {"date": "2026-12-30"}}],
                 "people": [{"name": "Erika Musterfrau", "src": "kunde", "status": "aktiv", "last": "2026-12-30"},

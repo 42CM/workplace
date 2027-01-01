@@ -636,6 +636,24 @@ class Index:
         it = self.items.get(rel)
         return {"rel": rel, "name": it["name"], "typ": it["typ"]} if it else None
 
+    def org_sections(self, rel):
+        """Abschnitte der Daily Notes, in denen es um eine Organisation geht, neueste zuerst: ihr oder einem ihrer Projekte zugeordnet, mit Verweis auf ein
+        Projekt oder eine Datei in dessen Ordner, oder sie, eines ihrer Projekte oder eine ihrer Personen steht im Text. Nur zum Nachlesen: Was als Kontakt zählt, sagt org_letzter."""
+        o, folders, names = self.items[rel], set(), {self.items[rel]["name"]} | set(self.items[rel]["alias"]) | {self.items[p]["name"] for p in self.items[rel]["personen"]}
+        names |= {x.strip() for x in re.split(r"[,;/]", str(o["fm"].get("kurz") or ""))}
+        for p in (self.items[x] for x in o["projekte"]):
+            names |= {p["name"]} | set(re.findall(r"\(([A-ZÄÖÜ][A-ZÄÖÜ0-9]{2,})\)", p["name"]))      # „Landesplattform (LOP)“ heißt in Notizen oft nur „LOP“
+            if key(Path(p["rel"]).stem.lstrip("! ")) == key(Path(p["dir"]).name):      # Projekt mit eigenem Ordner
+                folders.add(p["dir"])
+        rx = re.compile(r"(?<!\w)(?:%s)(?!\w)" % "|".join(re.escape(n) for n in sorted(names, key=len, reverse=True) if len(n) >= 2))
+
+        def about(s):
+            if s["org"] == rel or any(x in o["projekte"] for x in s["mentions"]) or any(x in o["personen"] for x in s["personen"]):
+                return True
+            text = s["h"] + "\n" + "\n".join(s["text"])
+            return any(m.group(1).strip().startswith(f + "/") or m.group(1).strip() == f for m in LINK_RE.finditer(text) for f in folders) or bool(rx.search(LINK_RE.sub(lambda m: m.group(2) or "", text)))
+        return sorted((s for s in self.sections if about(s)), key=lambda s: s["datum"], reverse=True)
+
     def org_view(self, rel):
         o = self.items[rel]
         ppl = [self.person_row(p, rel) for p in o["personen"]]
@@ -652,7 +670,7 @@ class Index:
                 "extern": [dict(self.person_row(pr), via=sorted(v)) for pr, v in extra.items()],
                 "projekte": [self.project_row(p) for p in o["projekte"]],
                 "aufgaben": [t for t in self.tasks if not t["done"] and t["org"] == rel],
-                "abschnitte": sorted([s for s in self.sections if s["org"] == rel], key=lambda s: s["datum"], reverse=True)[:30],
+                "abschnitte": self.org_sections(rel)[:30],
                 "entscheidungen": [d for d in self.decisions if d["projekt"] in o["projekte"]]})
 
     ORG_FIELDS = ("art", "kurz", "region", "ort", "adresse", "website", "telefon", "email")
@@ -699,7 +717,7 @@ class Index:
                             for it in self.items.values() if it["typ"] in ("notiz", "gespraech") and rel in (it.get("personen") or [])),
                            key=lambda x: x["datum"], reverse=True),
             abschnitte=[{"daily": s["daily"], "datum": s["datum"], "h": s["h"], "projekt": pn(s["projekt"]), "text": (" ".join(s["text"]) if isinstance(s["text"], list) else s["text"])[:600]}
-                        for s in sorted((s for s in self.sections if rel in s["personen"]), key=lambda s: s["datum"], reverse=True)[:20]],
+                        for s in sorted((s for s in self.sections if rel in s["personen"] or p["name"] in " ".join(s["text"]) and p["rel"] in self._listed(self.items[s["daily"]])), key=lambda s: s["datum"], reverse=True)[:20]],
             projekte_info=[self.project_row(x) for x in p.get("projekte", [])],
             probleme=[i for i in self.issues if i["rel"] == rel or (i.get("target") and key(i["target"]) in names)])
         return row
