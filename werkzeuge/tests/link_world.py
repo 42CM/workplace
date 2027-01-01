@@ -84,6 +84,9 @@ def build(target, today=None):
     v = target / "vault"
     for d in ("00 Cockpit", "01 Daily Notes", "02 Inbox", "System", "Organisationen", "Personen"):
         (v / d).mkdir(parents=True)
+    (v / "02 Inbox" / "Inbox Upload").mkdir()
+    for f, text in (("02 Inbox/Brain Dump.md", "# Brain Dump\n\n- Erfundener Gedanke\n"), ("00 Cockpit/Quellen.md", "# Quellen\n"), ("00 Cockpit/Veranstaltungen.md", "# Veranstaltungen\n")):
+        (v / f).write_text(text, encoding="utf-8", newline="")
     day = lambda n: (today - dt.timedelta(days=n)).isoformat()
 
     def w(rel, text):
@@ -148,13 +151,13 @@ def build(target, today=None):
                   else "kontakte: [%s]\n" % ", ".join("%s (%s)" % (x, PEOPLE[x]) for x in L)) if L else ""
         w("01 Daily Notes/%s.md" % date, "---\ndate: %s\ntags: [daily, kopftag]\n%s---\n# %s\n\n%s" % (date, people, date, "\n".join(blocks)))
 
-    def talk(p, date, title, listed):
+    def talk(p, date, title, listed, text="Erfundenes Protokoll."):
         rel = "%s/Gespräche/%s – %s.md" % (folder(p), date, title)
-        w(rel, "---\ndate: %s\nkontakte: [%s]\n---\n# %s\n\nErfundenes Protokoll.\n" % (date, ", ".join(listed), title))
+        w(rel, "---\ndate: %s\nkontakte: [%s]\n---\n# %s\n\n%s\n" % (date, ", ".join(listed), title, text))
         talks.append({"path": rel, "date": date, "project": p, "org": PROJECTS[p][0], "people": listed})
     talk(LOP, day(200), "Auftakt", [E])
     talk(ADVICE, day(150), "Sprechstunde", [J])
-    talk(VISION, day(184), "Vorgespräch", [O])
+    talk(VISION, day(184), "Vorgespräch", [O], "Die %s kam kurz zur Sprache." % DATA)          # no contact with the city
     talk(DATA, day(90), "Werkstatt", [KB, PP])
     last = {MINISTRY: max(s["date"] for s in sections if MINISTRY in s["orgs"] and s["form"] != "organisation in the text"), CITY: day(5), COUNTY: day(16)}
     met = {n: max([s["date"] for s in sections if n in s["people"] and s["form"] != "person only in the text"] + [t["date"] for t in talks if n in t["people"]], default="") for n in PEOPLE}

@@ -33,7 +33,7 @@ sys.path.insert(0, str(HERE))
 import link_doubts  # noqa: E402
 import link_reader as R  # noqa: E402
 
-PRIVATE = {"profil", "privat", "persönlich", "tagebuch", "finanzen", "gesundheit"}
+PRIVATE = ("profil", "privat", "persönlich", "tagebuch", "finanz", "gesundheit", "familie")          # a folder whose name starts like this
 CLIENT_MAX, PROJECT_MAX, PERSON_MAX = 30, 40, 20          # how many sections a page shows
 RANK = ["last contact", "empty box", "foreign person", "foreign section", "foreign tag", "tasks", "missing person", "missing section", "missing conversation", "missing project", "script error"]
 WORDS = {"last contact": "Letzter Kontakt falsch oder je Seite verschieden", "empty box": "Kasten leer, obwohl es Notizen dazu gibt", "foreign person": "Person einer anderen Organisation beim Kunden",
@@ -224,8 +224,11 @@ def quiet_config(cfg, vault):
 
 def show(program, vault, data, out):
     """The pages of one version, in an own process and on an own copy, because the app writes into the vault."""
-    with tempfile.TemporaryDirectory(prefix="wp-link-") as t:
+    with tempfile.TemporaryDirectory(prefix="w") as t:          # short, because Windows allows only 260 characters for a path
         shutil.copytree(vault, Path(t) / "vault")
+        count = lambda d: sum(1 for _ in Path(d).rglob("*.md"))
+        if count(vault) != count(Path(t) / "vault"):
+            raise RuntimeError("Nicht alle Notizen ließen sich kopieren, das Ergebnis wäre falsch")
         shutil.copytree(data, Path(t) / "data")
         (Path(t) / "copy.txt").write_text("", encoding="utf-8")
         f = Path(t) / "data" / "config.json"
@@ -389,7 +392,7 @@ def take_copy(vault, data, out):
         (out / "vault" / top).mkdir(parents=True, exist_ok=True)
         for base, sub, files in os.walk(vault / top):
             b = Path(base)
-            keep = [d for d in sub if not d.startswith(".") and d.casefold().lstrip(string.digits + " ") not in PRIVATE and b / d not in hidden]
+            keep = [d for d in sub if not d.startswith(".") and not nfc(d).casefold().lstrip(string.digits + " ").startswith(PRIVATE) and b / d not in hidden]
             n["Ordner ausgelassen"] += len(sub) - len(keep)
             sub[:] = keep
             if top in ("System",) or top.endswith("Cockpit"):      # only what the app needs to start, no briefings and no logs
@@ -406,7 +409,7 @@ def take_copy(vault, data, out):
                         to.touch()
                         n["leere Platzhalter"] += 1
                 except OSError:
-                    n["nicht lesbar"] += 1
+                    n["Notizen nicht lesbar" if name.lower().endswith(".md") else "Platzhalter ausgelassen"] += 1
     src = sqlite3.connect((vault / "System" / "kern.db").as_uri() + "?mode=ro", uri=True)
     dst = sqlite3.connect(str(out / "vault" / "System" / "kern.db"))
     src.backup(dst)
@@ -434,6 +437,8 @@ def real(o):
     out.mkdir(parents=True, exist_ok=True)
     (out / "copy.txt").write_text("Kopie für linktest.py, kann gelöscht werden\n", encoding="utf-8")
     daily, n = take_copy(vault, data, out)
+    if n["Notizen nicht lesbar"]:
+        sys.exit("%d Notizen ließen sich nicht kopieren, vermutlich ist der Pfad zu lang. Nimm einen kürzeren Arbeitsordner, zum Beispiel C:\\wp" % n["Notizen nicht lesbar"])
     print("Kopiert: " + ", ".join("%d %s" % (x, k) for k, x in n.items()))
     names, entries, met = R.read(out / "vault", daily)
     print("Gezählt: %d Kunden und Organisationen, %d Personen, %d Projekte, %d Einträge" % (len(names.orgs), len(names.people), len(names.projects), len(entries)))
@@ -461,6 +466,9 @@ def real(o):
     if o.old:
         L += ["## Was sich gegenüber der Vorversion ändert (%d)" % len(change), ""] + ["- " + x for x in change]
     (out / "report.md").write_text("\n".join(L) + "\n", encoding="utf-8")
+    lost = [e for e in entries if not (e.projects or e.orgs or e.people)]
+    (out / "without.json").write_text(json.dumps([{"path": e.path, "head": e.head} for e in lost], ensure_ascii=False, indent=1), encoding="utf-8")
+    print("Ohne Zuordnung, von App und Zweitzählung gleich gesehen: %d" % len(lost))
     print("\nFehler der App: %d, davon neu %d\n%s" % (len(found), len(fresh), numbers(found)))
     print("\nAuffälligkeiten in den Daten: %d, davon neu %d" % (len(data_), len(fresh_data)))
     for k, x in collections.Counter(d["kind"] for d in data_).most_common():

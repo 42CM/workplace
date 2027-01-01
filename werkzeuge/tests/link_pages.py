@@ -45,6 +45,10 @@ still = {x["k"][6:]: x for x in hinweis.kandidaten(ui, today) if x["k"].startswi
 phone_clients = {x["name"]: x for x in unterwegs._kunden(ui, now, {})}
 phone_people = {x["name"]: x for x in server.uw_personen(cfg, ui) or []}
 orgs = {o["name"]: {"last": {"Kontakte": day(o["letzter"])}} for o in ix.orgs()}
+for o in ix.orgs():             # the page under „Kontakte › Organisationen“, which the browser gets as JSON
+    v = attempt("Organisationsseite", lambda: json.loads(json.dumps(ix.org_view(o["rel"]))), None)
+    if v:
+        orgs[o["name"]]["last"]["Organisationsseite"] = day(v["letzter"])
 for k in ui["kunden"]:
     o = orgs.setdefault(k["name"], {"last": {}})
     pages = o["last"]

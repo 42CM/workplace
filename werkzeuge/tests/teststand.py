@@ -4,6 +4,7 @@ Aufruf: python werkzeuge/tests/teststand.py <arbeitsordner> [--port 8801] [--vor
 
 Ohne --vorlage entsteht der Beispiel-Workplace mit erfundenen Namen (workplace_demo.py) samt Zusatzdaten für die Tests.
 Mit --vorlage wird <ordner>/vault und <ordner>/data (config.json, state.json, aliases.json) kopiert; die Vorlage bleibt unverändert.
+Mit --vorlage grown entsteht der gewachsene Vault mit nummerierten Ordnern aus link_world.py.
 Mit --seen gilt diese Version als zuletzt gezeigt, dann erscheint das Fenster mit den Neuerungen wie nach einem Update.
 Mit --neu ist noch nichts eingerichtet, wie direkt nach der Installation (für ersterstart.js).
 
@@ -283,6 +284,10 @@ def aufbauen(ziel: Path, port: int, vorlage=None, neu=False, seen=""):
     if neu:
         cfg = {"vault_path": ""}
     elif vorlage:
+        if vorlage == "grown":
+            import link_world
+            vorlage = ziel / "grown"
+            link_world.build(vorlage)
         shutil.copytree(Path(vorlage) / "vault", v)
         for f in ("config.json", "state.json", "aliases.json"):
             q = Path(vorlage) / "data" / f

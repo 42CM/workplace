@@ -61,6 +61,8 @@ def jobs():
     J["klick-ways"], J["klick-random"] = click("--teil", "wege"), click("--teil", "zufall")
     for n, a in CLICK.items():
         J["klick-" + n] = click("--teil", "knoepfe", "--limit", "0", *a)
+    for n in ("contacts", "projects", "today"):            # the same clicks in a vault that has grown, with numbered folders and links in every form
+        J["klick-grown-" + n] = dict(click("--teil", "knoepfe", "--limit", "0", *CLICK[n]), stand=["--vorlage", "grown"])
     for n in ("design", "size", "english"):
         J["display-" + n] = {"cmd": ["node", str(HERE / "displaytest.js"), "{url}", "{out}", "--part", n], "stand": []}
     for n in fields.cases():

@@ -82,24 +82,31 @@ def look(names, entries, met, today):
                     add("Projekt beim falschen Kunden", i, "%s liegt im Ordner „%s“, als Kunde ist %s eingetragen." % (project(i), f, org(c)), "Kunde des Projekts prüfen.", names.projects[i]["note"])
     ended = {i for i, p in names.projects.items() if p["phase"] == DONE}
     for i in ended:
-        L = [e for e in entries if i in e.projects and e.date > _before(today, 30)]
+        L = [e for e in entries if i in e.belongs and e.date > _before(today, 30)]
         later = [t for t in names.meetings if t["projekt_id"] == i and t["beginn"][:10] > today]
         if L or later:
             add("Projekt abgeschlossen, aber noch in Arbeit", i, "%s ist abgeschlossen, hat aber %d neue Einträge und %d kommende Termine." % (project(i), len(L), len(later)), "Status des Projekts prüfen.",
                 ", ".join(sorted({e.path for e in L})[-2:]) or "Termin am " + later[0]["beginn"][:10])
     for t in names.meetings:
-        if t["beginn"][:10] < _before(today, 60):
+        if t["beginn"][:10] < _before(today, 60) or re.match(r"\W*(abgesagt|cancel)", t["titel"], re.I):
             continue
         hits = {i for k, i in names.of_text(t["titel"])[0] if k == "project"}
         if len(hits) == 1 and t["projekt_id"] not in hits:
             i = hits.pop()
             add("Termin beim falschen Projekt" if t["projekt_id"] else "Termin ohne Projekt", t["id"], "Der Termin „%s“ am %s nennt %s%s." % (t["titel"], t["beginn"][:10], project(i), ", steht aber bei " + project(t["projekt_id"]) if t["projekt_id"] else " und hat kein Projekt"),
                 "Projekt des Termins prüfen.", "Titel des Termins")
+    told = set()
     for e in entries:
-        for nr in map(int, SIGN.findall(e.text)):
+        for nr in set(map(int, SIGN.findall(e.text))):
             home = names.task_home.get(nr)
-            if home in names.projects and len(e.projects) == 1 and home not in e.projects:
-                add("Aufgabe beim falschen Projekt", nr, "Aufgabe A-%d gehört zu %s, steht aber in einem Abschnitt zu %s." % (nr, project(home), project(next(iter(e.projects)))), "Projekt der Aufgabe prüfen.", e.path)
+            if home in names.projects and len(e.belongs) == 1 and home not in e.projects and nr not in told:
+                told.add(nr)
+                add("Aufgabe beim falschen Projekt", nr, "Aufgabe A-%d gehört zu %s, steht aber in einem Abschnitt zu %s." % (nr, project(home), project(next(iter(e.belongs)))), "Projekt der Aufgabe prüfen.", e.path)
+    for t in names.open_tasks:
+        days = ["%s-%02d-%02d" % (y, int(m), int(d)) for d, m, y in re.findall(r"(?<!\d)(\d{1,2})\.(\d{1,2})\.(20\d\d)", t["text"] or "")]
+        late = max(days + [x[:10] for x in (t["frist"], t["geplant"]) if x], default="")
+        if late and late < _before(today, 90):
+            add("Offene Aufgabe lange vorbei", t["nr"], "Aufgabe A-%d ist noch offen, ihr letztes Datum ist der %s." % (t["nr"], late), "Abhaken, neu planen oder löschen.", "Datenbank")
     for what, L, who in (("Anstellung", names.jobs, lambda r: org(r["organisation_id"])), ("Mitarbeit", names.teams, lambda r: project(r["projekt_id"]))):
         for r in L:
             if r["starts_on"] and r["ends_on"] and r["ends_on"] < r["starts_on"] and r["person_id"] in names.people:
@@ -139,7 +146,8 @@ def selftest():
         n.link = {R.flat(x["name"]): (k, i) for k, t in (("org", n.orgs), ("person", n.people), ("project", n.projects)) for i, x in t.items()}
         n.of_text = lambda t: ({("project", i) for i, p in n.projects.items() if p["name"] in t}, set())
         n.jobs, n.teams, n.meetings, n.task_home, n.unknown, n.firms, n.dates = [], [], [{"id": "t1", "titel": "Runde Datenplattform", "beginn": "2026-12-20T10:00", "projekt_id": "j1"}], {7: "j1"}, {"Selten Genannt": ["a.md"]}, {"p1": [("Stadt Musterstadt", "a.md")]}, []
-        e = [types.SimpleNamespace(projects={"j1"}, date="2026-12-20", path="Tage/2026-12-20.md", text="- [ ] Prüfen 🆔 A-7", kind="daily")]
+        n.open_tasks = [{"nr": 7, "text": "Prüfen", "frist": "2026-12-20", "geplant": ""}]
+        e = [types.SimpleNamespace(projects={"j1"}, belongs={"j1"}, date="2026-12-20", path="Tage/2026-12-20.md", text="- [ ] Prüfen 🆔 A-7", kind="daily")]
         return n, e
     cases = {
         "Organisation einer Person": lambda n, e: n.firms.update(p1=[("Landkreis Beispiel", "a.md")]),
@@ -153,9 +161,10 @@ def selftest():
         "Termin beim falschen Projekt": lambda n, e: n.meetings[0].update(projekt_id="j2"),
         "Termin ohne Projekt": lambda n, e: n.meetings[0].update(projekt_id=None),
         "Aufgabe beim falschen Projekt": lambda n, e: n.task_home.update({7: "j2"}),
+        "Offene Aufgabe lange vorbei": lambda n, e: n.open_tasks[0].update(text="Termin am 12.5.2026 vorbereiten", frist=""),
         "Ende vor Beginn": lambda n, e: n.jobs.append({"person_id": "p1", "organisation_id": "o1", "starts_on": "2026-05-01", "ends_on": "2026-04-01"}),
         "Datum der Notiz widerspricht sich": lambda n, e: n.dates.append(("Tage/2026-12-20.md", "2026-12-20", "2026-12-02")),
-        "Gespräch in der Zukunft": lambda n, e: e.append(types.SimpleNamespace(projects=set(), date="2030-01-01", path="x.md", text="", kind="talk")),
+        "Gespräch in der Zukunft": lambda n, e: e.append(types.SimpleNamespace(projects=set(), belongs=set(), date="2030-01-01", path="x.md", text="", kind="talk")),
         "Name ohne Kontakt": lambda n, e: n.unknown.update({"Kim Neumann": ["a.md", "b.md", "c.md"]}),
     }
     today = "2026-12-31"

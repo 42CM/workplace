@@ -3,7 +3,7 @@
    node werkzeuge/tests/linktest.js <address> <expected.json> <output folder>
 
    expected.json comes from linktest.py. The screen shows numbers only, names stand in findings.json in the output folder, each finding with a picture. */
-const {chromium} = require("playwright"), fs = require("fs"), path = require("path");
+const {chromium} = (() => { try { return require("playwright") } catch { return require("playwright-core") } })(), fs = require("fs"), path = require("path");
 const [URL_, EXP, OUT] = process.argv.slice(2), want = JSON.parse(fs.readFileSync(EXP, "utf8")), found = []; let good = 0, page;
 fs.mkdirSync(OUT, {recursive: true});
 const text = sel => page.$$eval(sel, E => E.map(e => e.innerText.trim())), low = L => L.map(x => x.toLowerCase().normalize("NFC")).sort();

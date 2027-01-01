@@ -569,7 +569,7 @@ class Index:
             people = [x for x in about if self.items[x]["typ"] == "person"]
             s["there"] = list(dict.fromkeys(s["personen"] + [x for x in listed.get(s["daily"]) or [] if x in people]))
             about |= {self.items[x].get("kunde") for x in about if self.items[x]["typ"] == "projekt"} | {o for p in people for o in [self.items[p].get("org")] + [x for x, _ in self.items[p].get("weitere") or []]}
-            s["about"] = about - {None}
+            s["about"] = sorted(about - {None})
 
     def _derive(self):
         met = []          # Einträge zu einer Organisation oder ihren Projekten: (Organisation, Datum, Personen). Ob sie als Kontakt zählen, steht erst fest, wenn alle Personen zugeordnet sind

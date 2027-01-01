@@ -81,7 +81,9 @@ class Names:
                 self.tasks[r["projekt_id"]].append(r["text"])
         self.jobs, self.teams = rows("SELECT * FROM zugehoerig"), rows("SELECT * FROM team_member")
         self.meetings = rows("SELECT t.*, m.projekt_id FROM termin t LEFT JOIN meeting_project m ON m.termin_id = t.id AND m.main = 1 WHERE t.geloescht IS NULL AND t.entfallen IS NULL")
-        self.task_home = {r["nr"]: r["projekt_id"] for r in rows("SELECT nr, projekt_id FROM aufgabe WHERE geloescht IS NULL")}
+        open_ = rows("SELECT a.nr, a.projekt_id, a.frist, a.geplant, coalesce(nullif(a.text, ''), l.text) AS text FROM aufgabe a LEFT JOIN log_entry l ON l.id = a.log_id "
+                     "WHERE a.geloescht IS NULL AND a.status IN ('offen', 'in Arbeit', 'wartet')")
+        self.task_home, self.open_tasks = {r["nr"]: r["projekt_id"] for r in open_}, open_
         self.unknown, self.firms, self.dates = {}, {}, []      # read() fills them: names without a record, companies behind a name, dates that disagree
         db.close()
         self.link, self.folder, words = {}, [], {}
@@ -171,7 +173,7 @@ class Entry:
     """A section of a daily note or a conversation note, and what it is about."""
 
     def __init__(self, names, kind, path, date, head, text, listed, project=None):
-        self.kind, self.path, self.date, self.head, self.text = kind, path, date, head, text
+        self.kind, self.path, self.date, self.head, self.text, self.home = kind, path, date, head, text, project
         hits, self.linked = names.of_text(head + "\n" + text)
         self.projects = {i for k, i in hits if k == "project"} | ({project} if project else set())
         self.people = {i for k, i in hits if k == "person"}
@@ -183,6 +185,7 @@ class Entry:
         if not own and flat(head) in names.link:
             own = {names.link[flat(head)]}
         # whose section it is, which is more than a mention
+        self.belongs = {i for k, i in own if k == "project"} | ({project} if project else set())
         self.assigned = {i for k, i in own if k == "org"} | {names.projects[i]["kunde_id"] for k, i in own if k == "project"}
         self.tags = {t.casefold() for t in TAG.findall(LINK.sub(" ", text))}
 
@@ -230,6 +233,6 @@ def last_contact(names, entries, met, org, today):
     own = {p for o, x in names.orgs.items() if x["art"] == "intern" for p in names.staff[o]}
     for e in entries:
         who = (e.there or e.people) - own
-        if (org in e.assigned or e.kind == "talk" and any(names.projects[p]["kunde_id"] == org for p in e.projects)) and (not who or who & names.staff[org]):
+        if (org in e.assigned or e.home and names.projects[e.home]["kunde_id"] == org) and (not who or who & names.staff[org]):
             days.add(e.date)
     return max((d for d in days if d <= today), default="")
