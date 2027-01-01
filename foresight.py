@@ -54,12 +54,25 @@ def _key(rel):
     return "/".join(parts[:deep]) if len(parts) >= deep else ""
 
 
-def read_work(vault, demand=()):
-    """(units, daily notes). demand: pairs (path of the project note, date of an offer or order). Private folders and projects stay out."""
+def _open(rel):
+    """Notes that may count at all: outside the folders of the app and of private folders."""
+    return not rel.startswith(tuple(c.PATHS[k] + "/" for k in ("cockpit", "inbox"))) and not any(x.casefold().startswith("privat") for x in rel.split("/")[:-1])
+
+
+def folders(vault, off=()):
+    """The areas of the vault (first folder) with the number of notes that may count, and whether they do."""
+    n = {}
+    for p, rel, mt in analyse._scan(Path(vault)):
+        if "/" in rel and _open(rel):
+            n[rel.split("/")[0]] = n.get(rel.split("/")[0], 0) + 1
+    return [{"name": f, "notes": n[f], "off": f in off} for f in sorted(n, key=str.casefold)]
+
+
+def read_work(vault, demand=(), off=()):
+    """(units, daily notes). demand: pairs (path of the project note, date of an offer or order). off: areas that do not count. Private folders and projects stay out."""
     vault, units, days, closed = Path(vault), {}, [], set()
-    skip = tuple(c.PATHS[k] + "/" for k in ("cockpit", "inbox"))
     for p, rel, mt in analyse._scan(vault):
-        if rel.startswith(skip) or any(x.casefold().startswith("privat") for x in rel.split("/")[:-1]):
+        if not _open(rel) or rel.split("/")[0] in off:
             continue
         fm, body = c.frontmatter(c.read(p))
         if rel.startswith(c.PATHS["daily"] + "/"):

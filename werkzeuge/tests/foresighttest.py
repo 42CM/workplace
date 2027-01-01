@@ -299,6 +299,28 @@ class Data(unittest.TestCase):
         self.assertEqual(self.view(files, {"foresight": {"groups": ["Reedereien"]}})["topics"][0]["subs"][0]["relevance"], "quiet")
         self.assertIsNone(self.view(files, {"foresight": {"weights": dict.fromkeys(F.MEASURES, 0)}})["topics"][0]["value"])
 
+    def test_events_of_a_topic(self):
+        e = D.save(self.k, "topic_event", {"topic_id": self.sub, "study_id": self.study, "happens_on": "2028-06", "text": "Letzte Fördermittel"})
+        for bad in ({"topic_id": self.top, "text": "Ohne Zeitpunkt"}, {"topic_id": self.top, "happens_on": "bald", "text": "Ungenau"}, {"topic_id": self.top, "happens_on": "2028", "text": ""},
+                    {"topic_id": "gibt-es-nicht", "happens_on": "2028", "text": "Ohne Thema"}, {"topic_id": self.top, "study_id": "gibt-es-nicht", "happens_on": "2028", "text": "Falscher Beleg"}):
+            self.refused("topic_event", bad)
+        self.assertEqual([(x["happens_on"], x["text"]) for x in self.view()["events"]], [("2028-06", "Letzte Fördermittel")])
+        D.delete(self.k, "topic_event", e)
+        self.assertEqual(D.rows(self.k, "topic_event"), [])
+        self.undo()
+        D.delete(self.k, "topic", self.top)
+        self.assertEqual(D.rows(self.k, "topic_event"), [])              # comes and goes with its topic
+        self.undo()
+        self.assertEqual(len(D.rows(self.k, "topic_event")), 1)
+
+    def test_areas_can_be_left_out(self):
+        files = {CITY + "Kai/2026-05-01 Notiz.md": "Hafenlogistik " * 3, "Archiv/Mole/2025-05-01 Notiz.md": "Hafenlogistik " * 3, "Archiv/Privates/2025-05-01 Notiz.md": "Hafenlogistik " * 3}
+        r = self.view(files)
+        self.assertEqual((r["projects"], [(f["name"], f["notes"], f["off"]) for f in r["folders"]][0]), (2, ("Archiv", 1, False)))
+        r = self.view(files, {"foresight_folders_off": ["Archiv"]})
+        self.assertEqual((r["projects"], r["folders"][0]["off"]), (1, True))
+        self.assertEqual(self.view(files, {"foresight_folders_off": "kaputt"})["projects"], 2)
+
     def test_only_research_words_leave_the_computer(self):
         asked = []
         r = self.view({CITY + "Kai/2026-05-01 Notiz.md": "Hafenlogistik " * 3}, load=True, fetch=lambda q: asked.append(q) or {str(y): 1000 for y in range(2015, 2028)})

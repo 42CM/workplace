@@ -165,6 +165,7 @@ APP_DEFAULTS = {
     # Vorlagen und Werkstatt
     # Rechnungen (ab 2.3.0): eigene Angaben, Steuernummer und Bankverbindung stehen nur hier in der lokalen config.json
     "talks": {},                # Gespräche aufnehmen: Aufbewahrung, Länge, Spracherkennung, Sprechertrennung. Felder und Startwerte in conversation.py
+    "foresight_folders_off": [],  # Bereiche des Vaults (oberster Ordner), die in Foresight nicht mitzählen
     "foresight": {},            # Gewichte der Kennzahlen und gewählte Kundengruppen, Felder und Startwerte in foresight_data.py
     "controlling": {},          # Einstellungen › Controlling, Felder und Startwerte in controlling.py
     "invoice_sender": {}, "invoice_format": "JJJJ-NNN", "invoice_start": 1, "invoice_start_year": 0,

@@ -1,4 +1,4 @@
-"""Foresight: topics, studies and what they say (from 2.39.0: tables topic, source, study, finding, topic_study_off and forecast), and the picture of a topic.
+"""Foresight: topics, studies and what they say (from 2.39.0: tables topic, source, study, finding, topic_study_off, topic_event and forecast), and the picture of a topic.
 
 Everything the page shows is calculated here from these tables, the vault (foresight.py) and the cached research numbers. None of it is stored, except
 a forecast that the user records on purpose: it carries its date, the database refuses every change, and later it shows how often Foresight was right.
@@ -11,10 +11,10 @@ import events_posts
 import foresight as F
 import project_basics
 
-WHAT = {"topic": "Thema", "source": "Quelle", "study": "Studie", "finding": "Aussage"}
-TITLE = {"topic": "name", "source": "name", "study": "title", "finding": "text"}
-SAYS = {"topic": "Das Thema", "source": "Die Quelle", "study": "Die Studie", "finding": "Die Aussage"}
-PREFIX = {"topic": "top", "source": "src", "study": "stu", "finding": "fin"}
+WHAT = {"topic": "Thema", "source": "Quelle", "study": "Studie", "finding": "Aussage", "topic_event": "Ereignis"}
+TITLE = {"topic": "name", "source": "name", "study": "title", "finding": "text", "topic_event": "text"}
+SAYS = {"topic": "Das Thema", "source": "Die Quelle", "study": "Die Studie", "finding": "Die Aussage", "topic_event": "Das Ereignis"}
+PREFIX = {"topic": "top", "source": "src", "study": "stu", "finding": "fin", "topic_event": "tev"}
 KINDS = ("", "survey", "statistics", "research", "projection")
 USES = ("for_news", "for_events", "for_foresight", "for_clients", "for_overview")
 ORIGINS = ("news", "events", "statistics", "research", "association", "consulting", "clients")
@@ -22,7 +22,8 @@ NEWS_KINDS = ("", "rss", "web", "podcast", "paywall")
 FIELDS = {"topic": ("parent_id", "name", "words", "research_words", "position", "hidden"),
           "source": ("name", "origin", "about", "website", "news_url", "news_kind", "calendar_url", "relation", "sells") + USES,
           "study": ("title", "source_id", "url", "kind", "grade", "published_on", "sample", "off"),
-          "finding": ("topic_id", "study_id", "client_group", "text", "series", "unit", "value", "measured", "need", "confirmed_on")}
+          "finding": ("topic_id", "study_id", "client_group", "text", "series", "unit", "value", "measured", "need", "confirmed_on"),
+          "topic_event": ("topic_id", "study_id", "happens_on", "text")}
 FLAGS, WHOLE, LINKS = ("hidden", "sells", "off", "need") + USES, ("position", "sample", "measured"), ("parent_id", "topic_id", "source_id", "study_id")
 PERCENT = "%"
 DEFAULTS = {"weights": F.WEIGHTS, "groups": []}
@@ -34,6 +35,12 @@ def settings(app):
         return clean_settings(app.get("foresight") or {})
     except (ValueError, TypeError, AttributeError):
         return clean_settings({})
+
+
+def folders_off(app):
+    """Areas of the vault the user does not want to count. What somebody broke in the file counts as not set."""
+    v = app.get("foresight_folders_off")
+    return sorted({_line(x, 200) for x in v if _line(x, 200)}) if isinstance(v, list) else []
 
 
 def clean_settings(v):
@@ -66,6 +73,9 @@ def rows(k, table):
         return _rows(k, "SELECT * FROM source WHERE deleted IS NULL ORDER BY name COLLATE NOCASE, id")
     if table == "study":
         return _rows(k, "SELECT * FROM study WHERE deleted IS NULL ORDER BY title, id")
+    if table == "topic_event":
+        return _rows(k, "SELECT e.* FROM topic_event e JOIN topic t ON t.id = e.topic_id LEFT JOIN topic p ON p.id = t.parent_id WHERE e.deleted IS NULL AND t.deleted IS NULL AND p.deleted IS NULL "
+                        "ORDER BY e.happens_on, e.created, e.id")
     return _rows(k, "SELECT f.* FROM finding f JOIN topic t ON t.id = f.topic_id LEFT JOIN topic p ON p.id = t.parent_id JOIN study s ON s.id = f.study_id "
                     "WHERE f.deleted IS NULL AND t.deleted IS NULL AND p.deleted IS NULL AND s.deleted IS NULL ORDER BY f.measured, f.created, f.id")
 
@@ -110,7 +120,8 @@ def _date(s, short):
 
 def _check(k, table, v, rid):
     if len(v.get(TITLE[table]) or "") < 2:
-        raise k.Error({"topic": "Bitte einen Namen eintragen.", "source": "Bitte einen Namen eintragen.", "study": "Bitte einen Titel eintragen.", "finding": "Bitte eintragen, was die Studie sagt."}[table])
+        raise k.Error({"topic": "Bitte einen Namen eintragen.", "source": "Bitte einen Namen eintragen.", "study": "Bitte einen Titel eintragen.", "finding": "Bitte eintragen, was die Studie sagt.",
+                       "topic_event": "Bitte eintragen, was passiert."}[table])
     if table == "topic":
         up = v.get("parent_id")
         L = rows(k, "topic")
@@ -141,6 +152,11 @@ def _check(k, table, v, rid):
         same = next((s for s in rows(k, "study") if v.get("url") and s["url"].rstrip("/") == v["url"].rstrip("/") and s["id"] != rid), None)
         if same:
             raise k.Error("Diese Studie gibt es schon: „%s“." % same["title"])
+    elif table == "topic_event":
+        if not any(t["id"] == v.get("topic_id") for t in rows(k, "topic")) or v.get("study_id") and not any(s["id"] == v["study_id"] for s in rows(k, "study")):
+            raise k.Error("Thema oder Studie gibt es nicht mehr. Bitte neu laden.")
+        if not _date(v.get("happens_on") or "", True):
+            raise k.Error("Zeitpunkt: bitte als JJJJ, JJJJ-MM oder JJJJ-MM-TT.")
     else:
         for f, t in (("topic_id", "topic"), ("study_id", "study")):
             if not any(r["id"] == v.get(f) for r in rows(k, t)):
@@ -167,7 +183,7 @@ def save(k, table, data, rid=None):
         if table == "topic" and not old and "position" not in v:
             v["position"] = k.db.execute("SELECT coalesce(max(position), 0) + 1 FROM topic WHERE deleted IS NULL").fetchone()[0]
         full = dict(old or {}, **v)
-        if old and "confirmed_on" not in v and any(old[f] != v[f] for f in ("text", "value", "measured", "unit", "client_group", "series", "study_id", "need") if f in v and f in old):
+        if old and "confirmed_on" in old and "confirmed_on" not in v and any(old[f] != v[f] for f in ("text", "value", "measured", "unit", "client_group", "series", "study_id", "need") if f in v and f in old):
             v["confirmed_on"] = full["confirmed_on"] = None          # confirmed was the former content
         _check(k, table, full, rid)
         if old and all(old[f] == x for f, x in v.items()):
@@ -288,10 +304,10 @@ def query(s):
 
 def view(k, vault, app, until, today=None, load=False, fetch=F._fetch):
     """Everything the page shows. load: ask OpenAlex for research numbers that are missing or old, otherwise only the cached ones."""
-    today, cfg, topics, found = today or dt.date.today(), settings(app), rows(k, "topic"), counting(k)
+    today, cfg, topics, found, off = today or dt.date.today(), settings(app), rows(k, "topic"), counting(k), folders_off(app)
     tops = [t for t in topics if not t["parent_id"]]
     subs = {t["id"]: [s for s in topics if s["parent_id"] == t["id"]] for t in tops}
-    counted = F.count(*F.read_work(vault, demand(k)), [{"id": t["id"], "words": words(t["words"]) or [t["name"]],
+    counted = F.count(*F.read_work(vault, demand(k), off), [{"id": t["id"], "words": words(t["words"]) or [t["name"]],
                       "subs": [{"id": s["id"], "words": words(s["words"]) or [s["name"]]} for s in subs[t["id"]]]} for t in tops], today)
     points = F.measures(counted)
     res = F.research([query(t["research_words"]) for t in topics if not t["hidden"]], fetch=fetch, load=load)
@@ -314,4 +330,5 @@ def view(k, vault, app, until, today=None, load=False, fetch=F._fetch):
                                    relevance=F.relevance(n["subs"][s["id"]]["projects"], counted["all"], bool(clients(s)), x and x["growth"])) for s in subs[t["id"]]]))
     return {"since": counted["since"], "projects": counted["all"], "topics": out, "sources": rows(k, "source"), "studies": rows(k, "study"), "findings": rows(k, "finding"),
             "off": _rows(k, "SELECT * FROM topic_study_off ORDER BY topic_id, study_id"), "forecasts": checked(k), "settings": cfg,
+            "events": rows(k, "topic_event"), "folders": F.folders(vault, off),
             "groups": sorted({f["client_group"] for f in rows(k, "finding")} - {""}), "missing": len(res["missing"]), "error": res["error"]}
