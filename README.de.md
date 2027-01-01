@@ -17,6 +17,10 @@ Eine Desktop-App für Windows und macOS (Vorschau), die deinen Obsidian-Vault un
 
 *Alle Bilder zeigen einen Beispiel-Vault mit erfundenen Namen.*
 
+## Dein Second Brain als Arbeitsplatz
+
+Was du weißt, besprichst und planst, kommt an einem Ort zusammen. Deine Notizen bilden das Fundament, Claude denkt mit, und work/place verbindet beides zu einem Arbeitsplatz, der einen Schritt vorausdenkt. Du entscheidest. Wer schon einen Obsidian-Vault führt, kann ihn direkt verwenden.
+
 - **Für wen:** Menschen mit vielen Terminen, Kunden und Projekten, die ihre Notizen in Markdown führen.
 - **Grundlage:** ein gewöhnlicher Ordner mit Markdown-Dateien. Obsidian ist nicht vorausgesetzt, beide Programme arbeiten nebeneinander mit demselben Ordner.
 - **KI:** Claude von Anthropic über Claude Code, mit deinem eigenen bezahlten Konto. Termine, Aufgaben, Notizen und Diktat funktionieren auch ohne KI.
