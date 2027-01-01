@@ -25,6 +25,7 @@ os.environ.setdefault("BRIEFING_DATA", tempfile.mkdtemp(prefix="wp-regeltest-"))
 os.environ.setdefault("WORKPLACE_DATA", os.environ["BRIEFING_DATA"])
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 import appearance  # noqa: E402
+import analyse  # noqa: E402
 import aufgaben  # noqa: E402
 import beispiel  # noqa: E402
 import bilanz  # noqa: E402
@@ -1021,6 +1022,28 @@ class InboxDateien(Basis):
 
 
 class Handy(unittest.TestCase):
+    def test_client_year_comes_from_the_analysis(self):
+        data = {"radar": {"items": [{"typ": "person", "name": "Stadt Musterstadt", "m": [9]}, {"typ": "kunde", "name": "Stadt Musterstadt (Kreis)", "m": [0, 2, 5]}]}}
+        year = lambda name: analyse.client_year(data, name)
+        self.assertEqual((year("Stadt Musterstadt"), year("Gemeinde Probe"), analyse.client_year(None, "x")), ([0, 2, 5], [], []))
+        K = {"kunden": [{"name": "Stadt Musterstadt"}, {"name": "Gemeinde Probe"}]}
+        now = dt.datetime(2026, 12, 31, 9)
+        self.assertEqual([k["year"] for k in unterwegs._kunden(K, now, {}, year)], [[0, 2, 5], []])
+        self.assertEqual([k["year"] for k in unterwegs._kunden(K, now, {})], [[], []])      # Auswertung noch nicht gerechnet
+
+    def test_phone_files_are_complete_and_the_same(self):
+        """Alles, was die Handy-App lädt, steht im Webspace-Paket und im Vorrat ohne Netz. Bilder und Schrift sind dieselben wie am PC."""
+        phone, web = (Path(unterwegs.__file__).parent / x for x in ("unterwegs", "web"))
+        css, js = (phone / "app.css").read_text(encoding="utf-8"), (phone / "app.js").read_text(encoding="utf-8")
+        used = set(re.findall(r"url\(([^#)]+)\)", css))
+        self.assertEqual(len(used), 4)
+        self.assertLessEqual(used, set(unterwegs.WEB_DATEIEN))
+        for name in used:
+            self.assertIn('"%s"' % name, (phone / "sw.js").read_text(encoding="utf-8"))
+            self.assertEqual((phone / name).read_bytes(), (web / ("glass" if name.endswith(".jpg") else "vendor/fonts") / name).read_bytes(), name)
+        self.assertNotRegex(js, r"\sstyle=")      # die Regeln des Webspace verbieten eigene Stile im Text
+        self.assertGreaterEqual(min(float(x) for x in re.findall(r"font(?:-size)?:[^;}]*?([\d.]+)px", css)), 12)
+
     def test_notiz_zum_projekt(self):
         key = b"k" * 32
         try:

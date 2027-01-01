@@ -317,5 +317,6 @@ These names belong to people's data and never change.
 | `Glas` | glass (`glass_strength`: 0 clear, 100 frosted) |
 | `Symbole` | icon set (`icon_set`) |
 | `weg` | gone, removed (also: path, way) |
+| `year`, `client_year`, `yearCard` | twelve months of a customer (UI: „Verlauf über 12 Monate“), mentions per month, oldest first |
 
 A word is missing? Please add it to this page in your pull request.
