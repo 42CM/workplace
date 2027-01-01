@@ -2217,7 +2217,7 @@ class NotesChangeNothing(ProjectPlan):
     """Fixed rule from 2.12.0: a change of a note, a file name or a folder outside work/place never changes the database. It only leads to a suggestion or a notice.
     These cases must not be weakened."""
     MAIN = A + "/! Strategie.md"
-    TABLES = ("person", "organisation", "projekt", "termin", "aufgabe", "task_person", "zugehoerig", "team_member", "project_plan", "current_state", "topic", "source", "study", "finding")
+    TABLES = ("person", "organisation", "projekt", "termin", "aufgabe", "task_person", "zugehoerig", "team_member", "project_plan", "current_state", "topic", "source", "study", "finding", "topic_event")
 
     def setUp(self):
         super().setUp()

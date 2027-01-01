@@ -23,7 +23,7 @@ The rule covers names only. Interface texts are still needed in German and Engli
 | File | Meaning | What it does |
 |---|---|---|
 | `foresight.py` | foresight (UI: „Foresight“) | compares topics in the user's work with client studies, market and research; calculates only |
-| `foresight_data.py` | foresight data: topic (UI: „Thema“), source („Quelle“), study („Studie“), finding („Aussage“), forecast („Vorhersage“) | the tables behind Foresight and what its page shows |
+| `foresight_data.py` | foresight data: topic (UI: „Thema“), source („Quelle“), study („Studie“), finding („Aussage“), topic event („Ereignis“), forecast („Vorhersage“) | the tables behind Foresight and what its page shows |
 | `analyse.py` | analysis | knowledge graph and radar, reads only |
 | `aufgaben.py` | tasks | gives every task one home note and one ID |
 | `bilanz.py` | work summary | what happened on which project and when, reads only |

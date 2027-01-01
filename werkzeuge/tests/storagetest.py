@@ -126,6 +126,7 @@ class Everyday(World):
         i["source"] = foresight_data.source_for(k, "Institut Muster")
         i["study"] = foresight_data.save(k, "study", {"title": "Hafenstudie", "source_id": i["source"]})
         i["finding"] = foresight_data.save(k, "finding", {"topic_id": i["topic"], "study_id": i["study"], "text": "Häfen planen digital", "value": 12, "measured": 2026, "unit": "%", "confirmed_on": day(0)})
+        i["topic_event"] = foresight_data.save(k, "topic_event", {"topic_id": i["topic"], "happens_on": "2028", "text": "Förderung endet"})
 
     def outputs(self):
         k, i = self.w.k, self.id
@@ -151,7 +152,7 @@ class Everyday(World):
             return tasks.save(k, {field: value}, i["aufgabe"])
         if table == "document":
             return k.moved("01 Daily Notes/Notiz.md", value)
-        if table in ("topic", "source", "study", "finding"):
+        if table in ("topic", "source", "study", "finding", "topic_event"):
             return foresight_data.save(k, table, {field: value}, i[table])
         if table == "post_image":
             return events_posts.save(k, "post", {"images": [{"path": "Bilder/a.png", field: value}]}, i["post"])
@@ -247,6 +248,7 @@ EVERYDAY = [
     ("Titel einer Studie", "study", "title", (FORESIGHT,)),
     ("Aussage einer Studie", "finding", "text", (FORESIGHT,)),
     ("Wert aus einer Studie", "finding", "value", {None: 61.25, FORESIGHT: "61.25"}),
+    ("Ereignis zu einem Thema", "topic_event", "text", (FORESIGHT,)),
 ]
 # Columns that are no source of a value of their own, with the reason
 LINKS = "id document_id projekt_id package_id contract_id milestone_id strand_id goal_id indicator_id evidence_id person_id termin_id rate_id parent_id invoice_id invoice_line_id change_id baseline_id organisation_id responsible_id approved_by_id accepted_by_id " \
@@ -269,7 +271,7 @@ OWN = {     # shown on the project page only, or chosen from a list: one field, 
     "suggestion": "target_table payload text source_path source_place status", "change_item": "target_table field old_value new_value", "evidence_use": "required", "package_dependency": "kind lag_days",
     "goal_package": "", "package_meeting": "", "package_member": "", "picture_entry": "entry hidden", "document": "favorite color", "landmark": "key kind title weight checked mark other reason",
     "topic": "words research_words hidden", "source": "origin about website news_url news_kind calendar_url relation sells for_news for_events for_foresight for_clients for_overview",
-    "study": "url kind grade published_on sample off", "finding": "client_group series unit measured need confirmed_on", "topic_study_off": ""}
+    "study": "url kind grade published_on sample off", "finding": "client_group series unit measured need confirmed_on", "topic_study_off": "", "topic_event": "happens_on"}
 NO_FACTS = {"meta": "Zähler und Versionsnummer der Datenbank", "protokoll": "frühere Stände für Rückgängig, wird nie als Quelle gelesen", "spiegel": "Prüfsummen der geschriebenen Dateien"}
 FROZEN = {  # dated states that never change again
     "document_version": "kind number version issued_on valid_until total_cents content file_path status", "invoice": "snapshot xml", "baseline": "version reason fixed_on", "baseline_package": "name starts_on ends_on days cents optional",
@@ -322,7 +324,7 @@ OLD = {("projekt", "name"): "Datenplattform", ("organisation", "name"): None, ("
 OLD_EVERYDAY = {("person", "name"): "Kim Muster", ("person", "telefon"): "0100 100", ("zugehoerig", "funktion"): "Vorstand", ("organisation", "kurz"): "MUS", ("organisation", "ort"): "Nordstadt", ("organisation", "adresse"): "Marktplatz 7",
                 ("termin", "titel"): "Abstimmung", ("termin", "beginn"): day(2) + "T10:00", ("aufgabe", "text"): "Unterlage schicken", ("document", "path"): "Notiz.md", ("event", "title"): "Fachtag",
                 ("post", "title"): "Rückblick", ("post", "text"): "Entwurf",
-                ("topic", "name"): "Hafenlogistik", ("source", "name"): "Institut Muster", ("study", "title"): "Hafenstudie", ("finding", "text"): "Häfen planen digital"}
+                ("topic", "name"): "Hafenlogistik", ("source", "name"): "Institut Muster", ("study", "title"): "Hafenstudie", ("finding", "text"): "Häfen planen digital", ("topic_event", "text"): "Förderung endet"}
 
 
 def cells_with(k, text):
@@ -378,7 +380,7 @@ def one_way():
         note.parent.mkdir(parents=True)
         note.write_text("# Notiz\n\n" + w.outputs()[LINE] + "\n", encoding="utf-8")
         k.mirror()
-        before = {t: [dict(r) for r in k.db.execute("SELECT * FROM %s ORDER BY 1" % t)] for t in ("person", "organisation", "termin", "aufgabe", "task_person", "zugehoerig", "event", "post", "topic", "source", "study", "finding")}
+        before = {t: [dict(r) for r in k.db.execute("SELECT * FROM %s ORDER BY 1" % t)] for t in ("person", "organisation", "termin", "aufgabe", "task_person", "zugehoerig", "event", "post", "topic", "source", "study", "finding", "topic_event")}
         swap = (("Kim Muster", M % "Hand"), ("0100 100", "0999 999"), ("Vorstand", M % "Hand"), ("Abstimmung", M % "Hand"), ("Unterlage schicken", M % "Hand"), ("- [ ]", "- [x]"), (day(3), day(8)))
         files, changed = [note] + [p for d in ("Personen", "Organisationen", "Termine") for p in sorted((vault / d).rglob("*.md"))], 0
         for p in files:

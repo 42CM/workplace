@@ -204,8 +204,9 @@ Titel, Zeit und Ort eines Termins aus dem Kalender gibt der Kalender vor. work/p
 | Titel einer Studie | `study.title` | Foresight |
 | Aussage einer Studie | `finding.text` | Foresight |
 | Wert aus einer Studie | `finding.value` | Foresight |
+| Ereignis zu einem Thema | `topic_event.text` | Foresight |
 
-Eigener Stand, Einstufung, Spanne und Vorschläge werden bei jedem Aufruf gerechnet (`foresight_data.view`). Forschungszahlen liegen im Zwischenspeicher `data/foresight.json` und lassen sich neu laden. Eine Aussage zählt erst, wenn der Nutzer sie bestätigt hat (`finding.confirmed_on`). Herausgeber einer Studie ist ihre Quelle (`study.source_id`). Dort steht einmal, ob sie selbst Leistungen dazu verkauft und ob ihre Aussagen zu Markt (`source.for_foresight`) und Kunden (`source.for_clients`) zählen. Gewichte und Kundengruppen stehen in `config.json`, Eintrag `foresight`. Die Suchwörter für News stehen in `Quellen.md` und haben einen anderen Zweck: Sie wählen Überschriften aus.
+Eigener Stand, Einstufung, Spanne und Vorschläge werden bei jedem Aufruf gerechnet (`foresight_data.view`). Forschungszahlen liegen im Zwischenspeicher `data/foresight.json` und lassen sich neu laden. Eine Aussage zählt erst, wenn der Nutzer sie bestätigt hat (`finding.confirmed_on`). Herausgeber einer Studie ist ihre Quelle (`study.source_id`). Dort steht einmal, ob sie selbst Leistungen dazu verkauft und ob ihre Aussagen zu Markt (`source.for_foresight`) und Kunden (`source.for_clients`) zählen. Gewichte und Kundengruppen stehen in `config.json`, Eintrag `foresight`, Bereiche des Vaults, die nicht mitzählen, im Eintrag `foresight_folders_off`. Die Suchwörter für News stehen in `Quellen.md` und haben einen anderen Zweck: Sie wählen Überschriften aus.
 
 ## Stand, Personen und Verweise auf Dateien
 
@@ -225,4 +226,4 @@ Der Vermerk „intern“ oder „privat“ steht nur im Kopf der Projektnotiz. F
 
 ## Umzug älterer Datenbanken
 
-`upgrade.py` ordnet eine Datenbank aus einer älteren Version einmal um. Vorher entsteht unter `System/` eine vollständige Kopie. Felder und Tabellen, die dabei wegfallen, gibt es danach nicht mehr. Eine ältere Version öffnet die neue Datenbank nicht und verändert sie nicht. Mit 2.28.0 kommen nur die beiden Spalten für Favorit und Farbe dazu (Kopie `System/kern vor 2.28.0.db`), mit 2.39.0 nur die sechs leeren Tabellen für Foresight (Kopie `System/kern vor 2.39.0.db`). Alle übrigen Einträge bleiben, wie sie sind.
+`upgrade.py` ordnet eine Datenbank aus einer älteren Version einmal um. Vorher entsteht unter `System/` eine vollständige Kopie. Felder und Tabellen, die dabei wegfallen, gibt es danach nicht mehr. Eine ältere Version öffnet die neue Datenbank nicht und verändert sie nicht. Mit 2.28.0 kommen nur die beiden Spalten für Favorit und Farbe dazu (Kopie `System/kern vor 2.28.0.db`), mit 2.39.0 nur die sieben leeren Tabellen für Foresight (Kopie `System/kern vor 2.39.0.db`). Alle übrigen Einträge bleiben, wie sie sind.

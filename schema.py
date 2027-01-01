@@ -261,6 +261,11 @@ CREATE TABLE finding (
   need INTEGER NOT NULL DEFAULT 0 CHECK (need IN (0,1)), confirmed_on TEXT, created TEXT, changed TEXT, deleted TEXT, CHECK ((value IS NULL) = (measured IS NULL)));
 CREATE TABLE topic_study_off (
   topic_id TEXT NOT NULL REFERENCES topic(id), study_id TEXT NOT NULL REFERENCES study(id), PRIMARY KEY (topic_id, study_id));
+-- what will happen to a topic, like the end of a funding programme. happens_on: a year, a month or a day
+CREATE TABLE topic_event (
+  id TEXT PRIMARY KEY, topic_id TEXT NOT NULL REFERENCES topic(id), study_id TEXT REFERENCES study(id),
+  happens_on TEXT NOT NULL CHECK (happens_on GLOB '[0-9][0-9][0-9][0-9]*'), text TEXT NOT NULL CHECK (length(trim(text)) >= 2),
+  created TEXT, changed TEXT, deleted TEXT);
 CREATE TABLE forecast (
   id TEXT PRIMARY KEY, topic_id TEXT NOT NULL REFERENCES topic(id), study_id TEXT NOT NULL REFERENCES study(id), series TEXT NOT NULL, year INTEGER NOT NULL,
   low REAL NOT NULL, middle REAL NOT NULL, high REAL NOT NULL, fixed_on TEXT NOT NULL, CHECK (low <= middle AND middle <= high), UNIQUE (topic_id, study_id, series, year, fixed_on));

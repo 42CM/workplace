@@ -8,7 +8,7 @@ is not empty comes back in report["left"], so that nothing disappears without be
   2. foundation()  2.6.0: employers with a period, one team, one log, one place for the terms of a contract
   3. upgrade_tasks 2.7.0: one state for a task, people with their part, meetings, files
   4. marks()       2.28.0: a file or folder can be a favourite, a folder can have a colour
-  5. foresight()   2.39.0: topics, sources, studies and forecasts, six new and empty tables
+  5. foresight()   2.39.0: topics, sources, studies, events and forecasts, seven new and empty tables
 
 The text of the old tables is frozen here on purpose, nothing else in the app knows them. Uses only Python and SQLite.
 """
@@ -26,7 +26,7 @@ import schema
 import upgrade_tasks
 
 BACKUP, BACKUP_SMALL = "kern vor 2.7.0", "kern vor 2.39.0"
-FORESIGHT = ("topic", "source", "study", "finding", "topic_study_off", "forecast")
+FORESIGHT = ("topic", "source", "study", "finding", "topic_study_off", "topic_event", "forecast")
 LOOK = "look_"                    # meta: what a project note held when it was last compared, one entry for each project
 NOTE = "upgrade_270"                 # meta: when it ran, the name of the copy, what was brought together, last entry of the log before it
 new_id, minutes_of, MINUTES_PER_DAY = project_basics.new_id, project_basics.minutes_of, project_basics.MINUTES_PER_DAY
@@ -648,7 +648,7 @@ def marks(db):
 
 
 def foresight(db, rules):
-    """2.39.0: the tables for topics, sources, studies and forecasts. rules: with their indexes and triggers, the big move makes those for all tables at the end."""
+    """2.39.0: the tables for topics, sources, studies, events and forecasts. rules: with their indexes and triggers, the big move makes those for all tables at the end."""
     for sql in statements(re.sub(r"(?m)^--.*\n", "", schema.SCHEMA)):
         table = re.match(r"CREATE TABLE (\w+)", sql.strip())
         rule = re.match(r"CREATE (?:UNIQUE )?(?:INDEX|TRIGGER)\b.*? ON (\w+)", sql.strip(), re.S)

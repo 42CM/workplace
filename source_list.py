@@ -5,7 +5,6 @@ After that the two notes are written from the database (note_news, note_events) 
 words stay in Quellen.md.
 """
 import datetime as dt
-import json
 import re
 import urllib.parse
 
@@ -183,7 +182,7 @@ def take_over(k, news_text, events_text, catalogue=(), copy=""):
             except k.Error as ex:
                 left.append("%s (%s)" % (x["name"], ex))
         rep = {"when": dt.datetime.now().isoformat(timespec="seconds"), "new": new, "left": left, "copy": copy}
-        k.db.execute("INSERT INTO meta (k, v) VALUES (?, ?)", (DONE, json.dumps(rep, ensure_ascii=False)))
+        k.remember(DONE, rep)
         return rep
 
 
