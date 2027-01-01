@@ -89,6 +89,7 @@ import project_status
 import privacy
 import project_reports
 import note_findings
+import news_summary
 import task_match
 import task_split
 import secret_store
@@ -178,6 +179,7 @@ ROUTINES = [
     {"name": "wochenabschluss", "label": "Wochenabschluss", "days": [4], "times": ["16:00"], "web": False},
     {"name": "lagebriefing", "label": "Lage-Briefing", "days": [0], "times": ["06:15"], "web": True},
     {"name": "umfeldradar", "label": "Umfeld-Radar (alle 4 Wochen)", "days": [0], "times": ["07:30"], "web": True, "every_days": 27},
+    {"name": "newssummary", "label": "News zusammenfassen", "days": [0, 1, 2, 3, 4, 5, 6], "times": ["06:30"], "web": False},
     {"name": "beitraege", "label": "Beitrags-Ideen (wöchentlich)", "days": [0], "times": ["08:15"], "web": False},
 ]
 DAYNAMES = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"]
@@ -1806,8 +1808,30 @@ def prep_start(cfg, req):
     return dict(res, queue=len(_queue))
 
 
+def news_reports():
+    """Die Meldungen der Seite „News“, dazu, wann work/place sie zum ersten Mal gelesen hat."""
+    seen = c._news["items"]
+    return [dict(n, first_seen=(seen.get(n.get("id")) or {}).get("first_seen")) for n in (_ui.get("data") or {}).get("newsAll") or []]
+
+
+def news_ready():
+    """Sind die Meldungen dieses Morgens abgerufen und im Stand der Seiten angekommen?"""
+    return bool(_ui.get("data")) and not c._news["busy"] and max([x.get("t") or 0 for x in c._news["src"].values()], default=0) <= _ui["built"]
+
+
+def news_summary_done(j, q):
+    """Antwort der KI lesen und ablegen. Ist sie nicht lesbar, bleibt die vorige Zusammenfassung stehen."""
+    topics = news_summary.parse(Path(j["log"]).read_text(encoding="utf-8", errors="ignore"), q["reports"])
+    if topics is None:
+        return akt_log("News zusammenfassen: Die KI hat keine lesbare Antwort geliefert", "fehler")
+    news_summary.save(topics, q["reports"], dt.datetime.fromisoformat(q["asked"]))
+    ui_refresh_soon()
+
+
 def routine_leer(vault, name):
-    """Vorprüfung ohne KI: Gibt es für Sprachnotizen oder Eingang gar nichts Neues, startet kein KI-Lauf."""
+    """Vorprüfung ohne KI: Gibt es für Sprachnotizen, Eingang oder News gar nichts Neues, startet kein KI-Lauf."""
+    if name == news_summary.NAME:
+        return news_summary.nothing_new(news_reports(), dt.date.today(), news_summary.load())
     if name not in ("sprachnotizen", "eingang"):
         return False
     try:
@@ -1861,8 +1885,13 @@ def _pump():
                     prompt += neu.AUFR_NUR_BD
                 prompt += neu.AUFR_PROMPT.replace("{{WEM}}", (load_cfg()["app"].get("user_name") or "").split(" ")[0] or "dir")
                 q["von"] = dt.datetime.now().isoformat(timespec="minutes")
-            j = c.start_claude_job(vault, "routine:" + name, R["label"], prompt,
-                                   ("--allowedTools", "WebSearch,WebFetch") if R.get("web") else ())
+            if name == news_summary.NAME:
+                q.update(reports=news_summary.select(news_reports(), dt.date.today()), asked=dt.datetime.now().isoformat(timespec="minutes"))
+                prompt = prompt.replace("{{MELDUNGEN}}", news_summary.reports_text(q["reports"])) + lang_note()
+                j = c.start_claude_job(vault, "routine:" + name, R["label"], prompt, news_summary.TOOLS, alone=True)
+            else:
+                j = c.start_claude_job(vault, "routine:" + name, R["label"], prompt,
+                                       ("--allowedTools", "WebSearch,WebFetch") if R.get("web") else ())
             state_update(lambda st: st.setdefault("last_run", {}).__setitem__(name, dt.datetime.now().isoformat(timespec="minutes")))
         elif q["kind"] == "dateien":
             j = dateien_start(vault, q)
@@ -2010,6 +2039,11 @@ def _watch(j, q):
     if q["kind"] == "routine" and q["payload"] in AUFR_NAMEN:
         try:
             inbox_ergebnis(j, q)
+        except Exception:
+            traceback.print_exc()
+    if q["kind"] == "routine" and q["payload"] == news_summary.NAME and j["status"] != "failed":
+        try:
+            news_summary_done(j, q)
         except Exception:
             traceback.print_exc()
     if j["status"] == "failed":
@@ -3578,6 +3612,8 @@ def tick_routines(cfg, now):
                 continue
             if R.get("every_days") and lr and (now - dt.datetime.fromisoformat(lr)).days < R["every_days"]:
                 continue
+            if R["name"] == news_summary.NAME and not news_ready():
+                continue                    # die Meldungen von heute sind noch unterwegs
             enqueue("routine", R["name"])
             state_update(lambda s, n=R["name"]: s.setdefault("last_run", {}).__setitem__(n, now.isoformat(timespec="minutes")))
             break

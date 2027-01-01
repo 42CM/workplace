@@ -40,12 +40,13 @@ function tplOf(org){ const c = TPLC[org]; if(!c || (!c.busy && Date.now() - c.at
 const tplUpBtn = org => `<button class="act lite tplupb" data-act="tplUp" data-arg="${esc(JSON.stringify(["tpl", org, kShort(org)]))}" title="Vorlage für Textdokumente oder Präsentationen hochladen. Sie liegt danach im Vorlagenordner von ${esc(org)}.">+ Vorlage</button>`;
 const tplDirBtn = org => `<button class="ibtn" data-act="tplDir" data-arg="${esc(org)}" title="Vorlagenordner im Explorer oder Finder zeigen" aria-label="Vorlagenordner öffnen">${ic("open")}</button>`;
 const tplDrop = org => `data-updir="${esc(org)}" data-upkind="tpl" data-upname="${esc(kShort(org))}"`;
-function tplListHTML(org){ const T = tplOf(org); if(!T) return '<div class="empty">Lade Vorlagen …</div>'; if(T.err) return `<div class="empty">${esc(T.err)}</div>`;
- return T.files.map(f => fileRow({rel: f.rel, name: f.name})).join("")
+/* fold: Schlüssel zum Aufklappen, dann stehen zuerst nur zwei Vorlagen da */
+function tplListHTML(org, fold){ const T = tplOf(org); if(!T) return '<div class="empty">Lade Vorlagen …</div>'; if(T.err) return `<div class="empty">${esc(T.err)}</div>`;
+ const row = f => fileRow({rel: f.rel, name: f.name}); return (fold ? foldRows(fold, T.files, row) : T.files.map(row).join(""))
   || '<div class="empty">Noch keine Vorlagen. Zieh Dateien hierher oder nimm „+ Vorlage“.</div>' }
 const tplCount = org => ((tplOf(org) || {}).files || []).length;
 /* Box for a page. cls and tag heading fit it to the page around it. */
-const tplBoxHTML = (org, cls, h) => `<section class="${cls}" ${tplDrop(org)}><${h}>${ic("doc")}Vorlagen<small>${tplCount(org)}</small><span class="tplbtns">${tplUpBtn(org)}${tplDirBtn(org)}</span></${h}>${tplListHTML(org)}</section>`;
+const tplBoxHTML = (org, cls, h, fold) => `<section class="${cls}" ${tplDrop(org)}><${h}>${ic("doc")}Vorlagen<small>${tplCount(org)}</small><span class="tplbtns">${tplUpBtn(org)}${tplDirBtn(org)}</span></${h}>${tplListHTML(org, fold)}</section>`;
 /* After an upload: every place that shows templates reads them again */
 function tplChanged(){ TPLC = {}; if(PAGE === "einstellungen"){ TPLS = null; R.einstellungen() } else tplRedraw(); if($("#aufT")){ AUF.info = null; AUF.key = ""; aufRender(); aufLoad() } }
 const TPLACT = {

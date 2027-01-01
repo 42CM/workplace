@@ -449,7 +449,7 @@ VAULT_FILES = {
 OWN_FILES = {        # files of the program and its data folder, never a file of the vault
     ("app.py", "(module)"): 1, ("app.py", "set_autostart"): 2, ("app_mac.py", "set_autostart"): 1, ("cockpit.py", "backup"): 1, ("conversation.py", "meta_write"): 1, ("conversation.py", "remove"): 2,
     ("conversation.py", "to_mp3"): 3, ("conversation.py", "fetch"): 2, ("github_update.py", "cleanup"): 1, ("github_update.py", "download"): 1, ("mobil.py", "write_status"): 1, ("office.py", "_soffice_pdf"): 3,
-    ("office.py", "preview_pdf"): 1, ("office.py", "_prune"): 1, ("office.py", "page_png"): 1, ("server.py", "save_cfg_patch"): 1, ("server.py", "state_update"): 1, ("server.py", "ki_token_remove"): 2,
+    ("news_summary.py", "save"): 1, ("office.py", "preview_pdf"): 1, ("office.py", "_prune"): 1, ("office.py", "page_png"): 1, ("server.py", "save_cfg_patch"): 1, ("server.py", "state_update"): 1, ("server.py", "ki_token_remove"): 2,
     ("server.py", "dateien_fertig"): 1, ("server.py", "_backup_run"): 7, ("server.py", "backup_clean"): 1, ("server.py", "backup_aussortieren"): 1, ("server.py", "firmenlogo_set"): 1, ("server.py", "background_set"): 1, ("server.py", "uw_verschriften"): 1,
     ("server.py", "uw_beiseite"): 2, ("server.py", "Handler"): 2, ("server.py", "Recorder"): 1, ("server.py", "talk_ai_done"): 1, ("server.py", "dictation_done"): 1, ("social.py", "speichern"): 1, ("unterwegs.py", "Ablage"): 1, ("upgrade.py", "backup"): 1,
     ("vault_import.py", "apply"): 3, ("workplace.py", "kern_build"): 3,

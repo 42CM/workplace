@@ -1,7 +1,7 @@
 {
  "about": "Datenkatalog von work/place: jede Angabe mit Bedeutung und einzigem Ort. Geprüft von werkzeuge/catalog_check.py. Änderungen nur mit Freigabe des Inhabers.",
  "baseline": {"version": "2.6.0", "fields": 498},
- "approval": {"date": "2027-01-01", "what": "Neues Aussehen: Einstellungen glass_background, glass_strength, glass_mode, icon_set und das eigene Hintergrundbild background.jpg. Die Einstellungen der Design-Sets entfallen.", "fingerprint": "e613e137a0bd066e"},
+ "approval": {"date": "2027-01-01", "what": "Zusammenfassung der News (news-summary.json) im Zwischenspeicher data", "fingerprint": "e4071eb3e53cb13a"},
  "tables": {
   "absence": {
    "name": "Abwesenheit",
@@ -863,7 +863,7 @@
    "background.jpg": {"meaning": "eigenes Hintergrundbild, Einstellungen › Darstellung", "plan": "keep"},
    "backup": {"meaning": "Sicherungen von Programm und Einstellungen", "plan": "keep"},
    "config.json": {"meaning": "Einstellungen, Einträge siehe settings", "plan": "keep"},
-   "data": {"meaning": "Zwischenspeicher für Kalender und Nachrichten", "plan": "keep"},
+   "data": {"meaning": "Zwischenspeicher für Kalender, Nachrichten und die Zusammenfassung der News (news-summary.json)", "plan": "keep"},
    "firmenlogo.png": {"meaning": "Firmenlogo", "plan": "keep"},
    "gesicht.ico": {"meaning": "Symbol aus dem Profilbild", "plan": "keep"},
    "gesicht.png": {"meaning": "Profilbild als Symbol", "plan": "keep"},

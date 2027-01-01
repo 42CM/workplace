@@ -40,6 +40,7 @@ import hinweis  # noqa: E402
 import kern as K  # noqa: E402
 import landmarks  # noqa: E402
 import mobil  # noqa: E402
+import news_summary  # noqa: E402
 import neu  # noqa: E402
 import offer  # noqa: E402
 import plan_ai  # noqa: E402
@@ -4286,6 +4287,83 @@ class ProtectedAndPhone(ProjectPlan):
             self.assertEqual(server.uw_spoken(bad), "")
         self.assertIn("Gesprochen wurde das Diktat am 29.12.2026", mobil.handy_prompt("", [], "29.12.2026", True))
         self.assertNotIn("TERMIN:", mobil.handy_prompt("", []))
+
+
+class NewsSummary(unittest.TestCase):
+    """Zusammenfassung der News auf „Heute“: nur belegte Themen, kein Lauf ohne neue Meldungen, nichts aus dem Vault an die KI."""
+    DAY = dt.date(2026, 12, 28)
+
+    def reports(self, n=3):
+        return [{"id": "r%d" % i, "title": "Meldung %d" % i, "date": "2026-12-28T05:0%d" % i, "via": "Beispielblatt", "summary": "Anreißer %d" % i} for i in range(1, n + 1)]
+
+    def test_only_topics_with_known_reports(self):
+        L = self.reports()
+        out = 'Gern.\nNEWS-THEMEN: [{"thema": "Wärme", "text": "Frist verschoben.", "meldungen": [1, 3, 3]}, {"thema": "Erfunden", "text": "Ohne Beleg.", "meldungen": []}, {"thema": "Fremd", "text": "x", "meldungen": [9, 0, -1, true, "2"]}, 7]'
+        self.assertEqual(news_summary.parse(out, L), [{"name": "Wärme", "text": "Frist verschoben.", "reports": ["r1", "r3"]}])
+        self.assertEqual(news_summary.parse("NEWS-THEMEN: []", L), [])
+        for bad in ("", "Dazu kann ich nichts sagen.", "NEWS-THEMEN: [kaputt]", None):
+            self.assertIsNone(news_summary.parse(bad, L))
+
+    def test_days_and_new_reports(self):
+        old = dict(self.reports(1)[0], id="alt", date="2026-12-23")
+        edge = dict(old, id="rand", date="2026-12-24")
+        future = dict(old, id="morgen", date="2026-12-29")
+        self.assertEqual([n["id"] for n in news_summary.select([old, edge, future] + self.reports(2), self.DAY)], ["r2", "r1", "rand"])
+        self.assertTrue(news_summary.nothing_new([old], self.DAY, None))
+        self.assertFalse(news_summary.nothing_new([edge], self.DAY, None))
+        self.assertTrue(news_summary.nothing_new(self.reports(), self.DAY, {"at": "2026-12-28T06:30"}))
+        # eine ältere Meldung, die erst jetzt gelesen wurde, zählt als neu
+        self.assertFalse(news_summary.nothing_new([dict(edge, first_seen="2026-12-28T07:00")], self.DAY, {"at": "2026-12-28T06:30"}))
+
+    def test_view_points_to_reports(self):
+        d = {"at": "2026-12-28T06:30", "from": "2026-12-24", "to": "2026-12-28", "topics": [{"name": "A", "text": "a", "reports": ["r2", "weg"]}, {"name": "B", "text": "b", "reports": ["weg"]}]}
+        self.assertEqual(news_summary.view(d, self.reports(), self.DAY)["topics"], [{"name": "A", "text": "a", "src": [1]}])
+        self.assertIsNone(news_summary.view(d, self.reports(), self.DAY + dt.timedelta(days=8)))
+        self.assertIsNone(news_summary.view(d, [], self.DAY))
+        self.assertIsNone(news_summary.view(None, self.reports(), self.DAY))
+
+    def run_job(self, answer, status="done"):
+        """Ein Lauf wie am Morgen, die KI antwortet mit answer. Liefert den Auftrag und die Datei."""
+        sent = {}
+        with tempfile.TemporaryDirectory() as tmp:
+            f, log = Path(tmp) / "data" / "news-summary.json", Path(tmp) / "x.log"
+            log.write_text(answer, encoding="utf-8")
+            today = dt.date.today().isoformat()
+            news = [dict(n, date=today) for n in self.reports()]
+
+            def start(vault, key, label, prompt, extra=(), alone=False):
+                sent.update(key=key, prompt=prompt, extra=extra, alone=alone)
+                return {"status": status, "log": str(log), "label": label, "message": "", "key": key}
+            q = {"kind": "routine", "payload": news_summary.NAME}
+            with mock.patch.object(news_summary, "FILE", f), mock.patch.object(c, "start_claude_job", start), mock.patch.object(c, "find_claude", lambda: "claude"), \
+                    mock.patch.dict(server._ui, {"data": {"newsAll": news}}), mock.patch.multiple(server, _queue=[q], _active=[], job_running=lambda: False, akt_log=lambda *a: sent.__setitem__("note", a[0]),
+                    state_update=lambda fn: None, log_protocol=lambda t: None, load_cfg=lambda: {"vault_path": tmp, "app": {"user_name": "Alex Beispiel"}}, _watch=lambda *a: None, ui_refresh_soon=lambda: None):
+                server._pump()
+                if status == "done" and q.get("job"):
+                    server.news_summary_done(q["job"], q)
+                sent["file"] = json.loads(f.read_text(encoding="utf-8")) if f.exists() else None
+                sent["again"] = server.routine_leer(Path(tmp), news_summary.NAME)
+        return sent
+
+    def test_run_stores_topics_and_sends_only_reports(self):
+        r = self.run_job('NEWS-THEMEN: [{"thema": "Wärme", "text": "Frist verschoben.", "meldungen": [2]}]')
+        self.assertEqual(r["file"]["topics"], [{"name": "Wärme", "text": "Frist verschoben.", "reports": ["r2"]}])
+        self.assertEqual(set(r["file"]), {"at", "from", "to", "topics"})
+        self.assertTrue(r["alone"] and "WebSearch" in r["extra"][-1] and "Read" in r["extra"][-1])
+        self.assertIn("Meldung 2 | Anreißer 2", r["prompt"])
+        self.assertNotIn("{{", r["prompt"])
+        self.assertNotIn("Alex Beispiel", r["prompt"])
+        self.assertTrue(r["again"], "Ohne neue Meldung läuft die KI nicht noch einmal")
+
+    def test_unreadable_answer_keeps_file(self):
+        r = self.run_job("Das geht leider nicht.")
+        self.assertIsNone(r["file"])
+        self.assertIn("keine lesbare Antwort", r["note"])
+
+    def test_waits_for_todays_reports(self):
+        for busy, built, want in ((True, 200, False), (False, 50, False), (False, 200, True)):
+            with mock.patch.dict(c._news, {"busy": busy, "src": {"a": {"t": 100}}}), mock.patch.dict(server._ui, {"data": {"newsAll": []}, "built": built}):
+                self.assertEqual(server.news_ready(), want)
 
 
 if __name__ == "__main__":

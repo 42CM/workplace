@@ -89,6 +89,7 @@ The rule covers names only. Interface texts are still needed in German and Engli
 | `web/entry-windows.js`, `entryWin`, `personWin`, `ENTRY` | window of an entry (UI: „Neue Aufgabe“, „Neuer Termin“, „Neue Person“ …) | one window each for person, task, appointment, organisation and project; `ENTRY` holds what differs per page |
 | `entries.py`, `similar`, `names_ok`, `same_as` | similar names (UI: „Gibt es diese Person schon?“) | asks before a person is created who is nearly called like somebody known |
 | `web/people-picker.js` | field for several people (UI: „Beteiligte“) | the same field with suggestions wherever people are chosen |
+| `web/parts.js`, `foldRows`, `foldToggle`, `FOLD`, `balanceCols`, `emptyLine` | fold, balance columns, empty line (UI: „5 mehr“, „Weniger zeigen“, „Noch leer“) | cards in two columns on the client page and in the project overview: two entries first, the rest folded, empty cards in one line |
 | `web/parts.js`, `fileRow`, `fileMenu`, `FILE`, `uploadFiles`, `noteField`, `suggestBtns` | shared parts (UI: row of a file with ⋯, upload, „Notiz“, buttons of a suggestion) | drawn in one place for all pages; `FILE` holds what differs per page |
 | `web/templates.js`, `tplChoice`, `tplRowHTML` | choice of a template (UI: „Vorlage“) | the same choice wherever a document is ordered |
 | `web/meeting-prep.js`, `prep_info`, `prep_start` | meeting preparation (UI: „Termin vorbereiten“) | what is said about a meeting becomes a briefing, a document or both |
@@ -102,6 +103,8 @@ The rule covers names only. Interface texts are still needed in German and Engli
 | `take_over.py`, `upgrade_tasks.py` | take over, upgrade | one-time move of tasks, promises, events and posts to 2.7.0 |
 | `meeting_project`, `document` | projects of a meeting, path of a file | one main project and further ones; one row per file or folder others point to |
 | `task_split.py` | split tasks (UI: „Aufteilen“) | turns one line with several tasks into one line each, keeps person, due date and source |
+| `news_summary.py`, `routinen/newssummary.md`, `newsSum`, `infoHTML` | news summary (UI: „Zusammengefasst“, „News zusammenfassen“) | the main topics of the last five days, written by the AI once a day; kept in `data/news-summary.json`, shown only on „Heute“ |
+| `newsClients`, `newsAbout` | news about a client (UI: „Kundennews“, „News zum Projekt“) | the only place that decides which client an item is about; compares whole names and whole codes |
 | `picked`, `heroBox`, `HERO` | picked item, detail panel (UI: „Ausgewählt“) | the item chosen on „Heute“ (`task`, `news`, `event`, `day`, `hint`, otherwise a calendar entry), its details and buttons |
 | `bPick`, `boardHero`, `bList`, `BL` | picked task, detail panel and lists on the board (UI: „Board“) | sections (`bFold`), filter (`bFilter`) and sorting (`bSort`) live only in the open window |
 | `past_day`, `dayRec` | past day (UI: „Nachtrag einsprechen“) | a dictation for an earlier day goes into the daily note of that day |
