@@ -2240,6 +2240,27 @@ class NotesChangeNothing(ProjectPlan):
     def items(self, asks=()):
         return workplace.kern_read(self.v, lambda k: server.note_findings.open_items(self.v, k, asks))
 
+    def test_uebernehmen_schreibt_in_die_datenbank(self):
+        alt = (c.NEWS_FILE, c.EV_FILE)
+        c.NEWS_FILE, c.EV_FILE = "System/Quellen.md", "System/Veranstaltungen.md"
+        for n in (c.NEWS_FILE, c.EV_FILE):
+            self.notiz(n, (Path(c.__file__).resolve().parent / "vorlagen/Vault/00 Cockpit" / Path(n).name).read_text(encoding="utf-8"))
+        self.addCleanup(lambda: (setattr(c, "NEWS_FILE", alt[0]), setattr(c, "EV_FILE", alt[1])))
+        portal = {"typ": "news", "name": "Portal", "url": "https://p.example.org/f", "art": "rss", "bezug": "Datenkultur"}
+        with self.assertRaises(c.Conflict):         # vor dem Umzug stünde die Quelle sonst vor den alten
+            server.quelle_uebernehmen(self.v, CFG, portal)
+        server.sources_once(CFG, self.v)
+        for d in (portal, {"typ": "event", "name": "Verband (Beispiel)", "url": "https://v.example.org/k.ics"}, {"typ": "thema", "name": "Datenkultur", "begriffe": ["Daten", "Kultur"]},
+                  {"typ": "haus", "name": "Institut", "url": "https://i.example.org/", "herkunft": "statistik", "nutzen": ["foresight"], "sells": True, "uses": ["for_clients"]}):
+            server.quelle_uebernehmen(self.v, CFG, d)
+        L = {s["name"]: s for s in workplace.kern_read(self.v, server.source_list.listing)}
+        uses = lambda n: [u for u in server.foresight_data.USES if L[n][u]]
+        self.assertEqual((uses("Portal"), uses("Verband (Beispiel)"), uses("Institut")), (["for_news", "for_overview"], ["for_events"], ["for_clients"]), "Es gilt die Wahl des Nutzers")
+        self.assertEqual((L["Institut"]["origin"], L["Institut"]["sells"], L["Portal"]["relation"]), ("statistics", 1, "Datenkultur"))
+        self.assertEqual([t["name"] for t in quellen.terms(self.v)["themen"]], ["Datenkultur"])
+        with self.assertRaises(c.Conflict):
+            server.quelle_uebernehmen(self.v, CFG, portal)
+
     def test_notes_and_folders_make_no_topic(self):
         """Foresight counts in the notes. A heading, a folder or a file about a topic changes its number, never the topics, studies and findings."""
         import foresight_data as D
@@ -2251,6 +2272,57 @@ class NotesChangeNothing(ProjectPlan):
         r = workplace.kern_read(self.v, lambda k: D.view(k, self.v, {}, 2031))
         self.assertEqual([(t["name"], t["counted"]["projects"][-1]) for t in r["topics"]], [("Hafenlogistik", 1)])
         self.assertEqual(self.facts(), old)
+
+    def test_sources_come_out_of_the_notes_only_once(self):
+        """The move reads Quellen.md and Veranstaltungen.md one time. After that a row added, changed or removed there changes nothing."""
+        old = (c.NEWS_FILE, c.EV_FILE)
+        c.NEWS_FILE, c.EV_FILE = "System/Quellen.md", "System/Veranstaltungen.md"
+        self.addCleanup(lambda: (setattr(c, "NEWS_FILE", old[0]), setattr(c, "EV_FILE", old[1])))
+        (self.v / "System").mkdir(exist_ok=True)
+        news, ev = self.v / c.NEWS_FILE, self.v / c.EV_FILE
+        news.write_text("## Medien\n\n| Quelle | Art | Adresse | Bezug | Status |\n|---|---|---|---|---|\n| Blatt | rss | https://a.example.org/f |  | aus |\n| Portal | rss | https://b.example.org/f |  |  |\n", encoding="utf-8")
+        ev.write_text("## Feeds\n\n- Verband: https://c.example.org/k.ics\n", encoding="utf-8")
+        server.sources_once(CFG, self.v)
+        was = self.facts()
+        self.assertEqual([(s["name"], s["for_news"], s["for_events"]) for s in was["source"]], sorted([("Blatt", 0, 0), ("Portal", 1, 0), ("Verband", 0, 1)], key=lambda x: [s["name"] for s in was["source"]].index(x[0])))
+        self.assertTrue(list((self.v / "System").rglob("kern vor Umzug der Quellen*.db")), "Kopie der Datenbank fehlt")
+        self.assertEqual(len(list((self.v / "System").rglob("*Quellen.txt"))), 1, "Kopie der Notiz fehlt")
+        news.write_text(news.read_text(encoding="utf-8").replace("aus |", "geprüft |").replace("| Portal", "| Anders") + "| Neu | rss | https://d.example.org/f |  |  |\n", encoding="utf-8")
+        ev.write_text("## Feeds\n\n- https://e.example.org/k.ics\n", encoding="utf-8")
+        server.sources_once(CFG, self.v)
+        workplace.kern_read(self.v, lambda k: server.events_posts.publish(self.v, k, "System", "System/Beiträge.md"))
+        self.assertEqual(self.facts(), was)
+        self.assertEqual([x["url"] for x in c.load_news_sources(self.v)], ["https://b.example.org/f"])
+        self.assertNotIn("d.example.org", news.read_text(encoding="utf-8"))
+        self.assertIn("https://c.example.org/k.ics", ev.read_text(encoding="utf-8"))
+
+    def test_sources_over_the_server(self):
+        cfg = dict(CFG, vault_path=str(self.v), app={})
+        server.sources_once(cfg, self.v)
+        act = lambda op, **q: server.source_act(cfg, self.v, op, q)
+        get = lambda rid: next((s for s in workplace.kern_read(self.v, server.source_list.listing) if s["id"] == rid), None)
+        rid = act("save", data={"name": "Institut Beispiel", "origin": "research", "website": "https://i.example.org/", "calendar_url": "webcal:" + "//i.example.org/k.ics"})["id"]
+        self.assertEqual(get(rid)["calendar_url"], "https://i.example.org/k.ics")
+        act("use", id=rid, use="for_clients", on=True)
+        self.assertEqual(get(rid)["for_clients"], 1)
+        for bad in (dict(id=rid, use="deleted", on=True), dict(id="src-fehlt", use="for_news", on=True)):
+            with self.assertRaises(c.Conflict):
+                act("use", **bad)
+        with self.assertRaises(c.Conflict):
+            act("save", data={"name": "institut beispiel"})
+        find, server.quellenvorschlag.find = server.quellenvorschlag.find, lambda s, use: None if use == "for_events" else {"news_url": "https://i.example.org/f", "news_kind": "rss"}
+        try:
+            self.assertEqual(server.source_find(self.v, rid, "for_events"), {"found": True})
+            self.assertTrue(server.source_find(self.v, rid, "for_news")["changed"])
+        finally:
+            server.quellenvorschlag.find = find
+        self.assertEqual(get(rid)["news_url"], "https://i.example.org/f")
+        L = [{"name": "Beispiel", "art": "rss", "url": "https://f.example.org/feed", "bezug": "Werkstatt"}] * 2
+        self.assertEqual((server.sources_add(self.v, L), server.sources_add(self.v, L)), (1, 0))
+        r = act("remove", id=rid)
+        self.assertIsNone(get(rid))
+        workplace.kern_read(self.v, lambda k: k.undo(r["undo"]))
+        self.assertEqual(get(rid)["name"], "Institut Beispiel")
 
     def test_foresight_over_the_server(self):
         act = lambda **q: server.foresight_act(dict(CFG, vault_path=str(self.v), app={}), q)
@@ -2607,25 +2679,9 @@ class Quellenvorschlaege(Basis):
         tag = dt.date.today().isoformat()
         data = {"kunden": [{"name": "Stadt Musterstadt", "proj": [{"name": "Strategie", "group": "active"}, {"name": "Fertig", "group": "done"}]}, {"name": "Altkunde"}],
                 "dailyAll": [{"date": tag, "heads": ["Erika Musterfrau", "Datenkultur"], "tags": ["#foerderung"], "kontakte": ["Erika Musterfrau"]}] * 2}
-        p = qv.profil(data, [{"name": "Beispiel-Fachportal", "url": "https://www.example.org/feed/"}], {"themen": [{"name": "Dein erstes Thema", "terms": ["Begriff"]}], "region": []}, [], {}, ["Altkunde"])
+        p = qv.profil(data, [{"name": "Beispiel-Fachportal", "news_url": "https://www.example.org/feed/"}], {"themen": [{"name": "Dein erstes Thema", "terms": ["Begriff"]}], "region": []}, {}, ["Altkunde"])
         self.assertEqual((p["kunden"], p["projekte"], sorted(p["notizen"]), p["quellen"], p["themen"]), (["Stadt Musterstadt"], ["Strategie (Stadt Musterstadt)"], ["Datenkultur", "foerderung"], [], []))
         self.assertNotIn("Erika", qv.prompt(p))
-
-    def test_uebernehmen_schreibt_in_die_notizen(self):
-        einrichtung.apply_wp(str(self.v))
-        alt = (c.NEWS_FILE, c.EV_FILE)
-        c.NEWS_FILE, c.EV_FILE = "System/Quellen.md", "System/Veranstaltungen.md"
-        self.addCleanup(lambda: (setattr(c, "NEWS_FILE", alt[0]), setattr(c, "EV_FILE", alt[1])))
-        for d in ({"typ": "news", "name": "Portal", "url": "https://p.example.org/f", "art": "rss", "bezug": "Datenkultur"},
-                  {"typ": "news", "name": "Google News: X", "url": qv.suche_url("X"), "art": "rss", "suche": True},
-                  {"typ": "event", "name": "Verband (Beispiel)", "url": "https://p.example.org/k.ics"}, {"typ": "thema", "name": "Datenkultur", "begriffe": ["Daten", "Kultur"]}):
-            server.quelle_uebernehmen(self.v, CFG, d)
-        q = {x["name"]: x["section"] for x in quellen.sources(self.v)["items"]}
-        self.assertEqual((q["Portal"], q["Google News: X"]), ("Deine Medien", "Kunden"))
-        self.assertEqual([(f["label"], f["url"]) for f in quellen.ev_feeds(self.v)["items"]], [("Verband Beispiel", "https://p.example.org/k.ics")])
-        self.assertEqual([t["name"] for t in quellen.terms(self.v)["themen"]], ["Datenkultur"])
-        with self.assertRaises(c.Conflict):
-            server.quelle_uebernehmen(self.v, CFG, {"typ": "news", "name": "Portal", "url": "https://p.example.org/f", "art": "rss"})
 
 
 class Arbeitsbilanz(unittest.TestCase):
@@ -3189,10 +3245,8 @@ class TopicsAndRegions(unittest.TestCase):
             text = (root / "vorlagen" / "Vault" / "00 Cockpit" / "Quellen.md").read_text(encoding="utf-8")
             text = text.replace("### Region\n", "### Region\n- **Bergland:** Bergland, Obertal\n", 1).rstrip() + "\n\n## Eigene Notizen\n\nBleibt stehen.\n"
             f.write_text(text, encoding="utf-8")
-            r = quellen.selection_save(v, {}, {"themen": [{"name": "Werkstatt", "terms": ["Rückruf"]}]}, [{"name": "Beispiel", "art": "rss", "url": "https://example.org/feed", "bezug": "Werkstatt"}] * 2)
+            quellen.terms_save(v, {}, {"themen": [{"name": "Werkstatt", "terms": ["Rückruf"]}]})
             new = f.read_text(encoding="utf-8")
-            self.assertEqual(r["added"], 1)
-            self.assertEqual(new.count("https://example.org/feed"), 1)
             for x in ("- **Bergland:** Bergland, Obertal", "- **Werkstatt:** Rückruf", "Bleibt stehen."):
                 self.assertIn(x, new)
 

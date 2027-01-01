@@ -162,6 +162,7 @@ if "mit QUELLEN: beginnt" in auftrag:     # Quellensuche: feste Antwort mit gute
                  e("Altes Portal", "alt.xml", art="rss"), dict(e("Eigenes Netz", ""), url="http://127.0.0.1/feed", art="rss")],
         "suche": [{"begriff": "Stadt Musterstadt", "bezug": "Datenkultur", "grund": "Kein eigener Feed."}],
         "event": [e("Verband Beispiel", "termine"), e("Verein ohne Termine", "leer.ics")],
+        "haus": [e("Institut Beispiel", "studien", herkunft="forschung", nutzen=["foresight", "events"], verkauft=False), e("Haus ohne Seite", "tot", herkunft="beratung", nutzen=["foresight"])],
         "thema": [{"name": "Datenkultur", "begriffe": ["Datenkultur", "Datenkompetenz"], "grund": "Kommt in Projekten vor."}]}, ensure_ascii=False))
     sys.exit(0)
 if "GESPRAECH:" in auftrag:      # Gespräch auswerten: Aufgaben mit bekannter, unbekannter und eigener Person, ein Termin, zwei Notizen
@@ -373,6 +374,7 @@ def quellen_attrappe(quellenvorschlag):
     ics = lambda *t: "BEGIN:VCALENDAR\r\n" + "".join("BEGIN:VEVENT\r\nUID:%d@example.org\r\nDTSTART;VALUE=DATE:%s\r\nSUMMARY:Beispieltagung\r\nEND:VEVENT\r\n" % (i, d.strftime("%Y%m%d")) for i, d in enumerate(t)) + "END:VCALENDAR\r\n"
     seiten = {"/fachportal": ('<html><link rel="alternate" type="application/rss+xml" href="/feed.xml"></html>', "text/html"), "/feed.xml": (rss(tag(-2)), "text/xml"),
               "/podcast.xml": (rss(tag(-9)), "text/xml"), "/alt.xml": (rss(tag(-900)), "text/xml"), "/rss/search": (rss(tag(-1)), "text/xml"),
+              "/studien": ("<html><h1>Studien</h1></html>", "text/html"),
               "/termine": ('<html><a href="webcal:' + '//www.example.org/termine.ics">Kalender abonnieren</a></html>', "text/html"),
               "/termine.ics": (ics(tag(-30), tag(20), tag(40)), "text/calendar"), "/leer.ics": (ics(tag(-30)), "text/calendar")}
 

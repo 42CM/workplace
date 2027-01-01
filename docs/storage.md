@@ -143,7 +143,8 @@ Der Kopf einer Projektnotiz, die Abschnitte „Ziel“ und „Stand“ sowie die
 |---|---|---|
 | Text, Frist und Haken einer Aufgabe | `aufgabe` in der Datenbank | Zeile in der Notiz, von work/place geschrieben |
 | Zusagen und Warten auf | `aufgabe` mit Personen in `task_person` | `Zusagen.md` |
-| Eigene Veranstaltungen und ihr Status | `event` | `Veranstaltungen.md`, darin ist nur der Abschnitt „Feeds“ eine Quelle |
+| Eigene Veranstaltungen und ihr Status | `event` | `Veranstaltungen.md` |
+| Quellen für News, Events, Foresight, Kunden und Überblick | `source` | Tabelle „Quellen“ in `Quellen.md`, Abschnitt „Feeds“ in `Veranstaltungen.md` |
 | Beiträge und Ideen für Social Media | `post`, Bilder in `post_image` | `Workplace Beiträge.md` |
 
 Der Test ändert Namen, Texte, Haken und Fristen in diesen Dateien von Hand und prüft, dass die Datenbank gleich bleibt.
@@ -199,12 +200,12 @@ Titel, Zeit und Ort eines Termins aus dem Kalender gibt der Kalender vor. work/p
 | Angabe | Quelle | Ausgaben |
 |---|---|---|
 | Name eines Themas oder Unterthemas | `topic.name` | Foresight |
-| Name einer Quelle | `source.name` | Foresight |
+| Name einer Quelle | `source.name` | Foresight, `Quellen.md` |
 | Titel einer Studie | `study.title` | Foresight |
 | Aussage einer Studie | `finding.text` | Foresight |
 | Wert aus einer Studie | `finding.value` | Foresight |
 
-Eigener Stand, Einstufung, Spanne und Vorschläge werden bei jedem Aufruf gerechnet (`foresight_data.view`). Forschungszahlen liegen im Zwischenspeicher `data/foresight.json` und lassen sich neu laden. Eine Aussage zählt erst, wenn der Nutzer sie bestätigt hat (`finding.confirmed_on`). Herausgeber einer Studie ist ihre Quelle (`study.source_id`). Dort steht einmal, ob sie selbst Leistungen dazu verkauft und ob ihre Aussagen zu Markt (`source.for_foresight`) und Kunden (`source.for_clients`) zählen. Gewichte und Kundengruppen stehen in `config.json`, Eintrag `foresight`. Die Suchwörter für News bleiben in `Quellen.md` und haben einen anderen Zweck: Sie wählen Überschriften aus.
+Eigener Stand, Einstufung, Spanne und Vorschläge werden bei jedem Aufruf gerechnet (`foresight_data.view`). Forschungszahlen liegen im Zwischenspeicher `data/foresight.json` und lassen sich neu laden. Eine Aussage zählt erst, wenn der Nutzer sie bestätigt hat (`finding.confirmed_on`). Herausgeber einer Studie ist ihre Quelle (`study.source_id`). Dort steht einmal, ob sie selbst Leistungen dazu verkauft und ob ihre Aussagen zu Markt (`source.for_foresight`) und Kunden (`source.for_clients`) zählen. Gewichte und Kundengruppen stehen in `config.json`, Eintrag `foresight`. Die Suchwörter für News stehen in `Quellen.md` und haben einen anderen Zweck: Sie wählen Überschriften aus.
 
 ## Stand, Personen und Verweise auf Dateien
 

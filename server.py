@@ -40,6 +40,7 @@ import entries
 import analyse
 import quellen
 import quellenvorschlag
+import source_list
 import vorlagen
 import daten
 import kern as K
@@ -1189,6 +1190,7 @@ def notes_from_db(cfg):
     vault = Path(cfg.get("vault_path") or "")
     if not workplace.kern_on(vault):
         return
+    sources_once(cfg, vault)
     new = vault / bt_new_rel()
     try:
         if new.is_file() and time.time() - new.stat().st_mtime >= tasks_note.QUIET and (c.JOBS.get("routine:beitraege") or {}).get("status") != "running":
@@ -1199,6 +1201,39 @@ def notes_from_db(cfg):
         workplace.kern_read(vault, lambda k: events_posts.publish(vault, k, c.PATHS["cockpit"], bt_rel()))
     except (OSError, c.Conflict) as ex:
         print("Listen aus der Datenbank:", ex)
+
+
+def sources_once(cfg, vault):
+    """Einmal je Datenbank: Quellen aus Quellen.md und Kalender aus Veranstaltungen.md in die Tabelle source übernehmen (source_list.py).
+    Vorher entstehen eine Kopie der Datenbank und Kopien beider Notizen im Papierkorb."""
+    try:
+        if workplace.kern_read(vault, source_list.taken):
+            return
+        texts, rels = [], (c.NEWS_FILE, c.EV_FILE)
+        for rel in rels:
+            p = vault / rel
+            texts.append(K.read_text(p) if p.is_file() else "")
+        if None in texts:                       # gerade nicht lesbar (Sync): beim nächsten Mal
+            return
+        try:
+            fields = json.loads((APP_DIR / "web" / "fields.json").read_text(encoding="utf-8"))["fields"]
+            catalogue = [(s["url"], s["kind"]) for f in fields for s in f["sources"]]
+        except (OSError, ValueError, KeyError):
+            catalogue = []
+        copy = ""
+        if source_list.plan(texts[0], texts[1])[0]:
+            copy = upgrade.backup(K.db_path(vault), "kern vor Umzug der Quellen")
+            folder = neu._trash_dir(vault, cfg, "Quellen umgezogen")
+            for rel, text in zip(rels, texts):
+                if text:
+                    neu._keep_copy(vault, folder, rel)
+        rep = workplace.kern_read(vault, lambda k: source_list.take_over(k, texts[0], texts[1], catalogue, copy))
+        if rep and (rep["new"] or rep["left"]):
+            log_protocol("Quellen in die Datenbank übernommen: %d, ausgelassen: %d (Kopie: %s)" % (rep["new"], len(rep["left"]), copy))
+            akt_log("%d Quellen stehen jetzt unter Einstellungen › Quellen und KI%s" % (rep["new"], ", %d ausgelassen" % len(rep["left"]) if rep["left"] else ""), "ok")
+    except Exception as ex:                     # die Notizen sind unverändert, der nächste Lauf versucht es wieder
+        traceback.print_exc()
+        akt_log("Umzug der Quellen nicht geklappt (%s)" % str(ex)[:80], "fehler")
 
 
 def files_once(cfg, vault):
@@ -5174,7 +5209,7 @@ _stamm_neu = set()
 def vs_apply(cfg, v, daten):
     vault = Path(cfg["vault_path"])
     d = dict(v.get("daten") or {})
-    d.update({k: val for k, val in (daten or {}).items() if isinstance(val, str)})
+    d.update({k: val for k, val in (daten or {}).items() if isinstance(val, str) or k == "uses" and isinstance(val, list)})
     art = v["art"]
     if art == "region":
         land = vorschlag.land_norm(d.get("land"))
@@ -5277,7 +5312,8 @@ def _quellen_ki_los(cfg, wunsch, auto):
     vault, st = Path(cfg["vault_path"]), state_get()
     wunsch = re.sub(r"\s+", " ", str(wunsch or "")).strip()[:400]
     ruht = [n for n, s in (named_state(vault).get("kunde_status") or {}).items() if s in ("ruht", "ehemalig")]
-    p = quellenvorschlag.profil(ui_get() or {}, quellen.sources(vault)["items"], quellen.terms(vault), quellen.ev_feeds(vault)["items"], cfg["app"], ruht)
+    L = workplace.kern_read(vault, source_list.listing)
+    p = quellenvorschlag.profil(ui_get() or {}, L, quellen.terms(vault), cfg["app"], ruht)
     if quellenvorschlag.leer(p) and not wunsch:
         raise c.Conflict("Im Vault stehen noch keine Kunden, Projekte oder Themen. Sag oder schreib kurz, wozu du Quellen suchst.")
     weg = ["%s%s" % (v["titel"], (": " + v["daten"]["url"]) if v["daten"].get("url") else "")
@@ -5306,7 +5342,7 @@ def quellen_ki_fertig(j):
         bg_start("quellen", "Vorgeschlagene Quellen testen (%d)" % len(roh))
         cfg = load_cfg()
         vault = Path(cfg["vault_path"])
-        da = {quellenvorschlag.schluessel(x["url"]) for x in quellen.sources(vault)["items"] + quellen.ev_feeds(vault)["items"]}
+        da = {quellenvorschlag.schluessel(x[f]) for x in workplace.kern_read(vault, source_list.listing) for f in ("website", "news_url", "calendar_url") if x[f]}
         da |= {"thema:" + t["name"].lower() for t in quellen.terms(vault)["themen"]}
         da |= {v["key"] for v in state_get().get("vorschlaege") or [] if v["art"] == "quelle" and v["status"] == "abgelehnt"}
         gut, raus = quellenvorschlag.pruefen(roh, da)
@@ -5334,20 +5370,101 @@ def quellen_ki_fertig(j):
 
 
 def quelle_uebernehmen(vault, cfg, d):
-    """Trägt einen bestätigten Vorschlag ein, auf demselben Weg wie von Hand (Kopie der Notiz vorher im Papierkorb)."""
+    """Trägt einen bestätigten Vorschlag ein. uses: wofür der Nutzer die Quelle gewählt hat, sonst das, was vorgeschlagen war."""
     typ, name = d.get("typ"), str(d.get("name") or "")
-    if typ == "event":
-        return quellen.ev_feed_add(vault, cfg, str(d["url"]), re.sub(r"[-*\[\]()<>]+", " ", name))
-    if typ == "news":
-        secs = list(dict.fromkeys(quellen.sources(vault)["sections"]))
-        ziel = next((s for s in secs if (s.lower() == "kunden") == bool(d.get("suche"))), secs[0] if secs else "")
-        return quellen.source_add(vault, cfg, ziel, name, d.get("art") or "web", str(d["url"]), str(d.get("bezug") or ""))
+    if typ in quellenvorschlag.TYP and typ != "thema":
+        uses = d["uses"] if isinstance(d.get("uses"), list) else quellenvorschlag.uses_of(d)
+        data = {"name": name, "origin": quellenvorschlag.origin_of(d), "about": str(d.get("grund") or ""), "relation": str(d.get("bezug") or "")}
+        if typ == "event":
+            data["calendar_url"] = str(d["url"])
+        elif typ == "haus":
+            data.update({f: str(d.get(f) or "") for f in ("calendar_url", "news_url", "news_kind")}, website=str(d["url"]), sells=bool(d.get("sells")))
+        else:
+            data.update(news_url=str(d["url"]), news_kind=d.get("art") or "web")
+        rid, new = source_write(vault, lambda k: source_list.put(k, data, uses))
+        if not new:
+            raise c.Conflict("Diese Quelle gibt es schon: " + name)
+        return {"changed": True, "id": rid}
     if typ == "thema":
         alt = quellen.terms(vault)["themen"]
         if any(t["name"].lower() == name.lower() for t in alt):
             raise c.Conflict("Dieses Thema gibt es schon: " + name)
         return quellen.terms_save(vault, cfg, {"themen": [t for t in alt if not quellenvorschlag.PLATZHALTER.match(t["name"])] + [{"name": name, "terms": d.get("begriffe") or []}]})
     raise c.Conflict("Unbekannter Vorschlag")
+
+
+def source_write(vault, fn):
+    if not workplace.kern_on(vault):
+        raise c.Conflict("Quellen brauchen die Datenbank. Einrichten unter Einstellungen › Datenbank.")
+    if not workplace.kern_read(vault, source_list.taken):       # sonst stünde eine Quelle schon da, bevor die alten kommen
+        raise c.Conflict("Deine Quellen werden gerade in die Datenbank übernommen. Bitte gleich noch einmal versuchen.")
+    return workplace.kern_read(vault, fn)
+
+
+def source_view(cfg, vault):
+    """Alles für Einstellungen › Quellen und KI: Quellen, offene Vorschläge, Suchbegriffe, Stand der Suche."""
+    have = workplace.kern_on(vault)
+    if have:
+        sources_once(cfg, vault)
+    L = workplace.kern_read(vault, source_list.listing) if have else []
+    sug = [{"id": v["id"], "uses": quellenvorschlag.uses_of(v["daten"]), "origin": quellenvorschlag.origin_of(v["daten"]), "name": v["titel"], "why": v["daten"].get("grund") or "",
+            "test": v["daten"].get("test") or "", "url": v["daten"].get("url") or "", "typ": v["daten"].get("typ"), "words": v["daten"].get("begriffe") or []}
+           for v in state_get().get("vorschlaege") or [] if v["art"] == "quelle" and v["status"] == "offen"]
+    return {"store": have, "sources": [s for s in L if not s["waiting"]], "waiting": sum(s["waiting"] for s in L), "suggestions": sug,
+            "terms": quellen.terms_view(vault), "path": c.NEWS_FILE, "ki": quellen_ki_stand(cfg)}
+
+
+def source_find(vault, rid, use):
+    """Sucht auf der Website einer Quelle den Kalender oder den Feed und trägt ihn ein. found: False, wenn es keinen gibt."""
+    s = next((x for x in workplace.kern_read(vault, source_list.listing) if x["id"] == rid), None)
+    if not s:
+        raise c.Conflict("Diese Quelle gibt es nicht mehr. Bitte neu laden.")
+    field = "calendar_url" if use == "for_events" else "news_url"
+    if s[field]:
+        return {"found": True}
+    got = quellenvorschlag.find(s, use)
+    if not got:
+        return {"found": False}
+    try:
+        source_write(vault, lambda k: foresight_data.save(k, "source", got, rid))
+    except c.Conflict:                          # dieselbe Adresse steht schon bei einer anderen Quelle
+        return {"found": False}
+    return {"found": True, "changed": True}
+
+
+def source_act(cfg, vault, op, req):
+    """Quellen anlegen, ändern, löschen und je Nutzung ein- oder ausschalten."""
+    rid, data = str(req.get("id") or ""), req.get("data") if isinstance(req.get("data"), dict) else {}
+    last = lambda k: k.db.execute("SELECT max(nr) FROM protokoll").fetchone()[0]
+
+    def run(k):
+        if op == "use":
+            if req.get("use") not in foresight_data.USES:
+                raise c.Conflict("Unbekannte Angabe")
+            return {"id": foresight_data.save(k, "source", {req["use"]: as_bool(req.get("on"))}, rid)}
+        if op == "remove":
+            foresight_data.delete(k, "source", rid)
+            return {"id": rid, "undo": last(k)}
+        return {"id": foresight_data.save(k, "source", dict(data, calendar_url=re.sub(r"^webcal:", "https:", str(data["calendar_url"]).strip())) if "calendar_url" in data else data, rid or None)}
+    return dict(source_write(vault, run), changed=True)
+
+
+def sources_add(vault, L):
+    """Ausgewählte Fachquellen aus dem Katalog. Was es schon gibt, bleibt, wie es ist. Gibt die Zahl der neuen zurück."""
+    for x in L:
+        if not str(x.get("name") or "").strip() or not re.match(r"^https?://\S+$", str(x.get("url") or "")):
+            raise c.Conflict("Bitte Name und eine Adresse mit https:// angeben")
+        if x.get("art") not in foresight_data.NEWS_KINDS[1:]:
+            raise c.Conflict("Art bitte rss, web oder podcast")
+
+    def run(k):
+        n, have = 0, [s["news_url"] for s in foresight_data.rows(k, "source")]
+        with k.lock, k._tx():
+            for x in L:
+                if not any(source_list.same_url(u, x["url"]) for u in have if u):
+                    n += source_list.put(k, {"name": x["name"], "news_url": x["url"], "news_kind": x["art"], "relation": x.get("bezug") or "", "origin": source_list.BY_KIND.get(x.get("kind"), "news")}, ("for_news", "for_overview"))[1]
+        return n
+    return source_write(vault, run) if L else 0
 
 
 # ---------------------------------------------------------------- Zeitreise: Momente aus den Notizen, von der KI geprüft (landmarks.py)
@@ -10511,7 +10628,7 @@ class Handler(c.Handler):
                 if re.fullmatch(r"[a-z0-9_-]+\.js", name) and f.exists():
                     return self.send(200, f.read_bytes(), "application/javascript; charset=utf-8")
                 return self.send(404, json.dumps({"error": "nicht gefunden"}))
-            if path in ("/topics.js", "/vault-import.js", "/contacts-import.js", "/conversation.js", "/dictation.js", "/zeitreise.js", "/spiel.js", "/landmarks.js", "/game-objects.js", "/goal-view.js"):   # Zeitreise mit Projektweg und das Spiel darin, erst beim ersten Öffnen geladen
+            if path in ("/topics.js", "/sources.js", "/vault-import.js", "/contacts-import.js", "/conversation.js", "/dictation.js", "/zeitreise.js", "/spiel.js", "/landmarks.js", "/game-objects.js", "/goal-view.js"):   # Zeitreise mit Projektweg und das Spiel darin, erst beim ersten Öffnen geladen
                 return self.send(200, (c.WEB_DIR / path[1:]).read_bytes(), "application/javascript; charset=utf-8")
             if path in ("/fields.json", "/places.json"):   # Themenkatalog und Orte, erst bei Bedarf geladen
                 return self.send(200, (c.WEB_DIR / path[1:]).read_bytes(), "application/json; charset=utf-8")
@@ -10833,32 +10950,28 @@ class Handler(c.Handler):
             # ---------- großes Cockpit (ab 1.2.0): nie löschen, immer Papierkorb im Vault
             if path.startswith("/api/v2/quellen"):    # Einstellungen › Quellen
                 op = path.rsplit("/", 1)[-1]
-                L, R_ = lambda k: int(req.get(k) or 0), lambda k: str(req.get(k) or "")
+                R_ = lambda k: str(req.get(k) or "")
                 if op == "quellen":
-                    res = {"sources": quellen.sources(vault), "feeds": quellen.ev_feeds(vault), "terms": quellen.terms(vault),
-                           "ki": quellen_ki_stand(cfg)}
+                    res = source_view(cfg, vault)
                 elif op == "vorschlagen":
                     res = quellen_ki_start(cfg, R_("wunsch"))
                 elif op == "kistand":
                     res = quellen_ki_stand(cfg)
-                elif op == "toggle":
-                    res = quellen.source_toggle(vault, cfg, L("line"), R_("raw"), bool(req.get("on")))
-                elif op == "remove":
-                    res = quellen.source_remove(vault, cfg, L("line"), R_("raw"))
-                elif op == "add":
-                    res = quellen.source_add(vault, cfg, R_("section"), R_("name"), R_("art") or "rss", R_("url"), R_("bezug"))
+                elif op in ("use", "save", "remove"):
+                    res = source_act(cfg, vault, op, req)
+                elif op == "find":
+                    res = source_find(vault, R_("id"), R_("use"))
                 elif op == "test":
                     res = quellen.source_test(R_("url"), R_("art"))
-                elif op == "feedadd":
-                    res = quellen.ev_feed_add(vault, cfg, R_("url"), R_("label"))
-                elif op == "feedremove":
-                    res = quellen.ev_feed_remove(vault, cfg, L("line"), R_("raw"))
                 elif op == "feedtest":
                     res = quellen.ev_feed_test(R_("url"))
                 elif op == "terms":
                     res = quellen.terms_save(vault, cfg, req.get("terms") or {})
                 elif op == "selection":      # Auswahl aus dem Themenkatalog: Begriffe und Quellen zusammen
-                    res = quellen.selection_save(vault, cfg, req.get("terms") or {}, req.get("sources") or [])
+                    picked = [x for x in (req.get("sources") or [])[:200] if isinstance(x, dict)]
+                    added = sources_add(vault, picked)
+                    res = quellen.terms_save(vault, cfg, req.get("terms") or {})
+                    res.update(added=added, changed=res["changed"] or bool(added))
                 elif op == "person":
                     res = quellen.person_set(vault, cfg, R_("name"), R_("funktion"), R_("k"))
                 else:

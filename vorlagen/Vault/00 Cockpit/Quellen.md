@@ -5,23 +5,7 @@ typ: quellen
 
 # Quellen für News und Lage-Briefing
 
-Diese Notiz steuert, welche Nachrichten work/place liest und wie es sie einordnet. Am einfachsten pflegst du sie in work/place unter Einstellungen › Quellen: News & Events. Du kannst sie auch direkt hier ändern.
-
-- **Art:** `rss` (Feed, wird automatisch gelesen) · `web` (Webseite: work/place sucht dort selbst nach einem Feed; findet es keinen, prüft die KI die Seite im Lage-Briefing per Websuche) · `podcast` (Feed mit Folgen) · `paywall` (nur Überschriften)
-- **Status:** pflegst du selbst, z. B. `geprüft` oder `zu prüfen`
-- **Bezug:** Thema oder Kürzel einer Organisation
-
-## Deine Medien
-
-| Quelle | Art | Adresse | Bezug | Rhythmus | Status |
-|---|---|---|---|---|---|
-
-## Kunden
-
-Quellen zu einzelnen Organisationen, zum Beispiel eine Google-News-Suche nach ihrem Namen. Bezug ist das Kürzel der Organisation.
-
-| Quelle | Art | Adresse | Bezug | Rhythmus | Status |
-|---|---|---|---|---|---|
+Diese Notiz steuert, wie work/place Nachrichten einordnet. Die Quellen pflegst du in work/place unter Einstellungen › Quellen und KI, die Suchbegriffe dort oder direkt hier.
 
 ## Suchbegriffe
 

@@ -1529,12 +1529,13 @@ def build_data(cfg):
 
     veranstaltungen = load_events(vault, kept, events, today, (today + dt.timedelta(days=60)).isoformat())
 
-    # ---- News: Feeds aus Quellen.md, bewertet nach Kunden, Personen, Themen
+    # ---- News: Feeds der Quellen, bewertet nach Kunden, Personen, Themen
     news = build_news(vault, insts["inst"], insts["people"], proj_inst, today)
     try:
         export_news(vault, news, today)
     except Exception as ex:
         print("News-Export:", ex)
+    news.pop("overview", None)          # gebraucht nur für die Notiz
     for p in preps:
         ks = set(p["inst"]) | set((p["project"] or {}).get("inst", []))
         names = {x["name"] for x in p["persons"]}
@@ -1871,9 +1872,8 @@ def region_and_themes(vault: Path):
 
 
 def load_events(vault: Path, kept, cal_events, today, cal_until):
-    """Events: those kept in the database and those of the feeds, compared with the calendar. The feeds stand in Veranstaltungen.md › Feeds."""
+    """Events: those kept in the database and those of the feeds, compared with the calendar. The calendars stand in the table source."""
     region_name, ev_region, ev_themes = region_and_themes(vault)
-    text = read(vault / EV_FILE)
     items, undated = [], []
     for e in kept:
         von, open_ = ev_date(e["starts_on"] or "")
@@ -1882,10 +1882,8 @@ def load_events(vault: Path, kept, cal_events, today, cal_until):
               "title": e["title"], "ort": e["place"], "veranstalter": e["organizer"], "bezug": clean_md(e["relation"]), "links": links, "status": e["status"],
               "link": e["link"], "notiz": clean_md(e["note"]), "zeit": None, "cats": [], "desc": "", "art_set": e["kind"], "row": {f: e[f] or "" for f in ("title", "starts_on", "ends_on", "place", "organizer", "relation", "kind", "link", "note")}}
         (items if von else undated).append(it)
-    # Feeds aus dem Abschnitt '## Feeds'
-    fm = re.search(r"^##\s+Feeds\s*$(.*?)(?=^##\s|\Z)", text, re.M | re.S)
-    urls = re.findall(r"https?://[^\s)>\]]+", fm.group(1)) if fm else []
-    fitems, finfo = feed_items(urls)
+    import source_list
+    fitems, finfo = feed_items(from_db(vault, source_list.calendars, []))
     seen = []
     for f in sorted(fitems, key=lambda x: x["von"]):
         if f["bis"] < today.isoformat() or any(c.lower() == "fun" for c in f["cats"]):
@@ -1993,30 +1991,9 @@ def news_db_save():
 
 
 def load_news_sources(vault: Path):
-    """Alle Tabellen in Quellen.md mit den Spalten Quelle/Art/Adresse."""
-    text = read(vault / NEWS_FILE)
-    out, section = [], ""
-    header = None
-    for line in text.split("\n"):
-        l = line.strip()
-        if l.startswith("## "):
-            section, header = l[3:].strip(), None
-            continue
-        if not l.startswith("|") or re.match(r"^\|\s*:?-", l):
-            if not l.startswith("|"):
-                header = None
-            continue
-        cells = split_row(l)
-        if header is None:
-            header = [c.lower() for c in cells]
-            continue
-        g = lambda k: next((cells[i] for i, h in enumerate(header) if h.startswith(k) and i < len(cells)), "").strip()
-        url = re.search(r"https?://\S+", g("adresse") or "")
-        if not g("quelle") or not url or g("status").strip().lower() in ("aus", "pausiert"):
-            continue
-        out.append({"name": clean_md(g("quelle").replace("\\|", "|")), "art": g("art").lower(), "url": url.group(0).rstrip("|").strip(),
-                    "bezug": clean_md(g("bezug").replace("\\|", "|")), "section": section, "status": g("status")})
-    return out
+    """Sources that are read for News or for the overview (table source)."""
+    import source_list
+    return from_db(vault, source_list.news, [])
 
 
 def load_news_terms(vault: Path, insts):
@@ -2283,12 +2260,18 @@ def build_news(vault: Path, insts, people, proj_inst, today):
     any_topic = bool(trx or polrx)
     with _news_lock:
         raw = [dict(v) for v in _news["items"].values() if (v.get("date") or "")[:10] >= cutoff]
-    seen_titles, items = set(), []
+    import source_list
+    shown, off = {s["url"]: s for s in sources}, set(from_db(vault, source_list.muted, []))
+    use = lambda it, what: it.get("source_url") not in off and shown.get(it.get("source_url"), {}).get(what, True)     # „page“: Seite News, „overview“: Zusammenfassung
+    seen_titles, items = {}, []
     for it in sorted(raw, key=lambda x: (not x.get("bg"), x.get("date") or ""), reverse=True):
         tkey = re.sub(r"\W+", "", it["title"].lower())[:80]
-        if tkey in seen_titles:
+        it["page"], it["overview"] = use(it, "page"), use(it, "overview")
+        if tkey in seen_titles:             # dieselbe Meldung aus zwei Quellen: gezeigt wird sie, wo eine von beiden zählt
+            for what in ("page", "overview"):
+                seen_titles[tkey][what] = seen_titles[tkey][what] or it[what]
             continue
-        seen_titles.add(tkey)
+        seen_titles[tkey] = it
         title = it["title"]
         txt = title + " " + it.get("summary", "")
         ks = [k["k"] for k, rx in krx if any(r.search(txt) for r in rx)]
@@ -2327,8 +2310,8 @@ def build_news(vault: Path, insts, people, proj_inst, today):
         st = _news["src"].get(s["url"], {})
         src_info.append({"name": s["name"], "url": s["url"], "art": s["art"], "section": s["section"], "bezug": s["bezug"],
                          "mode": st.get("mode") or ("" if not st else "fehler"), "err": st.get("err"), "count": st.get("count", 0),
-                         "bg": bool(s.get("bg")), "search": s["section"] == "Nachrichtensuche", "newest": st.get("newest"), "stand": dt.datetime.fromtimestamp(st["t"]).isoformat(timespec="minutes") if st.get("t") else None})
-    return {"items": items, "sources": src_info, "kunden": [{"k": k["k"], "name": k["name"]} for k in kunden],
+                         "bg": bool(s.get("bg")), "page": s.get("page", True), "overview": s.get("overview", True), "search": s["section"] == "Nachrichtensuche", "newest": st.get("newest"), "stand": dt.datetime.fromtimestamp(st["t"]).isoformat(timespec="minutes") if st.get("t") else None})
+    return {"items": [i for i in items if i["page"]], "overview": [i for i in items if i["overview"]], "sources": src_info, "kunden": [{"k": k["k"], "name": k["name"]} for k in kunden],
             "themen": [t["name"] for t in themen] + (["Politik"] if polrx else []), "busy": _news["busy"], "path": NEWS_FILE,
             "region": region.name}
 
@@ -2336,6 +2319,7 @@ def build_news(vault: Path, insts, people, proj_inst, today):
 def export_news(vault: Path, news, today):
     """Schreibt die relevanten Meldungen als Markdown fuer die Claude-Routinen (und das iPhone)."""
     since = (today - dt.timedelta(days=21)).isoformat()
+    news = dict(news, items=news["overview"], sources=[s for s in news["sources"] if s["overview"]])
     rel = [i for i in news["items"] if i["level"] and (i.get("date") or "")[:10] >= since]
     line = lambda i: "- %s · **%s** · %s%s · %s" % ((i.get("date") or "")[:10], i["title"].replace("\n", " "),
                                                     i["source"], (" (" + i["via"] + ")") if i.get("via") else "", i["link"])
