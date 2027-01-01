@@ -268,7 +268,7 @@ def browse(program, template_, want, out, port=8871):
     """Starts a throwaway server with a copy of the vault and lets the browser part click through it. Returns the findings."""
     out.mkdir(parents=True, exist_ok=True)
     (out / "expected.json").write_text(json.dumps(want, ensure_ascii=False), encoding="utf-8")
-    url, work = "http://127.0.0.1:%d" % port, out / "stand"
+    url, work = "http://127.0.0.1:%d" % port, Path(tempfile.mkdtemp(prefix="w"))          # short paths for Windows
     with open(out / "stand.log", "w", encoding="utf-8") as log:
         # the server of this folder, because older versions do not know all arguments; the program is the one under test
         srv = subprocess.Popen([sys.executable, str(Path(program) / "werkzeuge" / "tests" / "teststand.py"), str(work), "--port", str(port), "--vorlage", str(template_)], stdout=log, stderr=log)

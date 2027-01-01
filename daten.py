@@ -524,7 +524,7 @@ class Index:
         """What each section of a daily note is about, for the pages of clients, projects and people alike: "about" holds the entries, "there" the people
         who took part. A section is about what it belongs to, points to (also to a file in the folder of a project) or names. Who is only named took part
         when the head of the note lists the person. Nothing here changes to whom a section or its tasks belong."""
-        folders, names, twice = [], {}, set()
+        folders, names, twice, common = [], {}, set(), set()
 
         def name(n, rel):
             n = re.sub(r"\s+", " ", unicodedata.normalize("NFC", n)).strip()
@@ -541,6 +541,8 @@ class Index:
             elif it["typ"] == "projekt":
                 for n in [it["name"]] + it["alias"] + re.findall(r"\(([A-ZÄÖÜ][A-ZÄÖÜ0-9]{2,})\)", it["name"]):      # „Landesplattform (LOP)“ heißt in Notizen oft nur „LOP“
                     name(n, it["rel"])
+                    if re.fullmatch(r"[A-ZÄÖÜ]?[a-zäöüß-]+", n.strip()):      # ein einzelnes Wort wie „Digitalstrategie“ kann auch nur das Thema meinen
+                        common.add(unicodedata.normalize("NFC", n.strip()))
                 parts = it["dir"].split("/")
                 if key(Path(it["rel"]).stem.lstrip("! ")) == key(parts[-1]):      # Projekt mit eigenem Ordner
                     folders.append((key(it["dir"]), it["rel"]))
@@ -554,6 +556,16 @@ class Index:
             t = key(link.strip().lstrip("/").removesuffix(".md"))
             hit = next((rel for d, rel in folders if t == d or t.startswith(d + "/")), None)
             return hit or (self.find(link) or {}).get("rel")
+
+        def subjects(text):
+            """Entries a text points to or names for sure, and projects whose name is a common word."""
+            plain = [m.group() for m in rx.finditer(LINK_RE.sub(lambda m: m.group(2) or "", text))] if rx else []
+            return ({of_link(m.group(1)) for m in LINK_RE.finditer(text)} if "[[" in text else set()) | {words[n] for n in plain if n not in common}, {words[n] for n in plain if n in common}
+
+        def clients(rels):
+            """Organisations behind entries: the client of a project, the organisations of a person."""
+            out = {r for r in rels if self.items[r]["typ"] == "organisation"} | {self.items[r].get("kunde") for r in rels if self.items[r]["typ"] == "projekt"}
+            return (out | {o for r in rels if self.items[r]["typ"] == "person" for o in [self.items[r].get("org")] + [x for x, _ in self.items[r].get("weitere") or []]}) - {None}
         for s in self.sections:
             text, code = list(s["heads"]), False
             for line in s["text"]:
@@ -563,13 +575,14 @@ class Index:
                     text.append(line)
             text = unicodedata.normalize("NFC", "\n".join(text))
             about = {s["projekt"], s["org"], *s["personen"], *s["mentions"]}
-            about |= {of_link(m.group(1)) for m in LINK_RE.finditer(text)} if "[[" in text else set()
-            about |= {words[m.group()] for m in rx.finditer(LINK_RE.sub(lambda m: m.group(2) or "", text))} if rx else set()
-            about.discard(None)
+            sure, maybe = subjects(text)
+            about = (about | sure) - {None}
+            about |= {p for p in maybe if self.items[p].get("kunde") in clients(about)}      # the common word counts where its client occurs as well
             people = [x for x in about if self.items[x]["typ"] == "person"]
             s["there"] = list(dict.fromkeys(s["personen"] + [x for x in listed.get(s["daily"]) or [] if x in people]))
-            about |= {self.items[x].get("kunde") for x in about if self.items[x]["typ"] == "projekt"} | {o for p in people for o in [self.items[p].get("org")] + [x for x, _ in self.items[p].get("weitere") or []]}
-            s["about"] = sorted(about - {None})
+            s["about"] = sorted(about | clients(about))
+            head = subjects(unicodedata.normalize("NFC", s["heads"][0]))[0] - {None}
+            s["contact"] = sorted({s["org"]} - {None} or clients(x for x in head if self.items[x]["typ"] != "person"))      # whose meeting it was: the one it belongs to, otherwise who stands in the heading
 
     def _derive(self):
         met = []          # Einträge zu einer Organisation oder ihren Projekten: (Organisation, Datum, Personen). Ob sie als Kontakt zählen, steht erst fest, wenn alle Personen zugeordnet sind
@@ -615,8 +628,7 @@ class Index:
         listed = {it["rel"]: self._listed(it) for it in self.items.values() if it["typ"] == "daily"}
         self._attribute(listed)
         for s in self.sections:
-            if s["org"]:
-                met.append((s["org"], s["datum"], s["there"]))
+            met += [(org, s["datum"], s["there"]) for org in s["contact"]]
             if s["projekt"]:
                 p = self.items[s["projekt"]]
                 p["letzter"] = max(p["letzter"] or "", s["datum"])

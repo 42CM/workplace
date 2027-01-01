@@ -82,7 +82,7 @@ def look(names, entries, met, today):
                     add("Projekt beim falschen Kunden", i, "%s liegt im Ordner „%s“, als Kunde ist %s eingetragen." % (project(i), f, org(c)), "Kunde des Projekts prüfen.", names.projects[i]["note"])
     ended = {i for i, p in names.projects.items() if p["phase"] == DONE}
     for i in ended:
-        L = [e for e in entries if i in e.belongs and e.date > _before(today, 30)]
+        L = [e for e in entries if i in e.belongs and e.date > max(_before(today, 30), (names.projects[i].get("geaendert") or "")[:10])]
         later = [t for t in names.meetings if t["projekt_id"] == i and t["beginn"][:10] > today]
         if L or later:
             add("Projekt abgeschlossen, aber noch in Arbeit", i, "%s ist abgeschlossen, hat aber %d neue Einträge und %d kommende Termine." % (project(i), len(L), len(later)), "Status des Projekts prüfen.",

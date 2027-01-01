@@ -121,6 +121,7 @@ class Names:
         words = {w: x for w, x in words.items() if flat(w) not in twice}
         self.folder.sort(key=lambda x: -len(x[0]))
         self.words = words
+        self.topic = {w for w in words if words[w][0] == "project" and w.isalpha() and w[1:].islower()}      # one ordinary word: may be the subject and not the project
         self.rx = re.compile(r"(?<!\w)(%s)(?!\w)" % "|".join(re.escape(w) for w in sorted(words, key=len, reverse=True))) if words else None
 
     def of_link(self, link):
@@ -140,8 +141,10 @@ class Names:
                 if x[0] == "person":
                     linked.add(x[1])
         plain = LINK.sub(lambda m: m.group(1).split("|")[1] if "|" in m.group(1) else "", text)
-        for m in self.rx.finditer(plain) if self.rx else ():
-            hits.add(self.words[m.group(1)])
+        found = {m.group(1) for m in self.rx.finditer(plain)} if self.rx else set()
+        hits |= {self.words[w] for w in found - self.topic}
+        around = {i for k, i in hits if k == "org"} | {self.projects[i]["kunde_id"] for k, i in hits if k == "project"} | {o for o, staff in self.staff.items() for k, i in hits if k == "person" and i in staff}
+        hits |= {self.words[w] for w in found & self.topic if self.projects[self.words[w][1]]["kunde_id"] in around}
         return hits, linked
 
     def listed(self, fm, path=""):
@@ -181,9 +184,10 @@ class Entry:
         self.orgs |= {o for o, staff in names.staff.items() if staff & self.people}
         self.there = self.linked | (listed if kind == "talk" else listed & self.people)      # of the people named here, who took part
         first = LINK.search(head)
-        own, _ = names.of_text((first.group() if first else "") + " " + " ".join(ASSIGN.findall(text)))
+        own = names.of_text((first.group() if first else "") + " " + " ".join(ASSIGN.findall(text)))[0]
         if not own and flat(head) in names.link:
             own = {names.link[flat(head)]}
+        own = {x for x in own if x[0] != "person"} or {x for x in names.of_text(head)[0] if x[0] != "person"}
         # whose section it is, which is more than a mention
         self.belongs = {i for k, i in own if k == "project"} | ({project} if project else set())
         self.assigned = {i for k, i in own if k == "org"} | {names.projects[i]["kunde_id"] for k, i in own if k == "project"}
