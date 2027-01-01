@@ -31,6 +31,15 @@ Eng begrenzt und mit Sicherungskopie: Aufgaben abhaken, verschieben oder ins Arc
 
 work/place ist kostenlos und wird ohne Gewähr bereitgestellt. Es gibt keinen Support. Die Nutzung geschieht auf eigene Verantwortung. Soweit gesetzlich zulässig, haftet der Herausgeber nicht für Schäden oder Datenverluste. Bitte sichere deine Daten selbst. Mehr unter „Rechtliche Hinweise“. Lizenz: EUPL-1.2 (Datei LICENSE). Die ausführliche Version steht in der README und im Handbuch.
 
+## Neu in 2.39.0
+
+Tippen statt sprechen: In der Handy-App steht neben jedem Mikrofon jetzt ein Stift.
+
+- **Eintippen:** Der Stift öffnet ein Schreibfenster, auf „Heute“, bei Projekten, Kunden, Terminen und Personen. Dein Text geht denselben Weg wie ein eingesprochener und landet gleich beim richtigen Projekt oder Kunden.
+- **Nur Symbole:** Mikrofon, Stift und Vorlesen brauchen keine Beschriftung mehr und stehen in einer Reihe. Das feste Textfeld unten auf „Heute“ entfällt dafür.
+- **Angefangenes bleibt:** Gehst du vor dem Senden zurück, wartet dein Text bei genau diesem Projekt oder Kunden. Ein Punkt am Stift erinnert daran. Schließt du die App ganz, ist er weg.
+- **Einmal hochladen:** Damit das auf dem Handy ankommt, erstelle unter Einstellungen › Handy das Webspace-Paket neu und lade es hoch. Die Kopplung bleibt.
+
 ## Neu in 2.37.0
 
 In der Zeitreise verstehst du jetzt jedes Schild, und bei den Meilensteinen kannst du jeden Titel in Ruhe lesen.
