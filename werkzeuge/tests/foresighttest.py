@@ -478,6 +478,21 @@ class Studies(unittest.TestCase):
         S.dismiss(self.k, [one, two])                                     # what is confirmed is not taken away
         self.assertEqual(([f["id"] for f in D.rows(self.k, "finding")], len(D.rows(self.k, "study"))), ([one], 2))
 
+    def test_weekly_search(self):
+        """Only if switched on and due, and not while a statement waits for an answer."""
+        import server
+        sent, kept = [], []
+        go = lambda due, **kw: server.studies_weekly({"vault_path": "x", "app": {"foresight_next_search": due}, **kw}, TODAY)
+        with mock.patch.multiple(server.workplace, kern_on=lambda v: True, kern_read=lambda v, f: f(self.k)), mock.patch.object(server.c, "find_claude", lambda: "x"), \
+                mock.patch.dict(server._claude, status="ok"), mock.patch.dict(server._studies, {"running": False}, clear=True), \
+                mock.patch.multiple(server, enqueue=lambda kind, *a, **kw: sent.append(kind), save_cfg_patch=kept.append):
+            self.assertEqual((go(""), go("2027-01-02"), go("2026-12-01", beispiel=True)), (0, 0, 0))
+            f = D.save(self.k, "finding", {"topic_id": self.top, "study_id": self.study, "text": "Wartet noch"})
+            self.assertEqual(go("2026-12-01"), 0)
+            D.save(self.k, "finding", {"confirmed_on": "2027-01-01"}, f)
+            self.assertEqual((go("2027-01-01"), sent, kept), (1, ["studies"], [{"foresight_next_search": "2027-01-08"}]))
+            self.assertEqual(go("2027-01-01"), 0)                         # one search at a time
+
     def test_deleted_topic_leaves_no_empty_study(self):
         good, _ = S.check(self.found(), lambda url: PAGE)
         D.delete(self.k, "topic", self.top)

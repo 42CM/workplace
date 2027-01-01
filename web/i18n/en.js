@@ -2,6 +2,8 @@
 window.I18N = window.I18N || {};
 window.I18N.en = {
 "full": {
+"Einmal pro Woche selbst suchen": "Search once a week automatically",
+"Ausgeschaltet. Jede Suche nutzt dein KI-Kontingent.": "Switched off. Every search uses your AI quota.",
 "Neu für dich": "New for you",
 "Für dich": "For you",
 "Für deine Kunden": "For your clients",
@@ -10332,6 +10334,7 @@ window.I18N.en = {
 "Weitere # zeigen": "Show # more"
 },
 "rx": [
+["Nächste Suche ab (\\d\\d)\\.(\\d\\d)\\.(\\d{4})\\. Solange hier Aussagen warten, sucht die App nicht weiter\\.", "Next search from $3-$2-$1. The app does not search while statements are waiting here."],
 ["(\\d+) Veröffentlichungen", "$1 publications"],
 ["(\\d+) Aussagen", "$1 statements"],
 ["(\\d+) davon passen besonders zu dir\\.", "$1 of them fit you particularly well."],

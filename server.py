@@ -167,6 +167,7 @@ APP_DEFAULTS = {
     # Rechnungen (ab 2.3.0): eigene Angaben, Steuernummer und Bankverbindung stehen nur hier in der lokalen config.json
     "talks": {},                # Gespräche aufnehmen: Aufbewahrung, Länge, Spracherkennung, Sprechertrennung. Felder und Startwerte in conversation.py
     "foresight_folders_off": [],  # Bereiche des Vaults (oberster Ordner), die in Foresight nicht mitzählen
+    "foresight_next_search": "",                   # Foresight: Tag der nächsten wöchentlichen Suche nach Studien, leer heißt aus (study_search.py)
     "foresight": {},            # Gewichte der Kennzahlen und gewählte Kundengruppen, Felder und Startwerte in foresight_data.py
     "controlling": {},          # Einstellungen › Controlling, Felder und Startwerte in controlling.py
     "invoice_sender": {}, "invoice_format": "JJJJ-NNN", "invoice_start": 1, "invoice_start_year": 0,
@@ -9501,11 +9502,11 @@ _studies = {"running": False}           # the last search, kept until the progra
 _studies_lock = threading.Lock()
 
 
-def studies_state(k):
-    return dict({x: y for x, y in _studies.items() if x != "vault"}, groups=study_search.groups(k), claude=_claude["status"])
+def studies_state(k, app):
+    return dict({x: y for x, y in _studies.items() if x != "vault"}, groups=study_search.groups(k), claude=_claude["status"], weekly=str(app.get("foresight_next_search") or ""))
 
 
-def studies_start(vault, k, data):
+def studies_start(vault, k, data, front=True):
     if not c.find_claude():
         raise c.Conflict("Das KI-Programm ist nicht installiert. Einrichten unter Einstellungen › KI & Aufnahme.")
     if _claude["status"] in ("abgemeldet", "fehlt"):
@@ -9516,7 +9517,32 @@ def studies_start(vault, k, data):
             return
         _studies.clear()
         _studies.update(running=True, vault=str(vault), skipped=o["skipped"])
-    enqueue("studies", o, front=True)
+    enqueue("studies", o, front=front)
+
+
+def studies_weekly(cfg, today=None):
+    """Once a week, only if switched on, and not while proposals still wait for an answer."""
+    today, vault = today or dt.date.today(), Path(cfg["vault_path"])
+    due = str(cfg["app"].get("foresight_next_search") or "")
+    if not due or due > today.isoformat() or cfg.get("beispiel") or _studies["running"] or not workplace.kern_on(vault):
+        return 0
+
+    def run(k):
+        if any(not f["confirmed_on"] for f in foresight_data.rows(k, "finding")) or not foresight_data.rows(k, "topic"):
+            return 0
+        studies_start(vault, k, {"groups": foresight_data.settings(cfg["app"])["groups"] or study_search.groups(k)}, front=False)
+        return 1
+    try:
+        started = workplace.kern_read(vault, run)
+    except (c.Conflict, K.KernFehler) as ex:
+        print("Studiensuche:", ex)
+        return 0
+    if started:
+        save_cfg_patch({"foresight_next_search": (today + dt.timedelta(days=7)).isoformat()})
+    return started
+
+
+VS_DAILY.append(studies_weekly)
 
 
 def studies_done(j, o):
@@ -9556,6 +9582,10 @@ def foresight_act(cfg, req):
             raise c.Conflict("Unbekannte Einstellung für Foresight")
         save_cfg_patch({"foresight": v})
         return {"ok": True, "settings": v}
+    if op == "study_weekly":                # from tomorrow on, today there is the button
+        day = "" if as_bool(req.get("off")) else (dt.date.today() + dt.timedelta(days=1)).isoformat()
+        save_cfg_patch({"foresight_next_search": day})
+        return {"ok": True, "weekly": day}
     if not workplace.kern_on(vault):
         raise c.Conflict("Foresight braucht die Datenbank. Einrichten unter Einstellungen › Datenbank.")
     if op in ("view", "research"):          # „research“ fragt OpenAlex nach fehlenden Zahlen, „view“ nimmt die gespeicherten
@@ -9572,9 +9602,9 @@ def foresight_act(cfg, req):
     def run(k):
         if op == "study_search":
             studies_start(vault, k, data)
-            return studies_state(k)
+            return studies_state(k, cfg["app"])
         if op == "study_state":
-            return studies_state(k)
+            return studies_state(k, cfg["app"])
         if op == "confirm":
             return {"ids": study_search.confirm(k, ids, not as_bool(req.get("off")))}
         if op == "dismiss":

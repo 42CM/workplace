@@ -1,7 +1,7 @@
 {
  "about": "Datenkatalog von work/place: jede Angabe mit Bedeutung und einzigem Ort. Geprüft von werkzeuge/catalog_check.py. Änderungen nur mit Freigabe des Inhabers.",
  "baseline": {"version": "2.6.0", "fields": 498},
- "approval": {"date": "2027-01-01", "what": "2.39.0: Tabelle source mit 18 Feldern, study.source_id statt publisher und sells, Tabelle topic_event mit 8 Feldern, Einstellung foresight_folders_off", "fingerprint": "c7d2d17ba2a2803e"},
+ "approval": {"date": "2027-01-01", "what": "2.39.0: Foresight mit den Tabellen topic, source, study, finding, topic_study_off, topic_event und forecast, Einstellungen foresight, foresight_folders_off und foresight_next_search (wöchentliche Suche nach Studien)", "fingerprint": "7a9192d664aa7db6"},
  "tables": {
   "absence": {
    "name": "Abwesenheit",
@@ -963,7 +963,7 @@
    "display": ["avatar", "avatar_anim", "avatar_every", "avatar_eyes", "avatar_icon", "avatar_me", "float_clickthrough", "float_compact", "float_hide_meeting", "float_hide_share", "float_on_start", "float_opacity", "float_px", "float_py", "float_x", "float_y", "hidden_tags", "lang", "logo_anim", "main_hide_share", "photo_anim", "photo_ring", "theme", "theme_dark", "theme_farben", "ui_zoom"],
    "ai": ["claude_target", "doc_hint_docx", "doc_hint_pptx", "doc_model", "hotkeys_on", "internal_series", "landmarks_auto", "leser", "optional_meetings", "prep_auto", "prep_evening", "prep_from", "prep_until", "quellen_auto", "routines", "stamm_web", "style_file", "talks", "whisper_model", "whisper_vocab"],
    "system": ["backup_clean", "backup_day", "backup_dir", "backup_every", "backup_keep_full", "backup_keep_min", "backup_keep_notes", "backup_max_gb", "backup_on", "backup_scope", "backup_time", "contacts_sync", "dev_mode", "mobil_dir", "mobil_every", "mobil_on", "phone_private_projects", "port", "setup_done", "unterwegs_kontakte", "unterwegs_on", "unterwegs_url", "unterwegs_vorbereitung", "update_every", "update_source"],
-   "foresight": ["foresight", "foresight_folders_off"]
+   "foresight": ["foresight", "foresight_folders_off", "foresight_next_search"]
   },
   "data_folder": {
    "aliases.json": {"meaning": "Zuordnung von Terminen bis 2.6", "plan": "drop", "note": "einmal übernommen, danach nicht mehr gelesen"},
