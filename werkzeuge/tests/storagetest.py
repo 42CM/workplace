@@ -34,6 +34,7 @@ import invoices as I  # noqa: E402
 import offer  # noqa: E402
 import events_posts  # noqa: E402
 import foresight_data  # noqa: E402
+import source_list  # noqa: E402
 import project_plan as P  # noqa: E402
 import tasks  # noqa: E402
 import tasks_note  # noqa: E402
@@ -42,7 +43,7 @@ from billingtest import SENDER, Case, day  # noqa: E402
 PAGE, OFFER, PLAN, REPORT, CONTROL, INVOICE, SHEET = "page", "offer", "plan", "report", "controlling", "invoice", "timesheet"
 CONTACTS, MEETINGS, FILE, HEAD, TODAY, LINE, PROMISES, BOARD = "contacts", "meetings", "file", "note head", "today", "note line", "promises", "board"
 EVENTS, EVENT_NOTE, POSTS, POST_NOTE = "events", "event note", "posts", "post note"
-FORESIGHT = "foresight"
+FORESIGHT, SOURCE_NOTE = "foresight", "source note"
 EMPTY = tempfile.mkdtemp(prefix="wp-storagetest-")          # Foresight also counts notes, here there are none
 PROJECT_TABLES = ("project_plan", "work_package", "milestone", "goal", "indicator", "measurement", "log_entry", "evaluation", "strand", "contract", "rate", "contract_deadline", "criterion", "current_state",
                   "time_entry", "team_member", "evidence", "invoice", "invoice_line", "change_request", "baseline", "baseline_package", "document_version")
@@ -124,7 +125,7 @@ class Everyday(World):
         i["topic"] = foresight_data.save(k, "topic", {"name": "Hafenlogistik"})
         i["source"] = foresight_data.source_for(k, "Institut Muster")
         i["study"] = foresight_data.save(k, "study", {"title": "Hafenstudie", "source_id": i["source"]})
-        i["finding"] = foresight_data.save(k, "finding", {"topic_id": i["topic"], "study_id": i["study"], "text": "Häfen planen digital", "value": 12, "measured": 2026, "unit": "%"})
+        i["finding"] = foresight_data.save(k, "finding", {"topic_id": i["topic"], "study_id": i["study"], "text": "Häfen planen digital", "value": 12, "measured": 2026, "unit": "%", "confirmed_on": day(0)})
         i["topic_event"] = foresight_data.save(k, "topic_event", {"topic_id": i["topic"], "happens_on": "2028", "text": "Förderung endet"})
 
     def outputs(self):
@@ -136,7 +137,7 @@ class Everyday(World):
         v, task = P.view(k, k.name_of("projekt", i["projekt"])), tasks.get(k, i["aufgabe"])
         return {CONTACTS: every("person", "organisation"), MEETINGS: every("termin"), FILE: js(files).replace("\\n", "\n"), HEAD: "\n".join(x for f, x in k.project_frontmatter(i["projekt"]).items() if f != "aliases"), PAGE: js(v), BOARD: js(board.view(k, v)["tasks"]),
                 TODAY: js(tasks_note.cards(k, dt.date.today())), LINE: tasks_note.line_of(task), PROMISES: events_posts.promises_note(k),
-                EVENTS: js(events_posts.rows(k, "event")), EVENT_NOTE: events_posts.events_note(k, ""), POSTS: js(events_posts.rows(k, "post")), POST_NOTE: events_posts.posts_note(k),
+                EVENTS: js(events_posts.rows(k, "event")), EVENT_NOTE: events_posts.events_note(k, ""), POSTS: js(events_posts.rows(k, "post")), POST_NOTE: events_posts.posts_note(k), SOURCE_NOTE: source_list.note_news(k, ""),
                 FORESIGHT: js(foresight_data.view(k, EMPTY, {}, 2031))}
 
     def put(self, table, field, value):
@@ -243,7 +244,7 @@ EVERYDAY = [
     ("Text eines Beitrags", "post", "text", (POSTS, POST_NOTE)),
     ("Bildbeschreibung", "post_image", "alt", (POSTS, POST_NOTE)),
     ("Name eines Themas oder Unterthemas", "topic", "name", (FORESIGHT,)),
-    ("Name einer Quelle", "source", "name", (FORESIGHT,)),
+    ("Name einer Quelle", "source", "name", (FORESIGHT, SOURCE_NOTE)),
     ("Titel einer Studie", "study", "title", (FORESIGHT,)),
     ("Aussage einer Studie", "finding", "text", (FORESIGHT,)),
     ("Wert aus einer Studie", "finding", "value", {None: 61.25, FORESIGHT: "61.25"}),
@@ -470,8 +471,8 @@ VAULT_FILES = {
 OWN_FILES = {        # files of the program and its data folder, never a file of the vault
     ("app.py", "(module)"): 1, ("app.py", "set_autostart"): 2, ("app_mac.py", "set_autostart"): 1, ("cockpit.py", "backup"): 1, ("conversation.py", "meta_write"): 1, ("conversation.py", "remove"): 2,
     ("conversation.py", "to_mp3"): 3, ("conversation.py", "fetch"): 2, ("github_update.py", "cleanup"): 1, ("github_update.py", "download"): 1, ("mobil.py", "write_status"): 1, ("office.py", "_soffice_pdf"): 3,
-    ("office.py", "preview_pdf"): 1, ("office.py", "_prune"): 1, ("office.py", "page_png"): 1, ("server.py", "save_cfg_patch"): 1, ("server.py", "state_update"): 1, ("server.py", "ki_token_remove"): 2,
-    ("server.py", "dateien_fertig"): 1, ("server.py", "_backup_run"): 7, ("server.py", "backup_clean"): 1, ("server.py", "backup_aussortieren"): 1, ("server.py", "firmenlogo_set"): 1, ("server.py", "uw_verschriften"): 1,
+    ("news_summary.py", "save"): 1, ("office.py", "preview_pdf"): 1, ("office.py", "_prune"): 1, ("office.py", "page_png"): 1, ("server.py", "save_cfg_patch"): 1, ("server.py", "state_update"): 1, ("server.py", "ki_token_remove"): 2,
+    ("server.py", "dateien_fertig"): 1, ("server.py", "_backup_run"): 7, ("server.py", "backup_clean"): 1, ("server.py", "backup_aussortieren"): 1, ("server.py", "firmenlogo_set"): 1, ("server.py", "background_set"): 1, ("server.py", "uw_verschriften"): 1,
     ("server.py", "uw_beiseite"): 2, ("server.py", "Handler"): 2, ("server.py", "Recorder"): 1, ("server.py", "talk_ai_done"): 1, ("server.py", "dictation_done"): 1, ("social.py", "speichern"): 1, ("unterwegs.py", "Ablage"): 1, ("upgrade.py", "backup"): 1,
     ("vault_import.py", "apply"): 3, ("workplace.py", "kern_build"): 3,
 }

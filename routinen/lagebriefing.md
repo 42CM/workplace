@@ -12,7 +12,7 @@ Du schreibst für {{NAME}} ({{ROLLE}}) das wöchentliche **Lage-Briefing**: Was 
 2. **News aus work/place:** Lies `{{COCKPIT}}/Nachrichten.md`. Dort stehen die Meldungen der letzten 21 Tage aus allen Feeds, sortiert nach Kunden und Themen, und unten die **Quellen ohne Feed**. Nimm nur Meldungen seit dem letzten Lage-Briefing (höchstens 8 Tage). Öffne bei wichtigen Meldungen den Link (WebFetch), um den Inhalt richtig wiederzugeben.
 3. **Quellen ohne Feed und Kunden:** Prüfe per Websuche, was seit dem letzten Lage-Briefing neu ist:
    - die Seiten unter „Quellen ohne Feed“ in `Nachrichten.md` (höchstens eine Suche je Quelle, nur wenn die Quelle zu Kunden oder Kernthemen passt),
-   - für jeden Hauptkunden aus dem Abschnitt „Kunden“ in `{{COCKPIT}}/Quellen.md` bzw. {{KONTAKTE}} gezielt. Suche nach Pressemitteilungen, Beschlüssen von Rat, Kreistag oder Regionsversammlung, Haushalt, Personalien, Ausschreibungen und Förderbescheiden. Nutze die Adressen aus dem Abschnitt „Kunden“ in `{{COCKPIT}}/Quellen.md`.
+   - für jeden Hauptkunden aus dem Abschnitt „Kunden“ unter „Suchbegriffe“ in `{{COCKPIT}}/Quellen.md` bzw. {{KONTAKTE}} gezielt. Suche nach Pressemitteilungen, Beschlüssen von Rat, Kreistag oder Regionsversammlung, Haushalt, Personalien, Ausschreibungen und Förderbescheiden. Nutze aus der Tabelle „Quellen“ in `{{COCKPIT}}/Quellen.md` die Adressen, deren Bezug das Kürzel des Kunden ist und die für „Überblick“ genutzt werden.
 4. Schreibe `{{BRIEFINGS}}/JJJJ-MM/JJJJ-MM-TT – Lage-Briefing KW XX.md` (ISO-Kalenderwoche, Ordner bei Bedarf anlegen; existiert die Datei schon, nichts tun). Frontmatter:
    ```
    ---

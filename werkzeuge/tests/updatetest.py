@@ -37,7 +37,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
 # Tests of the old version that fill the stand, each on a stand of its own, and the table that must have entries afterwards
 FILL = {"controllingtest": "invoice", "projectbillingtest": "time_entry", "projectoffertest": "log_entry", "projectboardtest": "strand", "projecttest": "work_package"}
-SETTINGS = {"theme": "natur", "theme_dark": True, "remind_before_min": 25, "quiet_in_meetings": False, "backup_keep_min": 5}
+SETTINGS = {"remind_before_min": 25, "quiet_in_meetings": False, "backup_keep_min": 5}
 SETTINGS_DIR = "_work-place-Einstellungen"
 KILL_AFTER = (.4, .8, 1.3, 2)             # seconds after the start of the program
 LOGS = ("System/Briefings/Protokoll Routinen.md",)          # every start may add lines, none may go
@@ -72,6 +72,8 @@ def planned(d, old, new):
             return "Ziel aus der Projektnotiz, einmal gelesen"
         if t == "protokoll" and b["quelle"] == "app" and b["text"].startswith("Ziel des Projekts geändert"):
             return "Ziel aus der Projektnotiz, einmal gelesen"
+        if not old.get("source") and (t == "source" or t == "protokoll" and b["typ"] == "source"):
+            return "Quellen aus den Notizen, einmal gelesen"
         if t in ("change_request", "change_item") and any(r["extra_days"] or r["extra_cents"] for r in old.get("log_entry", {}).values()):
             return "Mehraufwand steht im Änderungsantrag"
         return ""
@@ -213,7 +215,7 @@ def fold(s):
 
 def derived(path):
     """These notes are written out of the database, their layout may change with a version."""
-    return Path(path).name.startswith("Projektplan ") or Path(path).name in ("Zusagen.md", "Veranstaltungen.md", "Workplace Beiträge.md")
+    return Path(path).name.startswith("Projektplan ") or Path(path).name in ("Zusagen.md", "Veranstaltungen.md", "Quellen.md", "Workplace Beiträge.md")
 
 
 def git(*a):
@@ -353,6 +355,8 @@ class Case:
         self.ok("%s: jede Datei (%d)" % (name, len(a["files"])), not F, F[:8])
         flat = lambda c: {**{k: v for k, v in c.items() if k not in ("app", "vault_path", "port")}, **{"app." + k: v for k, v in c.get("app", {}).items() if k != "backup_dir"}}
         x, y = flat(a["settings"]), flat(b["settings"])
+        if update:      # the design sets are gone, appearance.py replaces their entries
+            x = {k: v for k, v in x.items() if k not in ("app.theme", "app.theme_dark", "app.theme_farben")}
         self.ok("%s: jede Einstellung (%d)" % (name, len(x)), all(y.get(k) == v for k, v in x.items()), {k: (v, y.get(k)) for k, v in x.items() if y.get(k) != v})
 
     def once(self, work):

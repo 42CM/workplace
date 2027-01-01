@@ -24,8 +24,8 @@ OWN_FILE = "werkzeuge/datenschutz_pruefung.py"
 WORDLIST = ROOT / ".privat-woerter.txt"
 
 # Dateien, die nie ins Repository gehören
-FORBIDDEN_NAMES = {"config.json", "state.json", "aliases.json", "profilbild.jpg", "firmenlogo.png", "gesicht.png", "gesicht.ico",
-                   "UMZUG.txt", ".privat-woerter.txt", "calendar_cache.json", "news.json"}
+FORBIDDEN_NAMES = {"config.json", "state.json", "aliases.json", "profilbild.jpg", "firmenlogo.png", "background.jpg", "gesicht.png", "gesicht.ico",
+                   "UMZUG.txt", ".privat-woerter.txt", "calendar_cache.json", "news.json", "news-summary.json"}
 FORBIDDEN_SUFFIX = (".ics", ".log")
 
 # Ausdrücklich erlaubte Zeilen (Datei, Erkennungsmerkmal der Zeile). Siehe CLAUDE.md Abschnitt 1:

@@ -38,8 +38,12 @@ import document_peek
 import einsortieren
 import entries
 import analyse
+import appearance
 import quellen
 import quellenvorschlag
+import source_list
+import study_search
+import topic_ideas
 import vorlagen
 import daten
 import kern as K
@@ -89,6 +93,7 @@ import project_status
 import privacy
 import project_reports
 import note_findings
+import news_summary
 import task_match
 import task_split
 import secret_store
@@ -123,10 +128,10 @@ HOOKS["doc_full"] = lambda art: False                # Vollbild und Präsentatio
 APP_DEFAULTS = {
     "float_on_start": True, "float_opacity": 0.82, "float_hide_share": True, "float_hide_meeting": False,
     "main_hide_share": True,
-    "avatar": "", "avatar_anim": "dezent", "avatar_every": 14, "avatar_eyes": True, "avatar_me": {}, "photo_anim": True, "photo_ring": True,
+    "avatar": "", "avatar_anim": "dezent", "avatar_every": 14, "avatar_eyes": True, "avatar_me": {}, "avatar_style": "porcelain", "photo_anim": True, "photo_ring": True,
     "setup_done": False,
-    "theme": "klassisch", "theme_dark": False,     # Design-Set (Einstellungen › Darstellung)
-    "theme_farben": {},     # je Set „hintergrund+hauptfarbe“, leer = wie im Set
+    "glass_background": "morning", "glass_strength": 45, "glass_mode": "auto",     # Aussehen (Einstellungen › Darstellung), erlaubte Werte in appearance.py
+    "icon_set": "fine",
     "ui_zoom": 100,         # Größe der Oberfläche in Prozent (Strg + / Strg −), gilt für alle Fenster außer dem Spickzettel
     "logo_anim": True,                             # Bewegtes Logo (Einstellungen › Darstellung)
     "stamm_web": True,
@@ -166,6 +171,7 @@ APP_DEFAULTS = {
     # Rechnungen (ab 2.3.0): eigene Angaben, Steuernummer und Bankverbindung stehen nur hier in der lokalen config.json
     "talks": {},                # Gespräche aufnehmen: Aufbewahrung, Länge, Spracherkennung, Sprechertrennung. Felder und Startwerte in conversation.py
     "foresight_folders_off": [],  # Bereiche des Vaults (oberster Ordner), die in Foresight nicht mitzählen
+    "foresight_next_search": "",                   # Foresight: Tag der nächsten wöchentlichen Suche nach Studien, leer heißt aus (study_search.py)
     "foresight": {},            # Gewichte der Kennzahlen und gewählte Kundengruppen, Felder und Startwerte in foresight_data.py
     "controlling": {},          # Einstellungen › Controlling, Felder und Startwerte in controlling.py
     "invoice_sender": {}, "invoice_format": "JJJJ-NNN", "invoice_start": 1, "invoice_start_year": 0,
@@ -180,6 +186,7 @@ ROUTINES = [
     {"name": "wochenabschluss", "label": "Wochenabschluss", "days": [4], "times": ["16:00"], "web": False},
     {"name": "lagebriefing", "label": "Lage-Briefing", "days": [0], "times": ["06:15"], "web": True},
     {"name": "umfeldradar", "label": "Umfeld-Radar (alle 4 Wochen)", "days": [0], "times": ["07:30"], "web": True, "every_days": 27},
+    {"name": "newssummary", "label": "News zusammenfassen", "days": [0, 1, 2, 3, 4, 5, 6], "times": ["06:30"], "web": False},
     {"name": "beitraege", "label": "Beitrags-Ideen (wöchentlich)", "days": [0], "times": ["08:15"], "web": False},
 ]
 DAYNAMES = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"]
@@ -199,7 +206,7 @@ def load_cfg():
     return cfg
 
 
-def save_cfg_patch(patch_app=None, patch_root=None):
+def save_cfg_patch(patch_app=None, patch_root=None, drop_app=()):
     """Schreibt Änderungen in config.json, ohne andere Einträge (z. B. den Kalender-Link) anzufassen."""
     with _cfg_lock:
         raw = {}
@@ -207,9 +214,9 @@ def save_cfg_patch(patch_app=None, patch_root=None):
             raw = json.loads(c.CONFIG_PATH.read_text(encoding="utf-8-sig") or "{}")
         if patch_root:
             raw.update(patch_root)
-        if patch_app:
-            app = raw.get("app") or {}
-            app.update(patch_app)
+        if patch_app or drop_app:
+            app = {k: v for k, v in (raw.get("app") or {}).items() if k not in drop_app}
+            app.update(patch_app or {})
             raw["app"] = app
         tmp = c.CONFIG_PATH.with_suffix(".tmp")
         tmp.write_text(json.dumps(raw, ensure_ascii=False, indent=2), encoding="utf-8")
@@ -1190,6 +1197,7 @@ def notes_from_db(cfg):
     vault = Path(cfg.get("vault_path") or "")
     if not workplace.kern_on(vault):
         return
+    sources_once(cfg, vault)
     new = vault / bt_new_rel()
     try:
         if new.is_file() and time.time() - new.stat().st_mtime >= tasks_note.QUIET and (c.JOBS.get("routine:beitraege") or {}).get("status") != "running":
@@ -1200,6 +1208,47 @@ def notes_from_db(cfg):
         workplace.kern_read(vault, lambda k: events_posts.publish(vault, k, c.PATHS["cockpit"], bt_rel()))
     except (OSError, c.Conflict) as ex:
         print("Listen aus der Datenbank:", ex)
+
+
+SOURCES_WAIT = 30 * 60      # seconds the move waits for a missing note, after that the note counts as not there
+_sources_wait = {}          # vault -> since when a note is missing
+
+
+def sources_once(cfg, vault):
+    """Einmal je Datenbank: Quellen aus Quellen.md und Kalender aus Veranstaltungen.md in die Tabelle source übernehmen (source_list.py).
+    Vorher entstehen eine Kopie der Datenbank und Kopien beider Notizen im Papierkorb."""
+    try:
+        if workplace.kern_read(vault, source_list.taken):
+            return
+        texts, rels = [], (c.NEWS_FILE, c.EV_FILE)
+        if not all((vault / r).is_file() for r in rels) and c.NEWS_DB.is_file():       # news were read before: the note may not be synced yet
+            _sources_wait.setdefault(str(vault), time.monotonic())
+            if time.monotonic() - _sources_wait[str(vault)] < SOURCES_WAIT:
+                return
+        for rel in rels:
+            p = vault / rel
+            texts.append(K.read_text(p) if p.is_file() else "")
+        if None in texts:                       # gerade nicht lesbar (Sync): beim nächsten Mal
+            return
+        try:
+            fields = json.loads((APP_DIR / "web" / "fields.json").read_text(encoding="utf-8"))["fields"]
+            catalogue = [(s["url"], s["kind"]) for f in fields for s in f["sources"]]
+        except (OSError, ValueError, KeyError):
+            catalogue = []
+        copy = ""
+        if source_list.plan(texts[0], texts[1])[0]:
+            copy = upgrade.backup(K.db_path(vault), "kern vor Umzug der Quellen")
+            folder = neu._trash_dir(vault, cfg, "Quellen umgezogen")
+            for rel, text in zip(rels, texts):
+                if text:
+                    neu._keep_copy(vault, folder, rel)
+        rep = workplace.kern_read(vault, lambda k: source_list.take_over(k, texts[0], texts[1], catalogue, copy))
+        if rep and (rep["new"] or rep["left"]):
+            log_protocol("Quellen in die Datenbank übernommen: %d, ausgelassen: %d (Kopie: %s)" % (rep["new"], len(rep["left"]), copy))
+            akt_log("%d Quellen stehen jetzt unter Einstellungen › Quellen und KI%s" % (rep["new"], ", %d ausgelassen" % len(rep["left"]) if rep["left"] else ""), "ok")
+    except Exception as ex:                     # die Notizen sind unverändert, der nächste Lauf versucht es wieder
+        traceback.print_exc()
+        akt_log("Umzug der Quellen nicht geklappt (%s)" % str(ex)[:80], "fehler")
 
 
 def files_once(cfg, vault):
@@ -1709,7 +1758,7 @@ def kunden_kontext(e):
         if vb:
             out.append("Vereinbart laut Daily Notes:")
             out += ["- %s: %s" % (v["d"][8:10] + "." + v["d"][5:7] + ".", v["t"]) for v in vb[:6]]
-        pp = [p for p in k.get("people") or [] if (p.get("funktion") or p.get("roles")) and p.get("src") != "vorschlag"][:8]
+        pp = [p for p in k.get("people") or [] if not p.get("other") and (p.get("funktion") or p.get("roles")) and p.get("src") != "vorschlag"][:8]
         if pp:
             out.append("Ansprechpartner:")
             out += ["- %s (%s)" % (p["name"], ", ".join([p["funktion"]] + p.get("roles", [])).strip(", ")) for p in pp]
@@ -1808,8 +1857,30 @@ def prep_start(cfg, req):
     return dict(res, queue=len(_queue))
 
 
+def news_reports():
+    """Die Meldungen der Seite „News“, dazu, wann work/place sie zum ersten Mal gelesen hat."""
+    seen = c._news["items"]
+    return [dict(n, first_seen=(seen.get(n.get("id")) or {}).get("first_seen")) for n in (_ui.get("data") or {}).get("newsAll") or []]
+
+
+def news_ready():
+    """Sind die Meldungen dieses Morgens abgerufen und im Stand der Seiten angekommen?"""
+    return bool(_ui.get("data")) and not c._news["busy"] and max([x.get("t") or 0 for x in c._news["src"].values()], default=0) <= _ui["built"]
+
+
+def news_summary_done(j, q):
+    """Antwort der KI lesen und ablegen. Ist sie nicht lesbar, bleibt die vorige Zusammenfassung stehen."""
+    topics = news_summary.parse(Path(j["log"]).read_text(encoding="utf-8", errors="ignore"), q["reports"])
+    if topics is None:
+        return akt_log("News zusammenfassen: Die KI hat keine lesbare Antwort geliefert", "fehler")
+    news_summary.save(topics, q["reports"], dt.datetime.fromisoformat(q["asked"]))
+    ui_refresh_soon()
+
+
 def routine_leer(vault, name):
-    """Vorprüfung ohne KI: Gibt es für Sprachnotizen oder Eingang gar nichts Neues, startet kein KI-Lauf."""
+    """Vorprüfung ohne KI: Gibt es für Sprachnotizen, Eingang oder News gar nichts Neues, startet kein KI-Lauf."""
+    if name == news_summary.NAME:
+        return news_summary.nothing_new(news_reports(), dt.date.today(), news_summary.load())
     if name not in ("sprachnotizen", "eingang"):
         return False
     try:
@@ -1863,8 +1934,13 @@ def _pump():
                     prompt += neu.AUFR_NUR_BD
                 prompt += neu.AUFR_PROMPT.replace("{{WEM}}", (load_cfg()["app"].get("user_name") or "").split(" ")[0] or "dir")
                 q["von"] = dt.datetime.now().isoformat(timespec="minutes")
-            j = c.start_claude_job(vault, "routine:" + name, R["label"], prompt,
-                                   ("--allowedTools", "WebSearch,WebFetch") if R.get("web") else ())
+            if name == news_summary.NAME:
+                q.update(reports=news_summary.select(news_reports(), dt.date.today()), asked=dt.datetime.now().isoformat(timespec="minutes"))
+                prompt = prompt.replace("{{MELDUNGEN}}", news_summary.reports_text(q["reports"])) + lang_note()
+                j = c.start_claude_job(vault, "routine:" + name, R["label"], prompt, news_summary.TOOLS, alone=True)
+            else:
+                j = c.start_claude_job(vault, "routine:" + name, R["label"], prompt,
+                                       ("--allowedTools", "WebSearch,WebFetch") if R.get("web") else ())
             state_update(lambda st: st.setdefault("last_run", {}).__setitem__(name, dt.datetime.now().isoformat(timespec="minutes")))
         elif q["kind"] == "dateien":
             j = dateien_start(vault, q)
@@ -1917,6 +1993,10 @@ def _pump():
                                    vorschlag.region_prompt(q["payload"]["orgs"]), ("--allowedTools", "WebSearch,WebFetch"))
         elif q["kind"] == "quellen":
             j = c.start_claude_job(vault, "quellen:" + dt.datetime.now().strftime("%H%M%S"), q["payload"]["label"], q["payload"]["prompt"], quellenvorschlag.TOOLS)
+        elif q["kind"] == "studies":
+            j = c.start_claude_job(vault, "studies:" + dt.datetime.now().strftime("%H%M%S"), STUDY_LABEL, study_search.prompt(q["payload"]), study_search.TOOLS)
+        elif q["kind"] == "ideas":
+            j = c.start_claude_job(vault, "ideas:" + dt.datetime.now().strftime("%H%M%S"), IDEAS_LABEL, topic_ideas.prompt(q["payload"]), topic_ideas.TOOLS)
         elif q["kind"] == "plan":
             if q["payload"].get("fill"):            # gelesen wird erst, wenn der Auftrag an der Reihe ist
                 q["payload"].update(fill_order(vault, q["payload"]["fill"]))
@@ -1936,6 +2016,10 @@ def _pump():
     except Exception as ex:
         if q["kind"] == "quellen":
             quellen_ki_ende(fehler="Die Suche ließ sich nicht starten.")
+        if q["kind"] == "studies":
+            _studies.update(running=False, error="Die Suche ließ sich nicht starten.")
+        if q["kind"] == "ideas":
+            _ideas[q["payload"]["topic"]] = {"error": "Der Auftrag an die KI ließ sich nicht starten."}
         if q["kind"] == "plan":
             _plan_jobs[q["payload"]["project"]] = {"state": "error", "error": str(ex) if isinstance(ex, c.Conflict) else "Der Auftrag an die KI ließ sich nicht starten.", "text": q["payload"]["text"]}
             threading.Thread(target=pump, daemon=True).start()          # das nächste Projekt wartet nicht darauf
@@ -1991,6 +2075,10 @@ def _watch(j, q):
             traceback.print_exc()
     if q["kind"] == "quellen":
         threading.Thread(target=quellen_ki_fertig, args=(j,), daemon=True).start()
+    if q["kind"] == "studies":
+        threading.Thread(target=studies_done, args=(j, q["payload"]), daemon=True).start()
+    if q["kind"] == "ideas":
+        ideas_done(j, q["payload"])
     if q["kind"] == "plan":
         plan_job_done(j, q["payload"])
     if q["kind"] == "talk":
@@ -2012,6 +2100,11 @@ def _watch(j, q):
     if q["kind"] == "routine" and q["payload"] in AUFR_NAMEN:
         try:
             inbox_ergebnis(j, q)
+        except Exception:
+            traceback.print_exc()
+    if q["kind"] == "routine" and q["payload"] == news_summary.NAME and j["status"] != "failed":
+        try:
+            news_summary_done(j, q)
         except Exception:
             traceback.print_exc()
     if j["status"] == "failed":
@@ -2083,7 +2176,7 @@ def _watch(j, q):
         lab = j.get("label") or q["kind"]
         if j["status"] == "failed":
             akt_log("%s: nicht geklappt (%s)" % (lab, (j.get("message") or "")[:90]), "fehler")
-        elif q["kind"] not in ("regionen", "stamm", "quellen", "dateien", "landmarks", "otherpath", "plan"):          # melden ihr Ergebnis selbst
+        elif q["kind"] not in ("regionen", "stamm", "quellen", "dateien", "landmarks", "otherpath", "plan", "studies", "ideas"):          # melden ihr Ergebnis selbst
             akt_log("%s: fertig" % lab, "ok", "file:" + q["payload"]["out"] if q["kind"] == "doc" and q["payload"].get("out") else "werk" if q["kind"] == "doc" else "page:eingang" if q["kind"] == "routine" and q["payload"] in AUFR_NAMEN else "")
     except Exception:
         traceback.print_exc()
@@ -3580,6 +3673,8 @@ def tick_routines(cfg, now):
                 continue
             if R.get("every_days") and lr and (now - dt.datetime.fromisoformat(lr)).days < R["every_days"]:
                 continue
+            if R["name"] == news_summary.NAME and not news_ready():
+                continue                    # die Meldungen von heute sind noch unterwegs
             enqueue("routine", R["name"])
             state_update(lambda s, n=R["name"]: s.setdefault("last_run", {}).__setitem__(n, now.isoformat(timespec="minutes")))
             break
@@ -4048,6 +4143,22 @@ def note_read(vault, rel):
     txt = raw.decode("utf-8-sig", errors="replace").replace("\r\n", "\n")
     rel = f.relative_to(vault.resolve()).as_posix()
     return {"text": txt, "mtime": f.stat().st_mtime, "name": f.stem, "rel": rel, "guard": filing.guard(rel)}
+
+
+def background_set(data):
+    """Eigenes Hintergrundbild ablegen oder entfernen. Das alte kommt in den Sicherungsordner, gelöscht wird nichts."""
+    f = DATA_DIR / "background.jpg"
+    try:
+        raw = appearance.picture_bytes(data) if data else None
+    except ValueError as ex:
+        raise c.Conflict(str(ex))
+    if f.exists():
+        f.replace(_backup_name("background-", ".jpg"))
+    if raw:
+        f.write_bytes(raw)
+    save_cfg_patch({"glass_background": "own" if raw else APP_DEFAULTS["glass_background"]})
+    ui_refresh_soon()
+    return {"picture": appearance.picture_state(DATA_DIR / "background.jpg")}
 
 
 def firmenlogo_stand():
@@ -5175,7 +5286,7 @@ _stamm_neu = set()
 def vs_apply(cfg, v, daten):
     vault = Path(cfg["vault_path"])
     d = dict(v.get("daten") or {})
-    d.update({k: val for k, val in (daten or {}).items() if isinstance(val, str)})
+    d.update({k: val for k, val in (daten or {}).items() if isinstance(val, str) or k == "uses" and isinstance(val, list)})
     art = v["art"]
     if art == "region":
         land = vorschlag.land_norm(d.get("land"))
@@ -5278,7 +5389,8 @@ def _quellen_ki_los(cfg, wunsch, auto):
     vault, st = Path(cfg["vault_path"]), state_get()
     wunsch = re.sub(r"\s+", " ", str(wunsch or "")).strip()[:400]
     ruht = [n for n, s in (named_state(vault).get("kunde_status") or {}).items() if s in ("ruht", "ehemalig")]
-    p = quellenvorschlag.profil(ui_get() or {}, quellen.sources(vault)["items"], quellen.terms(vault), quellen.ev_feeds(vault)["items"], cfg["app"], ruht)
+    L = workplace.kern_read(vault, source_list.listing)
+    p = quellenvorschlag.profil(ui_get() or {}, L, quellen.terms(vault), cfg["app"], ruht)
     if quellenvorschlag.leer(p) and not wunsch:
         raise c.Conflict("Im Vault stehen noch keine Kunden, Projekte oder Themen. Sag oder schreib kurz, wozu du Quellen suchst.")
     weg = ["%s%s" % (v["titel"], (": " + v["daten"]["url"]) if v["daten"].get("url") else "")
@@ -5307,7 +5419,7 @@ def quellen_ki_fertig(j):
         bg_start("quellen", "Vorgeschlagene Quellen testen (%d)" % len(roh))
         cfg = load_cfg()
         vault = Path(cfg["vault_path"])
-        da = {quellenvorschlag.schluessel(x["url"]) for x in quellen.sources(vault)["items"] + quellen.ev_feeds(vault)["items"]}
+        da = {quellenvorschlag.schluessel(x[f]) for x in workplace.kern_read(vault, source_list.listing) for f in ("website", "news_url", "calendar_url") if x[f]}
         da |= {"thema:" + t["name"].lower() for t in quellen.terms(vault)["themen"]}
         da |= {v["key"] for v in state_get().get("vorschlaege") or [] if v["art"] == "quelle" and v["status"] == "abgelehnt"}
         gut, raus = quellenvorschlag.pruefen(roh, da)
@@ -5335,20 +5447,101 @@ def quellen_ki_fertig(j):
 
 
 def quelle_uebernehmen(vault, cfg, d):
-    """Trägt einen bestätigten Vorschlag ein, auf demselben Weg wie von Hand (Kopie der Notiz vorher im Papierkorb)."""
+    """Trägt einen bestätigten Vorschlag ein. uses: wofür der Nutzer die Quelle gewählt hat, sonst das, was vorgeschlagen war."""
     typ, name = d.get("typ"), str(d.get("name") or "")
-    if typ == "event":
-        return quellen.ev_feed_add(vault, cfg, str(d["url"]), re.sub(r"[-*\[\]()<>]+", " ", name))
-    if typ == "news":
-        secs = list(dict.fromkeys(quellen.sources(vault)["sections"]))
-        ziel = next((s for s in secs if (s.lower() == "kunden") == bool(d.get("suche"))), secs[0] if secs else "")
-        return quellen.source_add(vault, cfg, ziel, name, d.get("art") or "web", str(d["url"]), str(d.get("bezug") or ""))
+    if typ in quellenvorschlag.TYP and typ != "thema":
+        uses = d["uses"] if isinstance(d.get("uses"), list) else quellenvorschlag.uses_of(d)
+        data = {"name": name, "origin": quellenvorschlag.origin_of(d), "about": str(d.get("grund") or ""), "relation": str(d.get("bezug") or "")}
+        if typ == "event":
+            data["calendar_url"] = str(d["url"])
+        elif typ == "haus":
+            data.update({f: str(d.get(f) or "") for f in ("calendar_url", "news_url", "news_kind")}, website=str(d["url"]), sells=bool(d.get("sells")))
+        else:
+            data.update(news_url=str(d["url"]), news_kind=d.get("art") or "web")
+        rid, new = source_write(vault, lambda k: source_list.put(k, data, uses))
+        if not new:
+            raise c.Conflict("Diese Quelle gibt es schon: " + name)
+        return {"changed": True, "id": rid}
     if typ == "thema":
         alt = quellen.terms(vault)["themen"]
         if any(t["name"].lower() == name.lower() for t in alt):
             raise c.Conflict("Dieses Thema gibt es schon: " + name)
         return quellen.terms_save(vault, cfg, {"themen": [t for t in alt if not quellenvorschlag.PLATZHALTER.match(t["name"])] + [{"name": name, "terms": d.get("begriffe") or []}]})
     raise c.Conflict("Unbekannter Vorschlag")
+
+
+def source_write(vault, fn):
+    if not workplace.kern_on(vault):
+        raise c.Conflict("Quellen brauchen die Datenbank. Einrichten unter Einstellungen › Datenbank.")
+    if not workplace.kern_read(vault, source_list.taken):       # sonst stünde eine Quelle schon da, bevor die alten kommen
+        raise c.Conflict("Deine Quellen werden gerade in die Datenbank übernommen. Bitte gleich noch einmal versuchen.")
+    return workplace.kern_read(vault, fn)
+
+
+def source_view(cfg, vault):
+    """Alles für Einstellungen › Quellen und KI: Quellen, offene Vorschläge, Suchbegriffe, Stand der Suche."""
+    have = workplace.kern_on(vault)
+    if have:
+        sources_once(cfg, vault)
+    L = workplace.kern_read(vault, source_list.listing) if have else []
+    sug = [{"id": v["id"], "uses": quellenvorschlag.uses_of(v["daten"]), "origin": quellenvorschlag.origin_of(v["daten"]), "name": v["titel"], "why": v["daten"].get("grund") or "",
+            "test": v["daten"].get("test") or "", "url": v["daten"].get("url") or "", "typ": v["daten"].get("typ"), "words": v["daten"].get("begriffe") or []}
+           for v in state_get().get("vorschlaege") or [] if v["art"] == "quelle" and v["status"] == "offen"]
+    return {"store": have, "sources": [s for s in L if not s["waiting"]], "waiting": sum(s["waiting"] for s in L), "suggestions": sug,
+            "terms": quellen.terms_view(vault), "path": c.NEWS_FILE, "ki": quellen_ki_stand(cfg)}
+
+
+def source_find(vault, rid, use):
+    """Sucht auf der Website einer Quelle den Kalender oder den Feed und trägt ihn ein. found: False, wenn es keinen gibt."""
+    s = next((x for x in workplace.kern_read(vault, source_list.listing) if x["id"] == rid), None)
+    if not s:
+        raise c.Conflict("Diese Quelle gibt es nicht mehr. Bitte neu laden.")
+    field = "calendar_url" if use == "for_events" else "news_url"
+    if s[field]:
+        return {"found": True}
+    got = quellenvorschlag.find(s, use)
+    if not got:
+        return {"found": False}
+    try:
+        source_write(vault, lambda k: foresight_data.save(k, "source", got, rid))
+    except c.Conflict:                          # dieselbe Adresse steht schon bei einer anderen Quelle
+        return {"found": False}
+    return {"found": True, "changed": True}
+
+
+def source_act(cfg, vault, op, req):
+    """Quellen anlegen, ändern, löschen und je Nutzung ein- oder ausschalten."""
+    rid, data = str(req.get("id") or ""), req.get("data") if isinstance(req.get("data"), dict) else {}
+    last = lambda k: k.db.execute("SELECT max(nr) FROM protokoll").fetchone()[0]
+
+    def run(k):
+        if op == "use":
+            if req.get("use") not in foresight_data.USES:
+                raise c.Conflict("Unbekannte Angabe")
+            return {"id": foresight_data.save(k, "source", {req["use"]: as_bool(req.get("on"))}, rid)}
+        if op == "remove":
+            foresight_data.delete(k, "source", rid)
+            return {"id": rid, "undo": last(k)}
+        return {"id": foresight_data.save(k, "source", dict(data, calendar_url=re.sub(r"^webcal:", "https:", str(data["calendar_url"]).strip())) if "calendar_url" in data else data, rid or None)}
+    return dict(source_write(vault, run), changed=True)
+
+
+def sources_add(vault, L):
+    """Ausgewählte Fachquellen aus dem Katalog. Was es schon gibt, bleibt, wie es ist. Gibt die Zahl der neuen zurück."""
+    for x in L:
+        if not str(x.get("name") or "").strip() or not re.match(r"^https?://\S+$", str(x.get("url") or "")):
+            raise c.Conflict("Bitte Name und eine Adresse mit https:// angeben")
+        if x.get("art") not in foresight_data.NEWS_KINDS[1:]:
+            raise c.Conflict("Art bitte rss, web oder podcast")
+
+    def run(k):
+        n, have = 0, [s["news_url"] for s in foresight_data.rows(k, "source")]
+        with k.lock, k._tx():
+            for x in L:
+                if not any(source_list.same_url(u, x["url"]) for u in have if u):
+                    n += source_list.put(k, {"name": x["name"], "news_url": x["url"], "news_kind": x["art"], "relation": x.get("bezug") or "", "origin": source_list.BY_KIND.get(x.get("kind"), "news")}, ("for_news", "for_overview"))[1]
+        return n
+    return source_write(vault, run) if L else 0
 
 
 # ---------------------------------------------------------------- Zeitreise: Momente aus den Notizen, von der KI geprüft (landmarks.py)
@@ -6895,6 +7088,24 @@ def head_changed(vault, name, label, key, save):
     return r
 
 
+def event_ignore(title, off=False):
+    """„Ignorieren“ on the project page: all appointments with exactly this title count as optional from now on. off takes it back.
+    The setting „optional_meetings“ is the only place where this stands, the calendar itself stays as it is."""
+    if not c.title_key(title):
+        raise c.Conflict("Der Termin hat keinen Titel.")
+    with _ignore_lock:
+        old = [str(x).strip() for x in (load_cfg().get("app") or {}).get("optional_meetings") or [] if str(x).strip()]
+        fit = [x for x in old if c.optional_rules(title, [x.lower()])]
+        if off and fit:
+            save_cfg_patch({"optional_meetings": [x for x in old if x not in fit]})
+        elif not off and not fit:
+            save_cfg_patch({"optional_meetings": old + ["=" + re.sub(r"\s+", " ", title).strip()]})
+    return not off
+
+
+_ignore_lock = threading.Lock()
+
+
 def wp_act(cfg, req):
     vault = Path(cfg["vault_path"])
     op = req.get("op")
@@ -6996,6 +7207,8 @@ def wp_act(cfg, req):
         d.mkdir(parents=True, exist_ok=True)
         opened = os_open(d)
         return {"ok": True, "abs": str(d), "opened": opened}
+    elif op == "event_ignore":
+        r = {"ok": True, "ignored": event_ignore(s("title"), bool(req.get("off")))}
     elif op == "pin_project":
         nm = entry_key(vault, s("project"))
         state_update(lambda st: st.__setitem__("wp_pinned", ([x for x in st.get("wp_pinned", []) if x != nm] + ([] if req.get("off") else [nm]))[-200:]))      # Favoriten; kleine Grenze würde still die ältesten verlieren
@@ -7894,14 +8107,14 @@ def tr_en(text):
 
 def lang_page(name):
     """HTML-Seite mit Sprache: Bei Englisch kommen Wörterbuch und Übersetzer vor das erste Skript."""
-    raw = (c.WEB_DIR / name).read_bytes().decode("utf-8")
+    raw = appearance.page((c.WEB_DIR / name).read_bytes().decode("utf-8"), load_cfg()["app"], appearance.picture_state(DATA_DIR / "background.jpg"))
     try:
         L = ui_lang()
     except Exception:
         L = "de"
     if L != "de" and (c.WEB_DIR / "i18n" / (L + ".js")).exists():
         tag = '<script>window.LANG="%s"</script><script src="/i18n/%s.js"></script><script src="/i18n/engine.js"></script>' % (L, L)
-        raw = raw.replace('<html lang="de">', '<html lang="%s">' % L, 1)
+        raw = raw.replace(' lang="de">', ' lang="%s">' % L, 1)
         i = raw.find("<script")
         raw = raw[:i] + tag + raw[i:] if i >= 0 else raw + tag
     if IS_MAC:      # Tastenkürzel (⌃⌥, ⌘) und Finder statt Explorer in der Anzeige
@@ -9489,10 +9702,121 @@ def beitraege_set(cfg, req):
     return {"ok": True}
 
 
+STUDY_LABEL = "Studien zu deinen Themen suchen"
+_studies = {"running": False}           # the last search, kept until the program ends: the studies themselves are in the database
+_studies_lock = threading.Lock()
+
+
+def studies_state(k, app):
+    return dict({x: y for x, y in _studies.items() if x != "vault"}, groups=study_search.groups(k), claude=_claude["status"], weekly=str(app.get("foresight_next_search") or ""))
+
+
+def studies_start(vault, k, data, front=True):
+    if not c.find_claude():
+        raise c.Conflict("Das KI-Programm ist nicht installiert. Einrichten unter Einstellungen › KI & Aufnahme.")
+    if _claude["status"] in ("abgemeldet", "fehlt"):
+        raise c.Conflict("Die KI ist nicht angemeldet. Anmelden unter Einstellungen › KI & Aufnahme.")
+    o = study_search.order(k, str(data.get("topic") or ""), data.get("groups") if isinstance(data.get("groups"), list) else [], data.get("wish") or "")
+    with _studies_lock:                 # a double click or two windows: one search
+        if _studies["running"]:
+            return
+        _studies.clear()
+        _studies.update(running=True, vault=str(vault), skipped=o["skipped"])
+    enqueue("studies", o, front=front)
+
+
+def studies_weekly(cfg, today=None):
+    """Once a week, only if switched on, and not while proposals still wait for an answer."""
+    today, vault = today or dt.date.today(), Path(cfg["vault_path"])
+    due = str(cfg["app"].get("foresight_next_search") or "")
+    if not due or due > today.isoformat() or cfg.get("beispiel") or _studies["running"] or not workplace.kern_on(vault):
+        return 0
+
+    def run(k):
+        if any(not f["confirmed_on"] for f in foresight_data.rows(k, "finding")) or not foresight_data.rows(k, "topic"):
+            return 0
+        studies_start(vault, k, {"groups": foresight_data.settings(cfg["app"])["groups"] or study_search.groups(k)}, front=False)
+        return 1
+    try:
+        started = workplace.kern_read(vault, run)
+    except (c.Conflict, K.KernFehler) as ex:
+        print("Studiensuche:", ex)
+        return 0
+    if started:
+        save_cfg_patch({"foresight_next_search": (today + dt.timedelta(days=7)).isoformat()})
+    return started
+
+
+VS_DAILY.append(studies_weekly)
+
+
+def studies_done(j, o):
+    """Reads the answer, opens every source again and enters what stands there as unconfirmed."""
+    res = {"error": "Die Studien ließen sich nicht auswerten."}
+    try:
+        found = None if j["status"] == "failed" else study_search.parse(Path(j["log"]).read_text(encoding="utf-8", errors="ignore"), o)
+        if found is None:
+            res = {"error": (j.get("message") or "Die KI hat nicht geantwortet.")[:200] if j["status"] == "failed" else "Die KI hat keine lesbare Liste geliefert. Bitte noch einmal versuchen."}
+            return
+        good, dropped = study_search.check(found)
+        vault = Path(load_cfg()["vault_path"])
+        if str(vault) != _studies.get("vault"):         # another folder was opened meanwhile, its topics are others
+            res = {"error": "Während der Suche wurde ein anderer Arbeitsbereich geöffnet. Bitte noch einmal suchen."}
+            return
+        n = workplace.kern_read(vault, lambda k: study_search.store(k, good)) if good else 0
+        res = {"error": "", "found": n, "dropped": dropped}
+        akt_log("Foresight: %s zum Bestätigen" % ("1 Studie" if n == 1 else "%d Studien" % n), "info", "page:foresight" if n else "")
+    except Exception:
+        traceback.print_exc()
+    finally:
+        if res["error"]:
+            akt_log("Foresight, Studiensuche: " + res["error"][:120], "fehler")
+        _studies.update(res, running=False)
+
+
+IDEAS_LABEL = "Vorschläge zu einem Thema in Foresight"
+_ideas = {}                             # {topic: {"running": True} or {"error": "…"} or {"found": n}}, kept until the program ends
+_ideas_lock = threading.Lock()
+
+
+def ideas_start(vault, k, cfg, topic, until):
+    """The AI suggests open questions, learning and offers for one topic (topic_ideas.py)."""
+    if not c.find_claude():
+        raise c.Conflict("Das KI-Programm ist nicht installiert. Einrichten unter Einstellungen › KI & Aufnahme.")
+    if _claude["status"] in ("abgemeldet", "fehlt"):
+        raise c.Conflict("Die KI ist nicht angemeldet. Anmelden unter Einstellungen › KI & Aufnahme.")
+    o = topic_ideas.order(k, foresight_data.view(k, vault, cfg["app"], until), topic)
+    with _ideas_lock:                   # a double click or two windows: one order
+        if _ideas.get(topic, {}).get("running"):
+            return
+        _ideas[topic] = {"running": True}
+    enqueue("ideas", dict(o, vault=str(vault)), front=True)
+
+
+def ideas_done(j, o):
+    res = {"error": "Die Vorschläge ließen sich nicht auswerten."}
+    try:
+        found = None if j["status"] == "failed" else topic_ideas.parse(Path(j["log"]).read_text(encoding="utf-8", errors="ignore"), o)
+        vault = Path(load_cfg()["vault_path"])
+        if found is None:
+            res = {"error": (j.get("message") or "Die KI hat nicht geantwortet.")[:200] if j["status"] == "failed" else "Die KI hat keine lesbare Antwort geliefert. Bitte noch einmal versuchen."}
+        elif str(vault) != o["vault"]:  # another folder was opened meanwhile, its topics are others
+            res = {"error": "Inzwischen wurde ein anderer Arbeitsbereich geöffnet. Bitte noch einmal versuchen."}
+        else:
+            res = {"found": workplace.kern_read(vault, lambda k: topic_ideas.store(k, o["topic"], found))}
+    except Exception:
+        traceback.print_exc()
+    finally:
+        if res.get("error"):
+            akt_log("Foresight, Vorschläge: " + res["error"][:120], "fehler")
+        _ideas[o["topic"]] = res
+
+
 def foresight_act(cfg, req):
     """Foresight: lesen, Themen, Studien und Aussagen ändern, Quellen abwählen, Vorhersage festhalten, Gewichte und Kundengruppen merken."""
     op, table, rid, vault = str(req.get("op") or "view"), str(req.get("table") or ""), str(req.get("id") or ""), Path(cfg["vault_path"])
     data = req.get("data") if isinstance(req.get("data"), dict) else {}
+    ids = req.get("ids") if isinstance(req.get("ids"), list) else []
     until = dt.date.today().year + 5
     if op == "settings":
         try:
@@ -9501,12 +9825,54 @@ def foresight_act(cfg, req):
             raise c.Conflict("Unbekannte Einstellung für Foresight")
         save_cfg_patch({"foresight": v})
         return {"ok": True, "settings": v}
+    if op == "folders":                     # Bereiche des Vaults, die nicht mitzählen
+        save_cfg_patch({"foresight_folders_off": foresight_data.folders_off({"foresight_folders_off": data.get("off")})})
+        return {"ok": True}
+    if op == "study_weekly":                # from tomorrow on, today there is the button
+        day = "" if as_bool(req.get("off")) else (dt.date.today() + dt.timedelta(days=1)).isoformat()
+        save_cfg_patch({"foresight_next_search": day})
+        return {"ok": True, "weekly": day}
     if not workplace.kern_on(vault):
         raise c.Conflict("Foresight braucht die Datenbank. Einrichten unter Einstellungen › Datenbank.")
     if op in ("view", "research"):          # „research“ fragt OpenAlex nach fehlenden Zahlen, „view“ nimmt die gespeicherten
-        return dict(workplace.kern_read(vault, lambda k: foresight_data.view(k, vault, cfg["app"], until, load=op == "research")), ok=True)
+        app = cfg["app"]
+        if "weights" in data:               # Vorschau beim Ziehen an einem Regler, gemerkt wird erst mit „settings“
+            try:
+                app = dict(app, foresight=foresight_data.clean_settings(dict(app.get("foresight") or {}, weights=data["weights"])))
+            except (ValueError, TypeError, AttributeError):
+                raise c.Conflict("Unbekannte Einstellung für Foresight")
+        return dict(workplace.kern_read(vault, lambda k: dict(foresight_data.view(k, vault, app, until, load=op == "research"), ideas=topic_ideas.rows(k))), ok=True)
+    if op == "ideas_state":
+        return {"ok": True, "ideas": dict(_ideas)}
+    if op == "idea_task":                   # erst beantwortet, dann angelegt: ein zweiter Klick legt keine zweite Aufgabe an
+        name, text = workplace.kern_read(vault, lambda k: topic_ideas.answer(k, rid, "accepted"))
+        try:
+            return radar_task(cfg, {"text": "%s: %s" % (name, text)})
+        except Exception:
+            workplace.kern_read(vault, lambda k: topic_ideas.answer(k, rid, "open", "accepted"))
+            raise
+    if op == "proposals":
+        return dict(list=workplace.kern_read(vault, lambda k: foresight_data.proposals(k, vault, off=foresight_data.folders_off(cfg["app"]))), ok=True)
 
     def run(k):
+        if op == "study_search":
+            studies_start(vault, k, data)
+            return studies_state(k, cfg["app"])
+        if op == "ideas":
+            ideas_start(vault, k, cfg, rid, until)
+            return {"ideas": dict(_ideas)}
+        if op == "idea_no":                 # mit „off“ zurück zu offen
+            topic_ideas.answer(k, rid, *(("open", "rejected") if as_bool(req.get("off")) else ("rejected",)))
+            return {}
+        if op == "study_state":
+            return studies_state(k, cfg["app"])
+        if op == "confirm":
+            return {"ids": study_search.confirm(k, ids, not as_bool(req.get("off")))}
+        if op == "dismiss":
+            return {"back": study_search.dismiss(k, ids)}
+        if op == "restore":
+            study_search.restore(k, ids)
+            return {}
         if op == "save":
             with k.lock, k._tx():           # der Name des Herausgebers im Fenster einer Studie: eine Quelle entsteht nur zusammen mit ihr
                 more = {"source_id": foresight_data.source_for(k, data["source"])} if table == "study" and "source" in data else {}
@@ -9516,6 +9882,16 @@ def foresight_act(cfg, req):
             return {"id": rid, "undo": k.db.execute("SELECT max(nr) FROM protokoll").fetchone()[0]}
         if op == "switch":
             foresight_data.switch(k, str(req.get("topic") or ""), str(req.get("study") or ""), as_bool(req.get("off")))
+            return {}
+        if op == "merge":
+            return {"back": foresight_data.merge(k, rid, str(req.get("into") or ""))}
+        if op == "unmerge":
+            foresight_data.unmerge(k, rid, ids)
+            return {}
+        if op == "refuse":
+            return {"said": task_match.refuse_topic(k, str(req.get("name") or ""))}
+        if op == "ask_again":
+            task_match.ask_again(k, [rid])
             return {}
         if op == "record":
             return {"count": foresight_data.record(k, rid, until)}
@@ -10077,11 +10453,9 @@ def ws_switch(path):
     return {"name": w["name"], "path": path}
 
 
-THEMES = ("klassisch", "siebdruck", "sanft", "nuechtern", "natur", "weltraum", "pixel", "bunt")
-THEME_FARBE_RE = re.compile(r"(?:weiss|grau|blau|mint|flieder|rose|sand)?\+(?:blau|tuerkis|gruen|violett|pink|orange|rot|anthrazit)?")   # Hintergrund+Hauptfarbe, siehe FB_B und FB_H in cockpit.html
 HM_RE = re.compile(r"(?:[01]?\d|2[0-3]):[0-5]\d")
 ZOOM_STEP = 10
-NUM_RANGES = {"float_opacity": (0.2, 1.0), "ui_zoom": (80, 150), "remind_before_min": (0, 240), "avatar_every": (1, 3600),
+NUM_RANGES = {"float_opacity": (0.2, 1.0), "ui_zoom": (80, 150), "glass_strength": (0, 100), "remind_before_min": (0, 240), "avatar_every": (1, 3600),
               "backup_day": (0, 6), "backup_keep_full": (1, 3650), "backup_keep_notes": (1, 3650), "backup_keep_min": (1, 50), "backup_max_gb": (0, 100000), "mobil_every": (2, 60), "float_x": (-10000, 10000), "float_y": (-10000, 10000)}
 
 
@@ -10091,7 +10465,7 @@ def as_bool(v):
     return bool(v)
 
 
-NUM_LABELS = {"remind_before_min": "Vor Gesprächen erinnern", "mobil_every": "Status neu schreiben alle", "avatar_every": "Wie oft", "float_opacity": "Deckkraft", "ui_zoom": "Größe der Oberfläche",
+NUM_LABELS = {"remind_before_min": "Vor Gesprächen erinnern", "mobil_every": "Status neu schreiben alle", "avatar_every": "Wie oft", "float_opacity": "Deckkraft", "glass_strength": "Glas", "ui_zoom": "Größe der Oberfläche",
               "backup_day": "Wochentag der Sicherung", "backup_max_gb": "Höchstens belegen", "invoice_start": "Laufende Nummer beginnt bei"}
 
 
@@ -10150,11 +10524,8 @@ def settings_save(req):
                 raise c.Conflict("Das Ende der Mittagspause muss nach dem Beginn liegen")
         elif k == "lang" and v not in LANGS and v != "auto":
             raise c.Conflict("Unbekannte Sprache")
-        elif k == "theme" and v not in THEMES:
-            raise c.Conflict("Unbekanntes Design-Set")
-        elif k == "theme_farben":
-            if not isinstance(v, dict) or any(a not in THEMES or not THEME_FARBE_RE.fullmatch(str(b)) for a, b in v.items()):
-                raise c.Conflict("Unbekannte Farbwahl")
+        elif k in appearance.CHOICES and v not in appearance.CHOICES[k][0]:
+            raise c.Conflict(appearance.CHOICES[k][1])
         elif k == "backup_every" and v not in ("stündlich", "täglich", "wöchentlich"):
             raise c.Conflict("Unbekannter Abstand für die Sicherung")
         elif k == "backup_scope" and v not in ("alles", "notizen", "wechsel"):
@@ -10196,6 +10567,8 @@ def settings_save(req):
             raise c.Conflict("Unbekannte Animation")
         elif k == "avatar" and not re.fullmatch(r"([answxgfqb]\d{1,2}|me)?", str(v)):
             raise c.Conflict("Unbekannter Avatar")
+        elif k == "avatar_style" and v not in ("porcelain", "watercolor"):
+            raise c.Conflict("Unbekannter Zeichenstil")
         elif k == "avatar_me":      # Avatar aus dem Foto: nur Farben, Frisur und zwei Schalter
             v = v if isinstance(v, dict) else {}
             col = lambda x: x if re.fullmatch(r"#[0-9a-fA-F]{6}", str(x or "")) else ""
@@ -10353,12 +10726,12 @@ def keep_reader_roles():
         save_cfg_patch({"leser": READER_ROLES_BEFORE_2112 if used else []})
 
 
-def keep_theme():
-    """Seit 2.1.9 beginnen neue Installationen mit dem ruhigen Set „Klassisch“. Wer work/place schon eingerichtet hat und nie ein Set gewählt hat, behält das bisherige.
-    Der Wert steht danach in config.json, deshalb entscheidet nur der erste Start."""
-    app, used = raw_app_config()
-    if app is not None and "theme" not in app:
-        save_cfg_patch({"theme": "siebdruck" if used else APP_DEFAULTS["theme"]})
+def move_theme():
+    """Seit dem neuen Aussehen gibt es keine Design-Sets mehr. Nimmt ihre Einträge einmal aus config.json heraus, eine dunkle Fläche bleibt dunkel."""
+    app, _ = raw_app_config()
+    if app and any(k in app for k in appearance.REPLACED):
+        dark = (app.get("theme_dark") or app.get("theme") == "weltraum") and "glass_mode" not in app
+        save_cfg_patch({"glass_mode": "dark"} if dark else None, drop_app=appearance.REPLACED)
 
 
 def setup_needed():
@@ -10512,13 +10885,16 @@ class Handler(c.Handler):
                 if re.fullmatch(r"[a-z0-9_-]+\.js", name) and f.exists():
                     return self.send(200, f.read_bytes(), "application/javascript; charset=utf-8")
                 return self.send(404, json.dumps({"error": "nicht gefunden"}))
-            if path in ("/topics.js", "/vault-import.js", "/contacts-import.js", "/conversation.js", "/dictation.js", "/zeitreise.js", "/spiel.js", "/landmarks.js", "/game-objects.js", "/goal-view.js"):   # Zeitreise mit Projektweg und das Spiel darin, erst beim ersten Öffnen geladen
+            if path in ("/topics.js", "/sources.js", "/vault-import.js", "/contacts-import.js", "/conversation.js", "/dictation.js", "/zeitreise.js", "/spiel.js", "/landmarks.js", "/game-objects.js", "/goal-view.js"):   # Zeitreise mit Projektweg und das Spiel darin, erst beim ersten Öffnen geladen
                 return self.send(200, (c.WEB_DIR / path[1:]).read_bytes(), "application/javascript; charset=utf-8")
             if path in ("/fields.json", "/places.json"):   # Themenkatalog und Orte, erst bei Bedarf geladen
                 return self.send(200, (c.WEB_DIR / path[1:]).read_bytes(), "application/json; charset=utf-8")
             if path.startswith("/vendor/"):      # Fremde Bausteine: Umrisse der Bundesländer (CC BY 4.0) und Three.js (MIT), Lizenztexte liegen daneben
                 name = path.rsplit("/", 1)[-1]
                 f = c.WEB_DIR / "vendor" / name
+                if path.startswith("/vendor/fonts/") and re.fullmatch(r"[a-z-]+\.woff2", name):
+                    f = c.WEB_DIR / "vendor" / "fonts" / name
+                    return self.send(200, f.read_bytes(), "font/woff2") if f.exists() else self.send(404, "{}")
                 if re.fullmatch(r"[a-z0-9_.-]+\.(js|css)", name) and f.exists():
                     return self.send(200, f.read_bytes(), ("text/css" if name.endswith(".css") else "application/javascript") + "; charset=utf-8")
                 return self.send(404, json.dumps({"error": "nicht gefunden"}))
@@ -10527,6 +10903,12 @@ class Handler(c.Handler):
                 f = c.WEB_DIR / "bilder" / name
                 if re.fullmatch(r"[a-z0-9-]+\.png", name) and f.exists():
                     return self.send(200, f.read_bytes(), "image/png")
+                return self.send(404, json.dumps({"error": "nicht gefunden"}))
+            if path.startswith("/glass/"):       # Hintergrundbilder, selbst gerechnet, ohne fremde Rechte
+                name = path.rsplit("/", 1)[-1]
+                f = c.WEB_DIR / "glass" / name
+                if re.fullmatch(r"[a-z]+\.jpg", name) and f.exists():
+                    return self.send(200, f.read_bytes(), "image/jpeg")
                 return self.send(404, json.dumps({"error": "nicht gefunden"}))
             if path.startswith("/handbuch/"):
                 name = path.rsplit("/", 1)[-1]
@@ -10537,11 +10919,9 @@ class Handler(c.Handler):
             if path == "/float":
                 return self.send(200, lang_page("float.html"), "text/html; charset=utf-8")
             if path in ("/project", "/picture"):           # Fenster „Projektmanagement“ und „Projektbild“
-                A_ = load_cfg()["app"]
-                page = lang_page("project-window.html" if path == "/project" else "project-picture.html").decode("utf-8").replace("<html ", '<html data-theme="%s"%s ' % (
-                    re.sub(r"[^a-z]", "", str(A_.get("theme") or "klassisch")), " data-dark" if A_.get("theme_dark") else ""), 1)
-                return self.send(200, page.encode("utf-8"), "text/html; charset=utf-8")
-            if path in ("/shared.js", "/shared.css", "/people-picker.js", "/parts.js", "/entry-windows.js", "/project-window.js", "/project-window.css", "/project-board.js", "/project-desk.js", "/project-actions.js", "/templates.js", "/org-logos.js", "/folders.js", "/document-order.js", "/files-page.js", "/files-page.css", "/meeting-prep.js", "/project-desk.css", "/contracts.js", "/reporting.js", "/billing.js", "/project-picture.js", "/project-picture.css"):
+                page = lang_page("project-window.html" if path == "/project" else "project-picture.html")
+                return self.send(200, page, "text/html; charset=utf-8")
+            if path in ("/shared.js", "/shared.css", "/glass.js", "/glass.css", "/people-picker.js", "/parts.js", "/entry-windows.js", "/project-window.js", "/project-window.css", "/project-board.js", "/project-desk.js", "/project-actions.js", "/templates.js", "/org-logos.js", "/folders.js", "/document-order.js", "/files-page.js", "/radar-views.js", "/avatar-styles.js", "/files-page.css", "/foresight.js", "/foresight.css", "/meeting-prep.js", "/project-desk.css", "/contracts.js", "/reporting.js", "/billing.js", "/project-picture.js", "/project-picture.css"):
                 return self.send(200, (c.WEB_DIR / path[1:]).read_bytes(), ("text/css" if path.endswith("css") else "application/javascript") + "; charset=utf-8")
             if path == "/contract-name.js":
                 return self.send(200, ("window.CONTRACT_NAME = %s; window.STATES = %s; window.PAUSED = %s;" % tuple(json.dumps(x, ensure_ascii=False) for x in (contracts.PAGE_NAMES_EN if ui_lang() == "en" else contracts.PAGE_NAMES, project_status.STATES, project_status.PAUSED))).encode("utf-8"), "application/javascript; charset=utf-8")
@@ -10555,9 +10935,9 @@ class Handler(c.Handler):
                 if data is None:
                     return self.send(500, json.dumps({"error": _ui["error"] or "Daten nicht verfügbar"}, ensure_ascii=False))
                 CFG = load_cfg(); A = CFG["app"]; ST = named_state(Path(CFG.get("vault_path") or ""))
-                return self.send(200, json.dumps(dict(data, eingang=inbox_jetzt(data), aufr={"diff": len(_notes["diff"]), "match": _notes["match"]}, ver=_ui.get("have", 0), built_at=int(_ui.get("built", 0) * 1000), ampel=ampel(), workday=[CFG.get("workday_start", 8), CFG.get("workday_end", 18)], app=dict({k: A[k] for k in ("prep_evening", "prep_auto", "claude_target", "user_name", "user_role", "doc_hint_pptx", "doc_hint_docx", "avatar", "avatar_anim", "avatar_every", "avatar_eyes", "avatar_icon", "avatar_me", "photo_anim", "photo_ring", "setup_done", "energy", "theme", "theme_dark", "theme_farben", "lang", "stamm_web", "logo_anim", "ui_zoom")}, web_filled=ST.get("web_filled", {}), lang_eff=ui_lang(A), photo=(DATA_DIR / "profilbild.jpg").exists(), photo_rand=(DATA_DIR / "profilbild-rand.jpg").exists(), face=(DATA_DIR / "gesicht.png").exists(), logo=firmenlogo_stand(), org_logos=org_logo_names(Path(CFG.get("vault_path") or "")), setup_needed=setup_needed(), release_notes=release_notes_pending(), ws=ws_badge(CFG), beispiel=beispiel_info(CFG), open_with=open_with(CFG), obsidian=obsidian_installed(), lunch=A.get("lunch", ""), kunde_status=ST.get("kunde_status", {}), kunde_wv={k: v for k, v in ST.get("kunde_wv", {}).items() if v > dt.date.today().isoformat()}, workplace=c.WORKPLACE, company=A.get("company", ""), kanban=kanban_get(), wp_recent=[n for n in ST.get("wp_recent", []) if n in {p["name"] for p in workplace.project_list(data)}][:5], ft=FILE_TOKEN)), ensure_ascii=False))
+                return self.send(200, json.dumps(dict(data, eingang=inbox_jetzt(data), aufr={"diff": len(_notes["diff"]), "match": _notes["match"]}, ver=_ui.get("have", 0), built_at=int(_ui.get("built", 0) * 1000), ampel=ampel(), workday=[CFG.get("workday_start", 8), CFG.get("workday_end", 18)], app=dict({k: A[k] for k in ("prep_evening", "prep_auto", "claude_target", "user_name", "user_role", "doc_hint_pptx", "doc_hint_docx", "avatar", "avatar_anim", "avatar_every", "avatar_style", "avatar_eyes", "avatar_icon", "avatar_me", "photo_anim", "photo_ring", "setup_done", "energy", *appearance.KEYS, "lang", "stamm_web", "logo_anim", "ui_zoom")}, web_filled=ST.get("web_filled", {}), lang_eff=ui_lang(A), photo=(DATA_DIR / "profilbild.jpg").exists(), photo_rand=(DATA_DIR / "profilbild-rand.jpg").exists(), face=(DATA_DIR / "gesicht.png").exists(), logo=firmenlogo_stand(), picture=appearance.picture_state(DATA_DIR / "background.jpg"), org_logos=org_logo_names(Path(CFG.get("vault_path") or "")), setup_needed=setup_needed(), release_notes=release_notes_pending(), ws=ws_badge(CFG), beispiel=beispiel_info(CFG), open_with=open_with(CFG), obsidian=obsidian_installed(), lunch=A.get("lunch", ""), kunde_status=ST.get("kunde_status", {}), kunde_wv={k: v for k, v in ST.get("kunde_wv", {}).items() if v > dt.date.today().isoformat()}, workplace=c.WORKPLACE, company=A.get("company", ""), kanban=kanban_get(), wp_recent=[n for n in ST.get("wp_recent", []) if n in {p["name"] for p in workplace.project_list(data)}][:5], ft=FILE_TOKEN)), ensure_ascii=False))
             if path == "/api/float":
-                return self.send(200, json.dumps(float_data(), ensure_ascii=False))
+                return self.send(200, json.dumps(dict(float_data(), look=appearance.look(load_cfg()["app"], appearance.picture_state(DATA_DIR / "background.jpg"))), ensure_ascii=False))
             if path == "/api/status":
                 return self.send(200, json.dumps(ampel(), ensure_ascii=False))
             if path == "/api/v2/talk/sound":
@@ -10574,6 +10954,11 @@ class Handler(c.Handler):
                 f = DATA_DIR / "profilbild.jpg"
                 if q.get("rand") and (DATA_DIR / "profilbild-rand.jpg").exists():
                     f = DATA_DIR / "profilbild-rand.jpg"
+                if not f.exists():
+                    return self.send(404, json.dumps({"error": "kein Bild"}))
+                return self.send(200, f.read_bytes(), "image/jpeg")
+            if path == "/api/v3/background":
+                f = DATA_DIR / "background.jpg"
                 if not f.exists():
                     return self.send(404, json.dumps({"error": "kein Bild"}))
                 return self.send(200, f.read_bytes(), "image/jpeg")
@@ -10834,32 +11219,28 @@ class Handler(c.Handler):
             # ---------- großes Cockpit (ab 1.2.0): nie löschen, immer Papierkorb im Vault
             if path.startswith("/api/v2/quellen"):    # Einstellungen › Quellen
                 op = path.rsplit("/", 1)[-1]
-                L, R_ = lambda k: int(req.get(k) or 0), lambda k: str(req.get(k) or "")
+                R_ = lambda k: str(req.get(k) or "")
                 if op == "quellen":
-                    res = {"sources": quellen.sources(vault), "feeds": quellen.ev_feeds(vault), "terms": quellen.terms(vault),
-                           "ki": quellen_ki_stand(cfg)}
+                    res = source_view(cfg, vault)
                 elif op == "vorschlagen":
                     res = quellen_ki_start(cfg, R_("wunsch"))
                 elif op == "kistand":
                     res = quellen_ki_stand(cfg)
-                elif op == "toggle":
-                    res = quellen.source_toggle(vault, cfg, L("line"), R_("raw"), bool(req.get("on")))
-                elif op == "remove":
-                    res = quellen.source_remove(vault, cfg, L("line"), R_("raw"))
-                elif op == "add":
-                    res = quellen.source_add(vault, cfg, R_("section"), R_("name"), R_("art") or "rss", R_("url"), R_("bezug"))
+                elif op in ("use", "save", "remove"):
+                    res = source_act(cfg, vault, op, req)
+                elif op == "find":
+                    res = source_find(vault, R_("id"), R_("use"))
                 elif op == "test":
                     res = quellen.source_test(R_("url"), R_("art"))
-                elif op == "feedadd":
-                    res = quellen.ev_feed_add(vault, cfg, R_("url"), R_("label"))
-                elif op == "feedremove":
-                    res = quellen.ev_feed_remove(vault, cfg, L("line"), R_("raw"))
                 elif op == "feedtest":
                     res = quellen.ev_feed_test(R_("url"))
                 elif op == "terms":
                     res = quellen.terms_save(vault, cfg, req.get("terms") or {})
                 elif op == "selection":      # Auswahl aus dem Themenkatalog: Begriffe und Quellen zusammen
-                    res = quellen.selection_save(vault, cfg, req.get("terms") or {}, req.get("sources") or [])
+                    picked = [x for x in (req.get("sources") or [])[:200] if isinstance(x, dict)]
+                    added = sources_add(vault, picked)
+                    res = quellen.terms_save(vault, cfg, req.get("terms") or {})
+                    res.update(added=added, changed=res["changed"] or bool(added))
                 elif op == "person":
                     res = quellen.person_set(vault, cfg, R_("name"), R_("funktion"), R_("k"))
                 else:
@@ -11323,6 +11704,8 @@ class Handler(c.Handler):
                     save_cfg_patch({"user_name": str(req.get("name") or "").strip()[:60]})
                 ui_refresh_soon()
                 return ok({"photo": f.exists()})
+            if path == "/api/v3/background":
+                return ok(background_set(str(req.get("data") or "")))
             if path == "/api/v2/firmenlogo":    # die Oberfläche schickt immer ein PNG; leer heißt entfernen
                 return ok(firmenlogo_set(str(req.get("data") or "")))
             if path == "/api/v2/face":    # rundes Gesicht fürs App-Symbol; das alte wandert in backup/
@@ -11512,13 +11895,18 @@ def files_warm():
         traceback.print_exc()
 
 
+class Server(ThreadingHTTPServer):
+    """The page loads dozens of files at once. With the default queue of 5, Windows refuses some of them and the window stays at „Lese den Vault …“."""
+    request_queue_size = 128
+
+
 def start_server():
-    release_notes_start()      # vor keep_theme: danach steht in jeder config.json etwas
-    keep_theme()
+    release_notes_start()      # vor move_theme: danach steht in jeder config.json etwas
+    move_theme()
     keep_reader_roles()
     cfg = load_cfg()
     port = int(cfg["port"])
-    srv = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+    srv = Server(("127.0.0.1", port), Handler)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     conversation.recover(TALK.root)
     threading.Thread(target=scheduler, daemon=True).start()

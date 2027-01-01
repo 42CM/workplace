@@ -1,13 +1,17 @@
 """Startet work/place auf einer Wegwerf-Kopie, damit Klick- und Aufgabentests nie einen echten Ordner berühren.
 
-Aufruf: python werkzeuge/tests/teststand.py <arbeitsordner> [--port 8801] [--vorlage <ordner>] [--neu] [--seen <version>] [--keep]
+Aufruf: python werkzeuge/tests/teststand.py <arbeitsordner> [--port 8801] [--vorlage <ordner>] [--neu] [--seen <version>] [--keep] [--fence <ordner> ...]
 
 Ohne --vorlage entsteht der Beispiel-Workplace mit erfundenen Namen (workplace_demo.py) samt Zusatzdaten für die Tests.
 Mit --vorlage wird <ordner>/vault und <ordner>/data (config.json, state.json, aliases.json) kopiert; die Vorlage bleibt unverändert.
+Mit --vorlage grown entsteht der gewachsene Vault mit nummerierten Ordnern aus link_world.py.
 Mit --seen gilt diese Version als zuletzt gezeigt, dann erscheint das Fenster mit den Neuerungen wie nach einem Update.
 Mit --neu ist noch nichts eingerichtet, wie direkt nach der Installation (für ersterstart.js).
 
 Mit --keep startet ein vorhandener Teststand noch einmal, ohne ihn neu aufzubauen: Neustart der App oder, von einer anderen Version aus, ein Update.
+
+Mit --fence darf die App nur noch im Arbeitsordner schreiben, keine fremden Programme starten und die genannten Ordner (echter Vault, echte Daten)
+auch nicht lesen. Jeder Versuch steht in <arbeitsordner>/fence.log. Pflicht, wenn die Vorlage eine Kopie echter Daten ist.
 
 Im Teststand gilt immer: kein Netz, kein Mikrofon (Diktat liefert den Text aus <arbeitsordner>/diktat.txt), keine echte KI (ein Platzhalter-Programm antwortet), nichts wird in Word, Obsidian oder
 im Browser geöffnet. Was geöffnet worden wäre, steht in <arbeitsordner>/geoeffnet.log.
@@ -20,8 +24,12 @@ import shutil
 import stat
 import subprocess
 import sys
+import tempfile
+import threading
 import time
 from pathlib import Path
+from urllib.parse import urlparse
+from urllib.request import url2pathname
 
 HIER = Path(__file__).resolve().parent
 CODE = HIER.parent.parent
@@ -162,6 +170,7 @@ if "mit QUELLEN: beginnt" in auftrag:     # Quellensuche: feste Antwort mit gute
                  e("Altes Portal", "alt.xml", art="rss"), dict(e("Eigenes Netz", ""), url="http://127.0.0.1/feed", art="rss")],
         "suche": [{"begriff": "Stadt Musterstadt", "bezug": "Datenkultur", "grund": "Kein eigener Feed."}],
         "event": [e("Verband Beispiel", "termine"), e("Verein ohne Termine", "leer.ics")],
+        "haus": [e("Institut Beispiel", "studien", herkunft="forschung", nutzen=["foresight", "events"], verkauft=False), e("Haus ohne Seite", "tot", herkunft="beratung", nutzen=["foresight"])],
         "thema": [{"name": "Datenkultur", "begriffe": ["Datenkultur", "Datenkompetenz"], "grund": "Kommt in Projekten vor."}]}, ensure_ascii=False))
     sys.exit(0)
 if "GESPRAECH:" in auftrag:      # Gespräch auswerten: Aufgaben mit bekannter, unbekannter und eigener Person, ein Termin, zwei Notizen
@@ -283,6 +292,10 @@ def aufbauen(ziel: Path, port: int, vorlage=None, neu=False, seen=""):
     if neu:
         cfg = {"vault_path": ""}
     elif vorlage:
+        if vorlage == "grown":
+            import link_world
+            vorlage = ziel / "grown"
+            link_world.build(vorlage)
         shutil.copytree(Path(vorlage) / "vault", v)
         for f in ("config.json", "state.json", "aliases.json"):
             q = Path(vorlage) / "data" / f
@@ -297,7 +310,7 @@ def aufbauen(ziel: Path, port: int, vorlage=None, neu=False, seen=""):
     cfg.update(vault_path="" if neu else str(v), port=port, calendar_html_url="", calendar_folder_id="", calendar_url="", calendar_file="")
     a = cfg.setdefault("app", {})
     a.update(mobil_on=False, mobil_dir="", unterwegs_on=False, unterwegs_url="", backup_on=False, backup_dir=str(ziel / "sicher"),
-             update_source="", update_every="off", prep_auto=False, stamm_web=False, workspaces=[], tpl_dir="", lang="de")
+             update_source="", update_every="off", prep_auto=False, stamm_web=False, workspaces=[], tpl_dir="", contacts_sync={}, lang="de")
     a["routines"] = {k: dict(r, on=False) for k, r in (a.get("routines") or {}).items() if isinstance(r, dict)}
     (ziel / "data" / "config.json").write_text(json.dumps(cfg, ensure_ascii=False, indent=1), encoding="utf-8")
     # Die Neuerungen nach einem Update prüft releasetest.js, die übrigen Tests sollen das Fenster nicht vorfinden
@@ -373,6 +386,7 @@ def quellen_attrappe(quellenvorschlag):
     ics = lambda *t: "BEGIN:VCALENDAR\r\n" + "".join("BEGIN:VEVENT\r\nUID:%d@example.org\r\nDTSTART;VALUE=DATE:%s\r\nSUMMARY:Beispieltagung\r\nEND:VEVENT\r\n" % (i, d.strftime("%Y%m%d")) for i, d in enumerate(t)) + "END:VCALENDAR\r\n"
     seiten = {"/fachportal": ('<html><link rel="alternate" type="application/rss+xml" href="/feed.xml"></html>', "text/html"), "/feed.xml": (rss(tag(-2)), "text/xml"),
               "/podcast.xml": (rss(tag(-9)), "text/xml"), "/alt.xml": (rss(tag(-900)), "text/xml"), "/rss/search": (rss(tag(-1)), "text/xml"),
+              "/studien": ("<html><h1>Studien</h1></html>", "text/html"),
               "/termine": ('<html><a href="webcal:' + '//www.example.org/termine.ics">Kalender abonnieren</a></html>', "text/html"),
               "/termine.ics": (ics(tag(-30), tag(20), tag(40)), "text/calendar"), "/leer.ics": (ics(tag(-30)), "text/calendar")}
 
@@ -385,6 +399,52 @@ def quellen_attrappe(quellenvorschlag):
     quellenvorschlag._holen = holen
 
 
+def fence(ziel: Path, closed):
+    """Keeps the app inside its throwaway folder, whatever an agent clicks: no writing outside, no reading in the closed folders, no other programs."""
+    norm = lambda p: os.path.normcase(os.path.realpath(os.path.abspath(os.fsdecode(p))))
+    below = lambda p, d: p == d or p.startswith(d.rstrip("\\/") + os.sep)
+    home, closed = norm(ziel), [norm(c) for c in closed]
+    log = os.open(str(ziel / "fence.log"), os.O_WRONLY | os.O_CREAT | os.O_APPEND)
+    writes = {"os.remove": 1, "os.rename": 2, "os.rmdir": 1, "os.mkdir": 1, "os.truncate": 1, "os.link": 2, "os.symlink": 2, "os.chmod": 1, "os.utime": 1, "shutil.rmtree": 1, "shutil.move": 2}
+    busy = threading.local()
+
+    def refuse(what, p):
+        os.write(log, ("%s\t%s\n" % (what, p)).encode("utf-8", "replace"))
+        raise PermissionError("Teststand: %s ist gesperrt" % what)
+
+    def hook(event, a):
+        if getattr(busy, "on", False):
+            return
+        busy.on = True
+        try:
+            if event == "open" and isinstance(a[0], (str, bytes, os.PathLike)):
+                p = norm(a[0])
+                change = any(c in a[1] for c in "wax+") if isinstance(a[1], str) else bool((a[2] or 0) & (os.O_WRONLY | os.O_RDWR | os.O_CREAT | os.O_TRUNC))
+                if change and not below(p, home) and p != norm(os.devnull) or any(below(p, c) for c in closed):
+                    refuse("Schreiben" if change else "Lesen", p)
+            elif event in writes:
+                for x in a[:writes[event]]:
+                    if isinstance(x, (str, bytes, os.PathLike)) and not below(norm(x), home):
+                        refuse(event, norm(x))
+            elif event in ("os.listdir", "os.scandir") and isinstance(a[0], (str, bytes, os.PathLike)) and any(below(norm(a[0]), c) for c in closed):
+                refuse("Auflisten", norm(a[0]))
+            elif event == "sqlite3.connect" and isinstance(a[0], (str, bytes, os.PathLike)):
+                p = str(a[0])
+                p = url2pathname(urlparse(p).path) if p.startswith("file:") else p
+                if p and p != ":memory:" and not below(norm(p), home):
+                    refuse("Datenbank", norm(p))
+            elif event == "subprocess.Popen":
+                line = a[1] if isinstance(a[1], str) else " ".join(map(str, a[1]))
+                first = str(a[0] or (a[1] if isinstance(a[1], str) else a[1][0])).strip('"')
+                if not (below(norm(first), home) or Path(first).name.lower() in ("claude", "claude.cmd") or norm(first) == norm(sys.executable) or str(ziel / "bin") in line):
+                    refuse("Programm", first)
+            elif event in ("os.startfile", "os.system"):
+                refuse("Programm", a[0])
+        finally:
+            busy.on = False
+    sys.addaudithook(hook)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("ordner")
@@ -393,6 +453,7 @@ def main():
     ap.add_argument("--neu", action="store_true")
     ap.add_argument("--seen", default="")
     ap.add_argument("--keep", action="store_true")
+    ap.add_argument("--fence", nargs="*", metavar="ORDNER")
     o = ap.parse_args()
     ziel = Path(o.ordner).resolve()
     if not o.keep:
@@ -420,7 +481,13 @@ def main():
         return f
     server.os_open = merken("Datei")
     server.open_url = merken("Adresse")
+    server.set_clipboard = merken("Zwischenablage")
+    vault_of_passwords = server.secret_store._Memory()
+    server.secret_store._store = lambda: vault_of_passwords          # never the password store of the computer
     server.tasks_note.QUIET = 2          # im Betrieb ruht eine Notiz 30 Sekunden, bevor neue Aufgaben daraus übernommen werden
+    if o.fence is not None:
+        tempfile.tempdir = str(ziel / "tmp")
+        fence(ziel, o.fence)
     server.start_server()
     print("Teststand bereit: http://127.0.0.1:%d  (Ordner %s)" % (o.port, ziel), flush=True)
     while True:

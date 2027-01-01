@@ -8,6 +8,7 @@ import contextlib
 import datetime as dt
 import hashlib
 import io
+import inspect
 import json
 import os
 import re
@@ -23,6 +24,7 @@ from unittest import mock
 os.environ.setdefault("BRIEFING_DATA", tempfile.mkdtemp(prefix="wp-regeltest-"))
 os.environ.setdefault("WORKPLACE_DATA", os.environ["BRIEFING_DATA"])
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+import appearance  # noqa: E402
 import aufgaben  # noqa: E402
 import beispiel  # noqa: E402
 import bilanz  # noqa: E402
@@ -39,6 +41,7 @@ import hinweis  # noqa: E402
 import kern as K  # noqa: E402
 import landmarks  # noqa: E402
 import mobil  # noqa: E402
+import news_summary  # noqa: E402
 import neu  # noqa: E402
 import offer  # noqa: E402
 import plan_ai  # noqa: E402
@@ -86,6 +89,47 @@ class Basis(unittest.TestCase):
 
     def plan(self):
         return aufgaben.plan(self.v, CFG)
+
+
+class NoteHighlights(Basis):
+    """Card „Aus den letzten Notizen“ and „Ignorieren“ on the overview of a project."""
+    def lines(self, *raw, **kw):
+        return [(x["mark"], x["text"]) for x in workplace.note_highlights.lines_of(list(raw), **kw)]
+
+    def test_telling_lines_first(self):
+        self.assertEqual(self.lines("Wir haben lange gesprochen.", "- Der Pilot wurde beschlossen.", "- [ ] Aufgabe schreiben, beschlossen", "Kaffee war gut wie immer.", "Wer trägt die Kosten?"),
+                         [("decision", "Der Pilot wurde beschlossen."), ("open", "Wer trägt die Kosten?")])
+        self.assertEqual(self.lines("Der Umfang ist noch nicht entschieden."), [("open", "Der Umfang ist noch nicht entschieden.")])
+        self.assertEqual(self.lines("Die Zahlen kommen bis Freitag."), [("date", "Die Zahlen kommen bis Freitag.")])
+        self.assertEqual(self.lines("Nur ein ruhiger Satz hier."), [("", "Nur ein ruhiger Satz hier.")])
+
+    def test_headings_count(self):
+        self.assertEqual(self.lines("# Titel", "## Kernpunkte", "Es ging um Daten im Amt.", "## Vereinbarungen", "- Jeden Monat ein Bericht.", "## Transkript", "Alles wurde beschlossen, sagt er.", "### 10 Uhr", "Auch das ist beschlossen."),
+                         [("", "Es ging um Daten im Amt."), ("decision", "Jeden Monat ein Bericht.")])
+
+    def test_latest_notes_and_foreign_sections(self):
+        self.notiz("Projekte/A/Gespräche/2026-01-04 – Runde.md", "---\ntyp: gespraech\n---\n# Runde\n\nDer Start wurde vereinbart.\n")
+        sec = lambda d, own, *L: {"date": d, "rel": "Tage/%s.md" % d, "title": "X", "lines": list(L), "own": own}
+        notes = [{"date": "2026-01-04", "rel": "Projekte/A/Gespräche/2026-01-04 – Runde.md", "title": "Runde", "kind": "gespraech"}, {"date": "2026-01-05", "rel": "fehlt.md", "title": "Vorbereitung", "kind": "prep"}]
+        got = workplace.note_highlights.collect(self.v, [sec("2026-01-03", True, "Eigener Abschnitt am Dritten."), sec("2026-01-05", False, "Ein anderes Thema steht hier.", "Plattform A wartet auf Zahlen."), sec("2026-01-06", False, "Nur ein anderes Thema."),
+                                                         sec("2027-01-01", True, "Liegt noch in der Zukunft.")], notes, "2026-01-10", re.compile("Plattform A"))
+        self.assertEqual([(x["date"], x["kind"], [y["text"] for y in x["lines"]]) for x in got],
+                         [("2026-01-05", "tag", ["Plattform A wartet auf Zahlen."]), ("2026-01-04", "gespraech", ["Der Start wurde vereinbart."]), ("2026-01-03", "tag", ["Eigener Abschnitt am Dritten."])])
+
+    def test_ignored_title_is_exact(self):
+        rules = ["jour fixe", "=wochenrunde"]
+        self.assertEqual([bool(c.optional_rules(t, rules)) for t in ("Jour fixe Amt", "Wochenrunde", " WOCHENRUNDE ", "Wochenrunde Daten")], [True, True, True, False])
+
+    def test_ignore_and_take_back(self):
+        f = self.v / "config.json"
+        f.write_text(json.dumps({"vault_path": str(self.v), "app": {"optional_meetings": ["Stammtisch"]}}), encoding="utf-8")
+        now = lambda: json.loads(f.read_text(encoding="utf-8"))["app"]["optional_meetings"]
+        with mock.patch.object(c, "CONFIG_PATH", f):
+            server.event_ignore("Wochenrunde")
+            server.event_ignore("wochenrunde")
+            self.assertEqual(now(), ["Stammtisch", "=Wochenrunde"])
+            server.event_ignore("Wochenrunde", True)
+            self.assertEqual(now(), ["Stammtisch"])
 
 
 class AeltereAufgaben(Basis):
@@ -728,17 +772,108 @@ class Karten(Basis):
         self.assertEqual(ix.people()[0]["telefon"], "0123")
 
 
-class Farben(unittest.TestCase):
-    def test_nur_bekannte_farben(self):
-        self.assertTrue(server.THEME_FARBE_RE.fullmatch("blau+blau") and server.THEME_FARBE_RE.fullmatch("+pink") and server.THEME_FARBE_RE.fullmatch("weiss+"))
-        self.assertFalse(server.THEME_FARBE_RE.fullmatch("blau") or server.THEME_FARBE_RE.fullmatch("x;}+blau"))
+class ClientContact(Basis):
+    """Letzter Kontakt mit einem Kunden: eine Berechnung (daten.Index.org_letzter), die Handy-App und der Tageshinweis nur anzeigen."""
+    TODAY = "2026-12-31"
 
-    def test_auswahl_und_pruefung_passen_zusammen(self):
-        html = (Path(__file__).resolve().parents[2] / "web" / "cockpit.html").read_text(encoding="utf-8")
-        for name, muster in (("FB_B", "%s+"), ("FB_H", "+%s")):
-            block = html.split("const %s = {" % name, 1)[1].split("};", 1)[0]
-            for k in re.findall(r"(\w+): \[\"", block):
-                self.assertTrue(server.THEME_FARBE_RE.fullmatch(muster % k), k)
+    def setUp(self):
+        super().setUp()
+        for name, art in (("Stadt Musterstadt", "kunde"), ("Institut Beispiel", "partner")):
+            self.notiz("Organisationen/%s.md" % name, "---\ntyp: organisation\nart: %s\n---\n# %s\n" % (art, name))
+        for name, org in (("Erika Musterfrau", "Stadt Musterstadt"), ("Alex Beispiel", "Institut Beispiel")):
+            self.notiz("Personen/%s.md" % name, "---\ntyp: person\norganisation: \"[[%s]]\"\n---\n# %s\n" % (org, name))
+        self.notiz("Projekte/Stadt Musterstadt/Leitbild/Leitbild.md", "---\ntyp: projekt\nkunde: \"[[Stadt Musterstadt]]\"\nbeteiligte: [\"[[Alex Beispiel]]\"]\n---\n# Leitbild\n")
+
+    def day(self, date, body, listed=""):
+        self.notiz("Tage/2026/%s/%s.md" % (date[:7], date), "---\ntyp: daily\ndatum: %s\nkontakte: [%s]\n---\n# Tag\n\n%s\n" % (date, listed, body))
+
+    def view(self):
+        ix = daten.Index(self.v, self.TODAY)
+        return ix.org_view("Organisationen/Stadt Musterstadt.md")
+
+    def test_people_listed_in_the_head_count(self):
+        self.day("2026-12-16", "## Abstimmung\n\nGespräch mit Erika Musterfrau.", "Erika Musterfrau, Alex Beispiel")
+        v = self.view()
+        self.assertEqual(v["letzter"], "2026-12-16")
+        self.assertEqual([p["name"] for p in v["personen"]], ["Erika Musterfrau"])
+        self.assertEqual([p["name"] for p in v["extern"]], ["Alex Beispiel"])
+
+    def test_a_mere_mention_does_not_count(self):
+        self.day("2026-12-16", "## Gedanke\n\nErika Musterfrau müsste man fragen.")
+        self.assertEqual(self.view()["letzter"], "")
+
+    def test_entry_with_only_other_organisations_does_not_count(self):
+        self.day("2026-12-10", "## [[Leitbild]]\n\nErgebnis besprochen.")
+        self.day("2026-12-20", "## [[Leitbild]]\n\nFolien mit [[Alex Beispiel]] gebaut.")
+        self.day("2026-12-21", "## [[Leitbild]]\n\nFolien mit Alex Beispiel gebaut.", "Alex Beispiel")
+        self.assertEqual(self.view()["letzter"], "2026-12-10")
+        self.day("2026-12-22", "## [[Leitbild]]\n\nMit [[Alex Beispiel]] und [[Erika Musterfrau]] gesprochen.")
+        self.assertEqual(self.view()["letzter"], "2026-12-22")
+
+    def test_talk_in_the_project_folder_counts_a_paper_does_not(self):
+        (self.v / "Projekte/Stadt Musterstadt/Leitbild/Leitbild.md").rename(self.v / "Projekte/Stadt Musterstadt/Leitbild/! Leitbild.md")
+        self.notiz("Projekte/Stadt Musterstadt/Leitbild/Gespräche/2026-11-05 Auftakt.md", "---\ntyp: gespraech\n---\n# Auftakt\n")
+        self.notiz("Projekte/Stadt Musterstadt/Leitbild/Artefakte/Konzept.md", "---\ntyp: notiz\ndatum: 2026-12-01\nprojekt: \"[[Leitbild]]\"\n---\n# Konzept\n")
+        self.assertEqual(self.view()["letzter"], "2026-11-05")
+
+    def test_daily_notes_about_the_client_without_a_linked_heading(self):
+        (self.v / "Projekte/Stadt Musterstadt/Leitbild/Leitbild.md").rename(self.v / "Projekte/Stadt Musterstadt/Leitbild/! Leitbild.md")
+        L = [("01", "Verweis", "→ [[Projekte/Stadt Musterstadt/Leitbild/! Leitbild|Leitbild]]"), ("02", "Datei", "→ [[Projekte/Stadt Musterstadt/Leitbild/Dokumente/Konzept.docx|Konzept]]"),
+             ("03", "Person", "Erika Musterfrau hat angerufen."), ("04", "Name", "Die Stadt Musterstadt plant neu."), ("05", "Fremd", "Alex Beispiel kocht. Musterstadter Brot. Ein Leitbildner.")]
+        for d, h, body in L:
+            self.day("2026-12-" + d, "## %s\n\n%s" % (h, body))
+        v = self.view()
+        self.assertEqual([s["h"] for s in v["abschnitte"]], ["Name", "Person", "Datei", "Verweis"])
+        self.assertEqual(v["letzter"], "")          # nachlesen ja, Kontakt nein
+
+    def client(self, last):
+        return {"name": "Stadt Musterstadt", "last": last, "proj": [{"name": "Leitbild", "group": "active", "status": "Umsetzung", "todos": 1, "last_talk": {"date": "2026-12-30"}}],
+                "people": [{"name": "Erika Musterfrau", "src": "kunde", "status": "aktiv", "last": "2026-12-30"},
+                           {"name": "Alex Beispiel", "src": "projekt", "other": True, "status": "aktiv", "last": "2026-12-30"}]}
+
+    def test_phone_and_hint_show_the_same_value(self):
+        now = dt.datetime(2026, 12, 31, 9, 0)
+        x = unterwegs._kunden({"kunden": [self.client("2026-06-30")]}, now, {})[0]
+        self.assertEqual((x["personen"], x["tage"]), (["Erika Musterfrau"], 184))
+        self.assertIsNone(unterwegs._kunden({"kunden": [self.client("")]}, now, {})[0]["tage"])
+        keys = lambda last: [h["k"] for h in hinweis.kandidaten({"kunden": [self.client(last)]}, now.date())]
+        self.assertIn("still:Stadt Musterstadt", keys("2026-06-30"))
+        self.assertNotIn("still:Stadt Musterstadt", keys("2026-12-20"))
+
+
+class ClientTags(Basis):
+    """A daily note about several clients: each client page shows only the tags of its own sections and projects."""
+    def setUp(self):
+        super().setUp()
+        self.old = c.WORKPLACE, dict(c.LAST)
+
+    def tearDown(self):
+        c.WORKPLACE = self.old[0]
+        c.LAST.clear()
+        c.LAST.update(self.old[1])
+        super().tearDown()
+
+    def tags(self, database):
+        day = dt.date.today().isoformat()
+        for org, folder, project in (("Stadt Musterstadt", A, "Strategie"), ("Landkreis Beispiel", B, "Leitbild")):
+            self.notiz("Organisationen/%s.md" % org, "---\ntyp: organisation\nart: kunde\n---\n# %s\n" % org)
+            self.notiz("%s/%s.md" % (folder, project), "---\ntyp: projekt\nkunde: \"[[Organisationen/%s|%s]]\"\n---\n# %s\n" % (org, org, project))
+        rel = "Tage/%s/%s/%s.md" % (day[:4], day[:7], day)
+        self.notiz(rel, "---\ntyp: daily\ndatum: %s\ntags: [daily, akquise]\n---\n# Tag\n\n## [[%s/Strategie|Strategie]]\n\nTermin zu #smart-city\n\n"
+                        "## [[%s/Leitbild|Leitbild]]\n\nRunde zu #vergaberecht\n" % (day, A, B))
+        c.WORKPLACE = database
+        c.LAST.update(ix=daten.Index(self.v), days=c.load_daily(self.v, dt.date.today(), dict(c.DEFAULT_CONFIG)), hide_tags=set())
+        row = lambda name, folder, tag: {"name": name, "dir": folder, "path": "%s/%s.md" % (folder, name), "status": "aktiv", "group": "active", "done": 0, "talks": 0,
+                                         "last_talk": None, "mtime": day, "tags": [tag], "slides": []}
+        d = {"today": day, "projects": [row("Strategie", A, "web-app"), row("Leitbild", B, "beteiligung")], "contacts": [], "todos": []}
+        ks = [{"name": "Stadt Musterstadt", "projects": ["Strategie"]}, {"name": "Landkreis Beispiel", "projects": ["Leitbild"]}]
+        return [k["tags"] for k in neu.kunden_details(ks, d, {"vault_path": str(self.v)})]
+
+    def test_only_own_sections_with_database(self):
+        self.assertEqual(self.tags(True), [["web-app", "smart-city"], ["beteiligung", "vergaberecht"]])
+
+    def test_only_own_sections_without_database(self):
+        self.assertEqual(self.tags(False), [["web-app", "smart-city"], ["beteiligung", "vergaberecht"]])
 
 
 class Kleines(Basis):
@@ -2240,6 +2375,27 @@ class NotesChangeNothing(ProjectPlan):
     def items(self, asks=()):
         return workplace.kern_read(self.v, lambda k: server.note_findings.open_items(self.v, k, asks))
 
+    def test_uebernehmen_schreibt_in_die_datenbank(self):
+        alt = (c.NEWS_FILE, c.EV_FILE)
+        c.NEWS_FILE, c.EV_FILE = "System/Quellen.md", "System/Veranstaltungen.md"
+        for n in (c.NEWS_FILE, c.EV_FILE):
+            self.notiz(n, (Path(c.__file__).resolve().parent / "vorlagen/Vault/00 Cockpit" / Path(n).name).read_text(encoding="utf-8"))
+        self.addCleanup(lambda: (setattr(c, "NEWS_FILE", alt[0]), setattr(c, "EV_FILE", alt[1])))
+        portal = {"typ": "news", "name": "Portal", "url": "https://p.example.org/f", "art": "rss", "bezug": "Datenkultur"}
+        with self.assertRaises(c.Conflict):         # vor dem Umzug stünde die Quelle sonst vor den alten
+            server.quelle_uebernehmen(self.v, CFG, portal)
+        server.sources_once(CFG, self.v)
+        for d in (portal, {"typ": "event", "name": "Verband (Beispiel)", "url": "https://v.example.org/k.ics"}, {"typ": "thema", "name": "Datenkultur", "begriffe": ["Daten", "Kultur"]},
+                  {"typ": "haus", "name": "Institut", "url": "https://i.example.org/", "herkunft": "statistik", "nutzen": ["foresight"], "sells": True, "uses": ["for_clients"]}):
+            server.quelle_uebernehmen(self.v, CFG, d)
+        L = {s["name"]: s for s in workplace.kern_read(self.v, server.source_list.listing)}
+        uses = lambda n: [u for u in server.foresight_data.USES if L[n][u]]
+        self.assertEqual((uses("Portal"), uses("Verband (Beispiel)"), uses("Institut")), (["for_news", "for_overview"], ["for_events"], ["for_clients"]), "Es gilt die Wahl des Nutzers")
+        self.assertEqual((L["Institut"]["origin"], L["Institut"]["sells"], L["Portal"]["relation"]), ("statistics", 1, "Datenkultur"))
+        self.assertEqual([t["name"] for t in quellen.terms(self.v)["themen"]], ["Datenkultur"])
+        with self.assertRaises(c.Conflict):
+            server.quelle_uebernehmen(self.v, CFG, portal)
+
     def test_notes_and_folders_make_no_topic(self):
         """Foresight counts in the notes. A heading, a folder or a file about a topic changes its number, never the topics, studies and findings."""
         import foresight_data as D
@@ -2251,6 +2407,80 @@ class NotesChangeNothing(ProjectPlan):
         r = workplace.kern_read(self.v, lambda k: D.view(k, self.v, {}, 2031))
         self.assertEqual([(t["name"], t["counted"]["projects"][-1]) for t in r["topics"]], [("Hafenlogistik", 1)])
         self.assertEqual(self.facts(), old)
+
+    def test_sources_come_out_of_the_notes_only_once(self):
+        """The move reads Quellen.md and Veranstaltungen.md one time. After that a row added, changed or removed there changes nothing."""
+        old = (c.NEWS_FILE, c.EV_FILE)
+        c.NEWS_FILE, c.EV_FILE = "System/Quellen.md", "System/Veranstaltungen.md"
+        self.addCleanup(lambda: (setattr(c, "NEWS_FILE", old[0]), setattr(c, "EV_FILE", old[1])))
+        (self.v / "System").mkdir(exist_ok=True)
+        news, ev = self.v / c.NEWS_FILE, self.v / c.EV_FILE
+        news.write_text("## Medien\n\n| Quelle | Art | Adresse | Bezug | Status |\n|---|---|---|---|---|\n| Blatt | rss | https://a.example.org/f |  | aus |\n| Portal | rss | https://b.example.org/f |  |  |\n", encoding="utf-8")
+        ev.write_text("## Feeds\n\n- Verband: https://c.example.org/k.ics\n", encoding="utf-8")
+        server.sources_once(CFG, self.v)
+        was = self.facts()
+        self.assertEqual([(s["name"], s["for_news"], s["for_events"]) for s in was["source"]], sorted([("Blatt", 0, 0), ("Portal", 1, 0), ("Verband", 0, 1)], key=lambda x: [s["name"] for s in was["source"]].index(x[0])))
+        self.assertTrue(list((self.v / "System").rglob("kern vor Umzug der Quellen*.db")), "Kopie der Datenbank fehlt")
+        self.assertEqual(len(list((self.v / "System").rglob("*Quellen.txt"))), 1, "Kopie der Notiz fehlt")
+        news.write_text(news.read_text(encoding="utf-8").replace("aus |", "geprüft |").replace("| Portal", "| Anders") + "| Neu | rss | https://d.example.org/f |  |  |\n", encoding="utf-8")
+        ev.write_text("## Feeds\n\n- https://e.example.org/k.ics\n", encoding="utf-8")
+        server.sources_once(CFG, self.v)
+        workplace.kern_read(self.v, lambda k: server.events_posts.publish(self.v, k, "System", "System/Beiträge.md"))
+        self.assertEqual(self.facts(), was)
+        self.assertEqual([x["url"] for x in c.load_news_sources(self.v)], ["https://b.example.org/f"])
+        self.assertNotIn("d.example.org", news.read_text(encoding="utf-8"))
+        self.assertIn("https://c.example.org/k.ics", ev.read_text(encoding="utf-8"))
+
+    def test_sources_wait_for_a_missing_note(self):
+        """News were read before and the note is missing: it is probably not synced yet. The move must not count as done."""
+        old = (c.NEWS_FILE, c.EV_FILE, c.NEWS_DB)
+        c.NEWS_FILE, c.EV_FILE, c.NEWS_DB = "System/Quellen.md", "System/Veranstaltungen.md", self.v / "news.json"
+        self.addCleanup(lambda: [setattr(c, n, x) for n, x in zip(("NEWS_FILE", "EV_FILE", "NEWS_DB"), old)])
+        done = lambda: workplace.kern_read(self.v, server.source_list.taken)
+        c.NEWS_DB.write_text("{}", encoding="utf-8")
+        self.notiz(c.EV_FILE, "## Feeds\n\n- Verband: https://c.example.org/k.ics\n")
+        server.sources_once(CFG, self.v)
+        self.assertFalse(done())
+        self.notiz(c.NEWS_FILE, "| Quelle | Art | Adresse |\n|---|---|---|\n| Portal | rss | https://b.example.org/f |\n")
+        server.sources_once(CFG, self.v)
+        self.assertTrue(done())
+        self.assertEqual(sorted(s["name"] for s in workplace.kern_read(self.v, server.source_list.listing)), ["Portal", "Verband"])
+
+    def test_sources_end_waiting(self):
+        old = (c.NEWS_DB, server.SOURCES_WAIT)
+        c.NEWS_DB, server.SOURCES_WAIT = self.v / "news.json", 0
+        self.addCleanup(lambda: (setattr(c, "NEWS_DB", old[0]), setattr(server, "SOURCES_WAIT", old[1])))
+        c.NEWS_DB.write_text("{}", encoding="utf-8")
+        server.sources_once(CFG, self.v)
+        self.assertTrue(workplace.kern_read(self.v, server.source_list.taken))
+
+    def test_sources_over_the_server(self):
+        cfg = dict(CFG, vault_path=str(self.v), app={})
+        server.sources_once(cfg, self.v)
+        act = lambda op, **q: server.source_act(cfg, self.v, op, q)
+        get = lambda rid: next((s for s in workplace.kern_read(self.v, server.source_list.listing) if s["id"] == rid), None)
+        rid = act("save", data={"name": "Institut Beispiel", "origin": "research", "website": "https://i.example.org/", "calendar_url": "webcal:" + "//i.example.org/k.ics"})["id"]
+        self.assertEqual(get(rid)["calendar_url"], "https://i.example.org/k.ics")
+        act("use", id=rid, use="for_clients", on=True)
+        self.assertEqual(get(rid)["for_clients"], 1)
+        for bad in (dict(id=rid, use="deleted", on=True), dict(id="src-fehlt", use="for_news", on=True)):
+            with self.assertRaises(c.Conflict):
+                act("use", **bad)
+        with self.assertRaises(c.Conflict):
+            act("save", data={"name": "institut beispiel"})
+        find, server.quellenvorschlag.find = server.quellenvorschlag.find, lambda s, use: None if use == "for_events" else {"news_url": "https://i.example.org/f", "news_kind": "rss"}
+        try:
+            self.assertEqual(server.source_find(self.v, rid, "for_events"), {"found": True})
+            self.assertTrue(server.source_find(self.v, rid, "for_news")["changed"])
+        finally:
+            server.quellenvorschlag.find = find
+        self.assertEqual(get(rid)["news_url"], "https://i.example.org/f")
+        L = [{"name": "Beispiel", "art": "rss", "url": "https://f.example.org/feed", "bezug": "Werkstatt"}] * 2
+        self.assertEqual((server.sources_add(self.v, L), server.sources_add(self.v, L)), (1, 0))
+        r = act("remove", id=rid)
+        self.assertIsNone(get(rid))
+        workplace.kern_read(self.v, lambda k: k.undo(r["undo"]))
+        self.assertEqual(get(rid)["name"], "Institut Beispiel")
 
     def test_foresight_over_the_server(self):
         act = lambda **q: server.foresight_act(dict(CFG, vault_path=str(self.v), app={}), q)
@@ -2607,25 +2837,9 @@ class Quellenvorschlaege(Basis):
         tag = dt.date.today().isoformat()
         data = {"kunden": [{"name": "Stadt Musterstadt", "proj": [{"name": "Strategie", "group": "active"}, {"name": "Fertig", "group": "done"}]}, {"name": "Altkunde"}],
                 "dailyAll": [{"date": tag, "heads": ["Erika Musterfrau", "Datenkultur"], "tags": ["#foerderung"], "kontakte": ["Erika Musterfrau"]}] * 2}
-        p = qv.profil(data, [{"name": "Beispiel-Fachportal", "url": "https://www.example.org/feed/"}], {"themen": [{"name": "Dein erstes Thema", "terms": ["Begriff"]}], "region": []}, [], {}, ["Altkunde"])
+        p = qv.profil(data, [{"name": "Beispiel-Fachportal", "news_url": "https://www.example.org/feed/"}], {"themen": [{"name": "Dein erstes Thema", "terms": ["Begriff"]}], "region": []}, {}, ["Altkunde"])
         self.assertEqual((p["kunden"], p["projekte"], sorted(p["notizen"]), p["quellen"], p["themen"]), (["Stadt Musterstadt"], ["Strategie (Stadt Musterstadt)"], ["Datenkultur", "foerderung"], [], []))
         self.assertNotIn("Erika", qv.prompt(p))
-
-    def test_uebernehmen_schreibt_in_die_notizen(self):
-        einrichtung.apply_wp(str(self.v))
-        alt = (c.NEWS_FILE, c.EV_FILE)
-        c.NEWS_FILE, c.EV_FILE = "System/Quellen.md", "System/Veranstaltungen.md"
-        self.addCleanup(lambda: (setattr(c, "NEWS_FILE", alt[0]), setattr(c, "EV_FILE", alt[1])))
-        for d in ({"typ": "news", "name": "Portal", "url": "https://p.example.org/f", "art": "rss", "bezug": "Datenkultur"},
-                  {"typ": "news", "name": "Google News: X", "url": qv.suche_url("X"), "art": "rss", "suche": True},
-                  {"typ": "event", "name": "Verband (Beispiel)", "url": "https://p.example.org/k.ics"}, {"typ": "thema", "name": "Datenkultur", "begriffe": ["Daten", "Kultur"]}):
-            server.quelle_uebernehmen(self.v, CFG, d)
-        q = {x["name"]: x["section"] for x in quellen.sources(self.v)["items"]}
-        self.assertEqual((q["Portal"], q["Google News: X"]), ("Deine Medien", "Kunden"))
-        self.assertEqual([(f["label"], f["url"]) for f in quellen.ev_feeds(self.v)["items"]], [("Verband Beispiel", "https://p.example.org/k.ics")])
-        self.assertEqual([t["name"] for t in quellen.terms(self.v)["themen"]], ["Datenkultur"])
-        with self.assertRaises(c.Conflict):
-            server.quelle_uebernehmen(self.v, CFG, {"typ": "news", "name": "Portal", "url": "https://p.example.org/f", "art": "rss"})
 
 
 class Arbeitsbilanz(unittest.TestCase):
@@ -3068,29 +3282,42 @@ class Landmarks(Basis):
 
 
 class FirstSetup(unittest.TestCase):
-    """Seit 2.1.9: ruhiges Aussehen für neue Installationen, Vorschlag für den Notizordner, verwechselte Kalender-Links."""
+    """Aussehen beim ersten Start, Vorschlag für den Notizordner, verwechselte Kalender-Links."""
 
-    def theme_after_start(self, text):
+    def look_after_start(self, text):
         old = c.CONFIG_PATH
         with tempfile.TemporaryDirectory() as d:
             c.CONFIG_PATH = Path(d) / "config.json"
             try:
                 if text is not None:
                     c.CONFIG_PATH.write_text(text, encoding="utf-8-sig")
-                server.keep_theme()
-                server.keep_theme()
-                raw = c.CONFIG_PATH.read_text(encoding="utf-8-sig")
+                server.move_theme()
+                server.move_theme()
+                raw = c.CONFIG_PATH.read_text(encoding="utf-8-sig") if c.CONFIG_PATH.exists() else None
                 try:
-                    return json.loads(raw)["app"]["theme"]
+                    return raw and json.loads(raw).get("app")
                 except ValueError:
                     return raw
             finally:
                 c.CONFIG_PATH = old
 
-    def test_only_new_installations_start_with_classic_look(self):
-        for text, want in ((None, "klassisch"), ('{ "vault_path": "" }', "klassisch"), ('{"vault_path": "/tmp/x"}', "siebdruck"),
-                           ('{"vault_path": "", "app": {"setup_done": true}}', "siebdruck"), ('{"vault_path": "/tmp/x", "app": {"theme": "natur"}}', "natur"), ("{kaputt", "{kaputt")):
-            self.assertEqual(self.theme_after_start(text), want, text)
+    def test_design_sets_leave_the_settings(self):
+        """Die Design-Sets sind abgelöst: Ihre Einträge verschwinden, alles andere bleibt, eine dunkle Fläche bleibt dunkel."""
+        for text, want in ((None, None), ('{"vault_path": "/tmp/x"}', None), ('{"app": {"lang": "en", "theme": "natur", "theme_farben": {}}}', {"lang": "en"}),
+                           ('{"app": {"theme": "klassisch", "theme_dark": true}}', {"glass_mode": "dark"}), ('{"app": {"theme": "weltraum"}}', {"glass_mode": "dark"}),
+                           ('{"app": {"theme": "pixel", "theme_dark": true, "glass_mode": "light"}}', {"glass_mode": "light"}), ("{kaputt", "{kaputt")):
+            self.assertEqual(self.look_after_start(text), want, text)
+
+    def test_own_background(self):
+        """Nur JPEG, nichts Fremdes. Ein ersetztes Bild liegt danach im Sicherungsordner."""
+        import base64
+        jpg = lambda x: "data:image/jpeg;base64," + base64.b64encode(b"\xff\xd8\xff" + x).decode()
+        for bad in ("", "data:image/png;base64,iVBORw0K", "kein Bild", "<svg/>"):
+            self.assertRaises(ValueError, appearance.picture_bytes, bad)
+        self.assertEqual(appearance.picture_bytes(jpg(b"eins")), b"\xff\xd8\xffeins")
+        self.assertEqual(set(appearance.KEYS) - set(server.APP_DEFAULTS), set())
+        for k, (allowed, _) in appearance.CHOICES.items():
+            self.assertIn(server.APP_DEFAULTS[k], allowed)
 
     def test_calendar_links(self):
         n = einrichtung.calendar_link
@@ -3189,10 +3416,8 @@ class TopicsAndRegions(unittest.TestCase):
             text = (root / "vorlagen" / "Vault" / "00 Cockpit" / "Quellen.md").read_text(encoding="utf-8")
             text = text.replace("### Region\n", "### Region\n- **Bergland:** Bergland, Obertal\n", 1).rstrip() + "\n\n## Eigene Notizen\n\nBleibt stehen.\n"
             f.write_text(text, encoding="utf-8")
-            r = quellen.selection_save(v, {}, {"themen": [{"name": "Werkstatt", "terms": ["Rückruf"]}]}, [{"name": "Beispiel", "art": "rss", "url": "https://example.org/feed", "bezug": "Werkstatt"}] * 2)
+            quellen.terms_save(v, {}, {"themen": [{"name": "Werkstatt", "terms": ["Rückruf"]}]})
             new = f.read_text(encoding="utf-8")
-            self.assertEqual(r["added"], 1)
-            self.assertEqual(new.count("https://example.org/feed"), 1)
             for x in ("- **Bergland:** Bergland, Obertal", "- **Werkstatt:** Rückruf", "Bleibt stehen."):
                 self.assertIn(x, new)
 
@@ -4170,6 +4395,90 @@ class ProtectedAndPhone(ProjectPlan):
             self.assertEqual(server.uw_spoken(bad), "")
         self.assertIn("Gesprochen wurde das Diktat am 29.12.2026", mobil.handy_prompt("", [], "29.12.2026", True))
         self.assertNotIn("TERMIN:", mobil.handy_prompt("", []))
+
+
+class ServerQueue(unittest.TestCase):
+    def test_room_for_all_files_of_the_page(self):
+        """With the default of 5, Windows refused single files at the start and the window stayed at „Lese den Vault …“."""
+        self.assertGreaterEqual(server.Server.request_queue_size, 128)
+        self.assertIn("srv = Server((", inspect.getsource(server.start_server))
+
+
+class NewsSummary(unittest.TestCase):
+    """Zusammenfassung der News auf „Heute“: nur belegte Themen, kein Lauf ohne neue Meldungen, nichts aus dem Vault an die KI."""
+    DAY = dt.date(2026, 12, 28)
+
+    def reports(self, n=3):
+        return [{"id": "r%d" % i, "title": "Meldung %d" % i, "date": "2026-12-28T05:0%d" % i, "via": "Beispielblatt", "summary": "Anreißer %d" % i} for i in range(1, n + 1)]
+
+    def test_only_topics_with_known_reports(self):
+        L = self.reports()
+        out = 'Gern.\nNEWS-THEMEN: [{"thema": "Wärme", "text": "Frist verschoben.", "meldungen": [1, 3, 3]}, {"thema": "Erfunden", "text": "Ohne Beleg.", "meldungen": []}, {"thema": "Fremd", "text": "x", "meldungen": [9, 0, -1, true, "2"]}, 7]'
+        self.assertEqual(news_summary.parse(out, L), [{"name": "Wärme", "text": "Frist verschoben.", "reports": ["r1", "r3"]}])
+        self.assertEqual(news_summary.parse("NEWS-THEMEN: []", L), [])
+        for bad in ("", "Dazu kann ich nichts sagen.", "NEWS-THEMEN: [kaputt]", None):
+            self.assertIsNone(news_summary.parse(bad, L))
+
+    def test_days_and_new_reports(self):
+        old = dict(self.reports(1)[0], id="alt", date="2026-12-23")
+        edge = dict(old, id="rand", date="2026-12-24")
+        future = dict(old, id="morgen", date="2026-12-29")
+        self.assertEqual([n["id"] for n in news_summary.select([old, edge, future] + self.reports(2), self.DAY)], ["r2", "r1", "rand"])
+        self.assertTrue(news_summary.nothing_new([old], self.DAY, None))
+        self.assertFalse(news_summary.nothing_new([edge], self.DAY, None))
+        self.assertTrue(news_summary.nothing_new(self.reports(), self.DAY, {"at": "2026-12-28T06:30"}))
+        # eine ältere Meldung, die erst jetzt gelesen wurde, zählt als neu
+        self.assertFalse(news_summary.nothing_new([dict(edge, first_seen="2026-12-28T07:00")], self.DAY, {"at": "2026-12-28T06:30"}))
+
+    def test_view_points_to_reports(self):
+        d = {"at": "2026-12-28T06:30", "from": "2026-12-24", "to": "2026-12-28", "topics": [{"name": "A", "text": "a", "reports": ["r2", "weg"]}, {"name": "B", "text": "b", "reports": ["weg"]}]}
+        self.assertEqual(news_summary.view(d, self.reports(), self.DAY)["topics"], [{"name": "A", "text": "a", "src": [1]}])
+        self.assertIsNone(news_summary.view(d, self.reports(), self.DAY + dt.timedelta(days=8)))
+        self.assertIsNone(news_summary.view(d, [], self.DAY))
+        self.assertIsNone(news_summary.view(None, self.reports(), self.DAY))
+
+    def run_job(self, answer, status="done"):
+        """Ein Lauf wie am Morgen, die KI antwortet mit answer. Liefert den Auftrag und die Datei."""
+        sent = {}
+        with tempfile.TemporaryDirectory() as tmp:
+            f, log = Path(tmp) / "data" / "news-summary.json", Path(tmp) / "x.log"
+            log.write_text(answer, encoding="utf-8")
+            today = dt.date.today().isoformat()
+            news = [dict(n, date=today) for n in self.reports()]
+
+            def start(vault, key, label, prompt, extra=(), alone=False):
+                sent.update(key=key, prompt=prompt, extra=extra, alone=alone)
+                return {"status": status, "log": str(log), "label": label, "message": "", "key": key}
+            q = {"kind": "routine", "payload": news_summary.NAME}
+            with mock.patch.object(news_summary, "FILE", f), mock.patch.object(c, "start_claude_job", start), mock.patch.object(c, "find_claude", lambda: "claude"), \
+                    mock.patch.dict(server._ui, {"data": {"newsAll": news}}), mock.patch.multiple(server, _queue=[q], _active=[], job_running=lambda: False, akt_log=lambda *a: sent.__setitem__("note", a[0]),
+                    state_update=lambda fn: None, log_protocol=lambda t: None, load_cfg=lambda: {"vault_path": tmp, "app": {"user_name": "Alex Beispiel"}}, _watch=lambda *a: None, ui_refresh_soon=lambda: None):
+                server._pump()
+                if status == "done" and q.get("job"):
+                    server.news_summary_done(q["job"], q)
+                sent["file"] = json.loads(f.read_text(encoding="utf-8")) if f.exists() else None
+                sent["again"] = server.routine_leer(Path(tmp), news_summary.NAME)
+        return sent
+
+    def test_run_stores_topics_and_sends_only_reports(self):
+        r = self.run_job('NEWS-THEMEN: [{"thema": "Wärme", "text": "Frist verschoben.", "meldungen": [2]}]')
+        self.assertEqual(r["file"]["topics"], [{"name": "Wärme", "text": "Frist verschoben.", "reports": ["r2"]}])
+        self.assertEqual(set(r["file"]), {"at", "from", "to", "topics"})
+        self.assertTrue(r["alone"] and "WebSearch" in r["extra"][-1] and "Read" in r["extra"][-1])
+        self.assertIn("Meldung 2 | Anreißer 2", r["prompt"])
+        self.assertNotIn("{{", r["prompt"])
+        self.assertNotIn("Alex Beispiel", r["prompt"])
+        self.assertTrue(r["again"], "Ohne neue Meldung läuft die KI nicht noch einmal")
+
+    def test_unreadable_answer_keeps_file(self):
+        r = self.run_job("Das geht leider nicht.")
+        self.assertIsNone(r["file"])
+        self.assertIn("keine lesbare Antwort", r["note"])
+
+    def test_waits_for_todays_reports(self):
+        for busy, built, want in ((True, 200, False), (False, 50, False), (False, 200, True)):
+            with mock.patch.dict(c._news, {"busy": busy, "src": {"a": {"t": 100}}}), mock.patch.dict(server._ui, {"data": {"newsAll": []}, "built": built}):
+                self.assertEqual(server.news_ready(), want)
 
 
 if __name__ == "__main__":

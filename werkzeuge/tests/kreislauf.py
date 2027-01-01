@@ -7,6 +7,7 @@ Jeder Schritt ändert etwas auf einem Weg (Datenbankseite, Board, Projektseite, 
 Programm) und vergleicht danach ALLE Wege: Datenbank, Notizdatei, Board, Projektseite, Kontakte, Kalender, Protokoll.
 Nur gegen einen Teststand laufen lassen, nie gegen einen echten Ordner.
 """
+import base64
 import datetime as dt
 import fnmatch
 import json
@@ -676,6 +677,18 @@ def _():
     do("save", typ="termin", id=r["id"], data={"projekt": "Strategie 2030", "teilnehmende": "Anna Weber; Tom Schulz", "notiz": "Unterlagen mitnehmen"})
     ist("Projektseite", "Workshop Quellen" in [x["title"] for x in post("/api/v2/wp/view", name="Strategie 2030")["events"]], True)
     ist("Karte der Person", any("Workshop Quellen" in (x["name"] or "") for x in post("/api/v3/person", name="Tom Schulz")["termine"]), True)
+
+
+@fall("Termin ignorieren: nur die Anzeige ändert sich, Kalender, Projekt und Datenbank bleiben")
+def _():
+    e = termin("Workshop Quellen")
+    old, here = zeile("termin", e["tnr"]), lambda: [x["ignored"] for x in post("/api/v2/wp/view", name="Strategie 2030")["events"] if x["title"] == "Workshop Quellen"]
+    for off in (False, True):
+        act("event_ignore", title="Workshop Quellen", off=off)
+        ui(True)
+        ist("Projektseite", here(), [not off])
+        ist("Kalender", (termin("Workshop Quellen") or {}).get("project"), "Strategie 2030")
+        ist("Datenbank", zeile("termin", e["tnr"]), old)
 
 
 @fall("Kalender: Termin verschoben, Angaben bleiben")
@@ -1399,6 +1412,24 @@ def _():
     ist("leerer Ordner im Papierkorb", (V / empty).exists(), False)
 
 
+@fall("Darstellung: eigenes Hintergrundbild speichern, Unbrauchbares ablehnen, wieder entfernen")
+def _():
+    raw = b"\xff\xd8\xff\xe0" + b"Probe"      # der Server prüft nur die Kennung eines JPEG, das Bild rechnet vorher die Oberfläche
+    look = lambda: {k: ui()[k] for k in ("glass_background", "picture")}
+    before = look()
+    r = post("/api/v3/background", data="data:image/jpeg;base64," + base64.b64encode(raw).decode())
+    ist("gewählt", look(), {"glass_background": "own", "picture": r["picture"]})
+    ist("dasselbe Bild kommt zurück", urllib.request.urlopen(urllib.request.Request(B + "/api/v3/background", headers={"X-Cockpit": "1"}), timeout=60).read() == raw, True)
+    try:
+        post("/api/v3/background", data="data:image/png;base64," + base64.b64encode(b"kein Bild").decode())
+        ist("Unbrauchbares abgelehnt", False, True)
+    except Nein:
+        ist("das gute Bild bleibt", look()["picture"], r["picture"])
+    post("/api/v3/background", data="")
+    ist("entfernt", look(), {"glass_background": "morning", "picture": 0})
+    post("/api/settings", app={"glass_background": before["glass_background"]})
+
+
 # Alles, was die Oberfläche aufrufen kann, ist entweder oben geprüft oder steht hier mit dem Grund, warum es keinen Eintrag der
 # Datenbank ändert. Kommt ein neuer Aufruf dazu, schlägt der Test an, bis er geprüft oder begründet ist.
 OHNE_EINTRAG = {
@@ -1410,7 +1441,7 @@ OHNE_EINTRAG = {
     "Handy: Kopplung und Übertragung (Inhalt oben im Fall „Handy“ geprüft)": "/api/v2/mobil/* /api/v2/unterwegs/*",
     "Texte ohne eigenen Eintrag: abgehakte Vorbereitung, Beiträge, News, Veranstaltungen, Tageshinweis": """/api/v2/focus /api/v2/beitraege* /api/v2/social/* /api/news/refresh
         /api/event /api/v2/hinweis/set""",
-    "Eigene Tests mit derselben Datenbank (conversationtest, dictationtest)": "/api/v2/talk/* /api/v2/dictation/*",
+    "Eigene Tests mit derselben Datenbank (conversationtest, dictationtest, foresighttest, foresightpagetest)": "/api/v2/talk/* /api/v2/dictation/* /api/v2/foresight",
     "Braucht die echte KI, Ergebnis wird erst mit einem oben geprüften Klick übernommen": "/api/v2/radar/frage* /api/v2/radar/linkedin /api/v2/vorschlag/regionen",
 }
 
@@ -1418,7 +1449,7 @@ OHNE_EINTRAG = {
 @fall("Vollständig: jeder Aufruf der Oberfläche ist geprüft oder begründet")
 def _():
     web = Path(__file__).resolve().parents[2] / "web"
-    q = "".join((web / f).read_text(encoding="utf-8") for f in ("cockpit.html", "shared.js", "people-picker.js", "parts.js", "entry-windows.js", "float.html", "zeitreise.js", "spiel.js", "project-window.js", "project-picture.js", "project-desk.js", "project-actions.js", "project-board.js", "document-order.js", "conversation.js", "dictation.js", "folders.js", "files-page.js", "meeting-prep.js", "templates.js", "billing.js", "reporting.js", "contracts.js", "contacts-import.js"))
+    q = "".join((web / f).read_text(encoding="utf-8") for f in ("cockpit.html", "shared.js", "people-picker.js", "parts.js", "entry-windows.js", "float.html", "zeitreise.js", "spiel.js", "project-window.js", "project-picture.js", "project-desk.js", "project-actions.js", "project-board.js", "document-order.js", "conversation.js", "dictation.js", "folders.js", "files-page.js", "foresight.js", "meeting-prep.js", "templates.js", "billing.js", "reporting.js", "contracts.js", "contacts-import.js"))
     frei = [x for s in OHNE_EINTRAG.values() for x in s.split()]
     teil = tuple(benutzt)      # im Quelltext steht manchmal nur der Anfang eines Wegs, der Rest wird angehängt
     wege = {p.rstrip("/") for p in re.findall(r"[\"'`](/api/[A-Za-z0-9/_-]+)", q)}
@@ -1428,6 +1459,7 @@ def _():
                "pin_project",                           # angeheftete Projekte: Ansicht, gemerkt in den Einstellungen
                "history", "history_text",               # Logbuch: rechnet nur aus dem, was schon da ist
                "fill_all",                              # stellt nur KI-Läufe an, Vorschläge gelten erst nach einem Klick (projectfilltest.js)
+               "proposals", "ask_again", "record", "settings", "switch", "confirm", "dismiss", "restore", "study_search", "study_state", "study_weekly", "ideas", "ideas_state", "idea_task", "idea_no", "merge", "unmerge", "folders",   # Foresight: foresighttest.py und foresightpagetest.js
                "add", "alt", "vor"}                     # Beiträge für Social Media
     ist("Aktionen ohne Prüfung", sorted(set(re.findall(r"\bop: ?\"([a-z_]+)\"", q)) - befehle - frei_op), [])
 

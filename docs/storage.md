@@ -10,6 +10,8 @@
 4. **Festgehaltene Stände sind erlaubt, wenn sie ein Datum tragen und sich nicht mehr ändern.** Es gibt fünf: eine festgehaltene Version eines Angebots oder Berichts, die Sätze eines Vertrags ab der Zusage, eine gestellte Rechnung, der vereinbarte Plan und eine festgehaltene Vorhersage in Foresight.
 5. **Sicherungen, Papierkorb, Protokoll und die Markdown-Dateien aus der Datenbank sind Ausgaben.** work/place liest sie nicht als Quelle.
 
+Die Zusammenfassung der News (`data/news-summary.json`) ist ebenfalls eine Ausgabe: Sie trägt Datum und Zeitraum und nennt nur die Kennungen der Meldungen. Die Meldungen selbst stehen weiter an einer Stelle, und keine andere Funktion liest die Zusammenfassung.
+
 Wer eine neue Spalte oder Tabelle anlegt, trägt sie in `werkzeuge/tests/storagetest.py` ein: als Quelle mit allen Ausgaben (dann auch in die Tabelle hier) oder mit dem Grund, warum sie keine ist. Ohne Eintrag schlägt der Test fehl.
 
 Der Datenkatalog `werkzeuge/data_catalog.json` führt alle Felder der Datenbank, auch Kontakte, Termine und Aufgaben, dazu die Einträge in `state.json`, die Einstellungen und die Dateien im Datenordner. Je Eintrag nennt er die Bedeutung und was damit geplant ist: bleibt (`keep`), zieht um (`move`) oder entfällt (`drop`). `werkzeuge/catalog_check.py` vergleicht ihn mit dem Programm und weist jede Abweichung zurück. Änderungen am Datenkatalog gibt der Inhaber frei.
@@ -143,7 +145,8 @@ Der Kopf einer Projektnotiz, die Abschnitte „Ziel“ und „Stand“ sowie die
 |---|---|---|
 | Text, Frist und Haken einer Aufgabe | `aufgabe` in der Datenbank | Zeile in der Notiz, von work/place geschrieben |
 | Zusagen und Warten auf | `aufgabe` mit Personen in `task_person` | `Zusagen.md` |
-| Eigene Veranstaltungen und ihr Status | `event` | `Veranstaltungen.md`, darin ist nur der Abschnitt „Feeds“ eine Quelle |
+| Eigene Veranstaltungen und ihr Status | `event` | `Veranstaltungen.md` |
+| Quellen für News, Events, Foresight, Kunden und Überblick | `source` | Tabelle „Quellen“ in `Quellen.md`, Abschnitt „Feeds“ in `Veranstaltungen.md` |
 | Beiträge und Ideen für Social Media | `post`, Bilder in `post_image` | `Workplace Beiträge.md` |
 
 Der Test ändert Namen, Texte, Haken und Fristen in diesen Dateien von Hand und prüft, dass die Datenbank gleich bleibt.
@@ -199,13 +202,13 @@ Titel, Zeit und Ort eines Termins aus dem Kalender gibt der Kalender vor. work/p
 | Angabe | Quelle | Ausgaben |
 |---|---|---|
 | Name eines Themas oder Unterthemas | `topic.name` | Foresight |
-| Name einer Quelle | `source.name` | Foresight |
+| Name einer Quelle | `source.name` | Foresight, `Quellen.md` |
 | Titel einer Studie | `study.title` | Foresight |
 | Aussage einer Studie | `finding.text` | Foresight |
 | Wert aus einer Studie | `finding.value` | Foresight |
 | Ereignis zu einem Thema | `topic_event.text` | Foresight |
 
-Eigener Stand, Einstufung, Spanne und Vorschläge werden bei jedem Aufruf gerechnet (`foresight_data.view`). Forschungszahlen liegen im Zwischenspeicher `data/foresight.json` und lassen sich neu laden. Eine Aussage zählt erst, wenn der Nutzer sie bestätigt hat (`finding.confirmed_on`). Herausgeber einer Studie ist ihre Quelle (`study.source_id`). Dort steht einmal, ob sie selbst Leistungen dazu verkauft und ob ihre Aussagen zu Markt (`source.for_foresight`) und Kunden (`source.for_clients`) zählen. Gewichte und Kundengruppen stehen in `config.json`, Eintrag `foresight`, Bereiche des Vaults, die nicht mitzählen, im Eintrag `foresight_folders_off`. Die Suchwörter für News bleiben in `Quellen.md` und haben einen anderen Zweck: Sie wählen Überschriften aus.
+Eigener Stand, Einstufung, Spanne und Vorschläge werden bei jedem Aufruf gerechnet (`foresight_data.view`). Forschungszahlen liegen im Zwischenspeicher `data/foresight.json` und lassen sich neu laden. Eine Aussage zählt erst, wenn der Nutzer sie bestätigt hat (`finding.confirmed_on`). Herausgeber einer Studie ist ihre Quelle (`study.source_id`). Dort steht einmal, ob sie selbst Leistungen dazu verkauft und ob ihre Aussagen zu Markt (`source.for_foresight`) und Kunden (`source.for_clients`) zählen. Gewichte und Kundengruppen stehen in `config.json`, Eintrag `foresight`, Bereiche des Vaults, die nicht mitzählen, im Eintrag `foresight_folders_off`. Die Suchwörter für News stehen in `Quellen.md` und haben einen anderen Zweck: Sie wählen Überschriften aus.
 
 ## Stand, Personen und Verweise auf Dateien
 
