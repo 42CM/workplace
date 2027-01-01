@@ -7343,6 +7343,7 @@ window.I18N.en = {
 "Heute fällt mir nichts auf, was untergeht. Gut so.": "Today I don't see anything slipping through. Good.",
 "Heute nicht mehr zeigen": "Don't show again today",
 "Heute noch nichts automatisch erledigt.": "Nothing done automatically yet today.",
+"Heute stehen keine Termine mehr an. Klick auf eine Aufgabe, eine Notiz oder eine Meldung zeigt hier mehr dazu.": "No more appointments today. Click a task, a note or a message to see more about it here.",
 "Heute stehen keine Termine mehr an. Zeit für eigene Arbeit: links in den Aufgaben oder in der Woche.": "No more appointments today. Time for your own work: on the left in the tasks or in the week.",
 "Heutige Daily Note öffnen, bei Bedarf anlegen": "Open today's Daily Note, create it if needed",
 "Hier baut die KI Präsentationen, Konzepte, Angebote, Briefe und Protokolle aus deinen Notizen.": "Here the AI builds presentations, concepts, offers, letters and minutes from your notes.",
