@@ -89,6 +89,47 @@ class Basis(unittest.TestCase):
         return aufgaben.plan(self.v, CFG)
 
 
+class NoteHighlights(Basis):
+    """Card „Aus den letzten Notizen“ and „Ignorieren“ on the overview of a project."""
+    def lines(self, *raw, **kw):
+        return [(x["mark"], x["text"]) for x in workplace.note_highlights.lines_of(list(raw), **kw)]
+
+    def test_telling_lines_first(self):
+        self.assertEqual(self.lines("Wir haben lange gesprochen.", "- Der Pilot wurde beschlossen.", "- [ ] Aufgabe schreiben, beschlossen", "Kaffee war gut wie immer.", "Wer trägt die Kosten?"),
+                         [("decision", "Der Pilot wurde beschlossen."), ("open", "Wer trägt die Kosten?")])
+        self.assertEqual(self.lines("Der Umfang ist noch nicht entschieden."), [("open", "Der Umfang ist noch nicht entschieden.")])
+        self.assertEqual(self.lines("Die Zahlen kommen bis Freitag."), [("date", "Die Zahlen kommen bis Freitag.")])
+        self.assertEqual(self.lines("Nur ein ruhiger Satz hier."), [("", "Nur ein ruhiger Satz hier.")])
+
+    def test_headings_count(self):
+        self.assertEqual(self.lines("# Titel", "## Kernpunkte", "Es ging um Daten im Amt.", "## Vereinbarungen", "- Jeden Monat ein Bericht.", "## Transkript", "Alles wurde beschlossen, sagt er.", "### 10 Uhr", "Auch das ist beschlossen."),
+                         [("", "Es ging um Daten im Amt."), ("decision", "Jeden Monat ein Bericht.")])
+
+    def test_latest_notes_and_foreign_sections(self):
+        self.notiz("Projekte/A/Gespräche/2026-01-04 – Runde.md", "---\ntyp: gespraech\n---\n# Runde\n\nDer Start wurde vereinbart.\n")
+        sec = lambda d, own, *L: {"date": d, "rel": "Tage/%s.md" % d, "title": "X", "lines": list(L), "own": own}
+        notes = [{"date": "2026-01-04", "rel": "Projekte/A/Gespräche/2026-01-04 – Runde.md", "title": "Runde", "kind": "gespraech"}, {"date": "2026-01-05", "rel": "fehlt.md", "title": "Vorbereitung", "kind": "prep"}]
+        got = workplace.note_highlights.collect(self.v, [sec("2026-01-03", True, "Eigener Abschnitt am Dritten."), sec("2026-01-05", False, "Ein anderes Thema steht hier.", "Plattform A wartet auf Zahlen."), sec("2026-01-06", False, "Nur ein anderes Thema."),
+                                                         sec("2027-01-01", True, "Liegt noch in der Zukunft.")], notes, "2026-01-10", re.compile("Plattform A"))
+        self.assertEqual([(x["date"], x["kind"], [y["text"] for y in x["lines"]]) for x in got],
+                         [("2026-01-05", "tag", ["Plattform A wartet auf Zahlen."]), ("2026-01-04", "gespraech", ["Der Start wurde vereinbart."]), ("2026-01-03", "tag", ["Eigener Abschnitt am Dritten."])])
+
+    def test_ignored_title_is_exact(self):
+        rules = ["jour fixe", "=wochenrunde"]
+        self.assertEqual([bool(c.optional_rules(t, rules)) for t in ("Jour fixe Amt", "Wochenrunde", " WOCHENRUNDE ", "Wochenrunde Daten")], [True, True, True, False])
+
+    def test_ignore_and_take_back(self):
+        f = self.v / "config.json"
+        f.write_text(json.dumps({"vault_path": str(self.v), "app": {"optional_meetings": ["Stammtisch"]}}), encoding="utf-8")
+        now = lambda: json.loads(f.read_text(encoding="utf-8"))["app"]["optional_meetings"]
+        with mock.patch.object(c, "CONFIG_PATH", f):
+            server.event_ignore("Wochenrunde")
+            server.event_ignore("wochenrunde")
+            self.assertEqual(now(), ["Stammtisch", "=Wochenrunde"])
+            server.event_ignore("Wochenrunde", True)
+            self.assertEqual(now(), ["Stammtisch"])
+
+
 class AeltereAufgaben(Basis):
     def test_aeltere_ohne_datum_werden_gezaehlt(self):
         self.notiz("Tage/2026-01-05.md", "# Tag\n\n- [ ] ohne Datum\n- [ ] mit Frist 📅 2026-12-30\n- [x] fertig\n- [ ] weg #archiv\n")

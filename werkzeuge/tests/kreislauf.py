@@ -678,6 +678,18 @@ def _():
     ist("Karte der Person", any("Workshop Quellen" in (x["name"] or "") for x in post("/api/v3/person", name="Tom Schulz")["termine"]), True)
 
 
+@fall("Termin ignorieren: nur die Anzeige ändert sich, Kalender, Projekt und Datenbank bleiben")
+def _():
+    e = termin("Workshop Quellen")
+    old, here = zeile("termin", e["tnr"]), lambda: [x["ignored"] for x in post("/api/v2/wp/view", name="Strategie 2030")["events"] if x["title"] == "Workshop Quellen"]
+    for off in (False, True):
+        act("event_ignore", title="Workshop Quellen", off=off)
+        ui(True)
+        ist("Projektseite", here(), [not off])
+        ist("Kalender", (termin("Workshop Quellen") or {}).get("project"), "Strategie 2030")
+        ist("Datenbank", zeile("termin", e["tnr"]), old)
+
+
 @fall("Kalender: Termin verschoben, Angaben bleiben")
 def _():
     f = V / "System/calendar.ics"; t = f.read_text(encoding="utf-8")

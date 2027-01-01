@@ -6892,6 +6892,24 @@ def head_changed(vault, name, label, key, save):
     return r
 
 
+def event_ignore(title, off=False):
+    """„Ignorieren“ on the project page: all appointments with exactly this title count as optional from now on. off takes it back.
+    The setting „optional_meetings“ is the only place where this stands, the calendar itself stays as it is."""
+    if not c.title_key(title):
+        raise c.Conflict("Der Termin hat keinen Titel.")
+    with _ignore_lock:
+        old = [str(x).strip() for x in (load_cfg().get("app") or {}).get("optional_meetings") or [] if str(x).strip()]
+        fit = [x for x in old if c.optional_rules(title, [x.lower()])]
+        if off and fit:
+            save_cfg_patch({"optional_meetings": [x for x in old if x not in fit]})
+        elif not off and not fit:
+            save_cfg_patch({"optional_meetings": old + ["=" + re.sub(r"\s+", " ", title).strip()]})
+    return not off
+
+
+_ignore_lock = threading.Lock()
+
+
 def wp_act(cfg, req):
     vault = Path(cfg["vault_path"])
     op = req.get("op")
@@ -6993,6 +7011,8 @@ def wp_act(cfg, req):
         d.mkdir(parents=True, exist_ok=True)
         opened = os_open(d)
         return {"ok": True, "abs": str(d), "opened": opened}
+    elif op == "event_ignore":
+        r = {"ok": True, "ignored": event_ignore(s("title"), bool(req.get("off")))}
     elif op == "pin_project":
         nm = entry_key(vault, s("project"))
         state_update(lambda st: st.__setitem__("wp_pinned", ([x for x in st.get("wp_pinned", []) if x != nm] + ([] if req.get("off") else [nm]))[-200:]))      # Favoriten; kleine Grenze würde still die ältesten verlieren

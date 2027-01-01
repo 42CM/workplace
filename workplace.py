@@ -27,6 +27,7 @@ import cockpit as c
 import daten
 import kern as K
 import neu
+import note_highlights
 import org_logos
 import project_plan
 import project_status as ps
@@ -252,6 +253,18 @@ def daily_sections(p, limit=12):
             if len(out) >= limit:
                 return out
     return out
+
+
+def highlights(vault, p, secs, notes, today):
+    """What the latest notes say about the project, see note_highlights."""
+    ix = c.LAST.get("ix") if c.WORKPLACE else None
+    pi, rx = ix.find(p["name"], "projekt") if ix else None, _mention_rx(p)
+    if pi:          # every name sections_about knows the project by, also its folder in a link
+        names = [pi["name"], Path(pi["rel"]).stem.lstrip("! ")] + pi["alias"] + re.findall(r"\(([A-ZÄÖÜ][A-ZÄÖÜ0-9]{2,})\)", pi["name"])
+        rx = re.compile(r"(?<!\w)(?:%s)(?!\w)" % "|".join(re.escape(n) for n in sorted({n for n in names if len(n) > 1}, key=len, reverse=True)) + ("|" + re.escape(p["dir"] + "/") if p.get("is_dir") else ""))
+    parts = [{"date": s["datum"], "rel": s["daily"], "title": s["h"][:100], "lines": s["text"], "own": s["projekt"] == pi["rel"] or bool(rx.search(" ".join(s["heads"])))} for s in sections_of(ix, pi["rel"])] if pi else \
+            [{"date": s["date"], "rel": s["path"], "title": s["h"], "lines": s["p"], "own": True} for s in secs]
+    return note_highlights.collect(vault, parts, notes, today.isoformat(), rx)
 
 
 def section_people(kontakte, txt, me=()):
@@ -2090,11 +2103,11 @@ def view(vault: Path, cfg, name, ui, last_visit, me=()):
     related = related_notes(vault, p)
     secs = daily_sections(p, 40)
     evs = [e for e in (ui.get("todays") or []) + (ui.get("upcoming") or []) + (ui.get("upcoming_p") or []) if e.get("project") == name]
-    seen, events = set(), []
+    seen, events, rules = set(), [], c.meeting_rules(cfg)[0]
     for e in sorted(evs, key=lambda e: e["start"]):
         if e["key"] not in seen and e["end"] >= dt.datetime.now().isoformat(timespec="minutes"):
             seen.add(e["key"])
-            events.append({k: e.get(k) for k in ("key", "title", "start", "end", "loc", "persons", "kunde", "note")} | {"prep": bool(e.get("prep")), "prep_path": (e.get("prep") or {}).get("path") if isinstance(e.get("prep"), dict) else None})
+            events.append({k: e.get(k) for k in ("key", "title", "start", "end", "loc", "persons", "kunde", "note")} | {"ignored": bool(c.optional_rules(e["title"], rules)), "prep": bool(e.get("prep")), "prep_path": (e.get("prep") or {}).get("path") if isinstance(e.get("prep"), dict) else None})
     kd = next((k for k in ui.get("kunden") or [] if k["name"] == p.get("kunde")), {}) if p.get("kunde") else {}
     zus = []
     verein = [v for v in kd.get("vereinbart") or []][:8]
@@ -2141,7 +2154,7 @@ def view(vault: Path, cfg, name, ui, last_visit, me=()):
             "label": label_of(vault, p["path"]),
             "rolle": c.projekt_rolle(c.frontmatter(text)[0] or {}),
             "path": main_rel, "dir": p["dir"], "is_dir": p.get("is_dir"), "tags": p.get("tags", [])[:6], "kontakte": p.get("kontakte") or [],
-            "pin": pin_of(vault, name, text), "files": files, "notes": notes, "related": related, "changed": _changed(vault, main_rel), "secs": secs, "events": events, "todos": todos,
+            "pin": pin_of(vault, name, text), "files": files, "notes": notes, "related": related, "changed": _changed(vault, main_rel), "secs": secs, "highlights": highlights(vault, p, secs, notes + related, today), "events": events, "todos": todos,
             "zus": zus, "vereinbart": verein, "people": ppl["people"], "codes": ppl.get("codes", []), "kunde_art": ppl.get("kunde_art", ""),
             "pulse": pv, "since": since, "timeline": timeline[:120], "recent": recent_docs,
             "signals": signals(p, todos, secs, events, zus, pv, today, plan), "plan": plan, "mtime": p.get("mtime"),
@@ -2151,7 +2164,7 @@ def view(vault: Path, cfg, name, ui, last_visit, me=()):
 def project_list(ui):
     nxt = {}
     for e in sorted((ui.get("todays") or []) + (ui.get("upcoming") or []) + (ui.get("upcoming_p") or []), key=lambda e: e["start"]):
-        if e.get("project") and e["project"] not in nxt:
+        if e.get("project") and e["project"] not in nxt and not e.get("optional"):
             nxt[e["project"]] = {"start": e["start"], "title": e["title"]}
     out = []
     for p in projects():

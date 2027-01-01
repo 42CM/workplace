@@ -1578,6 +1578,16 @@ window.I18N.en = {
 "Woran gearbeitet wurde und wer beteiligt war.": "What was worked on and who was involved.",
 "Zeigt, was fertig und noch nicht abgerechnet ist. Eine Rechnung entsteht erst nach deiner Prüfung.": "Shows what is finished and not yet invoiced. An invoice is only created after you have checked it.",
 "Zuletzt geschehen": "Latest changes",
+"„Aus den letzten Notizen“ darunter zeigt wichtige Zeilen aus den neuesten Daily Notes, Gesprächen und Projektnotizen, wörtlich und mit Datum. Entscheidungen, offene Fragen, Risiken und Fristen kommen zuerst und tragen eine Marke. Ein Klick öffnet die Notiz. Die Zeilen wählt work/place nach festen Wörtern aus, ohne KI.": "“From the latest notes” below it shows important lines from the newest daily notes, conversations and project notes, quoted and with their date. Decisions, open questions, risks and deadlines come first and carry a label. A click opens the note. work/place picks the lines by fixed words, without AI.",
+"Termine, an denen du selten teilnimmst, nimmst du mit ⋯ › „Ignorieren“ aus „Braucht dich“. Das gilt für alle Termine mit demselben Titel, also für die ganze Reihe und in allen Projekten. Im Kalender bleiben sie stehen, work/place bereitet sie nicht mehr vor und rechnet ihre Zeit als frei. „Wieder zeigen“ am Ende der Liste nimmt es zurück.": "Take appointments you rarely attend out of “Needs you” with ⋯ › “Ignore”. This applies to all appointments with the same title, so to the whole series and in all projects. They stay in the calendar, work/place no longer prepares them and counts their time as free. “Show again” at the end of the list takes it back.",
+"Aus den letzten Notizen": "From the latest notes",
+"Ignorieren": "Ignore",
+"Wieder zeigen": "Show again",
+"1 Termin ignoriert": "1 appointment ignored",
+"Gilt für alle Termine mit diesem Titel. Im Kalender bleiben sie stehen.": "Applies to all appointments with this title. They stay in the calendar.",
+"Der Termin steht wieder unter „Braucht dich“.": "The appointment is back under “Needs you”.",
+"Ignoriert. Zurückholen kannst du ihn unten in „Braucht dich“.": "Ignored. You can bring it back at the bottom of “Needs you”.",
+"Der Termin hat keinen Titel.": "The appointment has no title.",
 "Zum Vorführen öffnen": "Open for presenting",
 "automatisch": "automatic",
 "Änderungen am Projekt": "Changes to the project",
@@ -13135,6 +13145,10 @@ window.I18N.en = {
 [
 "(.+) ·",
 "{{$1}} ·"
+],
+[
+"(\\d+) Termine ignoriert",
+"$1 appointments ignored"
 ],
 [
 "(.+) · (\\d+)",
