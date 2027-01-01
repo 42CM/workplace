@@ -5,6 +5,7 @@
 All names, topics and numbers are invented.
 """
 import datetime as dt
+import json
 import hashlib
 import os
 import sys
@@ -19,6 +20,7 @@ import cockpit as c  # noqa: E402
 import foresight as F  # noqa: E402
 import foresight_data as D  # noqa: E402
 import kern  # noqa: E402
+import study_search as S  # noqa: E402
 import task_match  # noqa: E402
 
 c.PATHS.update(c.WP_PATHS)
@@ -384,6 +386,90 @@ class Data(unittest.TestCase):
         t = self.view()["topics"][0]
         self.assertEqual([(g["series"], bool(g["years"])) for g in t["clients"]], [("Andere Frage", False), ("Anteil", True)])
         self.assertEqual((t["market"]["Anteil"]["points"], len(t["market"]["Anteil"]["check"])), ({self.study: SERIES}, 2))
+
+
+PAGE = "Hafenmonitor 2026. Im Jahr 2026 hatten 12,5\u00a0Prozent der befragten Kommunen einen Plan f\u00fcr den Hafen. In 2025 only 9 percent of the harbours had cranes."
+SAID = {"thema": "Hafenlogistik", "gruppe": "Kommunen", "text": "12,5 % der Kommunen haben einen Hafenplan.", "zitat": "hatten 12,5 Prozent der befragten Kommunen einen Plan", "wert": 12.5, "jahr": 2026, "reihe": "Kommunen mit Plan", "bedarf": True}
+FOUND = {"titel": "Hafenmonitor", "herausgeber": "Institut Muster", "url": "https://www.example.org/monitor", "art": "survey", "beleg": "B", "erschienen": "2026-05", "befragte": 400}
+
+
+class Studies(unittest.TestCase):
+    """Studies the AI looks for: what is sent, what is believed, and that nothing counts before the user says yes."""
+    setUp, tearDown = Data.setUp, Data.tearDown
+
+    def order(self, **kw):
+        return S.order(self.k, **{"names": ["Kommunen"], **kw})
+
+    def answer(self, *studies):
+        return S.parse("Ich habe gesucht.\nSTUDIEN: " + json.dumps(list(studies), ensure_ascii=False), self.order())
+
+    def found(self, *said, **study):
+        return self.answer(dict(FOUND, aussagen=list(said or [SAID]), **study))
+
+    def test_client_groups_from_names(self):
+        for i, name in enumerate(("Stadt Musterstadt", "Landkreis Beispiel", "Muster GmbH", "Irgendwer")):
+            self.k.db.execute("INSERT INTO organisation (id, name, art) VALUES (?, ?, 'kunde')", ("org-%d" % i, name))
+        self.assertEqual(S.groups(self.k), ["Kommunen", "Unternehmen"])
+
+    def test_names_from_the_database_are_never_sent(self):
+        self.k.db.execute("INSERT INTO organisation (id, name, art) VALUES ('org-1', 'Stadt Musterstadt', 'kunde')")
+        self.k.db.execute("INSERT INTO person (id, name) VALUES ('per-1', 'Erika Musterfrau')")
+        for kw in ({"wish": "Was braucht die stadt musterstadt?"}, {"names": ["Stadt Musterstadt"]}, {"wish": "Frag Erika Musterfrau"}):
+            with self.assertRaises(self.k.Error):
+                self.order(**kw)
+        D.save(self.k, "topic", {"name": "Hafen Stadt Musterstadt"})
+        o = self.order()
+        self.assertEqual(([t["name"] for t in o["topics"]], o["skipped"]), (["Hafenlogistik"], ["Hafen Stadt Musterstadt"]))
+        self.assertNotIn("Musterstadt", S.prompt(o))
+        self.assertIn("- Hafenlogistik: Kranführung", S.prompt(o))
+
+    def test_refused_studies_are_not_offered_again(self):
+        D.delete(self.k, "study", self.study)
+        self.assertEqual(self.found(url="http://example.org/hafen/"), [])
+
+    def test_unreadable_answers(self):
+        for text in ("", "STUDIEN: [kaputt]", "STUDIEN: {}"):
+            self.assertIsNone(S.parse(text, self.order()))
+        self.assertEqual(S.parse("STUDIEN: []", self.order()), [])
+        self.assertEqual(self.answer("x", 3, {"titel": "Ohne Adresse", "aussagen": [SAID]}, dict(FOUND, url="file:///etc/passwd", aussagen=[SAID])), [])
+
+    def test_what_does_not_fit_is_left_out(self):
+        for wrong in ({"thema": "Fischzucht"}, {"gruppe": "Stadt Musterstadt"}, {"wert": 130}, {"wert": "viel"}, {"jahr": None}, {"zitat": "kurz"}):
+            self.assertEqual(self.found(dict(SAID, **wrong)), [], wrong)
+        s = self.found(dict(SAID, thema="hafenlogistik › Kranführung"), art="unsinn", beleg="A+", befragte="viele", erschienen="neulich")[0]
+        self.assertEqual((s["findings"][0]["topic_id"], s["kind"], s["grade"], s["sample"], s["published_on"]), (self.sub, "", "", None, ""))
+
+    def test_only_what_stands_in_the_source_is_kept(self):
+        says = lambda **kw: dict(SAID, **kw)
+        good, dropped = S.check(self.found(SAID, says(wert=13), says(jahr=2024), says(zitat="hatten 99 Prozent der befragten Kommunen einen Plan", wert=99),
+                                           says(zitat="only 9 percent of the harbours had cranes.", wert=9, jahr=2025)), lambda url: PAGE)
+        self.assertEqual(([f["value"] for f in good[0]["findings"]], dropped), ([12.5, 9], 3))
+
+        def gone(url):
+            raise OSError("weg")
+        self.assertEqual(S.check(self.found(), gone), ([], 1))
+
+    def test_pages_become_text(self):
+        self.assertTrue(S.stands(self.found()[0]["findings"][0], S._html("<script>var x='9'</script><p>Im Jahr 2026 hatten <b>12</b>,5&nbsp;Prozent der be\u00adfragten\n Kommunen einen Plan</p>".encode(), None)))
+        for url in ("http://127.0.0.1/x", "http://192.168.0.1/", "file:///etc/passwd", "http://rechner/"):
+            with self.assertRaises(ValueError):
+                S.fetch(url)
+
+    def test_proposals_count_after_the_user_said_yes(self):
+        good, _ = S.check(self.found(), lambda url: PAGE)
+        self.assertEqual((S.store(self.k, good), S.store(self.k, good)), (1, 0))             # the same study is entered once
+        study = next(s["id"] for s in D.rows(self.k, "study") if s["title"] == "Hafenmonitor")
+        self.assertEqual(D.counting(self.k)[self.top], [])
+        ids = S.confirm(self.k, study)
+        self.assertEqual([(f["id"], f["value"], f["client_group"]) for f in D.counting(self.k)[self.top]], [(ids[0], 12.5, "Kommunen")])
+        S.confirm(self.k, study, False, ids)
+        self.assertEqual(D.counting(self.k)[self.top], [])
+
+    def test_deleted_topic_leaves_no_empty_study(self):
+        good, _ = S.check(self.found(), lambda url: PAGE)
+        D.delete(self.k, "topic", self.top)
+        self.assertEqual(S.store(self.k, good), 0)
+        self.assertEqual([s["title"] for s in D.rows(self.k, "study")], ["Hafenstudie"])
 
 
 if __name__ == "__main__":

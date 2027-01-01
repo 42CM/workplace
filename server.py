@@ -40,6 +40,7 @@ import entries
 import analyse
 import quellen
 import quellenvorschlag
+import study_search
 import vorlagen
 import daten
 import kern as K
@@ -1917,6 +1918,8 @@ def _pump():
                                    vorschlag.region_prompt(q["payload"]["orgs"]), ("--allowedTools", "WebSearch,WebFetch"))
         elif q["kind"] == "quellen":
             j = c.start_claude_job(vault, "quellen:" + dt.datetime.now().strftime("%H%M%S"), q["payload"]["label"], q["payload"]["prompt"], quellenvorschlag.TOOLS)
+        elif q["kind"] == "studies":
+            j = c.start_claude_job(vault, "studies:" + dt.datetime.now().strftime("%H%M%S"), STUDY_LABEL, study_search.prompt(q["payload"]), study_search.TOOLS)
         elif q["kind"] == "plan":
             if q["payload"].get("fill"):            # gelesen wird erst, wenn der Auftrag an der Reihe ist
                 q["payload"].update(fill_order(vault, q["payload"]["fill"]))
@@ -1936,6 +1939,8 @@ def _pump():
     except Exception as ex:
         if q["kind"] == "quellen":
             quellen_ki_ende(fehler="Die Suche ließ sich nicht starten.")
+        if q["kind"] == "studies":
+            _studies.update(running=False, error="Die Suche ließ sich nicht starten.")
         if q["kind"] == "plan":
             _plan_jobs[q["payload"]["project"]] = {"state": "error", "error": str(ex) if isinstance(ex, c.Conflict) else "Der Auftrag an die KI ließ sich nicht starten.", "text": q["payload"]["text"]}
             threading.Thread(target=pump, daemon=True).start()          # das nächste Projekt wartet nicht darauf
@@ -1991,6 +1996,8 @@ def _watch(j, q):
             traceback.print_exc()
     if q["kind"] == "quellen":
         threading.Thread(target=quellen_ki_fertig, args=(j,), daemon=True).start()
+    if q["kind"] == "studies":
+        threading.Thread(target=studies_done, args=(j, q["payload"]), daemon=True).start()
     if q["kind"] == "plan":
         plan_job_done(j, q["payload"])
     if q["kind"] == "talk":
@@ -2083,7 +2090,7 @@ def _watch(j, q):
         lab = j.get("label") or q["kind"]
         if j["status"] == "failed":
             akt_log("%s: nicht geklappt (%s)" % (lab, (j.get("message") or "")[:90]), "fehler")
-        elif q["kind"] not in ("regionen", "stamm", "quellen", "dateien", "landmarks", "otherpath", "plan"):          # melden ihr Ergebnis selbst
+        elif q["kind"] not in ("regionen", "stamm", "quellen", "dateien", "landmarks", "otherpath", "plan", "studies"):          # melden ihr Ergebnis selbst
             akt_log("%s: fertig" % lab, "ok", "file:" + q["payload"]["out"] if q["kind"] == "doc" and q["payload"].get("out") else "werk" if q["kind"] == "doc" else "page:eingang" if q["kind"] == "routine" and q["payload"] in AUFR_NAMEN else "")
     except Exception:
         traceback.print_exc()
@@ -9489,6 +9496,53 @@ def beitraege_set(cfg, req):
     return {"ok": True}
 
 
+STUDY_LABEL = "Studien zu deinen Themen suchen"
+_studies = {"running": False}           # the last search, kept until the program ends: the studies themselves are in the database
+_studies_lock = threading.Lock()
+
+
+def studies_state(k):
+    return dict({x: y for x, y in _studies.items() if x != "vault"}, groups=study_search.groups(k), claude=_claude["status"])
+
+
+def studies_start(vault, k, data):
+    if not c.find_claude():
+        raise c.Conflict("Das KI-Programm ist nicht installiert. Einrichten unter Einstellungen › KI & Aufnahme.")
+    if _claude["status"] in ("abgemeldet", "fehlt"):
+        raise c.Conflict("Die KI ist nicht angemeldet. Anmelden unter Einstellungen › KI & Aufnahme.")
+    o = study_search.order(k, str(data.get("topic") or ""), data.get("groups") if isinstance(data.get("groups"), list) else [], data.get("wish") or "")
+    with _studies_lock:                 # a double click or two windows: one search
+        if _studies["running"]:
+            return
+        _studies.clear()
+        _studies.update(running=True, vault=str(vault), skipped=o["skipped"])
+    enqueue("studies", o, front=True)
+
+
+def studies_done(j, o):
+    """Reads the answer, opens every source again and enters what stands there as unconfirmed."""
+    res = {"error": "Die Studien ließen sich nicht auswerten."}
+    try:
+        found = None if j["status"] == "failed" else study_search.parse(Path(j["log"]).read_text(encoding="utf-8", errors="ignore"), o)
+        if found is None:
+            res = {"error": (j.get("message") or "Die KI hat nicht geantwortet.")[:200] if j["status"] == "failed" else "Die KI hat keine lesbare Liste geliefert. Bitte noch einmal versuchen."}
+            return
+        good, dropped = study_search.check(found)
+        vault = Path(load_cfg()["vault_path"])
+        if str(vault) != _studies.get("vault"):         # another folder was opened meanwhile, its topics are others
+            res = {"error": "Während der Suche wurde ein anderer Arbeitsbereich geöffnet. Bitte noch einmal suchen."}
+            return
+        n = workplace.kern_read(vault, lambda k: study_search.store(k, good)) if good else 0
+        res = {"error": "", "found": n, "dropped": dropped}
+        akt_log("Foresight: %s zum Bestätigen" % ("1 Studie" if n == 1 else "%d Studien" % n), "info", "page:foresight" if n else "")
+    except Exception:
+        traceback.print_exc()
+    finally:
+        if res["error"]:
+            akt_log("Foresight, Studiensuche: " + res["error"][:120], "fehler")
+        _studies.update(res, running=False)
+
+
 def foresight_act(cfg, req):
     """Foresight: lesen, Themen, Studien und Aussagen ändern, Quellen abwählen, Vorhersage festhalten, Gewichte und Kundengruppen merken."""
     op, table, rid, vault = str(req.get("op") or "view"), str(req.get("table") or ""), str(req.get("id") or ""), Path(cfg["vault_path"])
@@ -9515,6 +9569,13 @@ def foresight_act(cfg, req):
         return dict(list=workplace.kern_read(vault, lambda k: foresight_data.proposals(k, vault)), ok=True)
 
     def run(k):
+        if op == "study_search":
+            studies_start(vault, k, data)
+            return studies_state(k)
+        if op == "study_state":
+            return studies_state(k)
+        if op == "confirm":
+            return {"ids": study_search.confirm(k, rid, not as_bool(req.get("off")), req.get("ids") if isinstance(req.get("ids"), list) else [])}
         if op == "save":
             with k.lock, k._tx():           # der Name des Herausgebers im Fenster einer Studie: eine Quelle entsteht nur zusammen mit ihr
                 more = {"source_id": foresight_data.source_for(k, data["source"])} if table == "study" and "source" in data else {}
