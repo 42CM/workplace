@@ -10,6 +10,8 @@
 4. **Festgehaltene Stände sind erlaubt, wenn sie ein Datum tragen und sich nicht mehr ändern.** Es gibt fünf: eine festgehaltene Version eines Angebots oder Berichts, die Sätze eines Vertrags ab der Zusage, eine gestellte Rechnung, der vereinbarte Plan und eine festgehaltene Vorhersage in Foresight.
 5. **Sicherungen, Papierkorb, Protokoll und die Markdown-Dateien aus der Datenbank sind Ausgaben.** work/place liest sie nicht als Quelle.
 
+Die Zusammenfassung der News (`data/news-summary.json`) ist ebenfalls eine Ausgabe: Sie trägt Datum und Zeitraum und nennt nur die Kennungen der Meldungen. Die Meldungen selbst stehen weiter an einer Stelle, und keine andere Funktion liest die Zusammenfassung.
+
 Wer eine neue Spalte oder Tabelle anlegt, trägt sie in `werkzeuge/tests/storagetest.py` ein: als Quelle mit allen Ausgaben (dann auch in die Tabelle hier) oder mit dem Grund, warum sie keine ist. Ohne Eintrag schlägt der Test fehl.
 
 Der Datenkatalog `werkzeuge/data_catalog.json` führt alle Felder der Datenbank, auch Kontakte, Termine und Aufgaben, dazu die Einträge in `state.json`, die Einstellungen und die Dateien im Datenordner. Je Eintrag nennt er die Bedeutung und was damit geplant ist: bleibt (`keep`), zieht um (`move`) oder entfällt (`drop`). `werkzeuge/catalog_check.py` vergleicht ihn mit dem Programm und weist jede Abweichung zurück. Änderungen am Datenkatalog gibt der Inhaber frei.

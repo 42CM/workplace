@@ -1,7 +1,7 @@
 {
  "about": "Datenkatalog von work/place: jede Angabe mit Bedeutung und einzigem Ort. Geprüft von werkzeuge/catalog_check.py. Änderungen nur mit Freigabe des Inhabers.",
  "baseline": {"version": "2.6.0", "fields": 498},
- "approval": {"date": "2027-01-01", "what": "2.39.0: Foresight mit den Tabellen topic, source, study, finding, topic_study_off, topic_event und forecast, Einstellungen foresight, foresight_folders_off und foresight_next_search (wöchentliche Suche nach Studien). Umzug der Quellen: Die Listen in Quellen.md und Veranstaltungen.md sind nur noch Ausgabe", "fingerprint": "30b18fe5402eb9a3"},
+ "approval": {"date": "2027-01-01", "what": "2.39.0: Foresight mit den Tabellen topic, source, study, finding, topic_study_off, topic_event und forecast, Einstellungen foresight, foresight_folders_off und foresight_next_search (wöchentliche Suche nach Studien). Umzug der Quellen: Die Listen in Quellen.md und Veranstaltungen.md sind nur noch Ausgabe. Zusammenfassung der News (news-summary.json) im Zwischenspeicher data", "fingerprint": "ebcad53bd3874d2d"},
  "tables": {
   "absence": {
    "name": "Abwesenheit",
@@ -960,7 +960,7 @@
    "worktime": ["contact_overdue_days", "daily_todo_days", "energy", "lunch", "quiet_in_meetings", "remind_after_on", "remind_before_min", "remind_before_on", "remind_evening_on", "remind_warten_on", "remind_zusagen_on", "workday_end", "workday_start"],
    "profile": ["company", "invoice_sender", "self_names", "user_name", "user_role"],
    "invoice": ["controlling", "invoice_format", "invoice_start", "invoice_start_year"],
-   "display": ["avatar", "avatar_anim", "avatar_every", "avatar_eyes", "avatar_icon", "avatar_me", "float_clickthrough", "float_compact", "float_hide_meeting", "float_hide_share", "float_on_start", "float_opacity", "float_px", "float_py", "float_x", "float_y", "hidden_tags", "lang", "logo_anim", "main_hide_share", "photo_anim", "photo_ring", "theme", "theme_dark", "theme_farben", "ui_zoom"],
+   "display": ["avatar", "avatar_anim", "avatar_every", "avatar_eyes", "avatar_icon", "avatar_me", "float_clickthrough", "float_compact", "float_hide_meeting", "float_hide_share", "float_on_start", "float_opacity", "float_px", "float_py", "float_x", "float_y", "glass_background", "glass_mode", "glass_strength", "hidden_tags", "icon_set", "lang", "logo_anim", "main_hide_share", "photo_anim", "photo_ring", "ui_zoom"],
    "ai": ["claude_target", "doc_hint_docx", "doc_hint_pptx", "doc_model", "hotkeys_on", "internal_series", "landmarks_auto", "leser", "optional_meetings", "prep_auto", "prep_evening", "prep_from", "prep_until", "quellen_auto", "routines", "stamm_web", "style_file", "talks", "whisper_model", "whisper_vocab"],
    "system": ["backup_clean", "backup_day", "backup_dir", "backup_every", "backup_keep_full", "backup_keep_min", "backup_keep_notes", "backup_max_gb", "backup_on", "backup_scope", "backup_time", "contacts_sync", "dev_mode", "mobil_dir", "mobil_every", "mobil_on", "phone_private_projects", "port", "setup_done", "unterwegs_kontakte", "unterwegs_on", "unterwegs_url", "unterwegs_vorbereitung", "update_every", "update_source"],
    "foresight": ["foresight", "foresight_folders_off", "foresight_next_search"]
@@ -969,9 +969,10 @@
    "aliases.json": {"meaning": "Zuordnung von Terminen bis 2.6", "plan": "drop", "note": "einmal übernommen, danach nicht mehr gelesen"},
    "app.lock": {"meaning": "Sperre gegen doppelten Start", "plan": "keep"},
    "aufnahmen": {"meaning": "Tonaufnahmen bis zum Einlesen", "plan": "keep"},
+   "background.jpg": {"meaning": "eigenes Hintergrundbild, Einstellungen › Darstellung", "plan": "keep"},
    "backup": {"meaning": "Sicherungen von Programm und Einstellungen", "plan": "keep"},
    "config.json": {"meaning": "Einstellungen, Einträge siehe settings", "plan": "keep"},
-   "data": {"meaning": "Zwischenspeicher für Kalender, Nachrichten und Forschungszahlen", "plan": "keep"},
+   "data": {"meaning": "Zwischenspeicher für Kalender, Nachrichten, Forschungszahlen und die Zusammenfassung der News (news-summary.json)", "plan": "keep"},
    "firmenlogo.png": {"meaning": "Firmenlogo", "plan": "keep"},
    "gesicht.ico": {"meaning": "Symbol aus dem Profilbild", "plan": "keep"},
    "gesicht.png": {"meaning": "Profilbild als Symbol", "plan": "keep"},
@@ -993,8 +994,6 @@
   "browser": {
    "ck5.": {"meaning": "Anzeigezustand der App", "plan": "keep"},
    "wp.board": {"meaning": "gewählte Ansicht des Boards", "plan": "keep"},
-   "wp.farben": {"meaning": "Farben des Projektfensters", "plan": "keep"},
-   "wp.theme": {"meaning": "Design des Projektfensters", "plan": "keep"},
    "wu-geraet": {"meaning": "Kennung und Name des gekoppelten Handys", "plan": "keep"},
    "wu-neu": {"meaning": "Merker für die Kopplung des Handys", "plan": "keep"}
   }

@@ -13,7 +13,7 @@ from pathlib import Path
 
 WEB = Path(__file__).resolve().parents[2] / "web"
 PAGES = {f.name: f.read_text(encoding="utf-8") for f in sorted(WEB.glob("*")) if f.suffix in (".js", ".html", ".css")}
-SHARED = ("shared.js", "shared.css")
+SHARED = ("shared.js", "shared.css", "glass.js", "glass.css")
 SEPARATE = {        # gleiche Funktionen und Worte, bewusst mit eigenem Aufbau
     "float.html": "Spickzettel: eigenes kleines Fenster ohne Platz für Dialoge",
     "zeitreise.js": "Zeitreise: Vollbild mit eigener Anordnung",

@@ -45,6 +45,7 @@ python werkzeuge/tests/watchtest.py
 node werkzeuge/tests/aufgabentest.js http://127.0.0.1:8801 <arbeitsordner> <ergebnisordner>
 python werkzeuge/tests/kreislauf.py http://127.0.0.1:8801 <arbeitsordner>
 node werkzeuge/tests/seitentest.js http://127.0.0.1:8801 <arbeitsordner> <ergebnisordner>
+node werkzeuge/tests/completetest.js http://127.0.0.1:8801 http://127.0.0.1:8802 <ergebnisordner> --width 1500
 node werkzeuge/tests/zahlentest.js http://127.0.0.1:8801 <arbeitsordner> <ergebnisordner>
 node werkzeuge/tests/quellentest.js http://127.0.0.1:8801 <arbeitsordner> <ergebnisordner>
 node werkzeuge/tests/zeitreisetest.js http://127.0.0.1:8801 <arbeitsordner> <ergebnisordner>
@@ -82,6 +83,7 @@ node werkzeuge/tests/inboxtest.js http://127.0.0.1:8801 <arbeitsordner> <ergebni
 | `aufgabentest.js` | Abhaken, Verschieben, Sammelaktionen und Zurücknehmen, verglichen mit den Notizen auf der Platte |
 | `kreislauf.py` | Hinein: Jeder Weg, etwas zu ändern (Seiten, Sprache, Notiz in einem anderen Programm, KI, CSV), danach Vergleich von Datenbank, Notiz und allen Ansichten. Am Ende prüft er sich selbst: Jeder Aufruf der Oberfläche muss geprüft oder mit Grund ausgenommen sein |
 | `seitentest.js` | Zurück: Alle Einträge der Datenbank bekommen neue Namen, danach muss jede Seite und Unterseite den neuen Namen zeigen, nach „Rückgängig“ wieder den alten (rund fünf Minuten) |
+| `completetest.js` | Vollständigkeit nach einem Umbau der Oberfläche: Vergleicht zwei laufende Stände auf jeder Seite, in jedem Reiter, nach dem Klick auf jeden Knopf und in den Menüs der rechten Maustaste. Knöpfe, Felder, Auswahl, Texte, Hinweise und Bilder des alten Standes müssen im neuen da und erreichbar sein. Gewollte Änderungen stehen mit Grund in `complete-exempt.json` (rund drei Minuten je Fensterbreite) |
 | `zahlentest.js` | Jede Zahl in Hinweisen, Menüpunkten und Überschriften gegen die Seite, zu der sie führt. Füllt vorher die Inbox und legt viele Aufgaben ohne Datum an, damit alle Hinweise erscheinen (unter einer Minute) |
 | `quellentest.js` | „Quellen und KI“: Wunsch einsprechen, Suche, Prüfung der Adressen, Auswahl per Sprache, Eintrag in die Datenbank, die fünf Symbole, eigene Quelle, Löschen und Zurücknehmen, nichts doppelt (unter einer Minute). KI und Netz sind durch feste Antworten ersetzt |
 | `zeitreisetest.js` | Verlaufsleiste auf Heute, Zeitreise (Wochen, Meilensteine mit Sternkarte und Flug, Aufstieg), Projektweg und das Spiel „Dienst nach Vorsprung“: blättern, umschalten, filtern, sprechen, schließen, auch auf Rechnern ohne 3D. Dazu alle Arten von Momenten in jeder Ansicht und jedem Design-Set, Gedanke, Drei Dinge, Kundenansicht, Fernrohr und das Tempo des Flugs (unter zwei Minuten) |

@@ -90,12 +90,14 @@ The rule covers names only. Interface texts are still needed in German and Engli
 | `topic_ideas.py` | ideas of the AI for one topic (UI: „Vorschläge der KI“, „Offene Punkte“, „Fortbildung“, „Mögliche Angebote“) | wait in the table `suggestion` with `target_table` „topic“ until the user answers |
 | `proposals`, `refuse_topic` | proposed topics (UI: „Vorschläge aus deinem Vault“) | from the topics under „Quellen“ and from tags, without the AI; a no is stored like every other no in `suggestion` |
 | `web/files-page.js`, `fpMount` | folders, history and preview (UI: „Dateien“, „Projekte › Dokumente“) | the one view for finding files, used wherever files of a folder are shown |
+| `web/radar-views.js`, `peopleCircle`, `customerTiles`, `customerWarmth`, `customerYear` | radar pictures (UI: „Radar › Beziehungen“, „Radar › Kunden“, „Verlauf über 12 Monate“) | the circle with four rings, the four tiles by weight and warmth, the list beside them and the year of a customer |
 | `frozen`, `written` in `filing.py` | files that stay as they are | an issued invoice, a sent offer, a file written from the database |
 | `web/folders.js`, `folMount` | folders of the vault as a tree (UI: „Alle Ordner“, „Anderer Ort …“) | the same tree for choosing, moving and browsing |
 | `web/document-order.js`, `docOrder`, `docOrderSet`, `docMenu`, `wpOrder` | order for a document (UI: „Dokument erstellen“) | the one window for every document made by the AI, from the menu (`docMenu`) or for the open project (`wpOrder`) |
 | `web/entry-windows.js`, `entryWin`, `personWin`, `ENTRY` | window of an entry (UI: „Neue Aufgabe“, „Neuer Termin“, „Neue Person“ …) | one window each for person, task, appointment, organisation and project; `ENTRY` holds what differs per page |
 | `entries.py`, `similar`, `names_ok`, `same_as` | similar names (UI: „Gibt es diese Person schon?“) | asks before a person is created who is nearly called like somebody known |
 | `web/people-picker.js` | field for several people (UI: „Beteiligte“) | the same field with suggestions wherever people are chosen |
+| `web/parts.js`, `foldRows`, `foldToggle`, `FOLD`, `balanceCols`, `emptyLine` | fold, balance columns, empty line (UI: „5 mehr“, „Weniger zeigen“, „Noch leer“) | cards in two columns on the client page and in the project overview: two entries first, the rest folded, empty cards in one line |
 | `web/parts.js`, `fileRow`, `fileMenu`, `FILE`, `uploadFiles`, `noteField`, `suggestBtns` | shared parts (UI: row of a file with ⋯, upload, „Notiz“, buttons of a suggestion) | drawn in one place for all pages; `FILE` holds what differs per page |
 | `web/templates.js`, `tplChoice`, `tplRowHTML` | choice of a template (UI: „Vorlage“) | the same choice wherever a document is ordered |
 | `web/meeting-prep.js`, `prep_info`, `prep_start` | meeting preparation (UI: „Termin vorbereiten“) | what is said about a meeting becomes a briefing, a document or both |
@@ -109,6 +111,8 @@ The rule covers names only. Interface texts are still needed in German and Engli
 | `take_over.py`, `upgrade_tasks.py` | take over, upgrade | one-time move of tasks, promises, events and posts to 2.7.0 |
 | `meeting_project`, `document` | projects of a meeting, path of a file | one main project and further ones; one row per file or folder others point to |
 | `task_split.py` | split tasks (UI: „Aufteilen“) | turns one line with several tasks into one line each, keeps person, due date and source |
+| `news_summary.py`, `routinen/newssummary.md`, `newsSum`, `infoHTML` | news summary (UI: „Zusammengefasst“, „News zusammenfassen“) | the main topics of the last five days, written by the AI once a day; kept in `data/news-summary.json`, shown only on „Heute“ |
+| `newsClients`, `newsAbout` | news about a client (UI: „Kundennews“, „News zum Projekt“) | the only place that decides which client an item is about; compares whole names and whole codes |
 | `picked`, `heroBox`, `HERO` | picked item, detail panel (UI: „Ausgewählt“) | the item chosen on „Heute“ (`task`, `news`, `event`, `day`, `hint`, otherwise a calendar entry), its details and buttons |
 | `bPick`, `boardHero`, `bList`, `BL` | picked task, detail panel and lists on the board (UI: „Board“) | sections (`bFold`), filter (`bFilter`) and sorting (`bSort`) live only in the open window |
 | `past_day`, `dayRec` | past day (UI: „Nachtrag einsprechen“) | a dictation for an earlier day goes into the daily note of that day |
@@ -306,6 +310,10 @@ These names belong to people's data and never change.
 | `mit`, `ohne` | with, without |
 | `offen` | open |
 | `zusammenführen` | merge (`merge_orgs`, the entry that goes is `drop`, the one that stays is `keep`) |
+| `Aussehen` | look (`Glass.look`, `data-look`) |
+| `Hintergrund` | background (`glass_background`), the picture behind the panels |
+| `Glas` | glass (`glass_strength`: 0 clear, 100 frosted) |
+| `Symbole` | icon set (`icon_set`) |
 | `weg` | gone, removed (also: path, way) |
 
 A word is missing? Please add it to this page in your pull request.

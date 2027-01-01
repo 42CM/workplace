@@ -35,7 +35,9 @@ function fpShow(rel){ if(DW_SOLO){ API("/api/app", {action: "show_main", arg: "f
 /* The page „Dateien“ with this folder open in the tree and this file chosen */
 function fpGoto(dir, rel){ Object.assign(fpState("all"), {sel: rel || "", one: null, pre: null, q: "", dir: "", in: 0}); const i = $("#v-dateien #fpq"); if(i) i.value = ""; go("dateien"); if(dir) folShow("fpfol", dir); if(rel) return fpPick(rel) }
 
-const fpPage = () => { const v = $("#v-dateien"); if(!$("#fphost")) v.innerHTML = '<div id="fphost"></div>'; return fpMount("fphost", "all", {root: "", days: 1, hint: "Zum Beispiel: die Präsentation von gestern zur Datenplattform"}) };
+/* Schmale Zeile über der Seite, solange Dateien in der Inbox warten. Die Zahl ist dieselbe wie bei „Inbox Upload“. Hineinziehen geht auf der ganzen Seite. */
+const fpInbox = () => { const n = S.eingang.upload.length; return n ? `<div class="fpin">${ic("inbox")}<button class="lnk" data-act="page" data-arg="eingang">${n === 1 ? "1 Datei wartet in der Inbox" : n + " Dateien warten in der Inbox"}</button><span class="mute">Weitere kannst du hierher ziehen.</span><button class="hbtn" data-act="eingang" data-arg="dateien" title="Die KI liest die Dateien und legt sie im passenden Projekt ab. Jede Ablage lässt sich zurücknehmen.">${ic("spark")}Aufräumen</button></div>` : "" };
+const fpPage = () => { const v = $("#v-dateien"); if(!$("#fphost")) v.innerHTML = '<div id="fpin"></div><div id="fphost"></div>'; $("#fpin").innerHTML = fpInbox(); return fpMount("fphost", "all", {root: "", days: 1, hint: "Zum Beispiel: die Präsentation von gestern zur Datenplattform"}) };
 function fpMount(id, key, o){ const host = document.getElementById(id), old = $("#fp"), F = fpState(key); if(!host) return; if(FP !== F){ clearTimeout(FP.t); clearTimeout(FP.tq) }
  FP = Object.assign(F, {group: F.group, root: "", hint: "", kinds: false, tag: null, below: null, tools: "", text: ""}, o, {days: F.days, group: F.group, kinds: !!o.group}); if(F.days == null) F.days = store.get("fp.days." + (o.root ? "project" : "all"), o.days);
  if(old && (!host.contains(old) || old.dataset.k !== key)) old.closest(".fpx").remove();

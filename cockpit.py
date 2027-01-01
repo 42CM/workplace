@@ -2807,8 +2807,9 @@ CLOSED_HOOK = None     # nennt die Notizen, die für die KI gesperrt sind (conve
 CLAUDE_ENV = {}        # z. B. CLAUDE_CODE_OAUTH_TOKEN aus der dauerhaften Anmeldung (server.ki_token_apply)
 
 
-def start_claude_job(vault: Path, key: str, label: str, prompt: str, extra_args=()):
-    """Startet Claude Code (Sonnet) im Vault, ohne Fenster. Ergebnis landet ueber den Auftrag im Vault."""
+def start_claude_job(vault: Path, key: str, label: str, prompt: str, extra_args=(), alone=False):
+    """Startet Claude Code (Sonnet) im Vault, ohne Fenster. Ergebnis landet ueber den Auftrag im Vault.
+    alone: Der Auftrag bekommt nur seinen Text, keine gelernten Regeln, und läuft außerhalb des Vaults (für Aufträge ohne Werkzeuge)."""
     with _jobs_lock:
         j = JOBS.get(key)
         if j and j["status"] == "running":
@@ -2822,12 +2823,12 @@ def start_claude_job(vault: Path, key: str, label: str, prompt: str, extra_args=
         _n = dt.datetime.now()
         now = "%s, %s" % (WOCHENTAGE[_n.weekday()], _n.strftime("%d.%m.%Y, %H:%M"))
         extra = ""
-        if PROMPT_HOOK:
+        if PROMPT_HOOK and not alone:
             try:
                 extra = PROMPT_HOOK(vault) or ""
             except Exception:
                 extra = ""
-        closed = CLOSED_HOOK(vault) if CLOSED_HOOK else []      # schlägt das fehl, startet kein Auftrag
+        closed = CLOSED_HOOK(vault) if CLOSED_HOOK and not alone else []      # schlägt das fehl, startet kein Auftrag
         if closed:              # Gespräche „ohne KI“: das KI-Programm darf diese Dateien nicht öffnen
             deny = logdir / "ki-sperre.json"
             deny.write_text(json.dumps({"permissions": {"deny": ["%s(./%s)" % (t, re.sub(r"([*?\[\]\\])", r"\\\1", x)) for x in closed for t in ("Read", "Edit")]}}, ensure_ascii=False), encoding="utf-8")
@@ -2839,7 +2840,7 @@ def start_claude_job(vault: Path, key: str, label: str, prompt: str, extra_args=
         proc = subprocess.Popen([claude, "-p", "Fuehre den Auftrag aus, den du ueber die Standardeingabe bekommst.",
                                  "--permission-mode", "acceptEdits",
                                  *([] if "--model" in extra_args else ["--model", "sonnet"]), *extra_args],
-                                cwd=str(vault), stdin=subprocess.PIPE, stdout=lf, stderr=subprocess.STDOUT,
+                                cwd=str(logdir if alone else vault), stdin=subprocess.PIPE, stdout=lf, stderr=subprocess.STDOUT,
                                 creationflags=flags, env=claude_env())
         j = {"key": key, "label": label, "status": "running", "started": dt.datetime.now().isoformat(timespec="seconds"),
              "log": str(log), "message": ""}

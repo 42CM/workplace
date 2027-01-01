@@ -68,3 +68,16 @@ function filePick(go, accept, single){ const i = document.createElement("input")
    yes, edit, no: Name der Aktion. arg: worum es geht. at: „act“ oder „do“. word: anderes Wort als „Übernehmen“, zum Beispiel wenn erst ein Fenster aufgeht. noWord: anderes Wort als „Ablehnen“. n: Zahl der Vorschläge, wenn der Knopf für mehrere gilt. */
 const suggestBtns = ({yes, edit, no, arg = "", at = "act", word, noWord, icon, n = 1, off}) => { const a = at === "do" ? "a" : "arg", B = (act, cls, t, x = "") => `<button class="hbtn${cls}" data-${at}="${act}" data-${a}="${esc(arg)}"${x}>${t}</button>`;
  return `<span class="sgb">${B(yes, " p", `${ic(icon || "check")}<span>${n > 1 ? "Alle übernehmen" : word || "Übernehmen"}</span>`, off ? " disabled" : "")}${edit ? B(edit, "", "Ändern") : ""}${no ? B(no, "", n > 1 ? "Alle ablehnen" : noWord || "Ablehnen") : ""}</span>` };
+
+/* ---------- Karten in zwei Spalten (Kundenseite, Überblick im Projekt) ----------
+   Jede Karte hat einen festen Platz und zeigt zugeklappt zwei Einträge. foldRows: L Einträge, row zeichnet einen; o.tail (HTML nach den Einträgen, nur aufgeklappt), o.more (Wort auf dem Knopf), o.max (so viele stehen aufgeklappt da, weitere hinter „und n weitere“).
+   Was aufgeklappt ist, merkt sich FOLD, solange die App offen ist. */
+const FOLD = new Set(), FOLD_N = 2;
+function foldRows(key, L, row, o = {}){ const rest = L.slice(FOLD_N), on = FOLD.has(key), more = o.more || rest.length + " mehr";
+ return L.slice(0, FOLD_N).map(row).join("") + (rest.length || o.tail ? `<div class="fdr"${on ? "" : " hidden"}>${moreList(rest, o.max || 12, row)}${o.tail || ""}</div><button class="lnk fdb" data-act="fold" data-arg="${esc(key)}" data-more="${esc(more)}" aria-expanded="${on}">${on ? "Weniger zeigen" : more}</button>` : "") }
+function foldToggle(key, el){ const on = !FOLD.has(key); FOLD[on ? "add" : "delete"](key); el.previousElementSibling.hidden = !on; el.setAttribute("aria-expanded", on); el.textContent = on ? "Weniger zeigen" : el.dataset.more }
+/* Die letzte Karte der längeren Spalte rückt hinüber, solange es dadurch gleichmäßiger wird. Gerechnet wird zugeklappt, damit beim Aufklappen nichts springt. */
+function balanceCols(A, B){ if(!A || !B || A.offsetTop !== B.offsetTop) return; const h = e => e.offsetHeight - [...e.querySelectorAll(".fdr:not([hidden])")].reduce((n, x) => n + x.offsetHeight, 0) + 14, sum = C => [...C.children].reduce((n, e) => n + h(e), 0);
+ for(let i = 0; i < 4; i++){ const [l, s] = sum(A) > sum(B) ? [A, B] : [B, A], e = l.lastElementChild; if(l.children.length < 2 || h(e) >= sum(l) - sum(s)) return; s.append(e) } }
+/* Leere Bereiche stehen in einer Zeile. L: [Name, Hinweis, Knöpfe als HTML, weitere Angaben am Element] */
+const emptyLine = (cls, L) => L.length ? `<section class="${cls} emptl"><span class="mute">Noch leer:</span>${L.map(([t, tip, btn, attr]) => `<span class="emptc" ${attr || ""}${tip ? ` title="${esc(tip)}"` : ""}><span>${t}</span>${btn || ""}</span>`).join("")}</section>` : "";

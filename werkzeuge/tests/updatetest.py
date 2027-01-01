@@ -37,7 +37,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
 # Tests of the old version that fill the stand, each on a stand of its own, and the table that must have entries afterwards
 FILL = {"controllingtest": "invoice", "projectbillingtest": "time_entry", "projectoffertest": "log_entry", "projectboardtest": "strand", "projecttest": "work_package"}
-SETTINGS = {"theme": "natur", "theme_dark": True, "remind_before_min": 25, "quiet_in_meetings": False, "backup_keep_min": 5}
+SETTINGS = {"remind_before_min": 25, "quiet_in_meetings": False, "backup_keep_min": 5}
 SETTINGS_DIR = "_work-place-Einstellungen"
 KILL_AFTER = (.4, .8, 1.3, 2)             # seconds after the start of the program
 LOGS = ("System/Briefings/Protokoll Routinen.md",)          # every start may add lines, none may go
