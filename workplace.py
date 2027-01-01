@@ -204,8 +204,8 @@ def related_notes(vault: Path, p, every=None):
 
 
 def sections_of(ix, rel):
-    """Sections of the daily notes about a project, the latest first: those that belong to it and those that point to it."""
-    return sorted((x for x in ix.sections if x["projekt"] == rel or rel in x["mentions"]), key=lambda x: x["datum"], reverse=True)
+    """Sections of the daily notes about a project, the latest first."""
+    return ix.sections_about(rel)
 
 
 def _mention_rx(p):
@@ -227,7 +227,7 @@ def daily_sections(p, limit=12):
         for sc in sections_of(ix, pi["rel"])[:limit]:
             pts = [c.clean_md(re.sub(r"^([-*>]|\d+\.)\s+", "", t))[:260] for t in sc["text"] if not re.match(r"^[-*]\s+\[.\]", t)]
             out.append({"date": sc["datum"], "path": sc["daily"], "h": sc["h"][:100], "p": pts if len(pts) <= 6 else pts[:3] + pts[-3:],
-                        "own": sc["projekt"] == pi["rel"], "people": [ix.items[x]["name"] for x in sc["personen"]]})
+                        "own": sc["projekt"] == pi["rel"], "people": [ix.items[x]["name"] for x in sc["there"]]})
         return out
     rx = _mention_rx(p)
     out = []

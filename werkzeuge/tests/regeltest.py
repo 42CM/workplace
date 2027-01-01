@@ -821,7 +821,7 @@ class ClientTags(Basis):
         c.LAST.update(ix=daten.Index(self.v), days=c.load_daily(self.v, dt.date.today(), dict(c.DEFAULT_CONFIG)), hide_tags=set())
         row = lambda name, folder, tag: {"name": name, "dir": folder, "path": "%s/%s.md" % (folder, name), "status": "aktiv", "group": "active", "done": 0, "talks": 0,
                                          "last_talk": None, "mtime": day, "tags": [tag], "slides": []}
-        d = {"projects": [row("Strategie", A, "web-app"), row("Leitbild", B, "beteiligung")], "contacts": [], "todos": []}
+        d = {"today": day, "projects": [row("Strategie", A, "web-app"), row("Leitbild", B, "beteiligung")], "contacts": [], "todos": []}
         ks = [{"name": "Stadt Musterstadt", "projects": ["Strategie"]}, {"name": "Landkreis Beispiel", "projects": ["Leitbild"]}]
         return [k["tags"] for k in neu.kunden_details(ks, d, {"vault_path": str(self.v)})]
 
