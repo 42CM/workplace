@@ -1,5 +1,5 @@
 /* work/place unterwegs: Handy-App (ab 2.0.70, Woche, Termine, Projekte und Kunden ab 2.0.75, Kopplung bleibt ab 2.0.78, Personen ab 2.0.90,
-   Vorschläge mit Art und Menü, Horizont ab 2.19.0, Projekte und Kunden mit Kurzbericht, Verlauf und Suche ab 2.30.0)
+   Vorschläge mit Art und Menü, Horizont ab 2.19.0, Projekte und Kunden mit Kurzbericht, Verlauf und Suche ab 2.30.0, Eintippen neben jedem Einsprechen ab 2.39.0)
    Einsprechen zuerst. Alle Inhalte sind Ende-zu-Ende verschlüsselt: Der Schlüssel liegt nur hier (nicht auslesbar
    im Browser-Speicher) und auf dem PC. Der Webspace speichert nur unlesbare Pakete.
    Paketformat und Ableitung wie in unterwegs.py. */
@@ -14,7 +14,7 @@ const APP = $("#app");
 const enc = new TextEncoder(), dec = new TextDecoder();
 const S = {geraet: null, key: null, sp: null, wartet: 0, aufnahme: null, gesendet: {}, laden: false, offline: false,
   sendet: null, raus: new Set(), nurHier: [], ausgang: 0, sperren: 0,
-  nav: [], open: {}, followups: null};      // nav: geöffnete Seiten übereinander, zuletzt geöffnet zuletzt
+  nav: [], open: {}, followups: null, drafts: {}};      // nav: geöffnete Seiten übereinander, zuletzt geöffnet zuletzt
 
 /* ---------------------------------------------------------- Hilfen */
 const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
@@ -256,7 +256,7 @@ async function koppeln() {
 
 /* ---------------------------------------------------------- Anmeldung */
 function zeigeSperre(hinweis) {
-  if ($("#text")) S.getippt = $("#text").value;      // Angefangenes steht nach dem Entsperren wieder da
+  keepDraft();                       // Angefangenes steht nach dem Entsperren wieder da
   S.sp = null; S.sperren++; stopReading();
   if (S.aufnahme) { stopp(); hinweis = (hinweis ? hinweis + " " : "") + "Die Aufnahme ist beendet und wird gesendet."; }
   APP.innerHTML = `<section class="karte mitte">
@@ -333,7 +333,7 @@ async function neuKoppeln() {
   if (!confirm("Kopplung auf diesem Handy löschen? Danach am PC neu koppeln." + (n ? " Noch nicht gesendete Nachrichten im Ausgang: " + n + ". Sie gehen dabei verloren." : ""))) return;
   await kv("schluessel", null).catch(() => {}); await kv("geraet", null).catch(() => {}); await kv("spiegel", null).catch(() => {}); await kv("ausgang", null).catch(() => {}); await kv("followups", null).catch(() => {}); merk.setz(null);
   await api("abmelden", {}).catch(() => {});
-  S.geraet = S.key = S.sp = null; S.nurHier = []; S.ausgang = 0; S.nav = []; S.followups = null;
+  S.geraet = S.key = S.sp = null; S.nurHier = []; S.ausgang = 0; S.nav = []; S.followups = null; S.drafts = {};
   zeigeKoppeln("");
 }
 
@@ -388,7 +388,7 @@ async function aufnahme() {
   if (S.aufnahme) return stopp();
   stopReading();
   if (S.startet) return;             // Doppeltipp: das Mikrofon öffnet schon
-  if (!navigator.mediaDevices || !window.MediaRecorder) { zeigeHaupt(); toast("Aufnahme geht in diesem Browser nicht. Nutze das Textfeld mit der Diktiertaste der Tastatur.", true); $("#text") && $("#text").focus(); return; }
+  if (!navigator.mediaDevices || !window.MediaRecorder) return typeInstead("Aufnahme geht in diesem Browser nicht. Hier kannst du tippen oder die Diktiertaste der Tastatur nutzen.");
   S.startet = true;
   try {
     const strom = await navigator.mediaDevices.getUserMedia({audio: {echoCancellation: true, noiseSuppression: true}});
@@ -423,21 +423,41 @@ async function aufnahme() {
     zeigeHaupt();
     if (navigator.vibrate) navigator.vibrate(30);
   } catch (e) {
-    if (S.sp) zeigeHaupt();          // zeigt das Textfeld mit dem gewählten Zweck als Ausweg
-    toast(e.name === "NotAllowedError" ? "Kein Zugriff aufs Mikrofon. Bitte in den Einstellungen des Handys erlauben." : "Aufnahme nicht möglich: " + e.message, true);
+    typeInstead(e.name === "NotAllowedError" ? "Kein Zugriff aufs Mikrofon. Bitte in den Einstellungen des Handys erlauben. Hier kannst du tippen." : "Aufnahme nicht möglich: " + e.message);
   } finally { S.startet = false; }
 }
 function stopp(abbruch) { if (!S.aufnahme) return; S.aufnahme.abbruch = !!abbruch; try { S.aufnahme.rec.stop(); } catch (e) {} if (navigator.vibrate) navigator.vibrate([20, 40, 20]); }
 
+/* ---------------------------------------------------------- Eintippen: ein Schreibfenster für alle Stellen
+   Der Text geht denselben Weg wie ein eingesprochener. Zu jedem Projekt, Kunden, Termin und jeder Person gehört ein eigener Entwurf,
+   damit Angefangenes nie bei jemand anderem landet. Entwürfe bleiben nur im Arbeitsspeicher. */
+const draftKey = z => z.key ? "t:" + z.key : z.projekt ? "p:" + z.projekt : z.person ? "m:" + z.person + "|" + z.kunde : z.kunde ? "k:" + z.kunde : "frei";
+const hasDraft = z => !!(z && (S.drafts[draftKey(z)] || "").trim());
+function keepDraft() { const el = $("#text"); if (el) S.drafts[el.dataset.draft] = el.value; }
+function write(z) { openPage("write", draftKey(z), {z}); $("#text").focus(); }
+/* Ohne Mikrofon: dasselbe Ziel im Schreibfenster, „Zurück“ führt dorthin, wo man war */
+function typeInstead(why) {
+  const z = S.zweck || {zweck: "diktat"}, from = S.vonDort; S.zweck = S.vonDort = null;
+  if (S.sp) { if (from) { S.tab = from.tab; S.nav = from.nav; zeigeHaupt(); window.scrollTo(0, from.y); } write(z); }
+  toast(why, true);
+}
+
 /* ---------------------------------------------------------- Hauptansicht */
 const SPERRE_MIN = 5;             // nach 5 Minuten im Hintergrund wieder Gesichtserkennung
-const ZWECK = {
-  diktat: {wort: "Einsprechen", unter: "Alles, was dir einfällt", ablage: "Notiz, Aufgabe, Zusage, Termin oder Dokument: Die KI erkennt es selbst. Dein Text steht wörtlich in der Daily Note von heute."},
-  notiz: {wort: "Notiz einsprechen", unter: "", ablage: "Landet in der Daily Note von heute. Die KI ordnet sie als Gespräch ein und überträgt sie ins Projekt."},
-  auftrag: {wort: "Auftrag einsprechen", unter: "z. B. Präsentation für Kunde X zum Thema Y", ablage: "Die KI baut das Dokument am PC. Du siehst unter „Vom PC“, wenn es fertig ist."},
-  merken: {wort: "Merk dir", unter: "Regel, Vorliebe oder Schreibweise", ablage: "work/place merkt es sich für alle künftigen Aufträge."},
-  abschluss: {wort: "Tag abschließen", unter: "Was war heute, was bleibt offen?", ablage: "Landet als Tagesabschluss in der Daily Note von heute."}
+const ZWECK = {      // chip: Abkürzung auf Heute und Auswahl im Schreibfenster
+  diktat: {chip: "Alles", ablage: "Notiz, Aufgabe, Zusage, Termin oder Dokument: Die KI erkennt es selbst. Dein Text steht wörtlich in der Daily Note von heute."},
+  notiz: {ablage: "Landet in der Daily Note von heute. Die KI ordnet sie als Gespräch ein und überträgt sie ins Projekt."},
+  auftrag: {chip: "Dokument beauftragen", unter: "z. B. Präsentation für Kunde X zum Thema Y", ablage: "Die KI baut das Dokument am PC. Du siehst unter „Vom PC“, wenn es fertig ist."},
+  merken: {chip: "Merk dir", unter: "Regel, Vorliebe oder Schreibweise", ablage: "work/place merkt es sich für alle künftigen Aufträge."},
+  abschluss: {chip: "Tag abschließen", unter: "Was war heute, was bleibt offen?", ablage: "Landet als Tagesabschluss in der Daily Note von heute."}
 };
+const purposes = () => ["auftrag", "merken", ...(new Date().getHours() >= 15 ? ["abschluss"] : [])];
+/* Einsprechen und Eintippen stehen überall nebeneinander, nur als Symbole. to: Ziel in data-Angaben, cls: Aussehen, name: fürs Vorlesen der Bedienhilfen */
+function talk(to, cls, name) {
+  const data = Object.entries(to).map(([k, v]) => `data-${k}="${esc(v)}"`).join(" "), what = name ? `Notiz zu ${name} ` : "", draft = hasDraft(zweckSetzen({dataset: to}));
+  return `<button class="${cls}" data-act="zweck" ${data} aria-label="${esc(cap(what + "einsprechen"))}">${IC.mic}</button>
+    <button class="${cls}${draft ? " draft" : ""}" data-act="write" ${data} aria-label="${esc(cap(what + "eintippen") + (draft ? ", angefangener Text" : ""))}">${IC.pen}</button>`;
+}
 const heuteIso = () => { const d = new Date(); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); };
 const jetztIso = () => heuteIso() + "T" + String(new Date().getHours()).padStart(2, "0") + ":" + String(new Date().getMinutes()).padStart(2, "0");
 const tagLang = iso => { const t = tagName(iso); const d = new Date(String(iso).slice(0, 10) + "T12:00:00"); return t === "heute" || t === "morgen" ? t[0].toUpperCase() + t.slice(1) + ", " + WT[d.getDay()] + " " + d.getDate() + "." + (d.getMonth() + 1) + "." : WT[d.getDay()] + " " + d.getDate() + "." + (d.getMonth() + 1) + "."; };
@@ -477,7 +497,7 @@ function followCard(sp) {
   const e = S.aufnahme ? null : followUp(sp); if (!e) return "";
   return `<section class="karte follow"><div class="klein blau-t">Gerade vorbei</div><h1 class="termin-titel">${esc(e.titel)}</h1>
     <p class="mute">Was wurde besprochen? Die Notiz landet ${e.projekt ? "beim Projekt und beim Termin" : "beim Termin"}.</p>
-    <button class="gross" data-act="zweck" data-zweck="notiz" data-key="${esc(e.key)}">${MIC}Jetzt einsprechen</button>
+    <div class="knoepfe icons">${talk({zweck: "notiz", key: e.key}, "knopf primaer", e.titel)}</div>
     <div class="knoepfe two"><button class="knopf" data-act="follow" data-mode="later" data-key="${esc(e.key)}">Später</button><button class="knopf" data-act="follow" data-mode="no" data-key="${esc(e.key)}">Nicht nötig</button></div></section>`;
 }
 const terminDaten = e => ({titel: e.titel, start: e.start, projekt: e.projekt || "", kunde: e.kunde || "", personen: e.personen || []});
@@ -512,23 +532,25 @@ function haken(x, i, art, project) {
 }
 
 function sprechKnopf() {
-  const a = S.aufnahme, z = (a && a.zweck) || S.zweck || {zweck: "diktat"}, Z = ZWECK[z.zweck] || ZWECK.diktat;
-  return `<button class="sprechen${a ? " an" : ""}" data-act="aufnahme" aria-label="${a ? "Aufnahme beenden und senden" : esc(Z.wort)}">
-    <span class="mikro" aria-hidden="true"></span>
-    <span class="wort">${a ? "Fertig, senden" : esc(Z.wort)}</span>
-    ${a ? `<span class="uhr" id="uhr">0:00</span>${z.label ? `<span class="unter weiss">${esc(z.label)}</span>` : ""}` : `<span class="unter">${esc(z.label || Z.unter)}</span>`}
-  </button>
-  ${a ? `<button class="link mitte-text" data-act="abbrechen">Aufnahme verwerfen</button>` : `<p class="ablage">${esc(Z.ablage)}${S.zweck ? ` <button class="link klein" data-act="zweckWeg">Normal einsprechen</button>` : ""}</p>`}`;
+  const a = S.aufnahme;
+  if (!a) return `<div class="talk">${talk({zweck: "diktat"}, "talk-btn")}</div><p class="ablage">${esc(ZWECK.diktat.ablage)}</p>`;
+  const label = a.zweck && a.zweck.label;
+  return `<button class="sprechen an" data-act="aufnahme" aria-label="Aufnahme beenden und senden">
+    <span class="mikro" aria-hidden="true"></span><span class="wort">Fertig, senden</span>
+    <span class="uhr" id="uhr">0:00</span>${label ? `<span class="unter weiss">${esc(label)}</span>` : ""}
+  </button><button class="link mitte-text" data-act="abbrechen">Aufnahme verwerfen</button>`;
 }
 
-function schnell(sp) {
-  if (S.aufnahme) return "";
-  const h = new Date().getHours();
-  const L = [];
-  L.push(`<button class="chip" data-act="zweck" data-zweck="auftrag">Dokument beauftragen</button>`);
-  L.push(`<button class="chip" data-act="zweck" data-zweck="merken">Merk dir</button>`);
-  if (h >= 15) L.push(`<button class="chip" data-act="zweck" data-zweck="abschluss">Tag abschließen</button>`);
-  return `<div class="chips">${L.join("")}</div>`;
+function schnell() {
+  return S.aufnahme ? "" : `<div class="chips">${purposes().map(k => `<button class="chip" data-act="zweck" data-zweck="${k}">${ZWECK[k].chip}</button>`).join("")}</div>`;
+}
+
+function writePage({z, id}) {
+  const Z = ZWECK[z.zweck], pick = z.zweck === "notiz" ? "" : `<div class="chips" role="group" aria-label="Was soll daraus werden?">${[...new Set(["diktat", ...purposes(), z.zweck])].map(k =>
+    `<button class="chip${k === z.zweck ? " an" : ""}" aria-pressed="${k === z.zweck}" data-act="purpose" data-zweck="${k}">${ZWECK[k].chip}</button>`).join("")}</div>`;
+  return `${backBar()}<h1 class="termin-titel">${esc(z.label || "Eintippen")}</h1>${pick}
+    <textarea id="text" data-draft="${esc(id)}" rows="7" aria-label="${esc(z.label || "Dein Text")}" placeholder="${esc(Z.unter || "Tippen oder die Diktiertaste der Tastatur nutzen")}"></textarea>
+    <button class="gross" data-act="text">Senden</button><p class="ablage">${esc(Z.ablage)}</p>`;
 }
 
 function hinweisKarte(h) {
@@ -638,13 +660,13 @@ function ansichtEvent(e) {
 function ansichtBlatt(b, sp) {
   const {art, id} = b;
   return art === "vorschlag" ? ansichtVorschlag(vsOffen(sp).find(v => v.id === id)) : art === "news" ? ansichtNews(horizont("news", id)) : art === "event" ? ansichtEvent(horizont("event", id))
-    : art === "person" ? ansichtPerson(personOffen()) : art === "projekt" ? projectPage(project(id)) : art === "kunde" ? clientPage(client(id)) : art === "suche" ? searchPage() : ansichtTermin(terminZu(id), sp);
+    : art === "person" ? ansichtPerson(personOffen()) : art === "projekt" ? projectPage(project(id)) : art === "kunde" ? clientPage(client(id)) : art === "suche" ? searchPage() : art === "write" ? writePage(b) : ansichtTermin(terminZu(id), sp);
 }
 
 function ansichtHeute(sp) {
   const n = sp.naechstes;
   const t0 = (sp.tage || [])[0], heute = t0 && t0.datum === heuteIso() ? t0 : null;
-  return `${followCard(sp)}${sprechKnopf()}${schnell(sp)}
+  return `${followCard(sp)}${sprechKnopf()}${schnell()}
   ${sp.leer ? `<section class="karte"><p>Gekoppelt. Sobald work/place auf dem PC läuft, erscheint hier dein Tag.</p></section>` : ""}
   ${(sp.wichtig || []).length ? `<h2>Jetzt wichtig</h2><section class="karte"><ul class="liste">${sp.wichtig.map(t => `<li>${esc(t)}</li>`).join("")}</ul></section>` : ""}
   ${n ? `<h2>Als Nächstes</h2><section class="karte">
@@ -660,9 +682,6 @@ function ansichtHeute(sp) {
   ${vorschlagListe(sp)}
   ${(sp.aufgaben || []).length ? `<h2>Aufgaben heute</h2><section class="karte"><ul class="liste ohne">${sp.aufgaben.map((x, i) => haken(x, i, "aufgabe")).join("")}</ul></section>` : ""}
   ${(sp.fristen || []).length ? `<h2>Zusagen und Fristen</h2><section class="karte"><ul class="liste ohne">${sp.fristen.map((x, i) => haken(x, i, "zusage")).join("")}</ul></section>` : ""}
-  <h2>Schreiben</h2>
-  <section class="karte"><textarea id="text" rows="3" placeholder="Tippen oder die Diktiertaste der Tastatur nutzen"></textarea>
-    <div class="knoepfe"><button class="knopf primaer" data-act="text">Senden</button></div></section>
   ${(sp.laeuft || []).length || (sp.fertig || []).length || (sp.log || []).length ? `<h2>Vom PC</h2><section class="karte"><ul class="liste klein">
     ${(sp.laeuft || []).map(t => `<li><span class="marke-klein blau">läuft</span> ${esc(t)}</li>`).join("")}
     ${(sp.fertig || []).map(x => `<li><span class="mute">${esc(hm(x.at))}</span> ${esc(x.text)}</li>`).join("")}
@@ -678,7 +697,6 @@ function ansichtWoche(sp) {
   </section>`).join("");
 }
 
-const MIK = '<span class="mik" aria-hidden="true"></span>';
 const telLink = t => "tel:" + String(t).replace(/\(0\)/g, "").replace(/[^\d+*#]/g, "");
 /* Gleicher Name in mehreren Organisationen: die passende Person, ohne Treffer lieber keine als die falsche */
 function personZu(name, org) {
@@ -713,9 +731,9 @@ const IC = {tel: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 4h3l
   mail: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5.5" width="17" height="13" rx="2"/><path d="M4 7l8 6 8-6"/></svg>',
   search: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="M15.5 15.5L20 20"/></svg>',
   mic: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3.5" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/></svg>',
+  pen: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 19.5l1-4.2L16.3 4.5a1.8 1.8 0 0 1 2.5 0l.7.7a1.8 1.8 0 0 1 0 2.5L8.7 18.5zM14 6.8l3.2 3.2"/></svg>',
   play: '<svg class="fill" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z"/></svg>', stop: '<svg class="fill" viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="1.5"/></svg>',
   star: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4l2.4 5 5.6.7-4.1 3.8 1.1 5.5-5-2.7-5 2.7 1.1-5.5L4 9.7l5.6-.7z"/></svg>', down: '<svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9.5l6 6 6-6"/></svg>'};
-const MIC = `<span class="inl">${IC.mic}</span>`;
 function ansichtPersonen(sp) {
   if (sp.personen_an === false) return `${umschalter()}<section class="karte"><p class="mute">Personen aufs Handy ist am PC ausgeschaltet (Einstellungen › Handy).</p></section>`;
   if (!(sp.personen || []).length) return `${umschalter()}<section class="karte"><p class="mute">${sp.personen ? "Noch keine Kontakte angelegt." : "Die Personen kommen mit dem nächsten Abgleich vom PC (ab work/place 2.0.90)."}</p></section>`;
@@ -727,7 +745,7 @@ function ansichtPerson(p) {
   return `${backBar()}
   <section class="karte"><h1 class="termin-titel">${esc(p.name)}</h1>
     ${p.funktion ? `<div>${esc(p.funktion)}</div>` : ""}${(p.orgs || []).length ? `<div class="mute">${esc(p.orgs.join(" · "))}</div>` : ""}
-    <div class="knoepfe"><button class="knopf primaer" data-act="zweck" data-zweck="notiz" data-person="1">${MIK}Notiz einsprechen</button></div>
+    <div class="knoepfe icons">${talk({zweck: "notiz", person: 1}, "knopf primaer", p.name)}</div>
   </section>
   <section class="karte eng"><ul class="termine kontakt">
     ${p.tel ? `<li><a class="zeile" href="${esc(telLink(p.tel))}">${IC.tel}<span class="was"><b>${esc(p.tel)}</b><span class="mute">Anrufen</span></span></a></li>` : ""}
@@ -757,7 +775,7 @@ const count = n => COUNT[n] || String(n);
 const oldPc = `<section class="karte"><p class="mute">Diese Seite braucht work/place 2.30.0 am PC. Bitte dort das Update laden. Danach kommt sie mit dem nächsten Abgleich.</p></section>`;
 
 /* Seiten übereinander: zurück führt dorthin, wo man war, auch an dieselbe Stelle */
-function openPage(art, id) { stopReading(); S.nav.push({art, id, y: window.scrollY}); S.menu = null; zeigeHaupt(); window.scrollTo(0, 0); }
+function openPage(art, id, more) { stopReading(); S.nav.push({art, id, y: window.scrollY, ...more}); S.menu = null; zeigeHaupt(); window.scrollTo(0, 0); }
 function goBack() { stopReading(); const b = S.nav.pop(); zeigeHaupt(); window.scrollTo(0, b ? b.y : 0); }
 const isOpen = (k, start) => S.open[k] === undefined ? !!start : S.open[k];
 function fold(k, title, side, body, start) {
@@ -788,11 +806,11 @@ function quietLine(p) {
 /* Kurzbericht: Überschrift und zwei Sätze zum Lesen, beim Vorlesen etwas mehr */
 let READ = {};                   // Schlüssel des Berichts → Text zum Vorlesen, nur für die gerade gezeigte Seite
 const canRead = () => "speechSynthesis" in window && "SpeechSynthesisUtterance" in window;
-function report(k, title, shown, spoken, talk) {
+function report(k, title, shown, spoken, to, name) {
   const text = [title, ...spoken].join(" "), on = S.reading === k, sec = Math.max(5, Math.round(text.split(/\s+/).length / 2.3 / 5) * 5);
   READ = {[k]: text};
   return `<section class="report"><h2 class="report-title">${esc(title)}</h2>${shown.length ? `<p>${esc(shown.join(" "))}</p>` : ""}
-    <div class="knoepfe two"><button class="knopf white" data-act="zweck" ${talk}>${MIC}Einsprechen</button>${canRead() ? `<button class="knopf line" data-act="read" data-k="${esc(k)}" aria-pressed="${on}"><span class="inl">${on ? IC.stop : IC.play}</span>${on ? "Stopp" : `Vorlesen, ${sec} s`}</button>` : ""}</div></section>`;
+    <div class="knoepfe icons">${talk(to, "knopf white", name)}${canRead() ? `<button class="knopf line" data-act="read" data-k="${esc(k)}" aria-label="${on ? "Vorlesen beenden" : `Vorlesen, etwa ${sec} Sekunden`}">${on ? IC.stop : IC.play}</button>` : ""}</div></section>`;
 }
 function stopReading() { if (S.listening) S.listening.abort(); if (!S.reading) return; S.reading = null; try { speechSynthesis.cancel(); } catch (e) {} }
 /* Güte einer Stimme nach Name und Kennung: 4 natürlich, 3 erweitert, 2 üblich, 1 stark verkleinert, 0 Kunststimme (auf dem iPhone Eddy, Flo und andere) */
@@ -841,10 +859,10 @@ function timeline(k, P, many) {
   });
 }
 
-/* Zeilen mit Kürzel, Grund und Mikrofon */
-const row = (art, id, name, sub, line, warn, star, attr) => `<li class="pz"><button class="zeile" data-act="blatt" data-art="${art}" data-id="${esc(id)}">${avatar(name)}<span class="was"><b>${esc(name)}${star ? ` <span class="star" role="img" aria-label="Favorit">${IC.star}</span>` : ""}</b>${sub ? `<span class="mute">${esc(sub)}</span>` : ""}<span class="${warn ? "warn" : "mute"}">${esc(line)}</span></span></button>
-  <button class="rund" data-act="zweck" data-zweck="notiz" ${attr}="${esc(id)}" aria-label="Notiz zu ${esc(name)} einsprechen">${IC.mic}</button></li>`;
-const projectRow = (p, sub) => { const g = reasons(p)[0]; return row("projekt", p.id, p.name, sub === undefined ? p.kunde || p.eigen : sub, g ? reasonLine(p, g) : quietLine(p), !!g, isFav(p), "data-projekt"); };
+/* Zeilen mit Kürzel, Grund, Einsprechen und Eintippen */
+const row = (art, id, name, sub, line, warn, star, to) => `<li class="pz"><button class="zeile" data-act="blatt" data-art="${art}" data-id="${esc(id)}">${avatar(name)}<span class="was"><b>${esc(name)}${star ? ` <span class="star" role="img" aria-label="Favorit">${IC.star}</span>` : ""}</b>${sub ? `<span class="mute">${esc(sub)}</span>` : ""}<span class="${warn ? "warn" : "mute"}">${esc(line)}</span></span></button>
+  ${talk({zweck: "notiz", ...to}, "rund", name)}</li>`;
+const projectRow = (p, sub) => { const g = reasons(p)[0]; return row("projekt", p.id, p.name, sub === undefined ? p.kunde || p.eigen : sub, g ? reasonLine(p, g) : quietLine(p), !!g, isFav(p), {projekt: p.id}); };
 const rows = L => `<section class="karte eng"><ul class="termine personen">${L.join("")}</ul></section>`;
 /* Was dich braucht, ist immer sichtbar, vom Rest so viele, dass mindestens vier Zeilen stehen */
 function shortList(k, L, needs, draw) {
@@ -860,7 +878,7 @@ function ansichtProjekte(sp) {
   const N = P.filter(needs), say = N.map(p => reasonText(p, reasons(p)[0], p.name)), next = P.filter(p => !needs(p) && p.naechster && p.naechster.start > jetztIso()).sort((a, b) => a.naechster.start.localeCompare(b.naechster.start)).slice(0, 2).map(p => `Bei ${p.name} steht ${dayWord(p.naechster.start)} um ${hm(p.naechster.start)} „${p.naechster.titel}“ an.`);
   const title = !N.length ? "Gerade braucht dich kein Projekt." : N.length === 1 ? "Ein Projekt braucht dich." : count(N.length) + " Projekte brauchen dich.";
   const F = P.filter(isFav), R = P.filter(p => !isFav(p));
-  return report("projects", title, (say.length ? say : next).slice(0, 2), [...say.slice(0, 6), ...next], `data-zweck="diktat"`) + comingUp()
+  return report("projects", title, (say.length ? say : next).slice(0, 2), [...say.slice(0, 6), ...next], {zweck: "diktat"}) + comingUp()
     + (F.length ? heading("Favoriten") + rows(F.map(p => projectRow(p))) : "") + (R.length ? heading(F.length ? "Weitere" : "Alle Projekte", R.length) + shortList("projects-all", R, needs, p => projectRow(p)) : "");
 }
 
@@ -873,7 +891,7 @@ function projectPage(p) {
   const all = isOpen(k + "-tasks"), shown = T.map((x, i) => [x, i]).slice(0, all ? T.length : 4), hidden = p.aufgaben - T.length;
   return `${backBar(`<button class="star-btn${fav ? " an" : ""}" data-act="star" data-id="${esc(p.id)}" aria-pressed="${!!fav}" aria-label="Favorit">${IC.star}</button>`)}
   <div class="page-head">${avatar(p.name, true)}<div><h1>${esc(p.name)}</h1><div class="mute">${client(p.kunde) ? `<button class="link name-link" data-act="blatt" data-art="kunde" data-id="${esc(p.kunde)}">${esc(p.kunde)}</button>` : esc(p.kunde || p.eigen)}${p.phase ? ", " + esc(p.phase) : ""}</div></div></div>
-  ${report(k, title, say.slice(0, 3), say, `data-zweck="notiz" data-projekt="${esc(p.id)}"`)}
+  ${report(k, title, say.slice(0, 3), say, {zweck: "notiz", projekt: p.id}, p.name)}
   ${n && n.vorbereitbar && !asked ? `<button class="gross zweit" data-act="vorbereiten" data-projekt="${esc(p.id)}">Vorbereitung bauen</button>` : ""}
   ${heading("Aufgaben", left ? left + " offen" : "")}<section class="karte">${T.length ? `<ul class="liste ohne">${shown.map(([x, i]) => haken(x, i, "aufgabe", p.id)).join("")}</ul>${all ? "" : more(k + "-tasks", T.length - 4, `${T.length - 4} weitere`)}${hidden > 0 && (all || T.length <= 4) ? `<p class="klein mute">${hidden === 1 ? "Eine weitere Aufgabe steht" : hidden + " weitere Aufgaben stehen"} am PC.</p>` : ""}` : `<p class="mute">Keine offenen Aufgaben.</p>`}</section>
   ${(p.personen || []).length ? fold(k + "-people", "Personen", String(p.personen.length), () => people(p.personen)) : ""}
@@ -891,7 +909,7 @@ function clientReason(k) {
 }
 const contactLine = k => k.tage == null ? "Noch kein Kontakt erfasst" : k.tage === 0 ? "Heute Kontakt" : k.tage === 1 ? "Gestern Kontakt" : `Vor ${k.tage} Tagen Kontakt`;
 const projectCount = n => n === 0 ? "Kein laufendes Projekt" : n === 1 ? "1 Projekt" : n + " Projekte";
-const clientRow = k => { const g = clientReason(k); return row("kunde", k.name, k.name, projectCount(projectsOf(k).length), g ? g.line : contactLine(k), !!g, false, "data-kunde"); };
+const clientRow = k => { const g = clientReason(k); return row("kunde", k.name, k.name, projectCount(projectsOf(k).length), g ? g.line : contactLine(k), !!g, false, {kunde: k.name}); };
 
 function ansichtKunden(sp) {
   if (S.kt === "personen") return ansichtPersonen(sp);
@@ -899,7 +917,7 @@ function ansichtKunden(sp) {
   const needs = k => !!clientReason(k), days = k => k.tage == null ? 1e6 : k.tage, K = [...clients()].sort((a, b) => needs(b) - needs(a) || !!projectsOf(b).length - !!projectsOf(a).length || days(a) - days(b));
   if (!K.length) return umschalter() + `<section class="karte"><p class="mute">Noch keine Kunden. Am PC legst du sie unter Kontakte an.</p></section>`;
   const say = K.filter(needs).map(k => clientReason(k).text);
-  return umschalter() + report("clients", !say.length ? "Gerade wartet kein Kunde auf dich." : say.length === 1 ? "Ein Kunde wartet auf dich." : count(say.length) + " Kunden warten auf dich.", say.slice(0, 2), say.slice(0, 6), `data-zweck="diktat"`)
+  return umschalter() + report("clients", !say.length ? "Gerade wartet kein Kunde auf dich." : say.length === 1 ? "Ein Kunde wartet auf dich." : count(say.length) + " Kunden warten auf dich.", say.slice(0, 2), say.slice(0, 6), {zweck: "diktat"})
     + shortList("clients-all", K, needs, clientRow);
 }
 
@@ -909,7 +927,7 @@ function clientPage(k) {
   const say = [...N.slice(0, 3).map(p => reasonText(p, reasons(p)[0], p.name)), !N.includes(next) && next && `${cap(dayWord(next.naechster.start))} um ${hm(next.naechster.start)} ist „${next.naechster.titel}“.`, k.zusagen_n && `${k.zusagen_n === 1 ? "Eine Zusage ist" : k.zusagen_n + " Zusagen sind"} offen.`].filter(Boolean);
   return `${backBar()}
   <div class="page-head">${avatar(k.name, true)}<div><h1>${esc(k.name)}</h1><div class="mute">${esc(projectCount(P.length))}</div></div></div>
-  ${report(key, g ? g.line + "." : contactLine(k) + ".", say.slice(0, 2), say, `data-zweck="notiz" data-kunde="${esc(k.name)}"`)}
+  ${report(key, g ? g.line + "." : contactLine(k) + ".", say.slice(0, 2), say, {zweck: "notiz", kunde: k.name}, k.name)}
   ${P.length ? heading("Projekte", P.length) + rows(P.map(p => projectRow(p, p.phase || ""))) : ""}
   ${(k.personen || []).length ? heading("Ansprechpersonen", k.personen.length) + `<section class="karte eng">${people(k.personen.map(name => ({name, org: k.name})))}</section>` : ""}
   ${Z.length ? heading("Offene Zusagen", k.zusagen_n) + `<section class="karte"><ul class="liste ohne lines">${Z.map(z => `<li>${esc(z.text)}<span class="sub ${z.mine && z.faellig && z.faellig < heuteIso() ? "warn" : "mute"}">${esc((z.mine ? "Du" + (z.person ? " an " + z.person : "") : (z.person || "Jemand") + " an dich") + (z.faellig ? ", bis " + dayMonth(z.faellig) : ""))}</span></li>`).join("")}</ul>${k.zusagen_n > Z.length ? `<p class="klein mute">Alle Zusagen stehen am PC.</p>` : ""}</section>` : ""}
@@ -948,7 +966,7 @@ function ansichtTermin(e, sp) {
     <h1 class="termin-titel">${esc(e.titel)}</h1>
     ${e.kunde || e.projekt || e.ort ? `<div class="mute">${esc([e.kunde, e.projekt && e.projekt !== e.titel ? e.projekt : "", e.ort].filter(Boolean).join(" · "))}</div>` : ""}
     ${e.projekt && projectBy(e.projekt) ? `<div>Projekt ${projectName(e.projekt)}</div>` : ""}
-    <div class="knoepfe"><button class="knopf primaer" data-act="zweck" data-zweck="notiz" data-key="${esc(e.key)}">Notiz zu diesem Termin einsprechen</button></div>
+    <div class="knoepfe icons">${talk({zweck: "notiz", key: e.key}, "knopf primaer", e.titel)}</div>
     ${e.vorbereitbar && !e.vorbereitet ? (S.gesendet["prep:" + e.start] ? `<div class="klein">Vorbereitung angefragt</div>` : `<div class="knoepfe"><button class="knopf" data-act="vorbereiten" data-key="${esc(e.key)}">Vorbereitung bauen</button></div>`) : ""}
   </section>
   ${(e.vorbereitung || []).length ? `<h2>Vorbereitung</h2><section class="karte vorb">${e.vorbereitung.map(x => `<h3>${esc(x.h)}</h3><div class="vtext">${esc(x.t)}</div>`).join("")}</section>`
@@ -969,6 +987,7 @@ const REITER = [["heute", "Heute", '<path d="M12 3v2M12 19v2M4.2 4.2l1.4 1.4M18.
   ["horizont", "Horizont", '<path d="M3 17h18M6.5 17a5.5 5.5 0 0 1 11 0M12 5v3M4.9 8.4l1.9 1.9M19.1 8.4l-1.9 1.9M7 20.5h10"/>']];
 
 function zeigeHaupt() {
+  keepDraft();                       // vor dem Zeichnen, damit der Punkt am Stift stimmt
   const sp = S.sp || {};
   const tab = S.tab || "heute";
   const page = topPage(), inhalt = page ? ansichtBlatt(page, sp) : tab === "woche" ? ansichtWoche(sp) : tab === "projekte" ? ansichtProjekte(sp) : tab === "kunden" ? ansichtKunden(sp) : tab === "horizont" ? ansichtHorizont(sp) : ansichtHeute(sp);
@@ -976,8 +995,7 @@ function zeigeHaupt() {
   const oben = window.scrollY;
   // Der Abgleich zeichnet jede Minute neu: Getipptes und die Schreibmarke bleiben dabei stehen
   const feld = document.activeElement && /^(text|psuche|suche)$/.test(document.activeElement.id) ? document.activeElement : null;
-  const marke = feld ? {id: feld.id, a: feld.selectionStart, b: feld.selectionEnd} : null, getippt = $("#text") ? $("#text").value : S.getippt || "";
-  S.getippt = getippt;
+  const marke = feld ? {id: feld.id, a: feld.selectionStart, b: feld.selectionEnd} : null;
   APP.innerHTML = `
   <header class="kopf${titled ? " titled" : ""}">${head}<span class="stand">${statusZeile(sp)}</span>${titled ? `<button class="rund" data-act="blatt" data-art="suche" data-id="" aria-label="Suchen">${IC.search}</button>` : ""}</header>
   ${S.aufnahme && (page || tab !== "heute") ? sprechKnopf() : ""}
@@ -986,7 +1004,7 @@ function zeigeHaupt() {
     ${S.tresorFehlt ? `<div class="klein">${S.noPrf ? "Dieses Handy liefert den Wert für die Sicherung der Kopplung nicht. Nötig sind ein aktuelles System und ein Passkey in der Passwort-App des Handys." : "Die Kopplung ist noch nicht gesichert. Das geschieht beim Entsperren von selbst, sobald dein PC läuft."}</div>` : ""}
     <div class="klein mute">Ende-zu-Ende verschlüsselt. Der Webspace sieht nur unlesbare Daten.</div></footer>
   <nav class="reiter" aria-label="Bereiche">${REITER.map(([k, l, ic]) => `<button class="${tab === k ? "an" : ""}" data-act="reiter" data-tab="${k}" aria-label="${l}"><svg viewBox="0 0 24 24" aria-hidden="true">${ic}</svg><span>${l}</span></button>`).join("")}</nav>`;
-  if ($("#text")) $("#text").value = getippt;
+  if ($("#text")) $("#text").value = S.drafts[$("#text").dataset.draft] || "";
   if (marke && $("#" + marke.id)) { const f = $("#" + marke.id); f.focus({preventScroll: true}); try { f.setSelectionRange(marke.a, marke.b); } catch (e) {} }
   if (S.halteScroll || marke) window.scrollTo(0, oben);
   S.halteScroll = false;
@@ -1005,6 +1023,7 @@ function zweckSetzen(b) {
 APP.addEventListener("click", async e => {
   const b = e.target.closest("[data-act]"); if (!b) return;
   const act = b.dataset.act, sp = S.sp || {};
+  if (Date.now() < S.calm) return;   // zweiter Tipp auf „Senden“: darunter liegt schon die vorige Seite
   if (act === "koppeln") return koppeln();
   if (act === "anmelden") return anmelden();
   if (act === "neuKoppeln") return neuKoppeln();
@@ -1045,20 +1064,23 @@ APP.addEventListener("click", async e => {
     S.halteScroll = true;
     return senden({typ: art, op, ref: id, status, titel: x.titel}, true).then(ok => ok && toast(op === "task" ? "Aufgabe wird angelegt." : op === "keep" ? "Wird in der Inbox gemerkt." : status === "nein" ? "Ausgeblendet." : status ? "Vorgemerkt: " + EVWORT[status] + "." : "Status entfernt."));
   }
-  if (act === "zweckWeg") { S.zweck = S.vonDort = null; return zeigeHaupt(); }
+  if (act === "write") { const z = zweckSetzen(b); return z && write(z); }
+  if (act === "purpose") { topPage().z = zweckSetzen(b); zeigeHaupt(); return $("#text").focus(); }
   if (act === "zweck") {         // ein Tipp: Zweck wählen und gleich aufnehmen
     const z = zweckSetzen(b); if (!z) return;
-    S.vonDort = {tab: S.tab, nav: S.nav, y: window.scrollY};
-    S.zweck = z; S.nav = []; S.tab = "heute";
-    window.scrollTo(0, 0);
+    if (!S.startet && !S.aufnahme) {      // ein Doppeltipp überschreibt nicht, woher man kam
+      S.vonDort = {tab: S.tab, nav: S.nav, y: window.scrollY};
+      S.zweck = z; S.nav = []; S.tab = "heute";
+      window.scrollTo(0, 0);
+    }
     return aufnahme();
   }
   if (act === "text") {
     const t = $("#text").value.trim(); if (!t) return toast("Bitte erst etwas schreiben.");
-    const z = S.zweck || {zweck: "diktat"};
-    $("#text").value = ""; S.zweck = S.vonDort = null; if (z.key) setFollowup(z.key, 1); zeigeHaupt();       // gleich leeren, damit ein zweiter Tipp nichts doppelt sendet
+    const {z, id} = topPage();
+    $("#text").value = ""; if (z.key) setFollowup(z.key, 1); goBack(); S.calm = Date.now() + 300;       // gleich leeren, damit ein zweiter Tipp nichts doppelt sendet
     return senden({typ: "text", text: t, zweck: z.zweck, termin: z.termin, kunde: z.kunde, projekt: z.projekt, person: z.person})
-      .catch(e => { S.getippt = [t, S.getippt].filter(Boolean).join("\n"); if ($("#text")) $("#text").value = S.getippt; toast("Nicht gesendet: " + e.message, true); });
+      .catch(e => { keepDraft(); S.drafts[id] = [t, S.drafts[id]].filter(Boolean).join("\n"); const el = $("#text"); if (el && el.dataset.draft === id) el.value = S.drafts[id]; toast("Nicht gesendet: " + e.message + " Dein Text steht wieder unter dem Stift.", true); });
   }
   if (act === "erledigt" || act === "schieben") {
     const art = act === "schieben" ? "aufgabe" : b.dataset.art;
