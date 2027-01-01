@@ -1,0 +1,356 @@
+"""The calculation behind Foresight, without interface, network and real vault.
+
+    python werkzeuge/tests/foresighttest.py
+
+All names, topics and numbers are invented.
+"""
+import datetime as dt
+import hashlib
+import os
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+os.environ["BRIEFING_DATA"] = tempfile.mkdtemp(prefix="wp-foresighttest-")
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+import cockpit as c  # noqa: E402
+import foresight as F  # noqa: E402
+import foresight_data as D  # noqa: E402
+import kern  # noqa: E402
+
+c.PATHS.update(c.WP_PATHS)
+TODAY = dt.date(2027, 1, 1)
+CITY = "Projekte/Stadt Musterstadt/"
+SERIES = [(2021, 11), (2023, 12), (2024, 20), (2025, 26), (2026, 37)]
+TOPICS = [{"id": "h", "words": ["Hafenlogistik"], "subs": [{"id": "k", "words": ["Kranführung"]}]}, {"id": "b", "words": ["Bienenzucht"]}]
+
+
+def vault(files):
+    root = Path(tempfile.mkdtemp(prefix="foresight-"))
+    for rel, text in files.items():
+        (root / rel).parent.mkdir(parents=True, exist_ok=True)
+        (root / rel).write_text(text, encoding="utf-8")
+    return root
+
+
+def counted(files, demand=(), today=TODAY):
+    return F.count(*F.read_work(vault(files), demand), TOPICS, today)
+
+
+class OwnState(unittest.TestCase):
+    def test_counts_from_the_start_of_the_vault(self):
+        """A project stays in the count for good, whenever it was. The curve begins with the first dated project."""
+        files = {CITY + "Kai/2023-06-01 Notiz.md": "Hafenlogistik " * 3, CITY + "Mole/2026-12-20 Notiz.md": "Hafenlogistik " * 3}
+        for today in (dt.date(2026, 12, 31), TODAY):                       # the new year changes nothing
+            r = counted(files, today=today)
+            self.assertEqual((r["since"], r["all"]), ("2023-06-01", 2))
+            self.assertEqual((r["topics"]["h"]["projects"], r["topics"]["h"]["active"]), ([1, 1, 1, 2], [1, 0, 0, 1]))
+
+    def test_empty_vault(self):
+        r = counted({"Tage/2026/2026-05-02.md": "Nichts"})
+        self.assertEqual((r["all"], F.score(F.measures(r)["h"])), (0, [0]))
+
+    def test_periods(self):
+        self.assertEqual([F.period(d, TODAY, 5) for d in ("2027-01-01", "2026-01-02", "2025-12-30", "2022-01-05", "2021-06-01", "2027-02-01")], [4, 4, 3, 0, 0, None])
+
+    def test_one_project_counts_once(self):
+        r = counted({CITY + "Kai/2026-0%d-01 Notiz.md" % i: "Hafenlogistik " * 5 for i in range(1, 6)})
+        self.assertEqual((r["topics"]["h"]["projects"][-1], r["all"]), (1, 1))
+
+    def test_passing_mention_does_not_count(self):
+        r = counted({CITY + "Kai/2026-05-01 Notiz.md": "Einmal Hafenlogistik."})
+        self.assertEqual(r["topics"]["h"]["projects"][-1], 0)
+
+    def test_title_counts(self):
+        r = counted({CITY + "Hafenlogistik/2026-05-01 Notiz.md": "Kurz."})
+        self.assertEqual(r["topics"]["h"]["projects"][-1], 1)
+
+    def test_words(self):
+        """The same rule as for news, apart from „A + B“, which is counted here."""
+        for word, text in (("Hafen", "Hafen hafen Hafenbau Binnenhafen"), ("Logistik", "Logistikzentrum Hafenlogistik LOGISTIK"), ("KAI", "KAI Kai KAIs"), ("Übung", "übung Übungen")):
+            self.assertEqual(F._hits([word], (text, text.casefold())), len(c.term_rx(word).findall(text)), word)
+        self.assertEqual(F._hits(["Kai + Kran"], ("Kai Kran Kai", "kai kran kai")), 1)
+
+    def test_subtopic(self):
+        r = counted({CITY + "Kai/2026-05-01 Notiz.md": "Kranführung " * 3, CITY + "Alt/2023-05-01 Notiz.md": "Kranführung " * 3, "Tage/2026/2026-05-02.md": "Kranführung geübt"})
+        self.assertEqual(r["topics"]["h"]["subs"]["k"], {"projects": 2, "days": 1})
+
+    def test_private_stays_out(self):
+        text = "Bienenzucht " * 4
+        r = counted({"Projekte/Privat/Garten/2026-05-01 Notiz.md": text, "Ressourcen/Privates/2026-05-01 Notiz.md": text,
+                     CITY + "Garten/2026-05-01 Notiz.md": text, CITY + "Garten/Projekt.md": "---\nkennzeichen: privat\n---\n"})
+        self.assertEqual((r["topics"]["b"]["projects"][-1], r["all"]), (0, 0))
+
+    def test_very_old_date_does_not_stretch_the_curve(self):
+        r = counted({CITY + "Hafenlogistik/1949-05-01 Notiz.md": "Kurz."})["topics"]["h"]
+        self.assertEqual(r["projects"], [1] * F.MOST_PERIODS)
+
+    def test_future_date_is_not_counted(self):
+        r = counted({CITY + "Hafenlogistik/2028-05-01 Notiz.md": "Kurz."})
+        self.assertEqual((r["topics"]["h"]["projects"], r["topics"]["h"]["all"], r["all"]), ([0], 0, 0))
+
+    def test_talk_and_demand(self):
+        r = counted({CITY + "Hafenlogistik/2024-05-01 Notiz.md": "Kurz.", CITY + "Hafenlogistik/2026-05-01 Vortrag.md": "Kurz."},
+                    [(CITY + "Hafenlogistik/Projekt.md", "2025-03-01"), ("Projekte/Weg/Weg/Weg.md", "2025-03-01")])["topics"]["h"]
+        self.assertEqual((r["sharing"], r["demand"]), ([0, 0, 1], [0, 1, 1]))
+
+    def test_reading_changes_nothing(self):
+        root = vault({CITY + "Kai/2026-05-01 Notiz.md": "Hafenlogistik " * 3})
+        look = lambda: {p: (hashlib.md5(p.read_bytes()).hexdigest(), p.stat().st_mtime_ns) for p in root.rglob("*") if p.is_file()}
+        before = look()
+        F.count(*F.read_work(root), TOPICS, TODAY)
+        self.assertEqual(before, look())
+
+    def test_score(self):
+        m = F.measures(counted({CITY + "Hafenlogistik/2026-05-01 Notiz.md": "Kurz."}))
+        self.assertEqual(round(m["h"]["practice"][-1]), 33)                # one project is not 100, the strongest topic needs three
+        self.assertAlmostEqual(F.score(m["h"])[-1], .4 * 20 + .4 * 100 / 3)
+        self.assertEqual(F.score(m["b"])[-1], 0)
+        self.assertIsNone(F.score(m["h"], {}))
+        low, high = F.score_range(m["h"])
+        self.assertTrue(low <= F.score(m["h"])[-1] <= high)
+        self.assertEqual(F.score_range(m["h"]), (low, high))               # the same every time
+
+
+class Rules(unittest.TestCase):
+    def test_threshold(self):
+        self.assertEqual([F.threshold(n) for n in (67, 20, 3, 0)], [8, 2, 2, 2])
+
+    def test_relevance(self):
+        for want, args in (("now", (8, 67, True, None)), ("gap", (7, 67, True, 3)), ("watch", (30, 67, False, 1.5)), ("quiet", (30, 67, False, 1.4)), ("quiet", (0, 67, False, None)),
+                           ("open", (None, 67, True, 2))):
+            self.assertEqual(F.relevance(*args), want)
+
+    def test_advice(self):
+        up, down = [0, 1, 2, 4, 6], [0, 2, 4, 5, 2]
+        for want, args in (("let_go", (80, down, True, True)), ("ask_first", (80, up, False, False)), ("check_offer", (80, up, True, True)), ("offer", (80, up, True, True, True)),
+                           ("extend", (40, up, True, True, True)), ("deepen", (80, up, True, False)), ("watch", (40, up, True, False))):
+            self.assertEqual(F.advice(*args), want)
+
+
+class Research(unittest.TestCase):
+    def setUp(self):
+        F.CACHE.unlink(missing_ok=True)
+
+    def test_growth_uses_complete_years(self):
+        total = {str(y): 1_000_000 for y in range(2015, 2028)}
+        years = {"2022": 50, "2025": 150, "2026": 3, "2027": 0}
+        self.assertAlmostEqual(F.growth(years, total, TODAY), 3)
+        self.assertIsNone(F.growth({"2022": 1, "2025": 19}, total, TODAY))
+        self.assertEqual(F.share(years, total, TODAY)[-2:], [(2026, 3.0), (2027, 0.0)])
+
+    def test_cache_and_error(self):
+        asked = []
+
+        def fetch(q):
+            asked.append(q)
+            if q == "bad":
+                raise OSError("offline")
+            return {"2025": 5}
+        r = F.research(["port  logistics", "bad", "after"], fetch, now=1e9)
+        self.assertEqual((asked, r["missing"], bool(r["error"])), (["", "port logistics", "bad"], ["bad", "after"], True))
+        asked.clear()
+        r = F.research(["port logistics"], fetch, now=1e9 + 86400)
+        self.assertEqual((asked, r["years"]["port logistics"], r["error"]), ([], {"2025": 5}, ""))
+        F.research(["port logistics"], fetch, now=1e9 + 31 * 86400)
+        self.assertEqual(asked, ["", "port logistics"])
+
+    def test_limit_per_run(self):
+        asked = []
+        F.research(["w%d" % i for i in range(90)], lambda q: asked.append(q) or {}, now=1e9)
+        self.assertEqual(len(asked), F.PER_RUN)
+
+
+class Outlook(unittest.TestCase):
+    def test_needs_five_years(self):
+        self.assertEqual(F.outlook(SERIES[1:], 2030), {})
+        self.assertEqual(F.market({"a": SERIES[1:]}, 2030)["years"], {})
+        self.assertEqual(F.market({}, 2030), {"lead": None, "years": {}})
+
+    def test_span(self):
+        o = F.outlook(SERIES, 2040)
+        self.assertEqual(list(o), [2027, 2028, 2029, 2030, 2031])          # not further than tested
+        for v in o.values():
+            self.assertEqual(list(v), sorted(v))
+            self.assertTrue(0 < v[0] and v[4] < 100)
+        width = [v[4] - v[0] for v in o.values()]
+        self.assertEqual(width, sorted(width))
+
+    def test_same_as_the_draft(self):
+        """The approved draft showed 44 to 92 percent for the end of 2030. A value of a year stands in its middle, the end lies between two years."""
+        v = F.market({"office": SERIES, "association": [(2024, 20), (2025, 36), (2026, 57)]}, 2031)["years"]
+        end = [F._percent((F._logit(v[2030][i]) + F._logit(v[2031][i])) / 2) for i in (0, 4)]
+        self.assertEqual([round(x) for x in end], [44, 92])
+
+    def test_clients(self):
+        o = F.clients_outlook((2026, 16), SERIES, 2030)
+        self.assertEqual(list(o.values()), sorted(o.values()))
+        self.assertTrue(16 < o[2027] < F.outlook(SERIES, 2030)[2027][2])
+
+    def test_backtest(self):
+        self.assertEqual([(r[0], r[4]) for r in F.backtest(SERIES)], [(2025, 26), (2026, 37)])
+
+
+class Data(unittest.TestCase):
+    """Topics, studies and findings in a database in memory."""
+    def setUp(self):
+        F.CACHE.unlink(missing_ok=True)
+        self.k = kern.Kern(Path(tempfile.mkdtemp(prefix="foresight-")), path=":memory:")
+        self.top = D.save(self.k, "topic", {"name": "Hafenlogistik", "research_words": "port logistics; harbour"})
+        self.sub = D.save(self.k, "topic", {"name": "Kranführung", "parent_id": self.top})
+        self.study = D.save(self.k, "study", {"title": "Hafenstudie", "url": "https://example.org/hafen", "grade": "B", "sample": "1200"})
+
+    def tearDown(self):
+        self.k.close()
+
+    def finding(self, **v):
+        return D.save(self.k, "finding", dict({"topic_id": self.top, "study_id": self.study, "text": "Anteil digitaler Häfen", "confirmed_on": "2027-01-01"}, **v))
+
+    def series(self, **more):
+        return [self.finding(series="Häfen", unit="%", value=v, measured=y, **more) for y, v in SERIES]
+
+    def view(self, files=None, app=None, **kw):
+        return D.view(self.k, vault(files or {}), app or {}, 2031, TODAY, **kw)
+
+    def refused(self, table, data, rid=None):
+        with self.assertRaises(self.k.Error):
+            D.save(self.k, table, data, rid)
+
+    def undo(self):
+        self.k.undo(self.k.db.execute("SELECT max(nr) FROM protokoll").fetchone()[0])
+
+    def test_wrong_values_are_refused(self):
+        before = list(self.k.db.iterdump())
+        for table, data, rid in (("topic", {"name": " "}, None), ("topic", {"name": "hafenlogistik"}, None), ("topic", {"name": "Dritte Ebene", "parent_id": self.sub}, None),
+                                 ("topic", {"parent_id": self.top}, self.top), ("study", {"title": "X Y", "url": "javascript:alert(1)"}, None), ("study", {"title": "Doppelt", "url": "https://example.org/hafen/"}, None),
+                                 ("study", {"title": "X Y", "published_on": "2026-13"}, None), ("study", {"title": "X Y", "grade": "E"}, None), ("study", {"title": "X Y", "sample": "viele"}, None),
+                                 ("finding", {"topic_id": "top-x", "study_id": self.study, "text": "Text"}, None)):
+            self.refused(table, data, rid)
+        for v in ({"value": 5}, {"measured": 2026}, {"value": "nan", "measured": 2026}, {"value": 120, "unit": "%", "measured": 2026}, {"value": 5, "measured": 26}, {"confirmed_on": "gestern"}, {"text": ""}):
+            with self.assertRaises(self.k.Error):
+                self.finding(**v)
+        other = D.save(self.k, "topic", {"name": "Bienenzucht"})
+        self.refused("topic", {"parent_id": other}, self.top)                 # has a subtopic of its own
+        D.delete(self.k, "topic", other)
+        self.assertEqual([x for x in self.k.db.iterdump() if "INSERT" in x and "protokoll" not in x and other not in x and "sqlite_seq" not in x],
+                         [x for x in before if "INSERT" in x and "protokoll" not in x and "sqlite_seq" not in x])
+
+    def test_delete_and_take_back(self):
+        self.finding(topic_id=self.sub)
+        D.delete(self.k, "topic", self.top)
+        self.assertEqual((D.rows(self.k, "topic"), D.rows(self.k, "finding"), self.view()["topics"]), ([], [], []))
+        self.undo()
+        self.assertEqual((len(D.rows(self.k, "topic")), len(D.rows(self.k, "finding"))), (2, 1))
+        D.save(self.k, "study", {"title": "Anders"}, self.study)
+        self.undo()
+        self.assertEqual(D.rows(self.k, "study")[0]["title"], "Hafenstudie")
+
+    def test_only_confirmed_and_chosen_sources_count(self):
+        n = lambda: [len(D.counting(self.k)[t]) for t in (self.top, self.sub)]
+        f = self.finding(topic_id=self.sub, client_group="Häfen", confirmed_on=None)
+        self.assertEqual(n(), [0, 0])
+        D.save(self.k, "finding", {"confirmed_on": "2027-01-01"}, f)
+        self.assertEqual(n(), [1, 1])
+        for where in (self.top, self.sub):
+            D.switch(self.k, where, self.study, True)
+            self.assertEqual(n(), [0, 0])
+            D.switch(self.k, where, self.study, False)
+        D.save(self.k, "study", {"off": True}, self.study)
+        self.assertEqual(n(), [0, 0])
+        D.save(self.k, "study", {"off": False}, self.study)
+        D.save(self.k, "finding", {"text": "Etwas anderes"}, f)               # the user confirmed the former text
+        self.assertEqual(n(), [0, 0])
+
+    def test_source(self):
+        """One source for all studies of a publisher. Its two switches decide what counts, a study without a source counts as before."""
+        src = D.source_for(self.k, "Institut Muster", True)
+        self.assertEqual((D.source_for(self.k, " institut  MUSTER "), D.source_for(self.k, " "), len(D.rows(self.k, "source"))), (src, None, 1))
+        self.finding()
+        self.finding(client_group="Häfen")
+        n = lambda: sorted(f["client_group"] for f in D.counting(self.k)[self.top])
+        self.assertEqual(n(), ["", "Häfen"])
+        D.save(self.k, "study", {"source_id": src}, self.study)
+        for use, left in (("for_foresight", ["Häfen"]), ("for_clients", [""])):
+            D.save(self.k, "source", {use: False}, src)
+            self.assertEqual(n(), left)
+            self.undo()
+        self.assertEqual(n(), ["", "Häfen"])
+        with self.assertRaises(self.k.Error):
+            D.delete(self.k, "source", src)                                     # has a study
+        D.save(self.k, "study", {"source_id": None}, self.study)
+        D.delete(self.k, "source", src)
+        self.refused("study", {"source_id": src}, self.study)
+        news = D.save(self.k, "source", {"name": "Hafenblatt", "news_url": "https://example.org/feed/", "news_kind": "rss", "for_news": True})
+        for bad in ({"name": "hafenblatt"}, {"name": "X Y", "news_url": "https://example.org/feed"}, {"name": "X Y", "website": "javascript:1"}, {"name": "X Y", "origin": "weg"}, {"name": ""}):
+            self.refused("source", bad)
+        self.undo()
+        self.assertEqual((D.rows(self.k, "source"), bool(news)), ([], True))
+
+    def test_view(self):
+        text = "Kranführung in der Hafenlogistik. " * 3
+        self.finding(topic_id=self.sub, client_group="Hafenbetriebe", need=True)
+        files = {CITY + "Kai %d/2026-05-01 Notiz.md" % i: text for i in range(3)}
+        r = self.view(files)
+        t = r["topics"][0]
+        self.assertEqual((r["projects"], r["since"], t["counted"]["projects"], t["subs"][0]["relevance"]), (3, "2026-05-01", [3], "now"))
+        self.assertEqual((t["advice"], r["groups"], t["research"]), ("extend", ["Hafenbetriebe"], None))
+        self.assertEqual(self.view()["topics"][0]["subs"][0]["relevance"], "gap")
+        self.assertEqual(self.view(files, {"foresight": {"groups": ["Reedereien"]}})["topics"][0]["subs"][0]["relevance"], "quiet")
+        self.assertIsNone(self.view(files, {"foresight": {"weights": dict.fromkeys(F.MEASURES, 0)}})["topics"][0]["value"])
+
+    def test_events_of_a_topic(self):
+        e = D.save(self.k, "topic_event", {"topic_id": self.sub, "study_id": self.study, "happens_on": "2028-06", "text": "Letzte Fördermittel"})
+        for bad in ({"topic_id": self.top, "text": "Ohne Zeitpunkt"}, {"topic_id": self.top, "happens_on": "bald", "text": "Ungenau"}, {"topic_id": self.top, "happens_on": "2028", "text": ""},
+                    {"topic_id": "gibt-es-nicht", "happens_on": "2028", "text": "Ohne Thema"}, {"topic_id": self.top, "study_id": "gibt-es-nicht", "happens_on": "2028", "text": "Falscher Beleg"}):
+            self.refused("topic_event", bad)
+        self.assertEqual([(x["happens_on"], x["text"]) for x in self.view()["events"]], [("2028-06", "Letzte Fördermittel")])
+        D.delete(self.k, "topic_event", e)
+        self.assertEqual(D.rows(self.k, "topic_event"), [])
+        self.undo()
+        D.delete(self.k, "topic", self.top)
+        self.assertEqual(D.rows(self.k, "topic_event"), [])              # comes and goes with its topic
+        self.undo()
+        self.assertEqual(len(D.rows(self.k, "topic_event")), 1)
+
+    def test_areas_can_be_left_out(self):
+        files = {CITY + "Kai/2026-05-01 Notiz.md": "Hafenlogistik " * 3, "Archiv/Mole/2025-05-01 Notiz.md": "Hafenlogistik " * 3, "Archiv/Privates/2025-05-01 Notiz.md": "Hafenlogistik " * 3}
+        r = self.view(files)
+        self.assertEqual((r["projects"], [(f["name"], f["notes"], f["off"]) for f in r["folders"]][0]), (2, ("Archiv", 1, False)))
+        r = self.view(files, {"foresight_folders_off": ["Archiv"]})
+        self.assertEqual((r["projects"], r["folders"][0]["off"]), (1, True))
+        self.assertEqual(self.view(files, {"foresight_folders_off": "kaputt"})["projects"], 2)
+
+    def test_only_research_words_leave_the_computer(self):
+        asked = []
+        r = self.view({CITY + "Kai/2026-05-01 Notiz.md": "Hafenlogistik " * 3}, load=True, fetch=lambda q: asked.append(q) or {str(y): 1000 for y in range(2015, 2028)})
+        self.assertEqual(asked, ["", '"port logistics" OR "harbour"'])
+        self.assertEqual(r["topics"][0]["research"]["growth"], 1)
+
+    def test_forecast_stays_and_is_checked(self):
+        self.series()
+        self.assertEqual(D.record(self.k, self.top, 2031, TODAY), 4)           # 2028 to 2031, this year is no forecast
+        self.assertEqual(D.record(self.k, self.top, 2031, TODAY), 0)
+        for sql in ("UPDATE forecast SET high = 100", "DELETE FROM forecast"):
+            with self.assertRaisesRegex(Exception, "frozen"):
+                self.k.db.execute(sql)
+        self.assertEqual([x["hit"] for x in D.checked(self.k)], [None] * 4)
+        low, high = (D.checked(self.k)[0][x] for x in ("low", "high"))
+        f = self.finding(series="Häfen", unit="%", value=(low + high) / 2, measured=2028)
+        self.assertEqual([x["hit"] for x in D.checked(self.k)], [True, None, None, None])
+        D.save(self.k, "finding", {"value": high + 1, "confirmed_on": "2029-01-01"}, f)
+        self.assertEqual(D.checked(self.k)[0]["hit"], False)
+
+    def test_market_and_clients_stay_apart(self):
+        self.series(client_group="Hafenbetriebe")
+        self.assertEqual((self.view()["topics"][0]["market"], D.record(self.k, self.top, 2031, TODAY)), ({}, 0))
+
+    def test_settings(self):
+        self.assertEqual(D.settings({}), {"weights": F.WEIGHTS, "groups": []})
+        self.assertEqual(D.settings({"foresight": {"weights": {"depth": "viel"}}}), {"weights": F.WEIGHTS, "groups": []})
+        with self.assertRaises(ValueError):
+            D.clean_settings({"weights": {"depth": 101}})
+
+
+if __name__ == "__main__":
+    unittest.main()

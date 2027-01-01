@@ -7,7 +7,7 @@
 1. **Eine Angabe steht in genau einem Feld der Datenbank.** Seiten, Berichte und Dokumente lesen sie von dort und speichern keine Kopie.
 2. **Eine Datei liegt an genau einem Ort.** Andere Seiten, auch Controlling › Dokumente, verweisen auf sie.
 3. **Summen werden gerechnet, nie gespeichert.** Für jede Kennzahl gibt es genau eine Funktion.
-4. **Festgehaltene Stände sind erlaubt, wenn sie ein Datum tragen und sich nicht mehr ändern.** Es gibt vier: eine festgehaltene Version eines Angebots oder Berichts, die Sätze eines Vertrags ab der Zusage, eine gestellte Rechnung und der vereinbarte Plan.
+4. **Festgehaltene Stände sind erlaubt, wenn sie ein Datum tragen und sich nicht mehr ändern.** Es gibt fünf: eine festgehaltene Version eines Angebots oder Berichts, die Sätze eines Vertrags ab der Zusage, eine gestellte Rechnung, der vereinbarte Plan und eine festgehaltene Vorhersage in Foresight.
 5. **Sicherungen, Papierkorb, Protokoll und die Markdown-Dateien aus der Datenbank sind Ausgaben.** work/place liest sie nicht als Quelle.
 
 Wer eine neue Spalte oder Tabelle anlegt, trägt sie in `werkzeuge/tests/storagetest.py` ein: als Quelle mit allen Ausgaben (dann auch in die Tabelle hier) oder mit dem Grund, warum sie keine ist. Ohne Eintrag schlägt der Test fehl.
@@ -76,6 +76,7 @@ Der Status des Projekts steht in `projekt.phase`, „Pausiert“ in `projekt.pau
 | Sätze ab der Zusage | `rate`, `rate.fixed_on` | Auslöser `rate_agreed` |
 | Gestellte Rechnung | `invoice.snapshot`, `invoice.xml`, `invoice_line` | Auslöser `invoice_frozen`, `invoice_content_frozen`, `invoice_line_frozen` |
 | Vereinbarter Plan | `baseline`, `baseline_package` | Auslöser `baseline_frozen`, `baseline_package_frozen` |
+| Vorhersage in Foresight mit ihrem Datum | `forecast` | Auslöser `forecast_frozen`, `forecast_stays` |
 
 Der Entwurf einer Rechnung ist kein festgehaltener Stand. Bezeichnung und Umsatzsteuer liest er aus dem Projekt. Ändert sich dort ein Preis, ein Satz oder ein Anteil, nennt der Entwurf den neuen Betrag und lässt sich erst stellen, wenn er übernommen ist.
 
@@ -193,6 +194,19 @@ Titel, Zeit und Ort eines Termins aus dem Kalender gibt der Kalender vor. work/p
 | Text eines Beitrags | `post.text` | Social Media, `Workplace Beiträge.md` |
 | Bildbeschreibung | `post_image.alt` | Social Media, `Workplace Beiträge.md` |
 
+## Foresight
+
+| Angabe | Quelle | Ausgaben |
+|---|---|---|
+| Name eines Themas oder Unterthemas | `topic.name` | Foresight |
+| Name einer Quelle | `source.name` | Foresight |
+| Titel einer Studie | `study.title` | Foresight |
+| Aussage einer Studie | `finding.text` | Foresight |
+| Wert aus einer Studie | `finding.value` | Foresight |
+| Ereignis zu einem Thema | `topic_event.text` | Foresight |
+
+Eigener Stand, Einstufung, Spanne und Vorschläge werden bei jedem Aufruf gerechnet (`foresight_data.view`). Forschungszahlen liegen im Zwischenspeicher `data/foresight.json` und lassen sich neu laden. Eine Aussage zählt erst, wenn der Nutzer sie bestätigt hat (`finding.confirmed_on`). Herausgeber einer Studie ist ihre Quelle (`study.source_id`). Dort steht einmal, ob sie selbst Leistungen dazu verkauft und ob ihre Aussagen zu Markt (`source.for_foresight`) und Kunden (`source.for_clients`) zählen. Gewichte und Kundengruppen stehen in `config.json`, Eintrag `foresight`, Bereiche des Vaults, die nicht mitzählen, im Eintrag `foresight_folders_off`. Die Suchwörter für News bleiben in `Quellen.md` und haben einen anderen Zweck: Sie wählen Überschriften aus.
+
 ## Stand, Personen und Verweise auf Dateien
 
 | Angabe | Quelle | Bedeutung |
@@ -211,4 +225,4 @@ Der Vermerk „intern“ oder „privat“ steht nur im Kopf der Projektnotiz. F
 
 ## Umzug älterer Datenbanken
 
-`upgrade.py` ordnet eine Datenbank aus einer älteren Version einmal um. Vorher entsteht unter `System/` eine vollständige Kopie. Felder und Tabellen, die dabei wegfallen, gibt es danach nicht mehr. Eine ältere Version öffnet die neue Datenbank nicht und verändert sie nicht. Mit 2.28.0 kommen nur die beiden Spalten für Favorit und Farbe dazu (Kopie `System/kern vor 2.28.0.db`), alle übrigen Einträge bleiben, wie sie sind.
+`upgrade.py` ordnet eine Datenbank aus einer älteren Version einmal um. Vorher entsteht unter `System/` eine vollständige Kopie. Felder und Tabellen, die dabei wegfallen, gibt es danach nicht mehr. Eine ältere Version öffnet die neue Datenbank nicht und verändert sie nicht. Mit 2.28.0 kommen nur die beiden Spalten für Favorit und Farbe dazu (Kopie `System/kern vor 2.28.0.db`), mit 2.39.0 nur die sieben leeren Tabellen für Foresight (Kopie `System/kern vor 2.39.0.db`). Alle übrigen Einträge bleiben, wie sie sind.

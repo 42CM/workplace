@@ -63,6 +63,7 @@ import vorschlag
 import lernen
 import aufgaben
 import events_posts
+import foresight_data
 import tasks
 import tasks_note
 import take_over
@@ -164,6 +165,8 @@ APP_DEFAULTS = {
     # Vorlagen und Werkstatt
     # Rechnungen (ab 2.3.0): eigene Angaben, Steuernummer und Bankverbindung stehen nur hier in der lokalen config.json
     "talks": {},                # Gespräche aufnehmen: Aufbewahrung, Länge, Spracherkennung, Sprechertrennung. Felder und Startwerte in conversation.py
+    "foresight_folders_off": [],  # Bereiche des Vaults (oberster Ordner), die in Foresight nicht mitzählen
+    "foresight": {},            # Gewichte der Kennzahlen und gewählte Kundengruppen, Felder und Startwerte in foresight_data.py
     "controlling": {},          # Einstellungen › Controlling, Felder und Startwerte in controlling.py
     "invoice_sender": {}, "invoice_format": "JJJJ-NNN", "invoice_start": 1, "invoice_start_year": 0,
     "company": "", "tpl_dir": "", "tpl_roles": {}, "doc_model": "sonnet",
@@ -9506,6 +9509,40 @@ def beitraege_set(cfg, req):
     return {"ok": True}
 
 
+def foresight_act(cfg, req):
+    """Foresight: lesen, Themen, Studien und Aussagen ändern, Quellen abwählen, Vorhersage festhalten, Gewichte und Kundengruppen merken."""
+    op, table, rid, vault = str(req.get("op") or "view"), str(req.get("table") or ""), str(req.get("id") or ""), Path(cfg["vault_path"])
+    data = req.get("data") if isinstance(req.get("data"), dict) else {}
+    until = dt.date.today().year + 5
+    if op == "settings":
+        try:
+            v = foresight_data.clean_settings(data)
+        except (ValueError, TypeError, AttributeError):
+            raise c.Conflict("Unbekannte Einstellung für Foresight")
+        save_cfg_patch({"foresight": v})
+        return {"ok": True, "settings": v}
+    if not workplace.kern_on(vault):
+        raise c.Conflict("Foresight braucht die Datenbank. Einrichten unter Einstellungen › Datenbank.")
+    if op in ("view", "research"):          # „research“ fragt OpenAlex nach fehlenden Zahlen, „view“ nimmt die gespeicherten
+        return dict(workplace.kern_read(vault, lambda k: foresight_data.view(k, vault, cfg["app"], until, load=op == "research")), ok=True)
+
+    def run(k):
+        if op == "save":
+            with k.lock, k._tx():           # der Name des Herausgebers im Fenster einer Studie: eine Quelle entsteht nur zusammen mit ihr
+                more = {"source_id": foresight_data.source_for(k, data["source"])} if table == "study" and "source" in data else {}
+                return {"id": foresight_data.save(k, table, dict(data, **more), rid or None)}
+        if op == "delete":
+            foresight_data.delete(k, table, rid)
+            return {"id": rid, "undo": k.db.execute("SELECT max(nr) FROM protokoll").fetchone()[0]}
+        if op == "switch":
+            foresight_data.switch(k, str(req.get("topic") or ""), str(req.get("study") or ""), as_bool(req.get("off")))
+            return {}
+        if op == "record":
+            return {"count": foresight_data.record(k, rid, until)}
+        raise c.Conflict("Unbekannter Schritt")
+    return dict(workplace.kern_read(vault, run), ok=True)
+
+
 def event_act(cfg, req):
     """Events: Status setzen (auch bei einem Eintrag aus einem Kalender-Feed), selbst eintragen, ändern, löschen."""
     op, rid = str(req.get("op") or "status"), str(req.get("id") or "")
@@ -11387,6 +11424,8 @@ class Handler(c.Handler):
                 return ok(eingang_ablegen(load_cfg(), req))
             if path == "/api/v2/eingang/zurueck":
                 return ok(eingang_zurueck(load_cfg(), req))
+            if path == "/api/v2/foresight":
+                return ok(foresight_act(load_cfg(), req))
             if path == "/api/event":
                 return ok(event_act(load_cfg(), req))
             if path == "/api/v2/beitraege":

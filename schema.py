@@ -10,7 +10,7 @@ each column stands in werkzeuge/data_catalog.json, the rules in docs/storage.md.
 - A path of a note or file stands once, in document.
 """
 
-VERSION = 280                       # PRAGMA user_version. Goes up with every change of a table, together with a step in upgrade.py
+VERSION = 290                       # PRAGMA user_version. Goes up with every change of a table, together with a step in upgrade.py
 
 SCHEMA = """
 -- People, organisations, projects, meetings, tasks
@@ -237,6 +237,40 @@ CREATE TABLE suggestion (
   source_path TEXT NOT NULL DEFAULT '', source_place TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open','accepted','rejected')),
   created TEXT, changed TEXT, deleted TEXT);
 
+-- Foresight
+CREATE TABLE topic (
+  id TEXT PRIMARY KEY, parent_id TEXT REFERENCES topic(id), name TEXT NOT NULL CHECK (length(trim(name)) >= 2), words TEXT NOT NULL DEFAULT '',
+  research_words TEXT NOT NULL DEFAULT '', position INTEGER NOT NULL DEFAULT 0, hidden INTEGER NOT NULL DEFAULT 0 CHECK (hidden IN (0,1)), created TEXT, changed TEXT, deleted TEXT);
+-- a source of news, events and studies. The five for_ fields say what it is used for
+CREATE TABLE source (
+  id TEXT PRIMARY KEY, name TEXT NOT NULL CHECK (length(trim(name)) >= 2),
+  origin TEXT NOT NULL DEFAULT 'news' CHECK (origin IN ('news','events','statistics','research','association','consulting','clients')), about TEXT NOT NULL DEFAULT '',
+  website TEXT NOT NULL DEFAULT '', news_url TEXT NOT NULL DEFAULT '', news_kind TEXT NOT NULL DEFAULT '' CHECK (news_kind IN ('','rss','web','podcast','paywall')),
+  calendar_url TEXT NOT NULL DEFAULT '', relation TEXT NOT NULL DEFAULT '', sells INTEGER NOT NULL DEFAULT 0 CHECK (sells IN (0,1)),
+  for_news INTEGER NOT NULL DEFAULT 0 CHECK (for_news IN (0,1)), for_events INTEGER NOT NULL DEFAULT 0 CHECK (for_events IN (0,1)),
+  for_foresight INTEGER NOT NULL DEFAULT 0 CHECK (for_foresight IN (0,1)), for_clients INTEGER NOT NULL DEFAULT 0 CHECK (for_clients IN (0,1)),
+  for_overview INTEGER NOT NULL DEFAULT 0 CHECK (for_overview IN (0,1)), created TEXT, changed TEXT, deleted TEXT);
+CREATE TABLE study (
+  id TEXT PRIMARY KEY, title TEXT NOT NULL CHECK (length(trim(title)) >= 2), source_id TEXT REFERENCES source(id), url TEXT NOT NULL DEFAULT '',
+  kind TEXT NOT NULL DEFAULT '' CHECK (kind IN ('','survey','statistics','research','projection')), grade TEXT NOT NULL DEFAULT '' CHECK (grade IN ('','A','B','C','D')),
+  published_on TEXT, sample INTEGER CHECK (sample >= 1), off INTEGER NOT NULL DEFAULT 0 CHECK (off IN (0,1)),
+  created TEXT, changed TEXT, deleted TEXT);
+CREATE TABLE finding (
+  id TEXT PRIMARY KEY, topic_id TEXT NOT NULL REFERENCES topic(id), study_id TEXT NOT NULL REFERENCES study(id), client_group TEXT NOT NULL DEFAULT '',
+  text TEXT NOT NULL CHECK (length(trim(text)) >= 2), series TEXT NOT NULL DEFAULT '', unit TEXT NOT NULL DEFAULT '', value REAL, measured INTEGER,
+  need INTEGER NOT NULL DEFAULT 0 CHECK (need IN (0,1)), confirmed_on TEXT, created TEXT, changed TEXT, deleted TEXT, CHECK ((value IS NULL) = (measured IS NULL)));
+CREATE TABLE topic_study_off (
+  topic_id TEXT NOT NULL REFERENCES topic(id), study_id TEXT NOT NULL REFERENCES study(id), PRIMARY KEY (topic_id, study_id));
+-- what will happen to a topic, like the end of a funding programme. happens_on: a year, a month or a day
+CREATE TABLE topic_event (
+  id TEXT PRIMARY KEY, topic_id TEXT NOT NULL REFERENCES topic(id), study_id TEXT REFERENCES study(id),
+  happens_on TEXT NOT NULL CHECK (happens_on GLOB '[0-9][0-9][0-9][0-9]*'), text TEXT NOT NULL CHECK (length(trim(text)) >= 2),
+  created TEXT, changed TEXT, deleted TEXT);
+CREATE TABLE forecast (
+  id TEXT PRIMARY KEY, topic_id TEXT NOT NULL REFERENCES topic(id), study_id TEXT NOT NULL REFERENCES study(id), series TEXT NOT NULL, year INTEGER NOT NULL,
+  low REAL NOT NULL, middle REAL NOT NULL, high REAL NOT NULL, fixed_on TEXT NOT NULL, CHECK (low <= middle AND middle <= high), UNIQUE (topic_id, study_id, series, year, fixed_on));
+
+CREATE INDEX i_finding_topic ON finding(topic_id);
 CREATE INDEX i_contract_project ON contract(projekt_id);
 CREATE INDEX i_criterion_package ON criterion(package_id);
 CREATE INDEX i_criterion_task ON criterion(aufgabe_nr);
@@ -311,6 +345,8 @@ CREATE TRIGGER rate_agreed BEFORE UPDATE OF contract_id, label, person_id, unit,
   BEGIN SELECT RAISE(ABORT, 'agreed rates are frozen'); END;
 CREATE TRIGGER baseline_frozen BEFORE UPDATE ON baseline BEGIN SELECT RAISE(ABORT, 'baselines are frozen'); END;
 CREATE TRIGGER baseline_package_frozen BEFORE UPDATE ON baseline_package BEGIN SELECT RAISE(ABORT, 'baselines are frozen'); END;
+CREATE TRIGGER forecast_frozen BEFORE UPDATE ON forecast BEGIN SELECT RAISE(ABORT, 'forecasts are frozen'); END;
+CREATE TRIGGER forecast_stays BEFORE DELETE ON forecast BEGIN SELECT RAISE(ABORT, 'forecasts are frozen'); END;
 """
 
 # The database refuses these on its own. This is what people read.

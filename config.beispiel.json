@@ -56,6 +56,11 @@
     "internal_series": ["wochenplanung", "jour fixe", "weekly"],
     "optional_meetings": ["<Teil des Titels einer Serie, die du meist nicht besuchst>"],
     "hidden_tags": ["daily", "projekt", "inbox"],
+    "foresight_folders_off": ["<Ordner im Vault, der in Foresight nicht zählt>"],
+    "foresight": {
+      "weights": {"depth": 40, "practice": 40, "sharing": 20, "demand": 0},
+      "groups": ["<Kundengruppe>"]
+    },
     "talks": {
       "keep_days": 7,
       "length": "medium",

@@ -414,8 +414,13 @@ def files():
         assert take_over.run(k.db, find, src) is None and q("SELECT count(*) FROM aufgabe") == before
 
 
+def no_foresight(db):
+    for t in reversed(upgrade.FORESIGHT):
+        db.execute("DROP TABLE " + t)
+
+
 def marks():
-    """2.28.0 only adds two columns to a database from 2.7.0 on. Records, log and the report of the big move stay, so earlier changes can still be taken back."""
+    """From 2.7.0 on only two columns (2.28.0) and the tables of Foresight (2.39.0) are added. Records, log and the report of the big move stay, so earlier changes can still be taken back."""
     with folder(sample) as d:
         p = d / "System" / "kern.db"
         with K.Kern(d) as k:
@@ -425,11 +430,12 @@ def marks():
         db = sqlite3.connect(str(p), isolation_level=None)
         db.execute("ALTER TABLE document DROP COLUMN favorite")
         db.execute("ALTER TABLE document DROP COLUMN color")
+        no_foresight(db)
         db.execute("PRAGMA user_version = 270")
         db.close()
         before = content(p)
         with K.Kern(d) as k:
-            assert content(d / "System" / "kern vor 2.28.0.db") == before, "die Kopie ist der Stand vorher"
+            assert content(d / "System" / "kern vor 2.39.0.db") == before, "die Kopie ist der Stand vorher"
             assert upgrade.note(k.db) == note and k.marks() == {}
             assert [tuple(r) for r in k.db.execute("SELECT path, favorite, color FROM document WHERE path LIKE '%Plan.docx'")] == [("Projekte/Beispiel/Plan.docx", 0, "")]
             k.undo(last)
@@ -438,10 +444,44 @@ def marks():
             schema.build(new)
             assert shape(k.db) == shape(new)
         K.Kern(d).close()
-        assert len(list((d / "System").glob("kern vor 2.28.0*"))) == 1
+        assert len(list((d / "System").glob("kern vor 2.39.0*"))) == 1
 
 
-CASES = (values, two_states, same_shape, way_back, old_words, tasks, files, marks)
+def foresight():
+    """2.39.0 adds seven empty tables to a database of 2.28.0. Every other record stays, and an error in between changes nothing."""
+    with folder(sample) as d:
+        p = d / "System" / "kern.db"
+        with K.Kern(d) as k:
+            k.document("Projekte/Beispiel/Plan.docx")
+            k.db.execute("UPDATE document SET favorite = 1, color = 'teal'")
+        db = sqlite3.connect(str(p), isolation_level=None)
+        no_foresight(db)
+        db.execute("PRAGMA user_version = 280")
+        db.close()
+        before, lock = content(p), schema.lock
+
+        def broken(db):
+            raise sqlite3.OperationalError("disk is full")
+        schema.lock = broken
+        try:
+            K.Kern(d).close()
+            raise AssertionError("der Fehler wird nicht gemeldet")
+        except K.KernFehler as ex:
+            assert "nichts geändert" in str(ex), ex
+        finally:
+            schema.lock = lock
+        assert content(p) == before, "ein Fehler hat etwas geändert"
+        with K.Kern(d) as k:
+            new = sqlite3.connect(":memory:", isolation_level=None)
+            schema.build(new)
+            assert shape(k.db) == shape(new)
+            assert not any(k.db.execute("SELECT count(*) FROM " + t).fetchone()[0] for t in upgrade.FORESIGHT)
+        assert content(d / "System" / "kern vor 2.39.0.db") == before, "die Kopie ist der Stand vorher"
+        gone = set(before) - set(content(p))
+        assert gone <= {280}, gone
+
+
+CASES = (values, two_states, same_shape, way_back, old_words, tasks, files, marks, foresight)
 
 
 if __name__ == "__main__":

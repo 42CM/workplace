@@ -2363,7 +2363,7 @@ class NotesChangeNothing(ProjectPlan):
     """Fixed rule from 2.12.0: a change of a note, a file name or a folder outside work/place never changes the database. It only leads to a suggestion or a notice.
     These cases must not be weakened."""
     MAIN = A + "/! Strategie.md"
-    TABLES = ("person", "organisation", "projekt", "termin", "aufgabe", "task_person", "zugehoerig", "team_member", "project_plan", "current_state")
+    TABLES = ("person", "organisation", "projekt", "termin", "aufgabe", "task_person", "zugehoerig", "team_member", "project_plan", "current_state", "topic", "source", "study", "finding", "topic_event")
 
     def setUp(self):
         super().setUp()
@@ -2385,6 +2385,36 @@ class NotesChangeNothing(ProjectPlan):
 
     def items(self, asks=()):
         return workplace.kern_read(self.v, lambda k: server.note_findings.open_items(self.v, k, asks))
+
+    def test_notes_and_folders_make_no_topic(self):
+        """Foresight counts in the notes. A heading, a folder or a file about a topic changes its number, never the topics, studies and findings."""
+        import foresight_data as D
+        self.do(lambda k: D.save(k, "topic", {"name": "Hafenlogistik"}))
+        old = self.facts()
+        p = self.v / "Projekte" / "Stadt Musterstadt" / "Kai" / "2026-05-01 Notiz.md"
+        p.parent.mkdir(parents=True)
+        p.write_text("---\nthema: Bienenzucht\n---\n# Thema: Kranführung\nStudie: 50 % " + "Hafenlogistik " * 4, encoding="utf-8")
+        r = workplace.kern_read(self.v, lambda k: D.view(k, self.v, {}, 2031))
+        self.assertEqual([(t["name"], t["counted"]["projects"][-1]) for t in r["topics"]], [("Hafenlogistik", 1)])
+        self.assertEqual(self.facts(), old)
+
+    def test_foresight_over_the_server(self):
+        act = lambda **q: server.foresight_act(dict(CFG, vault_path=str(self.v), app={}), q)
+        rid = act(op="save", table="topic", data={"name": "Hafenlogistik"})["id"]
+        stu = act(op="save", table="study", data={"title": "Hafenstudie", "source": "Institut Muster"})["id"]
+        with self.assertRaises(server.c.Conflict):
+            act(op="save", table="study", data={"title": "", "source": "Ohne Studie"})
+        self.assertEqual([(s["name"], s["for_foresight"], s["for_news"]) for s in act()["sources"]], [("Institut Muster", 1, 0)])
+        act(op="switch", topic=rid, study=stu, off=True)
+        r = act()
+        self.assertEqual(([t["name"] for t in r["topics"]], r["off"], act(op="record", id=rid)["count"]), (["Hafenlogistik"], [{"topic_id": rid, "study_id": stu}], 0))
+        nr = act(op="delete", table="topic", id=rid)["undo"]
+        self.assertEqual(act()["topics"], [])
+        workplace.kern_read(self.v, lambda k: k.undo(nr))
+        self.assertEqual(len(act()["topics"]), 1)
+        for bad in ({"op": "save", "table": "person", "data": {"name": "Kim Muster"}}, {"op": "delete", "table": "person", "id": "per-1"}, {"op": "weg"}):
+            with self.assertRaises((server.c.Conflict, server.K.KernFehler)):
+                act(**bad)
 
     def test_renamed_and_missing_project(self):
         old = self.facts()
