@@ -9011,6 +9011,7 @@ window.I18N.en = {
 "noch kein Kontakt erfasst, kein Termin geplant": "no contact recorded yet, no appointment planned",
 "Dateien hinzufügen: landen im Ordner „Dokumente“ dieses Projekts (ohne KI, wie im Explorer). Du kannst Dateien auch direkt auf das Projekt ziehen.": "Add files: they go to this project's “Dokumente” folder (no AI, like in Explorer). You can also drag files straight onto the project.",
 "Nicht mehr diesem Kunden zuordnen (die Person bleibt in den Notizen)": "Unassign from this client (the person stays in the notes)",
+"Nicht mehr an den Projekten dieses Kunden beteiligt (die Person bleibt in den Notizen)": "No longer involved in this client’s projects (the person stays in the notes)",
 "Jede Person eine Karte: Organisation, Funktion, Projekte, Termine, Zusagen und wo sie in den Daily Notes vorkommt": "One card per person: organisation, role, projects, appointments, promises and where they appear in the Daily Notes",
 "Noch kein Gespräch erfasst · kein Termin geplant": "No conversation recorded yet · no appointment planned",
 "Kein Termin mit dieser Person.": "No appointment with this person.",
