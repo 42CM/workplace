@@ -87,7 +87,7 @@ html.embed{background:transparent}html.embed body::before{display:none}
 /* Radar: Kreis und vier Felder stehen frei auf dem Hintergrund, rechts daneben Hinweise oder Liste (web/radar-views.js) */
 .rxg.two>.rxpic:first-child{background:none!important;border:0!important;box-shadow:none;backdrop-filter:none;padding:0}
 .rvs{display:block;width:100%;height:auto;overflow:visible}
-.rvn{font-family:inherit;font-size:13.5px;font-weight:500;fill:var(--ink);pointer-events:none;paint-order:stroke;stroke:rgba(255,255,255,.72);stroke-width:2.6px;stroke-linejoin:round}.rvn.b{font-weight:600}.rvn.s{font-size:12.5px;fill:#3f4756}.rvn.t{font-size:15.5px;stroke:none}.rvn.w{fill:#fff;stroke:none}.rvn.i{stroke:none}
+.rvn{font-family:inherit;font-size:13.5px;font-weight:500;fill:var(--ink);pointer-events:none;paint-order:stroke;stroke:rgba(255,255,255,.72);stroke-width:2.6px;stroke-linejoin:round}.rvn.b{font-weight:600}.rvn.s{font-size:13.6px;fill:#3f4756}.rvn.t{font-size:15.5px;stroke:none}.rvn.w{fill:#fff;stroke:none}.rvn.i{stroke:none}
 .rvl{stroke:#fff;stroke-opacity:.6;stroke-width:1;fill:none}.rvb{stroke:#1f4fd0;stroke-width:1;stroke-dasharray:2 4;opacity:.55;fill:none}.rvar{fill:none;stroke:#10141c;stroke-opacity:.7;stroke-width:1.2}
 .rvs .rdot{cursor:pointer}.rvs .rdot .rvn{pointer-events:auto}.rvs .rdot:hover .rvn{fill:#1f4fd0}
 .rvlg i{background:none!important;border:2px solid var(--c);width:9px;height:9px}
