@@ -57,6 +57,7 @@ The rule covers names only. Interface texts are still needed in German and Engli
 | `vorschlag.py` | suggestion | suggestions that the user confirms |
 | `landmarks.py`, `web/landmarks.js` | moments (UI: „Momente“) | turning points found in the notes, and their pictures for the time travel |
 | `headline`, `reason` in `landmarks.py` | title, reason of a moment (UI: „Warum hier?“) | the sentence that names a moment, and why it was chosen |
+| `document_author.py`, `worked_on` in `bilanz.py` | who saved a document last, day of the last work on it | read out of the file itself, the date of the file does not count |
 | `document_peek.py` | look into a document (UI: „Warum hier?“, „Erste Seite“) | heading and first sentences of a file with a cryptic name, read only, nothing stored |
 | `unclear` in `landmarks.py` | unclear title | last check of a title from the AI, such a moment is not shown |
 | `goals_of` in `bilanz.py`, `web/goal-view.js` | goals (UI: „Ziel“, „Fernrohr“) | goals of a project, shown as islands behind the summit |

@@ -11733,7 +11733,7 @@ window.I18N.en = {
 ["(\\d+) Veranstaltungen gefunden", "$1 events found"],
 ["Fehler (\\d+)", "Error $1"],
 ["Zeiten bei (.+) bitte als HH:MM, mehrere mit Komma", "Please enter the times for {{$1}} as HH:MM, several separated by commas"],
-["Ausgewertet: (\\d+) Notizen, Stand (\\d+:\\d+)\\. Gezählt wird, in wie vielen Notizen der letzten 12 Monate etwas vorkommt\\. work/place liest dafür nur\\. Änderungen machst du ausdrücklich per Klick\\.", "$1 notes analysed, as of $2. The count shows how many notes of the last 12 months mention something. work/place only reads for this. You make changes yourself by clicking."],
+["Ausgewertet: (\\d+) Notizen, Stand (\\d+:\\d+)\\. Gezählt wird, in wie vielen Notizen der letzten 12 Monate etwas vorkommt\\. Notizen ohne Datum im Namen oder im Kopf zählen nicht\\. work/place liest dafür nur\\. Änderungen machst du ausdrücklich per Klick\\.", "$1 notes analysed, as of $2. The count shows how many notes of the last 12 months mention something. Notes without a date in their name or header do not count. work/place only reads for this. You make changes yourself by clicking."],
 ["Zu lang für (.+)\\. Bitte kürzen oder den Ka(.+)", "Too long for $1. Please shorten it or deselect the channel."],
 ["Als Aufgabe angelegt in (.+)\\.", "Added as a task in $1."],
 ["Übersetzung läuft in (.+)\\. Das Original bleibt daneben liegen\\.", "Translating into $1. The original stays next to it."],

@@ -2395,7 +2395,7 @@ R.radar0 = (V0) => { const V = V0 || $("#v-radar"), emb = !!V0;
   <div class="rxcards"><div class="rxct">${ic("spark")} Was leicht übersehen wird</div>${cards.map(rxCardHTML).join("") || `<div class="rxok">${ic("check")} Gerade nichts, was leicht übersehen wird. Weggelegte Hinweise kommen nach zwei Wochen wieder.</div>`}</div></div>
  <div class="rxmore"><b>Mehr Auswertungen</b>${more.map(([k, l]) => `<button class="${RAD.more === k ? "on" : ""}" data-act="radMore" data-arg="${k}">${l}</button>`).join("")}</div>
  ${RAD.more ? `<div class="pnl rxmp">${(more.find(m => m[0] === RAD.more)[2])()}</div>` : ""}`}
- <p class="mute small">Ausgewertet: ${AN.notes.length} Notizen, Stand ${hm(AN.built)}. Gezählt wird, in wie vielen Notizen der letzten 12 Monate etwas vorkommt. work/place liest dafür nur. Änderungen machst du ausdrücklich per Klick.</p>`;
+ <p class="mute small">Ausgewertet: ${AN.notes.length} Notizen, Stand ${hm(AN.built)}. Gezählt wird, in wie vielen Notizen der letzten 12 Monate etwas vorkommt. Notizen ohne Datum im Namen oder im Kopf zählen nicht. work/place liest dafür nur. Änderungen machst du ausdrücklich per Klick.</p>`;
  const q = $("#rxq"); if(q) q.onkeydown = e => { if(e.key === "Enter"){ RAD.q = q.value; radAskDo(q.value) } };
  const sl = $("#radlp"); if(sl) sl.onchange = () => { RAD.lp = sl.value; store.set("radlp", sl.value); R.radar() } };
 
@@ -2533,7 +2533,7 @@ const rxLeer = () => `<div class="empty">Noch keine Projekte. Lege dein erstes a
 const rxLst = (A, typ) => A.map(x => `<button class="insi" data-act="radPick" data-arg="${esc(x.typ)}|${esc(x.name)}"><i style="background:${RXC[x.typ]}"></i><span>${esc(kS(x.name))}</span><small>${x.n}× · zuletzt ${rxDays(x.age)} · ${TRL[x.trend]}</small></button>`).join("") || '<div class="empty">nichts</div>';
 const RXM = {
  alle: [["cmp", "Vergleich" , () => `<div class="ph">${ic("people")}Vergleich<span class="mute small" style="margin-left:auto;font-weight:400">bis zu 4 Punkte im Bild anklicken</span></div>${radCmp(AN.radar)}`],
-  ["verlauf", "Verlauf 12 Monate", () => { const M = AN.radar.months, c = M.map(m => AN.notes.filter(n => (n.d || "").startsWith(m) && n.k !== "cockpit").length), mx = Math.max(1, ...c);
+  ["verlauf", "Verlauf 12 Monate", () => { const M = AN.radar.months, c = M.map(m => AN.notes.filter(n => (n.fd || "").startsWith(m) && n.k !== "cockpit").length), mx = Math.max(1, ...c);
    return `<div class="ph">${ic("graph")}Notizen je Monat</div><div class="spark rxspark">${c.map((v, i) => `<span title="${M[i]}: ${v}"><i style="height:${Math.round(100 * v / mx)}%;background:var(--g2)"></i><em>${ML[+M[i].slice(5) - 1].slice(0, 3)}</em></span>`).join("")}</div>` }],
   ["ins", "Alle Hinweise", () => `<div class="insg">${AN.radar.insights.map(I => `<div class="ins ins-${I.k}"><b>${esc(I.t)}</b><p>${esc(I.s)}</p>${I.items.map(x => `<button class="insi" data-act="radPick" data-arg="${esc(x.typ)}|${esc(x.name)}"><i style="background:${ANT[x.typ][1]}"></i><span>${esc(kS(x.name))}</span><small>${esc(x.info)}</small></button>`).join("")}</div>`).join("") || '<div class="empty">Noch zu wenige Notizen.</div>'}</div>`],
   ["warm", "Wärmste und kühlste", () => { const A = AN.radar.items.filter(x => x.typ !== "thema"); return `<div class="rx2"><div><h4>Im Kommen</h4>${rxLst(A.filter(x => x.trend === "steigt" || x.trend === "neu").slice(0, 10))}</div><div><h4>Still geworden</h4>${rxLst(A.filter(x => x.trend === "still" || x.trend === "sinkt").slice(0, 10))}</div></div>` }],
