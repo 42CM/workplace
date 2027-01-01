@@ -9627,6 +9627,9 @@ def foresight_act(cfg, req):
             raise c.Conflict("Unbekannte Einstellung für Foresight")
         save_cfg_patch({"foresight": v})
         return {"ok": True, "settings": v}
+    if op == "folders":                     # Bereiche des Vaults, die nicht mitzählen
+        save_cfg_patch({"foresight_folders_off": foresight_data.folders_off({"foresight_folders_off": data.get("off")})})
+        return {"ok": True}
     if op == "study_weekly":                # from tomorrow on, today there is the button
         day = "" if as_bool(req.get("off")) else (dt.date.today() + dt.timedelta(days=1)).isoformat()
         save_cfg_patch({"foresight_next_search": day})
@@ -9651,7 +9654,7 @@ def foresight_act(cfg, req):
             workplace.kern_read(vault, lambda k: topic_ideas.answer(k, rid, "open", "accepted"))
             raise
     if op == "proposals":
-        return dict(list=workplace.kern_read(vault, lambda k: foresight_data.proposals(k, vault)), ok=True)
+        return dict(list=workplace.kern_read(vault, lambda k: foresight_data.proposals(k, vault, off=foresight_data.folders_off(cfg["app"]))), ok=True)
 
     def run(k):
         if op == "study_search":
