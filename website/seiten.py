@@ -73,7 +73,7 @@ DATEN = {
            ("Dienstliche Nutzung", "Vor dem Einsatz mit dienstlichen oder fremden personenbezogenen Daten mit der IT und der oder dem Datenschutzbeauftragten klären, ob die KI-Nutzung zulässig ist.")]),
    ("note", "Diese Seite beschreibt die Technik und ist keine Rechtsberatung. Für work/place gibt es keine Gewährleistung, soweit gesetzlich zulässig."),
   ],
-  "more": [("privacy", "Datenschutz dieser Website"), ("imprint#rechtliches", "Rechtliche Hinweise")],
+  "more": [("brain", "Second Brain: wie die Ebenen zusammenwirken"), ("privacy", "Datenschutz dieser Website"), ("imprint#rechtliches", "Rechtliche Hinweise")],
  },
  "en": {
   "title": "Data and security",
@@ -137,7 +137,7 @@ DATEN = {
            ("Work use", "Before using work-related or other people's personal data, check with your IT and your data protection officer whether the use of AI is permitted.")]),
    ("note", "This page describes the technology and is not legal advice. work/place comes without warranty, to the extent permitted by law."),
   ],
-  "more": [("privacy", "Privacy policy of this website"), ("imprint#rechtliches", "Legal notes")],
+  "more": [("brain", "Second brain: how the layers work together"), ("privacy", "Privacy policy of this website"), ("imprint#rechtliches", "Legal notes")],
  },
 }
 
