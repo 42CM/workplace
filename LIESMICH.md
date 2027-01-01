@@ -31,6 +31,17 @@ Eng begrenzt und mit Sicherungskopie: Aufgaben abhaken, verschieben oder ins Arc
 
 work/place ist kostenlos und wird ohne Gewähr bereitgestellt. Es gibt keinen Support. Die Nutzung geschieht auf eigene Verantwortung. Soweit gesetzlich zulässig, haftet der Herausgeber nicht für Schäden oder Datenverluste. Bitte sichere deine Daten selbst. Mehr unter „Rechtliche Hinweise“. Lizenz: EUPL-1.2 (Datei LICENSE). Die ausführliche Version steht in der README und im Handbuch.
 
+## Neu in 2.37.0
+
+In der Zeitreise verstehst du jetzt jedes Schild, und bei den Meilensteinen kannst du jeden Titel in Ruhe lesen.
+
+- **Verständliche Dokumente:** Statt Nummern und Kürzeln steht am Weg der Titel aus dem Dokument. Daneben siehst du die ersten Sätze, bei PDF die erste Seite, und warum das Dokument ausgewählt wurde. Die Datei behält ihren Namen.
+- **Kunde und Projekt:** Beides steht jetzt bei jedem Moment, im Flug, am Weg und in der Liste.
+- **Ruhige Meilensteine:** Der Flug hält an jedem Moment an, bis du den Titel gelesen hast. Nichts blitzt mehr auf oder verschwindet und kommt wieder.
+- **Neue Rakete:** Durch die Meilensteine fliegst du jetzt mit einer kleinen rot-weißen Rakete. Der Bug zeigt immer in Flugrichtung, auch wenn du zurückfliegst.
+- **Schneller am Fernrohr:** Auf dem Gipfel öffnet sich das Fernrohr nach gut zwei Sekunden.
+- **Titel mit Qualitätsprüfung:** Die KI schreibt zu jedem Moment einen ganzen Satz und prüft, ob ihn auch jemand versteht, der die Notiz nicht kennt. Ältere Titel sieht sie sich nach und nach noch einmal an.
+
 ## Neu in 2.36.0
 
 Auf der Seite „Dateien“ bestimmst du mit einem Stern selbst, welche Ordner und Dateien vorn stehen.
