@@ -83,6 +83,7 @@ The rule covers names only. Interface texts are still needed in German and Engli
 | `favorite`, `color` of `document`; `marks`, `mark`, `MARK` | favourite of a file or folder, colour of a folder (UI: „Favoriten-Dateien“, „Favoriten-Ordner“, „Farbe“) | stand in the database at the path of the file or folder and move along with it |
 | `give_name`, `folder_keep`, `link_forms`, `former` | rename (UI: „Umbenennen“) | gives a file or folder another name and lets the links follow; says why a folder keeps its name; knows the earlier paths of a file |
 | `web/files-page.js`, `fpMount` | folders, history and preview (UI: „Dateien“, „Projekte › Dokumente“) | the one view for finding files, used wherever files of a folder are shown |
+| `web/radar-views.js`, `peopleCircle`, `customerTiles`, `customerWarmth`, `customerYear` | radar pictures (UI: „Radar › Beziehungen“, „Radar › Kunden“, „Verlauf über 12 Monate“) | the circle with four rings, the four tiles by weight and warmth, the list beside them and the year of a customer |
 | `frozen`, `written` in `filing.py` | files that stay as they are | an issued invoice, a sent offer, a file written from the database |
 | `web/folders.js`, `folMount` | folders of the vault as a tree (UI: „Alle Ordner“, „Anderer Ort …“) | the same tree for choosing, moving and browsing |
 | `web/document-order.js`, `docOrder`, `docOrderSet`, `docMenu`, `wpOrder` | order for a document (UI: „Dokument erstellen“) | the one window for every document made by the AI, from the menu (`docMenu`) or for the open project (`wpOrder`) |
