@@ -65,6 +65,19 @@ def refused_topics(k):
     return [r[0] for r in k.db.execute("SELECT text FROM suggestion WHERE target_table = 'topic' AND target_id IS NULL AND status = 'rejected' AND deleted IS NULL")]
 
 
+def put_ideas(k, topic, ideas):
+    """Ideas of the AI for a topic (topic_ideas.py) take the place of those nobody answered. ideas: [(text, payload)]. Inside a transaction."""
+    now = tasks.now()
+    k.db.execute("DELETE FROM suggestion WHERE target_table = 'topic' AND target_id = ? AND status = 'open'", (topic,))
+    for text, payload in ideas:
+        k.db.execute("INSERT INTO suggestion (id, projekt_id, target_table, target_id, payload, text, status, created, changed) VALUES (?,NULL,'topic',?,?,?,'open',?,?)",
+                     ("sug-" + uuid.uuid4().hex[:8], topic, json.dumps(payload), text, now, now))
+
+
+def answer_idea(k, rid, status):
+    k.db.execute("UPDATE suggestion SET status = ?, changed = ? WHERE id = ? AND target_table = 'topic' AND target_id IS NOT NULL", (status, tasks.now(), rid))
+
+
 def answered_lines(k):
     """Keys of the lines in notes the user has decided about (note_findings.py)."""
     return {json.loads(r[0]).get("line") for r in k.db.execute("SELECT payload FROM suggestion WHERE projekt_id IS NULL AND target_id IS NULL AND status <> 'open' AND deleted IS NULL")} - {None}

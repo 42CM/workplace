@@ -343,9 +343,41 @@ class Data(unittest.TestCase):
         self.assertEqual([x["hit"] for x in D.checked(self.k)], [None] * 4)
         low, high = (D.checked(self.k)[0][x] for x in ("low", "high"))
         f = self.finding(series="Häfen", unit="%", value=(low + high) / 2, measured=2028)
-        self.assertEqual([x["hit"] for x in D.checked(self.k)], [True, None, None, None])
+        self.assertEqual([x["hit"] for x in D.checked(self.k, dt.date(2029, 1, 1))], [True, None, None, None])
         D.save(self.k, "finding", {"value": high + 1, "confirmed_on": "2029-01-01"}, f)
-        self.assertEqual(D.checked(self.k)[0]["hit"], False)
+        self.assertEqual(D.checked(self.k, dt.date(2029, 1, 1))[0]["hit"], False)
+
+    def test_a_forecast_of_others_is_no_measurement(self):
+        self.series()
+        before = self.view()["topics"][0]["market"]
+        other = D.save(self.k, "study", {"title": "Ausblick", "kind": "projection", "published_on": "2025-03"})
+        for y, v in ((2024, 20), (2026, 70), (2030, 90)):
+            self.finding(series="Häfen", unit="%", value=v, measured=y, study_id=other)
+        r = self.view()
+        self.assertEqual([(f["measured"], f["projected"]) for f in r["findings"] if f["study_id"] == other], [(2024, False), (2026, True), (2030, True)])
+        self.assertEqual(r["topics"][0]["market"]["Häfen"]["points"][other], [(2024, 20)])
+        self.assertEqual(r["topics"][0]["market"]["Häfen"]["years"], before["Häfen"]["years"])
+
+    def test_topics_are_merged_and_taken_apart_again(self):
+        big = D.save(self.k, "topic", {"name": "Schifffahrt", "words": "Schiff"})
+        D.switch(self.k, self.top, self.study, True)
+        self.finding(topic_id=self.sub)
+        files = {CITY + "P%d/2026-0%d-01 Notiz.md" % (i, i): "Schiff " * 3 + ("Hafenlogistik " * 3 if i < 4 else "") for i in range(1, 6)}
+        r = self.view(files)
+        self.assertEqual(r["near"], [{"topic": self.top, "into": big, "shared": 3, "of": 3}])
+        said = task_match.refuse_topic(self.k, D.pair("Hafenlogistik", "Schifffahrt"))
+        self.assertEqual(self.view(files)["near"], [])
+        task_match.ask_again(self.k, [said])
+        was = [dict(t, changed=None) for t in D.rows(self.k, "topic")]
+        back = D.merge(self.k, self.top, big)
+        self.assertEqual({t["name"]: (t["parent_id"], t["words"]) for t in D.rows(self.k, "topic")}, {"Hafenlogistik": (big, ""), "Kranführung": (big, ""), "Schifffahrt": (None, "Schiff; Hafenlogistik")})
+        self.assertEqual(D.counting(self.k)[big], [])                     # a study that was switched off stays off
+        for a, b in ((self.top, big), (big, big)):
+            with self.assertRaises(self.k.Error):
+                D.merge(self.k, a, b)
+        D.unmerge(self.k, self.top, back)
+        self.assertEqual([dict(t, changed=None) for t in D.rows(self.k, "topic")], was)
+        self.assertEqual(D._rows(self.k, "SELECT topic_id FROM topic_study_off"), [{"topic_id": self.top}])
 
     def test_market_and_clients_stay_apart(self):
         self.series(client_group="Hafenbetriebe")
@@ -558,7 +590,7 @@ class Ideas(unittest.TestCase):
         I.answer(self.k, ids["learn"], "open", "rejected")
         self.assertEqual(I.store(self.k, self.top, []), 0)
         self.assertEqual(len(I.rows(self.k)), 3)                          # an empty answer takes nothing away
-        with mock.patch.object(I.tasks, "now", lambda: "2099-01-01T00:00:00"):
+        with mock.patch.object(task_match.tasks, "now", lambda: "2099-01-01T00:00:00"):
             I.store(self.k, self.top, [("open", "Was kostet der Betrieb im Winter?", [])])
         self.assertEqual([r["text"] for r in I.rows(self.k)], ["Was kostet der Betrieb im Winter?"])
         D.delete(self.k, "topic", self.top)

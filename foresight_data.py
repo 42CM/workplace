@@ -235,9 +235,49 @@ def switch(k, topic, study, off):
             k.db.execute("DELETE FROM topic_study_off WHERE topic_id = ? AND study_id = ?", (topic, study))
 
 
+def merge(k, topic, into):
+    """Puts a topic and its subtopics under another topic, which then also finds its projects. Nothing is deleted. Returns the log entries, for the way back."""
+    out = []
+
+    def put(rid, data):
+        before = k.db.execute("SELECT max(nr) FROM protokoll").fetchone()[0]
+        save(k, "topic", data, rid)
+        after = k.db.execute("SELECT max(nr) FROM protokoll").fetchone()[0]
+        if after != before:
+            out.append(after)
+    with k.lock, k._tx():
+        L = {t["id"]: t for t in rows(k, "topic")}
+        if topic == into or not all(t in L and not L[t]["parent_id"] for t in (topic, into)):
+            raise k.Error("Eines der beiden Themen gibt es nicht mehr. Bitte neu laden.")
+        own = lambda t, f: words(L[t][f]) or ([L[t]["name"]] if f == "words" else [])
+        for s in [t for t in L.values() if t["parent_id"] == topic]:
+            put(s["id"], {"parent_id": into})
+            k.db.execute("INSERT OR IGNORE INTO topic_study_off (topic_id, study_id) SELECT ?, study_id FROM topic_study_off WHERE topic_id = ?", (s["id"], topic))
+        put(topic, {"parent_id": into})
+        put(into, {f: "; ".join(own(into, f) + own(topic, f)) for f in ("words", "research_words")})
+    return out
+
+
+def unmerge(k, topic, numbers):
+    """Takes back what merge did, the last step first."""
+    with k.lock, k._tx():
+        for nr in sorted({int(n) for n in numbers}, reverse=True):
+            r = k.db.execute("SELECT typ FROM protokoll WHERE nr = ?", (nr,)).fetchone()
+            if not r or r["typ"] != "topic":
+                raise k.Error("Das lässt sich nicht mehr zurücknehmen.")
+            k.undo(nr)
+        k.db.execute("DELETE FROM topic_study_off WHERE topic_id IN (SELECT id FROM topic WHERE parent_id = ?) AND study_id IN (SELECT study_id FROM topic_study_off WHERE topic_id = ?)", (topic, topic))
+
+
 # ------------------------------------------------------------------ what counts for a topic
 def _used(source, finding):
     return not source or bool(source["for_clients" if finding["client_group"] else "for_foresight"])
+
+
+def projected(study, finding, today=None):
+    """A forecast of somebody else and no measurement: the year lies after the publication of a study of that kind, or after today."""
+    last = int(study["published_on"][:4]) if study["kind"] == "projection" and study["published_on"] else (today or dt.date.today()).year
+    return finding["measured"] is not None and finding["measured"] > last
 
 
 def counting(k):
@@ -246,21 +286,23 @@ def counting(k):
     topics = {t["id"]: t for t in rows(k, "topic")}
     off = {(r["topic_id"], r["study_id"]) for r in _rows(k, "SELECT * FROM topic_study_off")}
     used = {s["id"]: s for s in rows(k, "source")}
-    studies = {s["id"]: used.get(s["source_id"]) for s in rows(k, "study") if not s["off"]}
+    every = {s["id"]: s for s in rows(k, "study")}
+    studies = {i: used.get(s["source_id"]) for i, s in every.items() if not s["off"]}
     out = {t: [] for t in topics}
     for f in rows(k, "finding"):
         up = topics[f["topic_id"]]["parent_id"]
         if f["confirmed_on"] and f["study_id"] in studies and _used(studies[f["study_id"]], f) and not {(f["topic_id"], f["study_id"]), (up, f["study_id"])} & off:
+            f = dict(f, projected=projected(every[f["study_id"]], f))
             for t in {f["topic_id"], up} - {None}:
                 out[t].append(f)
     return out
 
 
 def _series(findings, group=""):
-    """{series: {study: [(year, percent)]}} of one client group, "" is the market."""
+    """{series: {study: [(year, percent)]}} of one client group, "" is the market. Only what was measured."""
     out = {}
     for f in findings:
-        if f["series"] and f["unit"] == PERCENT and f["value"] is not None and f["client_group"] == group:
+        if f["series"] and f["unit"] == PERCENT and f["value"] is not None and f["client_group"] == group and not f["projected"]:
             out.setdefault(f["series"], {}).setdefault(f["study_id"], {})[f["measured"]] = f["value"]
     return {s: {i: sorted(p.items()) for i, p in sorted(S.items())} for s, S in sorted(out.items())}
 
@@ -281,15 +323,15 @@ def record(k, topic, until, today=None):
     return n
 
 
-def checked(k):
+def checked(k, today=None):
     """The recorded forecasts, each with the value that was measured later by the same study, and whether it lies inside the span."""
-    real = {(f["study_id"], f["series"], f["measured"], f["topic_id"]): f["value"] for f in rows(k, "finding") if f["confirmed_on"] and not f["client_group"] and f["unit"] == PERCENT}
-    subs = {}
-    for t in rows(k, "topic"):
-        subs.setdefault(t["parent_id"] or t["id"], []).append(t["id"])
+    studies = {s["id"]: s for s in rows(k, "study")}
+    real = {(f["study_id"], f["series"], f["measured"], f["topic_id"]): f["value"] for f in rows(k, "finding")
+            if f["confirmed_on"] and not f["client_group"] and f["unit"] == PERCENT and f["study_id"] in studies and not projected(studies[f["study_id"]], f, today)}
+    top = {t["id"]: t["parent_id"] or t["id"] for t in rows(k, "topic")}            # a topic may have been put under another one since
     out = []
     for r in _rows(k, "SELECT * FROM forecast ORDER BY fixed_on, year, id"):
-        v = next((real[key] for t in [r["topic_id"]] + subs.get(r["topic_id"], []) if (key := (r["study_id"], r["series"], r["year"], t)) in real), None)
+        v = next((real[key] for t in [r["topic_id"]] + [i for i, up in top.items() if up == top.get(r["topic_id"])] if (key := (r["study_id"], r["series"], r["year"], t)) in real), None)
         out.append(dict(r, measured=v, hit=None if v is None else r["low"] <= v <= r["high"]))
     return out
 
@@ -322,6 +364,11 @@ def _count(vault, asked, topics, today, off=()):
 def _named(name):
     """Two spellings of one name: small letters, hyphens and underlines as spaces."""
     return " ".join(re.sub(r"[-_/]", " ", name.casefold()).split())
+
+
+def pair(a, b):
+    """Name of the proposal to put topic a under b, for a „Nein“ that stays."""
+    return "%s › %s" % (a, b)
 
 
 def proposals(k, vault, today=None, most=8, off=()):
@@ -387,8 +434,11 @@ def view(k, vault, app, until, today=None, load=False, fetch=F._fetch):
                         market=M, clients=groups(t, M),
                         subs=[dict(s, counted=n["subs"][s["id"]], research=(x := research(s)),
                                    relevance=F.relevance(n["subs"][s["id"]]["projects"], counted["all"], bool(clients(s)), x and x["growth"])) for s in subs[t["id"]]]))
-    return {"since": counted["since"], "projects": counted["all"], "topics": out, "sources": rows(k, "source"), "studies": rows(k, "study"), "findings": rows(k, "finding"),
-            "off": _rows(k, "SELECT * FROM topic_study_off ORDER BY topic_id, study_id"), "forecasts": checked(k), "settings": cfg, "today": today.isoformat(), "until": until,
+    every, names = {s["id"]: s for s in rows(k, "study")}, {t["id"]: t["name"] for t in tops}
+    no = {_named(x) for x in task_match.refused_topics(k)}
+    near = [dict(topic=a, into=b, shared=n, of=m) for a, b, n, m in counted["near"] if _named(pair(names[a], names[b])) not in no]
+    return {"since": counted["since"], "projects": counted["all"], "topics": out, "sources": rows(k, "source"), "studies": rows(k, "study"), "findings": [dict(f, projected=projected(every[f["study_id"]], f, today)) for f in rows(k, "finding") if f["study_id"] in every],
+            "off": _rows(k, "SELECT * FROM topic_study_off ORDER BY topic_id, study_id"), "forecasts": checked(k, today), "settings": cfg, "today": today.isoformat(), "until": until,
             "needed": F.threshold(counted["all"]),
             "events": rows(k, "topic_event"), "folders": F.folders(vault, off),
-            "groups": sorted({f["client_group"] for f in rows(k, "finding")} - {""}), "missing": len(res["missing"]), "error": res["error"]}
+            "groups": sorted({f["client_group"] for f in rows(k, "finding")} - {""}), "near": near, "missing": len(res["missing"]), "error": res["error"]}

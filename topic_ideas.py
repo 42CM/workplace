@@ -7,13 +7,12 @@ stands in none of the named statements takes the idea out. What is left waits in
 import difflib
 import json
 import re
-import uuid
 
 import foresight_data as D
 import kern
 import plan_ai
 import study_search
-import tasks
+import task_match
 
 TOOLS = plan_ai.TOOLS
 KINDS = {"open": "offen", "learn": "fortbildung", "offer": "angebot"}
@@ -132,11 +131,7 @@ def store(k, topic, ideas):
             return 0
         if not ideas:                  # nothing new: what waits stays
             return 0
-        k.db.execute("DELETE FROM suggestion WHERE target_table = 'topic' AND target_id = ? AND status = 'open'", (topic,))
-        now = tasks.now()
-        for kind, text, proof in ideas:
-            k.db.execute("INSERT INTO suggestion (id, projekt_id, target_table, target_id, payload, text, status, created, changed) VALUES (?,NULL,'topic',?,?,?,'open',?,?)",
-                         ("sug-" + uuid.uuid4().hex[:8], topic, json.dumps({"kind": kind, "findings": proof}), text, now, now))
+        task_match.put_ideas(k, topic, [(text, {"kind": kind, "findings": proof}) for kind, text, proof in ideas])
     return len(ideas)
 
 
@@ -159,5 +154,5 @@ def answer(k, sid, status, was="open"):
         r = next((r for r in _stored(k) if r["id"] == sid and r["status"] == was), None)
         if not r:
             raise kern.KernFehler("Dieser Vorschlag ist schon beantwortet. Bitte neu laden.")
-        k.db.execute("UPDATE suggestion SET status = ?, changed = ? WHERE id = ?", (status, tasks.now(), sid))
+        task_match.answer_idea(k, sid, status)
         return next((t["name"] for t in D.rows(k, "topic") if t["id"] == r["topic_id"]), ""), r["text"]

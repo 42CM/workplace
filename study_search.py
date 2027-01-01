@@ -93,7 +93,7 @@ def prompt(o):
 - gruppe: genau ein Name aus „Kundengruppen“, wenn die Studie diese Gruppe untersucht hat. Sonst leer, dann gilt die Aussage für den Markt.
 - text: die Aussage in einem sachlichen deutschen Satz, höchstens 200 Zeichen.
 - zitat: der Satz oder die Tabellenzeile aus der Quelle, wörtlich in der Sprache der Quelle, 20 bis 300 Zeichen. Die Zahl steht darin. Jedes Zitat wird nachgelesen, ohne Treffer entfällt die Aussage.
-- wert und jahr: nur bei einem Anteil in Prozent. jahr ist das Jahr der Erhebung und steht ebenfalls in der Quelle. reihe: was gemessen wird, kurz und ohne Zahl. Gleiche reihe heißt gleiche Frage und gleiche Befragte.
+- wert und jahr: nur bei einem Anteil in Prozent. jahr ist das Jahr der Erhebung, bei einer Prognose das Jahr, für das sie gilt. Es steht ebenfalls in der Quelle. reihe: was gemessen wird, kurz und ohne Zahl. Gleiche reihe heißt gleiche Frage und gleiche Befragte.
 - bedarf: true, wenn die Aussage zeigt, dass den Befragten etwas fehlt oder sie Unterstützung brauchen.
 - art: survey (Befragung), statistics (amtliche Statistik), research (Forschungsarbeit) oder projection (Prognose).
 - beleg: A amtlich, Methode offen. B breite Auswahl oder offene Daten. C nicht repräsentativ oder Methode nur teilweise offen. D Prognose oder Bericht ohne prüfbaren Rechenweg. Im Zweifel die schwächere Stufe.

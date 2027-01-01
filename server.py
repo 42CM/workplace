@@ -9682,6 +9682,11 @@ def foresight_act(cfg, req):
         if op == "switch":
             foresight_data.switch(k, str(req.get("topic") or ""), str(req.get("study") or ""), as_bool(req.get("off")))
             return {}
+        if op == "merge":
+            return {"back": foresight_data.merge(k, rid, str(req.get("into") or ""))}
+        if op == "unmerge":
+            foresight_data.unmerge(k, rid, ids)
+            return {}
         if op == "refuse":
             return {"said": task_match.refuse_topic(k, str(req.get("name") or ""))}
         if op == "ask_again":
