@@ -37,17 +37,24 @@ def counted(files, demand=(), today=TODAY):
 
 
 class OwnState(unittest.TestCase):
-    def test_new_year_does_not_start_at_zero(self):
-        files = {CITY + "Kai/2026-12-20 Notiz.md": "Hafenlogistik " * 3}
-        for today in (dt.date(2026, 12, 31), TODAY):
-            self.assertEqual(counted(files, today=today)["topics"]["h"]["projects"], [0, 0, 0, 0, 1])
+    def test_counts_from_the_start_of_the_vault(self):
+        """A project stays in the count for good, whenever it was. The curve begins with the first dated project."""
+        files = {CITY + "Kai/2023-06-01 Notiz.md": "Hafenlogistik " * 3, CITY + "Mole/2026-12-20 Notiz.md": "Hafenlogistik " * 3}
+        for today in (dt.date(2026, 12, 31), TODAY):                       # the new year changes nothing
+            r = counted(files, today=today)
+            self.assertEqual((r["since"], r["all"]), ("2023-06-01", 2))
+            self.assertEqual((r["topics"]["h"]["projects"], r["topics"]["h"]["active"]), ([1, 1, 1, 2], [1, 0, 0, 1]))
 
-    def test_windows(self):
-        self.assertEqual([F.period(d, TODAY) for d in ("2027-01-01", "2026-01-02", "2025-12-30", "2022-01-05", "2021-06-01", "2027-02-01")], [4, 4, 3, 0, None, None])
+    def test_empty_vault(self):
+        r = counted({"Tage/2026/2026-05-02.md": "Nichts"})
+        self.assertEqual((r["all"], F.score(F.measures(r)["h"])), (0, [0]))
+
+    def test_periods(self):
+        self.assertEqual([F.period(d, TODAY, 5) for d in ("2027-01-01", "2026-01-02", "2025-12-30", "2022-01-05", "2021-06-01", "2027-02-01")], [4, 4, 3, 0, 0, None])
 
     def test_one_project_counts_once(self):
         r = counted({CITY + "Kai/2026-0%d-01 Notiz.md" % i: "Hafenlogistik " * 5 for i in range(1, 6)})
-        self.assertEqual((r["topics"]["h"]["projects"][-1], r["current"]), (1, 1))
+        self.assertEqual((r["topics"]["h"]["projects"][-1], r["all"]), (1, 1))
 
     def test_passing_mention_does_not_count(self):
         r = counted({CITY + "Kai/2026-05-01 Notiz.md": "Einmal Hafenlogistik."})
@@ -65,25 +72,26 @@ class OwnState(unittest.TestCase):
 
     def test_subtopic(self):
         r = counted({CITY + "Kai/2026-05-01 Notiz.md": "Kranführung " * 3, CITY + "Alt/2023-05-01 Notiz.md": "Kranführung " * 3, "Tage/2026/2026-05-02.md": "Kranführung geübt"})
-        self.assertEqual(r["topics"]["h"]["subs"]["k"], {"current": 1, "days": 1})
+        self.assertEqual(r["topics"]["h"]["subs"]["k"], {"projects": 2, "days": 1})
 
     def test_private_stays_out(self):
         text = "Bienenzucht " * 4
         r = counted({"Projekte/Privat/Garten/2026-05-01 Notiz.md": text, "Ressourcen/Privates/2026-05-01 Notiz.md": text,
                      CITY + "Garten/2026-05-01 Notiz.md": text, CITY + "Garten/Projekt.md": "---\nkennzeichen: privat\n---\n"})
-        self.assertEqual((r["topics"]["b"]["projects"][-1], r["current"]), (0, 0))
+        self.assertEqual((r["topics"]["b"]["projects"][-1], r["all"]), (0, 0))
 
-    def test_old_project_is_known_from_the_start(self):
-        r = counted({CITY + "Hafenlogistik/2019-05-01 Notiz.md": "Kurz."})["topics"]["h"]
-        self.assertEqual((r["sofar"], r["projects"]), ([1] * 5, [0] * 5))
+    def test_very_old_date_does_not_stretch_the_curve(self):
+        r = counted({CITY + "Hafenlogistik/1949-05-01 Notiz.md": "Kurz."})["topics"]["h"]
+        self.assertEqual(r["projects"], [1] * F.MOST_PERIODS)
 
     def test_future_date_is_not_counted(self):
-        r = counted({CITY + "Hafenlogistik/2028-05-01 Notiz.md": "Kurz."})["topics"]["h"]
-        self.assertEqual((r["sofar"], r["projects"]), ([0] * 5, [0] * 5))
+        r = counted({CITY + "Hafenlogistik/2028-05-01 Notiz.md": "Kurz."})
+        self.assertEqual((r["topics"]["h"]["projects"], r["topics"]["h"]["all"], r["all"]), ([0], 0, 0))
 
     def test_talk_and_demand(self):
-        r = counted({CITY + "Hafenlogistik/2026-05-01 Vortrag.md": "Kurz."}, [(CITY + "Hafenlogistik/Projekt.md", "2025-03-01"), ("Projekte/Weg/Weg/Weg.md", "2025-03-01")])["topics"]["h"]
-        self.assertEqual((r["sharing"], r["demand"]), ([0, 0, 0, 0, 1], [0, 0, 0, 1, 0]))
+        r = counted({CITY + "Hafenlogistik/2024-05-01 Notiz.md": "Kurz.", CITY + "Hafenlogistik/2026-05-01 Vortrag.md": "Kurz."},
+                    [(CITY + "Hafenlogistik/Projekt.md", "2025-03-01"), ("Projekte/Weg/Weg/Weg.md", "2025-03-01")])["topics"]["h"]
+        self.assertEqual((r["sharing"], r["demand"]), ([0, 0, 1], [0, 1, 1]))
 
     def test_reading_changes_nothing(self):
         root = vault({CITY + "Kai/2026-05-01 Notiz.md": "Hafenlogistik " * 3})

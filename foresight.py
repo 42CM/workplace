@@ -1,8 +1,8 @@
 """Foresight: compares a topic in the work of the user with what studies say about clients, market and research. Calculates only, stores nothing
 in the database and never writes to the vault.
 
-- Own state: counted from projects and notes. It shows documented activity, not quality. The periods are windows of twelve months that end
-  today, so a new year does not start at zero.
+- Own state: counted from projects and notes, from the first dated project in the vault until today. Nothing drops out with time. It shows
+  documented activity, not quality. The curve has one point for every twelve months, the last one is today.
 - Research: share of all journal articles in OpenAlex. Only the search words of a topic are sent, no notes and no names.
 - Outlook: damped trend in logits. The width comes from the errors of the same calculation on 432 finished series (internet, broadband,
   computers). It held the true value in 83 percent of the cases after four years. Fewer than five years give no outlook.
@@ -22,11 +22,11 @@ import analyse
 import bilanz
 import cockpit as c
 
-PERIODS = 5                                     # windows of twelve months, the last one ends today
+MOST_PERIODS = 20                               # longest curve in years. A note with an older date counts from its first point on
 MENTIONS = 3                                    # so often a word has to stand in a project before the project counts
 STRONGEST = 3                                   # or the topic is one of the strongest in the text
 DEPTH = ((20, 100), (10, 80), (4, 60), (2, 40), (1, 20))      # projects so far: points
-FLOOR = 3                                       # the strongest topic of a period counts as at least so many projects
+FLOOR = 3                                       # the strongest topic counts as at least so many projects
 MEASURES = ("depth", "practice", "sharing", "demand")
 WEIGHTS = {"depth": 40, "practice": 40, "sharing": 20, "demand": 0}
 TALK = re.compile(r"vortrag|präsentation|keynote|fachartikel|fachbeitrag|impuls|presentation|article|talk\b", re.I)
@@ -41,11 +41,10 @@ ERRORS = ((-.29, -.06, .01, .06, .29), (-.48, -.09, .02, .14, .49), (-.67, -.11,
 
 
 # ---------------------------------------------------------------- own state
-def period(date, today):
-    """Index of the window a date belongs to, 0 is the oldest. None: before the first window or in the future."""
+def period(date, today, periods):
+    """Index of the twelve months a date belongs to, the last ones end today. Older than the first: 0. In the future: None."""
     days = (today - dt.date.fromisoformat(date)).days
-    i = PERIODS - 1 - int(days // 365.25)
-    return i if days >= 0 and i >= 0 else None
+    return max(0, periods - 1 - int(days // 365.25)) if days >= 0 else None
 
 
 def _key(rel):
@@ -114,50 +113,51 @@ def _hits(words, texts):
 
 
 def count(units, days, topics, today):
-    """topics: [{"id", "words", "subs": [{"id", "words"}]}]. Gives per topic the projects per window and so far, per subtopic the current ones."""
+    """topics: [{"id", "words", "subs": [{"id", "words"}]}]. Per topic, each from the start of the vault: the projects, those with a talk or
+    article and those with a request (one number per point of the curve), what was new in each twelve months, and all projects per subtopic."""
     rx = {t["id"]: t["words"] for t in topics}
     both = lambda x: (x, x.casefold())
     days, heads, bodies = [both(d) for d in days], [both(u["title"]) for u in units], [both(u["text"]) for u in units]
-    out = {t["id"]: {"projects": [0] * PERIODS, "sofar": [0] * PERIODS, "sharing": [0] * PERIODS, "demand": [0] * PERIODS, "current": 0,
-                     "days": sum(1 for d in days if _hits(rx[t["id"]], d)), "subs": {}} for t in topics}
-    wins = [{w for w in (period(d, today) for d in u["dates"]) if w is not None} for u in units]
-    now = [bool(w & {PERIODS - 1, PERIODS - 2}) for w in wins]                # current: something happened in the last two years
-    for i, (u, win) in enumerate(zip(units, wins)):
-        n = {t["id"]: _hits(rx[t["id"]], bodies[i]) for t in topics}
-        top = {t for t, k in sorted(n.items(), key=lambda x: (-x[1], str(x[0])))[:STRONGEST] if k >= MENTIONS}
-        top |= {t for t in n if _hits(rx[t], heads[i])}
-        dated = [d for d in u["dates"] if dt.date.fromisoformat(d) <= today]
-        first = (min(w for w in win) if win else None) if all(period(d, today) is not None for d in dated) else 0      # older than all windows: known from the start
-        for t in top:
-            for w in win:
-                out[t]["projects"][w] += 1
-            for w in range(first, PERIODS) if first is not None and dated else ():
-                out[t]["sofar"][w] += 1
-            for name, dates in (("sharing", u["talks"]), ("demand", u["demand"])):
-                for w in {period(d, today) for d in dates} - {None}:
-                    out[t][name][w] += 1
+    past = [[d for d in u["dates"] if dt.date.fromisoformat(d) <= today] for u in units]
+    since = min((d for L in past for d in L), default=today.isoformat())
+    n = min(MOST_PERIODS, int((today - dt.date.fromisoformat(since)).days // 365.25) + 1)
+    out = {t["id"]: dict({k: [0] * n for k in ("active", "projects", "sharing", "demand")}, all=0, days=sum(1 for d in days if _hits(rx[t["id"]], d)), subs={}) for t in topics}
+
+    def from_then_on(row, dates):
+        for w in range(min((w for w in (period(d, today, n) for d in dates) if w is not None), default=n), n):
+            row[w] += 1
+    for i, u in enumerate(units):
+        hits = {t["id"]: _hits(rx[t["id"]], bodies[i]) for t in topics}
+        top = {t for t, k in sorted(hits.items(), key=lambda x: (-x[1], str(x[0])))[:STRONGEST] if k >= MENTIONS}
+        top |= {t for t in hits if _hits(rx[t], heads[i])}
+        for t in top if past[i] else ():
+            for w in {period(d, today, n) for d in past[i]}:
+                out[t]["active"][w] += 1
+            for name, dates in (("projects", past[i]), ("sharing", u["talks"]), ("demand", u["demand"])):
+                from_then_on(out[t][name], dates)
+    begun = [bool(L) for L in past]
     for t in topics:
         for s in t.get("subs") or []:
-            out[t["id"]]["subs"][s["id"]] = {"current": sum(1 for x, on in zip(bodies, now) if on and _hits(s["words"], x) >= MENTIONS),
+            out[t["id"]]["subs"][s["id"]] = {"projects": sum(1 for x, on in zip(bodies, begun) if on and _hits(s["words"], x) >= MENTIONS),
                                              "days": sum(1 for d in days if _hits(s["words"], d))}
-        out[t["id"]]["current"] = sum(1 for h, x, on in zip(heads, bodies, now) if on and (_hits(t["words"], h) or _hits(t["words"], x) >= MENTIONS))
-    return {"topics": out, "current": sum(now)}
+        out[t["id"]]["all"] = sum(1 for h, x, on in zip(heads, bodies, begun) if on and (_hits(t["words"], h) or _hits(t["words"], x) >= MENTIONS))
+    return {"topics": out, "all": sum(begun), "since": since}
 
 
 def measures(counted):
-    """Every measure from 0 to 100 per topic and window. 100 is the strongest topic of the window, for depth a fixed scale."""
+    """Every measure from 0 to 100 per topic and point of the curve. 100 is the strongest topic at that point, for depth a fixed scale."""
     T = counted["topics"]
-    best = {m: [max([FLOOR] + [x[m][w] for x in T.values()]) for w in range(PERIODS)] for m in ("projects", "sharing", "demand")}
-    part = lambda x, m: [100 * x[m][w] / best[m][w] for w in range(PERIODS)]
-    return {t: {"depth": [next((p for n, p in DEPTH if x["sofar"][w] >= n), 0) for w in range(PERIODS)], "practice": part(x, "projects"),
+    best = {m: [max(FLOOR, *row) for row in zip(*(x[m] for x in T.values()))] for m in ("projects", "sharing", "demand")}
+    part = lambda x, m: [100 * v / b for v, b in zip(x[m], best[m])]
+    return {t: {"depth": [next((p for n, p in DEPTH if v >= n), 0) for v in x["projects"]], "practice": part(x, "projects"),
                 "sharing": part(x, "sharing"), "demand": part(x, "demand")} for t, x in T.items()}
 
 
 def score(m, weights=None):
-    """Weighted value per window, 0 to 100. Without any weight there is no value."""
+    """Weighted value per point of the curve, 0 to 100. Without any weight there is no value."""
     w = {k: max(0, (WEIGHTS if weights is None else weights).get(k, 0)) for k in MEASURES}
     total = sum(w.values())
-    return [sum(w[k] * m[k][i] for k in MEASURES) / total for i in range(PERIODS)] if total else None
+    return [sum(w[k] * m[k][i] for k in MEASURES) / total for i in range(len(m[MEASURES[0]]))] if total else None
 
 
 def score_range(m, weights=None, tries=400):
@@ -167,24 +167,24 @@ def score_range(m, weights=None, tries=400):
     return (round(v[tries // 20]), round(v[-tries // 20 - 1])) if v else None
 
 
-def threshold(current):
-    """So many current projects make a subtopic part of the user's work: 8 of 67, at least 2."""
-    return max(2, round(SHARE_NEEDED * current))
+def threshold(projects):
+    """So many projects make a subtopic part of the user's work: 12 percent of all projects, at least 2."""
+    return max(2, round(SHARE_NEEDED * projects))
 
 
-def relevance(mine, current, study, growth):
-    """mine: current projects with the subtopic, None if not counted yet. study: one about the clients is confirmed. growth: see growth()."""
+def relevance(mine, projects, study, growth):
+    """mine: projects with the subtopic, None if not counted yet. projects: all of them. study: one about the clients is confirmed. growth: see growth()."""
     if mine is None:
         return "open"
     if study:
-        return "now" if mine >= threshold(current) else "gap"
+        return "now" if mine >= threshold(projects) else "gap"
     return "watch" if growth is not None and growth >= GROWING else "quiet"
 
 
-def advice(value, projects, study, need, asked=False):
-    """Proposal for a topic. value: today's score, projects: per window, study: one about the clients, need: it shows a need, asked: there are requests."""
-    best = max(projects[:-1])
-    if best >= 4 and projects[-1] < best / 2:
+def advice(value, active, study, need, asked=False):
+    """Proposal for a topic. value: today's score, active: projects per twelve months, study: one about the clients, need: it shows a need, asked: there are requests."""
+    best = max(active[:-1], default=0)
+    if best >= 4 and active[-1] < best / 2:
         return "let_go"
     if not study:
         return "ask_first"
