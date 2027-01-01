@@ -31,6 +31,13 @@ Eng begrenzt und mit Sicherungskopie: Aufgaben abhaken, verschieben oder ins Arc
 
 work/place ist kostenlos und wird ohne Gewähr bereitgestellt. Es gibt keinen Support. Die Nutzung geschieht auf eigene Verantwortung. Soweit gesetzlich zulässig, haftet der Herausgeber nicht für Schäden oder Datenverluste. Bitte sichere deine Daten selbst. Mehr unter „Rechtliche Hinweise“. Lizenz: EUPL-1.2 (Datei LICENSE). Die ausführliche Version steht in der README und im Handbuch.
 
+## Neu in 2.38.0
+
+Website und Handbuch zeigen jetzt, wie aus deinen Notizen ein Second Brain wird, das mitdenkt.
+
+- **Neue Seite „Second Brain“:** Die Website erklärt in drei Ebenen, was work/place, die KI und deine Notizen jeweils für dich tun und wo deine Daten liegen.
+- **Im Handbuch:** Unter „So arbeitet work/place“ steht an erster Stelle, was dir ein Second Brain abnimmt.
+
 ## Neu in 2.37.0
 
 In der Zeitreise verstehst du jetzt jedes Schild, und bei den Meilensteinen kannst du jeden Titel in Ruhe lesen.
