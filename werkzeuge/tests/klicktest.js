@@ -11,7 +11,7 @@
             0 hebt alle Grenzen auf (Volltest). Dann mit --seite aufteilen, das Projektmanagement prüfen die Feldtests in fields/
    Befunde: JavaScript-Fehler, Serverfehler, Fehlermeldungen, verdeckte Knöpfe, Klicks ohne jede Wirkung, Seiten, die nicht fertig laden.
 */
-const {chromium} = require("playwright"), fs = require("fs"), path = require("path"), status = require("./status.js");
+const {chromium} = (() => { try { return require("playwright") } catch { return require("playwright-core") } })(), fs = require("fs"), path = require("path"), status = require("./status.js");
 const [URL_, OUT, ...R] = process.argv.slice(2);
 if(!URL_ || !OUT){ console.error("Aufruf: node klicktest.js <adresse> <ergebnisordner> [Optionen]"); process.exit(2) }
 const opt = (n, d) => { const i = R.indexOf("--" + n); return i < 0 ? d : R[i + 1] };
@@ -147,7 +147,7 @@ async function zufall(){
    weg.push(schritt); await schlaf(130 + rnd(500)); const a = funde.length; await pruefen(schritt); if(i % 5 === 0) await fertig(schritt); for(let k = a; k < funde.length; k++) funde[k].weg = weg.slice(-8);
    if((await stand()).page !== s0.page && /^\/(?!$)/.test(new URL(page.url()).pathname)) await laden("heute") } console.log("Zufallslauf " + (START + l) + " fertig, Funde gesamt " + funde.length) } }
 
-(async () => { const browser = await chromium.launch(); await neu(browser); const t0 = Date.now();
+(async () => { const browser = await chromium.launch(process.env.CHROME ? {executablePath: process.env.CHROME} : {}); await neu(browser); const t0 = Date.now();
  for(const [n, f] of [["wege", wege], ["knoepfe", knoepfe], ["zufall", zufall]]) if(TEILE.includes(n)) try { await f() } catch(e){ await fund("Testabbruch", String(e.stack || e)) }
  fs.writeFileSync(path.join(OUT, "funde.json"), JSON.stringify({zahl, dauer_s: Math.round((Date.now() - t0) / 1000), funde}, null, 1));
  console.log(JSON.stringify(zahl), "Funde:", funde.length, "Dauer s:", Math.round((Date.now() - t0) / 1000)); await browser.close(); process.exit(funde.length ? 1 : 0) })();

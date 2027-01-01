@@ -82,6 +82,12 @@ def main():
         st, page = json.loads((t / "o" / "status.json").read_text(encoding="utf-8")), (t / "o" / "report.html").read_text(encoding="utf-8")
         ok("Obergrenze hält", any("Obergrenze" in x["state"] for x in st["steps"].values()) and "Nicht vollständig" in page, st)
         ok("bekannte Funde fehlen beim zweiten Lauf", "Fund vor dem Abbruch" not in page and "Person doppelt" not in page)
+        import night as program
+        n = program.Night(type("O", (), {"ordner": str(t / "p"), "hours": 1})())
+        n.fixed("crash", [sys.executable, "-c", "raise SystemExit(1)"], 1, "Ergebnis")
+        n.fixed("found", [sys.executable, "-c", "print('Ergebnis'); raise SystemExit(1)"], 1, "Ergebnis")
+        n.copy.rmdir()
+        ok("abgestürztes Programm gilt nicht als fertig, eines mit Funden schon", "gescheitert" in n.steps["crash"]["state"] and n.steps["found"]["state"] == "fertig", n.steps)
         # the fence, tried from inside the same program
         code = ("import sys,os,sqlite3,subprocess;sys.path.insert(0,%r);import teststand as s;from pathlib import Path\n"
                 "h,v=Path(%r),Path(%r);h.mkdir();v.mkdir();(v/'a.md').write_text('x');s.fence(h,[v]);(h/'b').write_text('y');n=0\n"

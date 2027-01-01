@@ -88,11 +88,13 @@ class Night:
                     return why
         return "" if p.returncode == 0 else "Abbruch (%s)" % p.returncode
 
-    def fixed(self, step, cmd, minutes, signs=()):
-        """A program without AI. Return value 1 means findings, not a failure."""
+    def fixed(self, step, cmd, minutes, proof, signs=()):
+        """A program without AI. Return value 1 means findings or a crash, only <proof> in its output shows that it came to its end."""
         for i in range(RESTARTS + 1):
             self.note(step, state="läuft", attempt=i + 1)
             why = self.guard(cmd, minutes, signs, self.out / (step + ".log"))
+            if why in ("", "Abbruch (1)") and proof not in (self.out / (step + ".log")).read_text(encoding="utf-8", errors="replace"):
+                why = "ohne Ergebnis beendet"
             if why in ("", "Abbruch (1)"):
                 self.note(step, state="fertig")
                 return
@@ -198,7 +200,7 @@ class Night:
         else:
             vault, data = Path(o.vault).resolve(), Path(o.data).resolve()
         self.closed = [str(vault), str(data)]
-        self.fixed("linktest", [sys.executable, str(HERE / "linktest.py"), "--real", str(vault), str(data), str(self.copy), "--browser"] + (["--old", o.old] if o.old else []), 60, [self.copy / "stand.log"])
+        self.fixed("linktest", [sys.executable, str(HERE / "linktest.py"), "--real", str(vault), str(data), str(self.copy), "--browser"] + (["--old", o.old] if o.old else []), 60, "Einzelheiten stehen nur in report.md", [self.copy / "stand.log"])
         if (self.copy / "data.json").exists():          # without a fresh copy the night ends here, and the report says so
             if o.only != "agents":
                 self.clicks()
@@ -212,7 +214,7 @@ class Night:
         s = None
         try:
             s = self.stand("clicks", 8971)
-            self.fixed("clicks", ["node", str(HERE / "klicktest.js"), "http://127.0.0.1:8971", str(self.out / "clicks"), "--teil", "knoepfe", "--seite", self.o.pages, "--limit", "2"], self.o.click_minutes)
+            self.fixed("clicks", ["node", str(HERE / "klicktest.js"), "http://127.0.0.1:8971", str(self.out / "clicks"), "--teil", "knoepfe", "--seite", self.o.pages, "--limit", "2"], self.o.click_minutes, "Dauer s:")
         except Exception as e:
             self.note("clicks", state="gescheitert: %s" % str(e)[:160])
         finally:
