@@ -17,6 +17,10 @@ A desktop app for Windows and macOS (preview) that reads your Obsidian vault and
 
 *All screenshots show a sample vault with invented names. Its notes are in German, the interface is set to English.*
 
+## Your second brain as a workplace
+
+What you know, discuss and plan comes together in one place. Your notes are the foundation, Claude thinks along, and work/place connects the two into a workplace that thinks one step ahead. You decide. If you already keep an Obsidian vault, you can use it as it is.
+
 - **Who it is for:** people with many meetings, clients and projects who keep their notes in Markdown.
 - **What it works on:** an ordinary folder of Markdown files. Obsidian is not required. Both programs can work on the same folder side by side.
 - **AI:** Claude by Anthropic, through Claude Code and your own paid account. Meetings, tasks, notes and dictation also work without AI.

@@ -26,7 +26,7 @@ PICTURES = {
 
 S = {
  "de": {
-  "lead": "Für alle, die viele Termine, Kunden und Projekte unter einen Hut bringen. work/place denkt einen Schritt voraus. Du entscheidest.",
+  "lead": "Was du weißt, besprichst und planst, kommt an einem Ort zusammen. So wird aus deinem Second Brain ein Arbeitsplatz, der einen Schritt vorausdenkt. Du entscheidest.",
   "w_eyebrow": "Wirkung und Funktionen",
   "w_h": "Was leichter wird und was dafür sorgt.",
   "w_before": "Bisher", "w_now": "Mit work/place",
@@ -160,7 +160,7 @@ S = {
   "fx_jump": [("vorbereitet", "Vorbereitet"), ("schreibtisch", "Schreibtisch"), ("dokumente", "Dokumente"), ("unterwegs", "Unterwegs"), ("markt", "Markt und Kunden"), ("hintergrund", "Im Hintergrund"), ("arbeitsweise", "Arbeitsweise"), ("updates", "Updates"), ("bereiche", "Alle Bereiche"), ("zeichen", "Das Zeichen")],
  },
  "en": {
-  "lead": "For everyone juggling lots of meetings, clients and projects. work/place thinks one step ahead. You decide.",
+  "lead": "What you know, discuss and plan comes together in one place. It turns your second brain into a workplace that thinks one step ahead. You decide.",
   "w_eyebrow": "Benefits and features",
   "w_h": "What gets easier, and what makes it happen.",
   "w_before": "Until now", "w_now": "With work/place",
