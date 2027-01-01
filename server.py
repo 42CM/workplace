@@ -1210,6 +1210,10 @@ def notes_from_db(cfg):
         print("Listen aus der Datenbank:", ex)
 
 
+SOURCES_WAIT = 30 * 60      # seconds the move waits for a missing note, after that the note counts as not there
+_sources_wait = {}          # vault -> since when a note is missing
+
+
 def sources_once(cfg, vault):
     """Einmal je Datenbank: Quellen aus Quellen.md und Kalender aus Veranstaltungen.md in die Tabelle source übernehmen (source_list.py).
     Vorher entstehen eine Kopie der Datenbank und Kopien beider Notizen im Papierkorb."""
@@ -1217,6 +1221,10 @@ def sources_once(cfg, vault):
         if workplace.kern_read(vault, source_list.taken):
             return
         texts, rels = [], (c.NEWS_FILE, c.EV_FILE)
+        if not all((vault / r).is_file() for r in rels) and c.NEWS_DB.is_file():       # news were read before: the note may not be synced yet
+            _sources_wait.setdefault(str(vault), time.monotonic())
+            if time.monotonic() - _sources_wait[str(vault)] < SOURCES_WAIT:
+                return
         for rel in rels:
             p = vault / rel
             texts.append(K.read_text(p) if p.is_file() else "")

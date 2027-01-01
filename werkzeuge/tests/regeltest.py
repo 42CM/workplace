@@ -2431,6 +2431,29 @@ class NotesChangeNothing(ProjectPlan):
         self.assertNotIn("d.example.org", news.read_text(encoding="utf-8"))
         self.assertIn("https://c.example.org/k.ics", ev.read_text(encoding="utf-8"))
 
+    def test_sources_wait_for_a_missing_note(self):
+        """News were read before and the note is missing: it is probably not synced yet. The move must not count as done."""
+        old = (c.NEWS_FILE, c.EV_FILE, c.NEWS_DB)
+        c.NEWS_FILE, c.EV_FILE, c.NEWS_DB = "System/Quellen.md", "System/Veranstaltungen.md", self.v / "news.json"
+        self.addCleanup(lambda: [setattr(c, n, x) for n, x in zip(("NEWS_FILE", "EV_FILE", "NEWS_DB"), old)])
+        done = lambda: workplace.kern_read(self.v, server.source_list.taken)
+        c.NEWS_DB.write_text("{}", encoding="utf-8")
+        self.notiz(c.EV_FILE, "## Feeds\n\n- Verband: https://c.example.org/k.ics\n")
+        server.sources_once(CFG, self.v)
+        self.assertFalse(done())
+        self.notiz(c.NEWS_FILE, "| Quelle | Art | Adresse |\n|---|---|---|\n| Portal | rss | https://b.example.org/f |\n")
+        server.sources_once(CFG, self.v)
+        self.assertTrue(done())
+        self.assertEqual(sorted(s["name"] for s in workplace.kern_read(self.v, server.source_list.listing)), ["Portal", "Verband"])
+
+    def test_sources_end_waiting(self):
+        old = (c.NEWS_DB, server.SOURCES_WAIT)
+        c.NEWS_DB, server.SOURCES_WAIT = self.v / "news.json", 0
+        self.addCleanup(lambda: (setattr(c, "NEWS_DB", old[0]), setattr(server, "SOURCES_WAIT", old[1])))
+        c.NEWS_DB.write_text("{}", encoding="utf-8")
+        server.sources_once(CFG, self.v)
+        self.assertTrue(workplace.kern_read(self.v, server.source_list.taken))
+
     def test_sources_over_the_server(self):
         cfg = dict(CFG, vault_path=str(self.v), app={})
         server.sources_once(cfg, self.v)

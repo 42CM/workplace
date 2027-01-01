@@ -72,6 +72,8 @@ def planned(d, old, new):
             return "Ziel aus der Projektnotiz, einmal gelesen"
         if t == "protokoll" and b["quelle"] == "app" and b["text"].startswith("Ziel des Projekts geändert"):
             return "Ziel aus der Projektnotiz, einmal gelesen"
+        if not old.get("source") and (t == "source" or t == "protokoll" and b["typ"] == "source"):
+            return "Quellen aus den Notizen, einmal gelesen"
         if t in ("change_request", "change_item") and any(r["extra_days"] or r["extra_cents"] for r in old.get("log_entry", {}).values()):
             return "Mehraufwand steht im Änderungsantrag"
         return ""
