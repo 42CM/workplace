@@ -135,6 +135,8 @@ The rule covers names only. Interface texts are still needed in German and Engli
 | `PLAN_DRAFTS` | draft (UI: „Pakete vorschlagen“, „Lücken suchen“ …) | what the AI prepares for one page of the project, always as suggestions |
 | `project_fill.py`, `fill` | fill (UI: „Aus Notizen füllen“) | what the vault already says about a project becomes suggestions for its fields |
 | `project_fill.gather`, `missed`, `reading` | what was read (UI: „Gelesen“), what was left out (UI: „Nicht oder nur teilweise gelesen“) | the sources the AI got for filling, and those it did not get or not completely |
+| `note_highlights.py`, `highlights` | highlights (UI: „Aus den letzten Notizen“) | telling lines of the latest notes about a project, quoted, read each time and never stored |
+| `event_ignore`, `optional_meetings` | ignore (UI: „Ignorieren“, „Wieder zeigen“) | a title in the setting `optional_meetings`; with „=“ in front it has to match the whole title |
 | `related_notes`, `mentions` | notes that lie elsewhere (UI: „liegt bei“, „Vorbereitung“) | pointers to conversations and preparations about a project; a mention in a daily note changes nothing in the data |
 | `origin` | source of a suggestion (UI: small line below it) | title of the note or document the AI took an entry from |
 | `goal`, `indicator`, `measurement` | goal (UI: „Ziel“), indicator („Messgröße“), measurement („Messwert“) | what should be achieved, how it is measured, and the measured values |

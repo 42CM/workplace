@@ -152,10 +152,21 @@ HIDDEN_TAGS = ["daily", "gespräch", "gespraech", "projekt", "vortrag", "worksho
 
 
 def meeting_rules(cfg):
-    """Settings „optional_meetings“ (part of a title: shown, never prepared) and „hidden_tags“."""
+    """Settings „optional_meetings“ (part of a title, or „=“ and the whole title: shown, never prepared) and „hidden_tags“."""
     A = cfg.get("app") or {}
     words = lambda f, d: [str(x).strip().lower() for x in (A[f] if isinstance(A.get(f), list) else d) if str(x).strip()]
     return words("optional_meetings", []), set(words("hidden_tags", HIDDEN_TAGS))
+
+
+def title_key(title):
+    """A title the way „optional_meetings“ compares it."""
+    return re.sub(r"\s+", " ", str(title or "")).strip().lower()
+
+
+def optional_rules(title, rules):
+    """The entries of „optional_meetings“ that fit this title."""
+    t = title_key(title)
+    return [o for o in rules if (title_key(o[1:]) == t if o.startswith("=") else o in t)]
 
 
 def from_db(vault, fn, default):
@@ -1292,7 +1303,7 @@ def build_data(cfg):
     # unten bei jedem Neuaufbau erneut angehängt (Termine doppelt und mehrfach, bis der Abruf nach 10 Minuten neu kommt).
     events = [dict(e) for e in events]
     for e in events:
-        e["optional"] = any(o in e["title"].lower() for o in optional)
+        e["optional"] = bool(optional_rules(e["title"], optional))
         e["meeting"] = is_meeting(e) and not e["optional"]
         e["talk"] = bool(TALK.search(e["title"])) and not e["optional"] and \
             not re.search(r"vorbereit|^blocker|planungstermin|abstimmung|^abgesagt", e["title"], re.I)
@@ -1362,7 +1373,7 @@ def build_data(cfg):
             continue
         db = e.get("db") or {}
         fest = db.get("projekt") if db.get("projekt") in pnames or db.get("projekt") in {p["name"] for p in projects} else None
-        if not e["meeting"] and not e["talk"] and not fest and not db.get("personen"):
+        if not e["meeting"] and not e["talk"] and not (e["optional"] and is_meeting(e)) and not fest and not db.get("personen"):
             continue
         persons = db.get("personen") or [c["name"] for c in multi if mentions(e["title"], c["keys"])]
         proj = fest or match_project(e["title"], aliases, pnames) or match_project(e["title"], auto_kw, pnames)
@@ -1377,7 +1388,7 @@ def build_data(cfg):
                                for e in events if e.get("db") and not e.get("fixed")}
     next_event = {}
     for e in events:
-        if e.get("project") and e["start"] >= now.isoformat(timespec="minutes") and e["project"] not in next_event:
+        if e.get("project") and not e["optional"] and e["start"] >= now.isoformat(timespec="minutes") and e["project"] not in next_event:
             next_event[e["project"]] = {"start": e["start"], "title": e["title"]}
 
     # ---- Todos
