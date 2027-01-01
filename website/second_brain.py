@@ -36,7 +36,7 @@ T = {
   "end_h": "Zusammen denken sie voraus.",
   "end": "work/place ist die Klammer. Es bringt dein Wissen und die KI im richtigen Moment zusammen und organisiert daraus deine Arbeit. Je mehr du festhältst, desto besser wird das Ergebnis.",
   "v_h": "Selbst aufbauen lernen",
-  "v": "Der Entwickler von work/place hat das meiste darüber bei Julian Ivanov gelernt. In seinem Video zeigt er auf Deutsch, wie du mit §CLAUDE§ und §OBSIDIAN§ ein zweites Gehirn einrichtest: Ordner anlegen, der KI deine Regeln geben und täglich damit arbeiten.",
+  "v": "Julian Ivanov zeigt in seinem Video auf Deutsch, wie du mit §CLAUDE§ und §OBSIDIAN§ ein zweites Gehirn einrichtest: Ordner anlegen, der KI deine Regeln geben und täglich damit arbeiten.",
   "v_b": "Video auf YouTube ansehen", "v_c": "Kanal von Julian Ivanov", "v_n": "Die Links führen zu YouTube. Diese Seite lädt von dort nichts.",
  },
 "en": {
@@ -67,7 +67,7 @@ T = {
   "end_h": "Together they think ahead.",
   "end": "work/place is the frame around both. It brings your knowledge and the AI together at the right moment and organises your work from it. The more you record, the better the result.",
   "v_h": "Learn to build your own",
-  "v": "The developer of work/place learned most of this from Julian Ivanov. In his German-language video he shows how to set up a second brain with §CLAUDE§ and §OBSIDIAN§: create folders, give the AI your rules and work with it every day.",
+  "v": "In his German-language video, Julian Ivanov shows how to set up a second brain with §CLAUDE§ and §OBSIDIAN§: create folders, give the AI your rules and work with it every day.",
   "v_b": "Watch the video on YouTube", "v_c": "Julian Ivanov’s channel", "v_n": "The links lead to YouTube. This page loads nothing from there.",
  },
 }
