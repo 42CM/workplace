@@ -22,6 +22,8 @@ import foresight_data as D  # noqa: E402
 import kern  # noqa: E402
 import study_search as S  # noqa: E402
 import task_match  # noqa: E402
+import topic_ideas as I  # noqa: E402
+import task_match  # noqa: E402
 
 c.PATHS.update(c.WP_PATHS)
 TODAY = dt.date(2027, 1, 1)
@@ -502,6 +504,78 @@ class Studies(unittest.TestCase):
         D.delete(self.k, "topic", self.top)
         self.assertEqual(S.store(self.k, good), 0)
         self.assertEqual([s["title"] for s in D.rows(self.k, "study")], ["Hafenstudie"])
+
+
+class Ideas(unittest.TestCase):
+    """Ideas of the AI for one topic: what is sent, what is believed, and that they wait for an answer."""
+    setUp, tearDown, finding, view = Data.setUp, Data.tearDown, Data.finding, Data.view
+
+    def order(self):
+        return I.order(self.k, self.view(), self.top)
+
+    def answer(self, o=None, **kinds):
+        return I.parse("Kurz überlegt.\nIDEEN: " + json.dumps(kinds, ensure_ascii=False), o or self.order())
+
+    def test_only_confirmed_statements_without_names_are_sent(self):
+        self.k.db.execute("INSERT INTO organisation (id, name, art) VALUES ('org-1', 'Stadt Musterstadt', 'kunde')")
+        self.finding(text="12,5 % haben einen Plan.", value=12.5, unit="%", measured=2026, series="Plan", client_group="Kommunen", need=1)
+        self.finding(text="In der Stadt Musterstadt fehlt ein Kran.")
+        self.finding(text="Noch unbestätigt, aber lang genug.", confirmed_on=None)
+        o = self.order()
+        self.assertEqual([f["text"] for f in o["says"]], ["12,5 % haben einen Plan."])
+        text = I.prompt(o)
+        self.assertIn("1. [Kommunen, 2026, Bedarf] 12,5 % haben einen Plan. (12,5 %)", text)
+        self.assertNotIn("Musterstadt", text)
+        D.save(self.k, "topic", {"name": "Hafen Stadt Musterstadt"}, self.top)
+        with self.assertRaises(self.k.Error):
+            self.order()
+
+    def test_what_does_not_follow_from_the_material_is_left_out(self):
+        need, market = self.finding(text="12,5 % haben einen Plan.", value=12.5, unit="%", measured=2026, series="Plan", client_group="Kommunen"), self.finding(text="Der Markt wächst weiter.")
+        o, x = self.order(), lambda text, *n: {"text": text, "belege": list(n)}
+        self.assertEqual(self.answer(o, offen=[x("Welche Kunden haben schon einen Plan?", 1), x("Warum haben 40 Prozent keinen Plan?", 1), x("Gibt es diese Aussage überhaupt?", 9), x("Zu kurz", 1)],
+                                     fortbildung=[x("Ein Beispiel für Hafenpläne selbst durcharbeiten")], angebot=[x("Hafenplan in einer Werkstatt erarbeiten", 1, 2), x("Den wachsenden Markt begleiten helfen", 2), x("Noch ein Angebot ganz ohne Beleg")]),
+                         [("open", "Welche Kunden haben schon einen Plan?", [need]), ("learn", "Ein Beispiel für Hafenpläne selbst durcharbeiten", []), ("offer", "Hafenplan in einer Werkstatt erarbeiten", [need, market])])
+        self.assertEqual(len(self.answer(o, offen=[x(w + " ist hier die wichtigste offene Frage?") for w in ("Finanzierung", "Zuständigkeit", "Ausbildungsstand", "Winterbetrieb")])), I.MOST)
+        for bad in ("nichts", "IDEEN: {kaputt}", "IDEEN: []"):
+            self.assertIsNone(I.parse(bad, o))
+        self.assertEqual(I.parse('IDEEN: {"offen": "x", "angebot": [1, {"text": "Ohne Belege geht es hier nicht", "belege": [true]}]}', o), [])
+
+    def test_ideas_wait_for_an_answer(self):
+        f = self.finding(text="Vielen fehlt ein Plan.", client_group="Kommunen")
+        I.store(self.k, self.top, [("open", "Wer hat schon einen Plan?", []), ("learn", "Hafenpläne vergleichen und lesen", []), ("offer", "Hafenplan in einer Werkstatt", [f])])
+        ids = {r["kind"]: r["id"] for r in I.rows(self.k)}
+        self.assertEqual(I.answer(self.k, ids["open"], "accepted"), ("Hafenlogistik", "Wer hat schon einen Plan?"))
+        with self.assertRaises(self.k.Error):                             # a second click makes no second task
+            I.answer(self.k, ids["open"], "accepted")
+        I.answer(self.k, ids["learn"], "rejected")
+        self.assertEqual([(r["kind"], r["status"]) for r in I.rows(self.k)], [("open", "accepted"), ("offer", "open")])
+        self.assertEqual(task_match.refused_topics(self.k), [])           # a refused idea is no refused topic
+        self.assertEqual(self.answer(fortbildung=[{"text": "Hafenpläne vergleichen und lesen.", "belege": []}]), [])     # a no stays a no
+        D.save(self.k, "study", {"off": 1}, self.study)
+        self.assertEqual([r["kind"] for r in I.rows(self.k)], ["open"])   # without its statement an offer is not shown
+        D.save(self.k, "study", {"off": 0}, self.study)
+        I.answer(self.k, ids["learn"], "open", "rejected")
+        self.assertEqual(I.store(self.k, self.top, []), 0)
+        self.assertEqual(len(I.rows(self.k)), 3)                          # an empty answer takes nothing away
+        with mock.patch.object(I.tasks, "now", lambda: "2099-01-01T00:00:00"):
+            I.store(self.k, self.top, [("open", "Was kostet der Betrieb im Winter?", [])])
+        self.assertEqual([r["text"] for r in I.rows(self.k)], ["Was kostet der Betrieb im Winter?"])
+        D.delete(self.k, "topic", self.top)
+        self.assertEqual((I.rows(self.k), I.store(self.k, self.top, [("open", "Gibt es das Thema noch?", [])])), ([], 0))
+
+    def test_answer_of_the_ai_reaches_the_topic(self):
+        import server
+        log = Path(tempfile.mkdtemp(prefix="ideas-")) / "log"
+        log.write_text('IDEEN: {"offen": [{"text": "Wer kümmert sich um den Betrieb?", "belege": []}]}', encoding="utf-8")
+        o = dict(self.order(), vault="x")
+        with mock.patch.object(server.workplace, "kern_read", lambda v, f: f(self.k)), mock.patch.object(server, "load_cfg", lambda: {"vault_path": "x"}), \
+                mock.patch.object(server, "akt_log", lambda *a: None), mock.patch.dict(server._ideas, clear=True):
+            server.ideas_done({"status": "done", "log": str(log)}, o)
+            self.assertEqual((server._ideas[self.top], [r["text"] for r in I.rows(self.k)]), ({"found": 1}, ["Wer kümmert sich um den Betrieb?"]))
+            server.ideas_done({"status": "failed", "log": str(log), "message": "Kontingent"}, o)
+            server.ideas_done({"status": "done", "log": str(log)}, dict(o, vault="y"))
+            self.assertIn("anderer Arbeitsbereich", server._ideas[self.top]["error"])
 
 
 if __name__ == "__main__":

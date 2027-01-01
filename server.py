@@ -41,6 +41,7 @@ import analyse
 import quellen
 import quellenvorschlag
 import study_search
+import topic_ideas
 import vorlagen
 import daten
 import kern as K
@@ -1921,6 +1922,8 @@ def _pump():
             j = c.start_claude_job(vault, "quellen:" + dt.datetime.now().strftime("%H%M%S"), q["payload"]["label"], q["payload"]["prompt"], quellenvorschlag.TOOLS)
         elif q["kind"] == "studies":
             j = c.start_claude_job(vault, "studies:" + dt.datetime.now().strftime("%H%M%S"), STUDY_LABEL, study_search.prompt(q["payload"]), study_search.TOOLS)
+        elif q["kind"] == "ideas":
+            j = c.start_claude_job(vault, "ideas:" + dt.datetime.now().strftime("%H%M%S"), IDEAS_LABEL, topic_ideas.prompt(q["payload"]), topic_ideas.TOOLS)
         elif q["kind"] == "plan":
             if q["payload"].get("fill"):            # gelesen wird erst, wenn der Auftrag an der Reihe ist
                 q["payload"].update(fill_order(vault, q["payload"]["fill"]))
@@ -1942,6 +1945,8 @@ def _pump():
             quellen_ki_ende(fehler="Die Suche ließ sich nicht starten.")
         if q["kind"] == "studies":
             _studies.update(running=False, error="Die Suche ließ sich nicht starten.")
+        if q["kind"] == "ideas":
+            _ideas[q["payload"]["topic"]] = {"error": "Der Auftrag an die KI ließ sich nicht starten."}
         if q["kind"] == "plan":
             _plan_jobs[q["payload"]["project"]] = {"state": "error", "error": str(ex) if isinstance(ex, c.Conflict) else "Der Auftrag an die KI ließ sich nicht starten.", "text": q["payload"]["text"]}
             threading.Thread(target=pump, daemon=True).start()          # das nächste Projekt wartet nicht darauf
@@ -1999,6 +2004,8 @@ def _watch(j, q):
         threading.Thread(target=quellen_ki_fertig, args=(j,), daemon=True).start()
     if q["kind"] == "studies":
         threading.Thread(target=studies_done, args=(j, q["payload"]), daemon=True).start()
+    if q["kind"] == "ideas":
+        ideas_done(j, q["payload"])
     if q["kind"] == "plan":
         plan_job_done(j, q["payload"])
     if q["kind"] == "talk":
@@ -2091,7 +2098,7 @@ def _watch(j, q):
         lab = j.get("label") or q["kind"]
         if j["status"] == "failed":
             akt_log("%s: nicht geklappt (%s)" % (lab, (j.get("message") or "")[:90]), "fehler")
-        elif q["kind"] not in ("regionen", "stamm", "quellen", "dateien", "landmarks", "otherpath", "plan", "studies"):          # melden ihr Ergebnis selbst
+        elif q["kind"] not in ("regionen", "stamm", "quellen", "dateien", "landmarks", "otherpath", "plan", "studies", "ideas"):          # melden ihr Ergebnis selbst
             akt_log("%s: fertig" % lab, "ok", "file:" + q["payload"]["out"] if q["kind"] == "doc" and q["payload"].get("out") else "werk" if q["kind"] == "doc" else "page:eingang" if q["kind"] == "routine" and q["payload"] in AUFR_NAMEN else "")
     except Exception:
         traceback.print_exc()
@@ -9569,6 +9576,44 @@ def studies_done(j, o):
         _studies.update(res, running=False)
 
 
+IDEAS_LABEL = "Vorschläge zu einem Thema in Foresight"
+_ideas = {}                             # {topic: {"running": True} or {"error": "…"} or {"found": n}}, kept until the program ends
+_ideas_lock = threading.Lock()
+
+
+def ideas_start(vault, k, cfg, topic, until):
+    """The AI suggests open questions, learning and offers for one topic (topic_ideas.py)."""
+    if not c.find_claude():
+        raise c.Conflict("Das KI-Programm ist nicht installiert. Einrichten unter Einstellungen › KI & Aufnahme.")
+    if _claude["status"] in ("abgemeldet", "fehlt"):
+        raise c.Conflict("Die KI ist nicht angemeldet. Anmelden unter Einstellungen › KI & Aufnahme.")
+    o = topic_ideas.order(k, foresight_data.view(k, vault, cfg["app"], until), topic)
+    with _ideas_lock:                   # a double click or two windows: one order
+        if _ideas.get(topic, {}).get("running"):
+            return
+        _ideas[topic] = {"running": True}
+    enqueue("ideas", dict(o, vault=str(vault)), front=True)
+
+
+def ideas_done(j, o):
+    res = {"error": "Die Vorschläge ließen sich nicht auswerten."}
+    try:
+        found = None if j["status"] == "failed" else topic_ideas.parse(Path(j["log"]).read_text(encoding="utf-8", errors="ignore"), o)
+        vault = Path(load_cfg()["vault_path"])
+        if found is None:
+            res = {"error": (j.get("message") or "Die KI hat nicht geantwortet.")[:200] if j["status"] == "failed" else "Die KI hat keine lesbare Antwort geliefert. Bitte noch einmal versuchen."}
+        elif str(vault) != o["vault"]:  # another folder was opened meanwhile, its topics are others
+            res = {"error": "Inzwischen wurde ein anderer Arbeitsbereich geöffnet. Bitte noch einmal versuchen."}
+        else:
+            res = {"found": workplace.kern_read(vault, lambda k: topic_ideas.store(k, o["topic"], found))}
+    except Exception:
+        traceback.print_exc()
+    finally:
+        if res.get("error"):
+            akt_log("Foresight, Vorschläge: " + res["error"][:120], "fehler")
+        _ideas[o["topic"]] = res
+
+
 def foresight_act(cfg, req):
     """Foresight: lesen, Themen, Studien und Aussagen ändern, Quellen abwählen, Vorhersage festhalten, Gewichte und Kundengruppen merken."""
     op, table, rid, vault = str(req.get("op") or "view"), str(req.get("table") or ""), str(req.get("id") or ""), Path(cfg["vault_path"])
@@ -9595,7 +9640,16 @@ def foresight_act(cfg, req):
                 app = dict(app, foresight=foresight_data.clean_settings(dict(app.get("foresight") or {}, weights=data["weights"])))
             except (ValueError, TypeError, AttributeError):
                 raise c.Conflict("Unbekannte Einstellung für Foresight")
-        return dict(workplace.kern_read(vault, lambda k: foresight_data.view(k, vault, app, until, load=op == "research")), ok=True)
+        return dict(workplace.kern_read(vault, lambda k: dict(foresight_data.view(k, vault, app, until, load=op == "research"), ideas=topic_ideas.rows(k))), ok=True)
+    if op == "ideas_state":
+        return {"ok": True, "ideas": dict(_ideas)}
+    if op == "idea_task":                   # erst beantwortet, dann angelegt: ein zweiter Klick legt keine zweite Aufgabe an
+        name, text = workplace.kern_read(vault, lambda k: topic_ideas.answer(k, rid, "accepted"))
+        try:
+            return radar_task(cfg, {"text": "%s: %s" % (name, text)})
+        except Exception:
+            workplace.kern_read(vault, lambda k: topic_ideas.answer(k, rid, "open", "accepted"))
+            raise
     if op == "proposals":
         return dict(list=workplace.kern_read(vault, lambda k: foresight_data.proposals(k, vault)), ok=True)
 
@@ -9603,6 +9657,12 @@ def foresight_act(cfg, req):
         if op == "study_search":
             studies_start(vault, k, data)
             return studies_state(k, cfg["app"])
+        if op == "ideas":
+            ideas_start(vault, k, cfg, rid, until)
+            return {"ideas": dict(_ideas)}
+        if op == "idea_no":                 # mit „off“ zurück zu offen
+            topic_ideas.answer(k, rid, *(("open", "rejected") if as_bool(req.get("off")) else ("rejected",)))
+            return {}
         if op == "study_state":
             return studies_state(k, cfg["app"])
         if op == "confirm":

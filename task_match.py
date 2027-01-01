@@ -62,7 +62,7 @@ def refuse_topic(k, name):
 
 
 def refused_topics(k):
-    return [r[0] for r in k.db.execute("SELECT text FROM suggestion WHERE target_table = 'topic' AND status = 'rejected' AND deleted IS NULL")]
+    return [r[0] for r in k.db.execute("SELECT text FROM suggestion WHERE target_table = 'topic' AND target_id IS NULL AND status = 'rejected' AND deleted IS NULL")]
 
 
 def answered_lines(k):
