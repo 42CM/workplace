@@ -797,6 +797,41 @@ class ClientContact(Basis):
         self.assertNotIn("still:Stadt Musterstadt", keys("2026-12-20"))
 
 
+class ClientTags(Basis):
+    """A daily note about several clients: each client page shows only the tags of its own sections and projects."""
+    def setUp(self):
+        super().setUp()
+        self.old = c.WORKPLACE, dict(c.LAST)
+
+    def tearDown(self):
+        c.WORKPLACE = self.old[0]
+        c.LAST.clear()
+        c.LAST.update(self.old[1])
+        super().tearDown()
+
+    def tags(self, database):
+        day = dt.date.today().isoformat()
+        for org, folder, project in (("Stadt Musterstadt", A, "Strategie"), ("Landkreis Beispiel", B, "Leitbild")):
+            self.notiz("Organisationen/%s.md" % org, "---\ntyp: organisation\nart: kunde\n---\n# %s\n" % org)
+            self.notiz("%s/%s.md" % (folder, project), "---\ntyp: projekt\nkunde: \"[[Organisationen/%s|%s]]\"\n---\n# %s\n" % (org, org, project))
+        rel = "Tage/%s/%s/%s.md" % (day[:4], day[:7], day)
+        self.notiz(rel, "---\ntyp: daily\ndatum: %s\ntags: [daily, akquise]\n---\n# Tag\n\n## [[%s/Strategie|Strategie]]\n\nTermin zu #smart-city\n\n"
+                        "## [[%s/Leitbild|Leitbild]]\n\nRunde zu #vergaberecht\n" % (day, A, B))
+        c.WORKPLACE = database
+        c.LAST.update(ix=daten.Index(self.v), days=c.load_daily(self.v, dt.date.today(), dict(c.DEFAULT_CONFIG)), hide_tags=set())
+        row = lambda name, folder, tag: {"name": name, "dir": folder, "path": "%s/%s.md" % (folder, name), "status": "aktiv", "group": "active", "done": 0, "talks": 0,
+                                         "last_talk": None, "mtime": day, "tags": [tag], "slides": []}
+        d = {"projects": [row("Strategie", A, "web-app"), row("Leitbild", B, "beteiligung")], "contacts": [], "todos": []}
+        ks = [{"name": "Stadt Musterstadt", "projects": ["Strategie"]}, {"name": "Landkreis Beispiel", "projects": ["Leitbild"]}]
+        return [k["tags"] for k in neu.kunden_details(ks, d, {"vault_path": str(self.v)})]
+
+    def test_only_own_sections_with_database(self):
+        self.assertEqual(self.tags(True), [["web-app", "smart-city"], ["beteiligung", "vergaberecht"]])
+
+    def test_only_own_sections_without_database(self):
+        self.assertEqual(self.tags(False), [["web-app", "smart-city"], ["beteiligung", "vergaberecht"]])
+
+
 class Farben(unittest.TestCase):
     def test_nur_bekannte_farben(self):
         self.assertTrue(server.THEME_FARBE_RE.fullmatch("blau+blau") and server.THEME_FARBE_RE.fullmatch("+pink") and server.THEME_FARBE_RE.fullmatch("weiss+"))
