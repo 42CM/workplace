@@ -4,6 +4,7 @@
     python werkzeuge/tests/linktest.py --program <folder>                the same with another version of work/place
     python werkzeuge/tests/linktest.py --real <vault> <data> <out>       a copy of a real vault in <out>. On the screen only numbers, everything else in <out>/report.md
       [--old <folder>]        also show the vault with this older version and list what changes
+      [--browser]             also click through the pages in a browser, needs node and Playwright
       [--control <file>]      control list confirmed by the user, a JSON file outside the repository: {client: {"last": "2026-12-01", "people": [...], "projects": [...], "tasks": 3}}
 
 Three kinds of results: errors of the program, doubts about the data (link_doubts.py, only suggestions) and deviations from the control list.
@@ -21,7 +22,9 @@ import string
 import subprocess
 import sys
 import tempfile
+import time
 import unicodedata
+import urllib.request
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -32,10 +35,10 @@ import link_reader as R  # noqa: E402
 
 PRIVATE = {"profil", "privat", "persönlich", "tagebuch", "finanzen", "gesundheit"}
 CLIENT_MAX, PROJECT_MAX, PERSON_MAX = 30, 40, 20          # how many sections a page shows
-RANK = ["last contact", "empty box", "foreign person", "foreign section", "foreign tag", "tasks", "missing person", "missing section", "missing conversation", "missing project"]
+RANK = ["last contact", "empty box", "foreign person", "foreign section", "foreign tag", "tasks", "missing person", "missing section", "missing conversation", "missing project", "script error"]
 WORDS = {"last contact": "Letzter Kontakt falsch oder je Seite verschieden", "empty box": "Kasten leer, obwohl es Notizen dazu gibt", "foreign person": "Person einer anderen Organisation beim Kunden",
          "foreign section": "Abschnitt steht auf einer Seite, zu der er nicht gehört", "foreign tag": "Tag stammt aus einem anderen Abschnitt", "tasks": "Offene Aufgaben weichen von der Datenbank ab",
-         "missing person": "Person fehlt", "missing section": "Abschnitt aus den Daily Notes fehlt", "missing conversation": "Gespräch fehlt", "missing project": "Projekt fehlt"}
+         "missing person": "Person fehlt", "missing section": "Abschnitt aus den Daily Notes fehlt", "missing conversation": "Gespräch fehlt", "missing project": "Projekt fehlt", "script error": "Fehlermeldung im Browser"}
 
 
 class Finding:
@@ -239,8 +242,55 @@ def numbers(findings):
     return "\n".join("  %4d  %s (%s)" % (n, WORDS.get(k, "Abweichung von der Kontrollliste"), page) for (k, page), n in sorted(collections.Counter((f.kind, f.page) for f in findings).items(), key=lambda x: (RANK + ["control list"]).index(x[0][0])))
 
 
+def expected(names, entries, met, pages):
+    """What the browser part must find written on the screen."""
+    today, out = pages["today"], {"clients": {}, "people": {}}
+    self_ = {i for o, x in names.orgs.items() if x["art"] == "intern" for i in names.staff[o]}
+    for i, o in names.orgs.items():
+        page = pages["orgs"].get(o["name"]) or {}
+        if not page.get("client"):
+            continue
+        L = [e for e in entries if e.kind == "daily" and e.date <= today and i in e.orgs]
+        own = {p for p in names.projects if names.projects[p]["kunde_id"] == i and names.projects[p]["name"] in page["projects"]}
+        out["clients"][o["name"]] = {"last": R.last_contact(names, entries, met, i, today), "people": [names.people[p]["name"] for p in names.staff[i]], "sections": len(L),
+                                     "talks": len({e.path for e in entries if e.kind == "talk" and any(nfc(e.path).startswith(nfc(Path(names.projects[p]["note"]).parent.as_posix()) + "/") for p in own)}),
+                                     "tags": sorted({t for e in L for t in e.tags} | {t for p in page["projects"] for t in (pages["projects"].get(p) or {}).get("tags", [])})}
+    for i, p in names.people.items():
+        if i not in self_ and p["name"] in pages["people"]:
+            out["people"][p["name"]] = {"last": max((d for d in met.get(i, ()) if d <= today), default="")}
+    return out
+
+
+def browse(program, template_, want, out, port=8871):
+    """Starts a throwaway server with a copy of the vault and lets the browser part click through it. Returns the findings."""
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "expected.json").write_text(json.dumps(want, ensure_ascii=False), encoding="utf-8")
+    url, work = "http://127.0.0.1:%d" % port, out / "stand"
+    with open(out / "stand.log", "w", encoding="utf-8") as log:
+        # the server of this folder, because older versions do not know all arguments; the program is the one under test
+        srv = subprocess.Popen([sys.executable, str(Path(program) / "werkzeuge" / "tests" / "teststand.py"), str(work), "--port", str(port), "--vorlage", str(template_)], stdout=log, stderr=log)
+    try:
+        for _ in range(240):
+            try:
+                urllib.request.urlopen(url, timeout=2).read(1)
+                break
+            except OSError:
+                if srv.poll() is not None:
+                    raise RuntimeError("Der Teststand ist nicht gestartet, siehe stand.log")
+                time.sleep(0.5)
+        r = subprocess.run(["node", str(HERE / "linktest.js"), url, str(out / "expected.json"), str(out)], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=1800)
+    finally:
+        srv.terminate()
+        srv.wait(20)
+        shutil.rmtree(work, ignore_errors=True)
+    print("\nIm Browser: " + (r.stdout.strip() or r.stderr.strip()[:300]))
+    if r.returncode > 1 or not (out / "findings.json").exists():
+        raise RuntimeError("Der Browser-Teil ist abgebrochen")
+    return [Finding(f["kind"], "Bildschirm: " + f["page"], f["name"], f["text"]) for f in json.loads((out / "findings.json").read_text(encoding="utf-8"))]
+
+
 # ---------------------------------------------------------------------------------------------------------------- invented vault
-def invented(program):
+def invented(program, browser=True):
     import link_world
     bad = 0
 
@@ -268,12 +318,17 @@ def invented(program):
         ok("alle Seiten lassen sich berechnen", not pages["errors"], ", ".join(pages["errors"]))
         found = compare(names, entries, met, pages)
         form = {s["mark"]: s["form"] for s in truth["sections"]}
-        for kind in RANK:
+        for kind in RANK[:-1]:
             L = [f for f in found if f.kind == kind]
             ok(WORDS[kind].replace(" falsch oder je Seite verschieden", " stimmt auf jeder Seite") if kind == "last contact" else "nicht gefunden: " + WORDS[kind], not L, "%d Mal" % len(L))
             for f in L:
                 marks = [form[m] for m in re.findall(r"Merkwort\d{3}", f.source + f.text) if m in form]
                 print("          %s, %s: %s%s" % (f.page, f.name, f.text, " [%s]" % marks[0] if marks else ""))
+        if browser and shutil.which("node"):
+            L = browse(program, t, expected(names, entries, met, pages), t / "browser")
+            ok("am Bildschirm steht dasselbe wie in den Notizen", not L, "%d Abweichungen" % len(L))
+            for f in L:
+                print("          %s, %s: %s" % (f.page, f.name, f.text))
         selftest(ok, names, entries, met, pages, found)
         doubts(ok)
     print("\n%s" % ("Alles in Ordnung" if not bad else "%d Punkte offen" % bad))
@@ -384,6 +439,8 @@ def real(o):
     print("Gezählt: %d Kunden und Organisationen, %d Personen, %d Projekte, %d Einträge" % (len(names.orgs), len(names.people), len(names.projects), len(entries)))
     pages = show(o.program, out / "vault", out / "data", out / "pages.json")
     found = compare(names, entries, met, pages) + (control(o.control, names, entries, pages) if o.control else [])
+    if o.browser:
+        found += browse(o.program, out, expected(names, entries, met, pages), out / "browser")
     data_ = link_doubts.look(names, entries, met, pages["today"])
     change = differences(show(o.old, out / "vault", out / "data", out / "pages-old.json"), pages) if o.old else []
     seen_file = out / "seen.json"
@@ -422,5 +479,7 @@ if __name__ == "__main__":
     ap.add_argument("--real", nargs=3, metavar=("VAULT", "DATA", "OUT"))
     ap.add_argument("--old")
     ap.add_argument("--control")
+    ap.add_argument("--browser", action="store_true", help="with --real: also click through the pages")
+    ap.add_argument("--no-browser", action="store_true", help="invented vault without the browser part")
     a = ap.parse_args()
-    sys.exit(1 if (real(a) if a.real else invented(a.program)) else 0)
+    sys.exit(1 if (real(a) if a.real else invented(a.program, not a.no_browser)) else 0)
