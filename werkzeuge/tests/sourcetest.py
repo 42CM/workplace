@@ -96,6 +96,11 @@ class Move(Case):
         s = self.by_name()["Verband Beispiel"]
         self.assertEqual([s[u] for u in D.USES], [0, 1, 1, 1, 0])
 
+    def test_the_same_address_twice(self):
+        L, left = S.plan("| Quelle | Adresse | Bezug | Status |\n|---|---|---|---|\n| Blatt | https://a.example.org/f | Hafen | aus |\n| Blatt Nord | https://a.example.org/f/ | Werkstatt |  |\n", "")
+        self.assertEqual([(x["name"], x["relation"], x["for_news"]) for x in L], [("Blatt", "Hafen, Werkstatt", True)])
+        self.assertEqual(left, ["Blatt Nord (Adresse steht doppelt)"])
+
     def test_without_notes(self):
         self.assertEqual(S.take_over(self.k, "", "")["new"], 0)
         self.assertTrue(S.taken(self.k))

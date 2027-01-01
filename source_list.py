@@ -141,8 +141,12 @@ def plan(news_text, events_text, catalogue=()):
     for r in read_news(news_text):
         if not r["url"] or len(r["name"]) < 2:
             left.append("%s (ohne Adresse)" % r["name"])
-        elif any(same_url(x["news_url"], r["url"]) for x in L):
+        elif twin := next((x for x in L if same_url(x["news_url"], r["url"])), None):       # the first row stays and takes what the second one adds
             left.append("%s (Adresse steht doppelt)" % r["name"])
+            if r["relation"] and r["relation"].casefold() not in twin["relation"].casefold():
+                twin["relation"] = ", ".join(filter(None, (twin["relation"], r["relation"])))
+            if r["on"]:
+                twin.update(for_news=True, for_overview=True)
         else:
             L.append({"name": free_name(L, r["name"], r["url"]), "news_url": r["url"], "news_kind": r["art"], "relation": r["relation"], "about": "" if r["section"].lower() in general else r["section"],
                       "origin": BY_KIND.get(kinds.get(r["url"].rstrip("/").casefold()), "news"), "calendar_url": "", "for_news": r["on"], "for_overview": r["on"], "for_events": False})
