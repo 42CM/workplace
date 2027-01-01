@@ -268,7 +268,7 @@ class Data(unittest.TestCase):
         self.assertEqual((D.source_for(self.k, " institut  MUSTER "), D.source_for(self.k, " "), len(D.rows(self.k, "source"))), (src, None, 1))
         self.finding()
         self.finding(client_group="Häfen")
-        n = lambda: [f["client_group"] for f in D.counting(self.k)[self.top]]
+        n = lambda: sorted(f["client_group"] for f in D.counting(self.k)[self.top])
         self.assertEqual(n(), ["", "Häfen"])
         D.save(self.k, "study", {"source_id": src}, self.study)
         for use, left in (("for_foresight", ["Häfen"]), ("for_clients", [""])):
