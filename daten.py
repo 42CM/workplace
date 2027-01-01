@@ -300,9 +300,12 @@ class Index:
                 it["dir"] = str(Path(it["rel"]).parent.as_posix())
             elif t in ("termin", "notiz", "gespraech"):
                 p = self._ref(it, "projekt", "projekt")
-                it["projekt"] = p[0] if p else self._project_of_path(it["rel"])
+                it["projekt"] = p[0] if p else self._project_of_path(it["rel"], t == "gespraech")
                 it["personen"] = self._ref(it, "teilnehmende" if t == "termin" else "personen", "person")
                 it["datum"] = str(it["fm"].get("datum") or "")[:16]
+                if t == "gespraech" and not it["datum"]:      # ältere Gesprächsnotizen: Datum am Anfang des Dateinamens, sonst Feld „date“
+                    m = re.match(r"\d{4}-\d{2}-\d{2}", it["name"]) or re.match(r"\d{4}-\d{2}-\d{2}", str(it["fm"].get("date") or ""))
+                    it["datum"] = m.group() if m else ""
             elif t == "daily":
                 it["datum"] = str(it["fm"].get("datum") or it["name"])[:10]
         # Erst wenn alle Verweise im Frontmatter aufgelöst sind, die Texte lesen (Kunde eines Projekts muss bekannt sein)
@@ -340,12 +343,14 @@ class Index:
                         "note": it["rel"], "tnr": str(it["fm"].get("nr") or "") if it["fm"].get("id") else ""})
         return sorted(out, key=lambda x: x["start"])
 
-    def _project_of_path(self, rel):
+    def _project_of_path(self, rel, vault_main=False):
+        """Projekt, in dessen Ordner eine Datei liegt. vault_main: auch Ordner mit der Hauptnotiz „! Name.md“ (bisheriger Vault)."""
         parts = Path(rel).parts
         for i in range(len(parts) - 1, 0, -1):
             cand = "/".join(parts[:i]) + "/" + parts[i - 1] + ".md"
-            if cand in self.items and self.items[cand]["typ"] == "projekt":
-                return cand
+            for main in [cand] + (["/".join(parts[:i]) + "/! " + parts[i - 1] + ".md"] if vault_main else []):
+                if main in self.items and self.items[main]["typ"] == "projekt":
+                    return main
         return None
 
     def _ctx_of(self, it, heading_link):
@@ -497,10 +502,15 @@ class Index:
                 self.cards.append(x)
         self.tasks += [t for t in at.values() if t["done"]]          # a number this database does not know: finished long ago
 
+    def _listed(self, it):
+        """Personen aus der Liste „kontakte“ im Kopf einer Notiz. Wer dort steht, war an dem Tag dabei; eine bloße Erwähnung im Text zählt nicht."""
+        return list(dict.fromkeys(p["rel"] for p in (self.find(str(n), "person") for n in as_list(it["fm"].get("kontakte"))) if p))
+
     def _derive(self):
+        met = []          # Einträge zu einer Organisation oder ihren Projekten: (Organisation, Datum, Personen). Ob sie als Kontakt zählen, steht erst fest, wenn alle Personen zugeordnet sind
         for it in self.items.values():
             if it["typ"] == "organisation":
-                it.update(personen=[], projekte=[])
+                it.update(personen=[], projekte=[], eintrag="")
             elif it["typ"] == "person":
                 it.update(projekte=[], kontakte=[], letzter=None)
             elif it["typ"] == "projekt":
@@ -525,15 +535,23 @@ class Index:
                             p["erwaehnt"].append(pr)
                     if d[:10] <= self.today:
                         p["letzter"] = max(p["letzter"] or "", d[:10])
-                for pr in it["personen"]:
+                    who = it["personen"] + self._listed(it)
+                    if who or it["typ"] != "notiz":          # ein Arbeitspapier im Projekt ist noch kein Kontakt
+                        met.append((p.get("kunde"), d[:10], who))
+                for pr in dict.fromkeys(it["personen"] + self._listed(it)):
                     self._contact(pr, d[:10], it["rel"], it.get("projekt"))
         for t in self.kal:
             if t["projekt"] and t["datum"][:10] <= self.today:
                 p = self.items[t["projekt"]]
                 p["letzter"] = max(p["letzter"] or "", t["datum"][:10])
+                met.append((p.get("kunde"), t["datum"][:10], t["personen"]))
             for pr in t["personen"]:
                 self._contact(pr, t["datum"][:10], "", t["projekt"])
+        listed = {it["rel"]: self._listed(it) for it in self.items.values() if it["typ"] == "daily"}
         for s in self.sections:
+            if s["org"]:
+                text = " ".join(s["text"])
+                met.append((s["org"], s["datum"], s["personen"] + [x for x in listed.get(s["daily"]) or [] if self.items[x]["name"] in text]))
             if s["projekt"]:
                 p = self.items[s["projekt"]]
                 p["letzter"] = max(p["letzter"] or "", s["datum"])
@@ -542,6 +560,14 @@ class Index:
                         p["erwaehnt"].append(pr)
             for pr in s["personen"]:
                 self._contact(pr, s["datum"], s["daily"], s["projekt"])
+        for rel, people in listed.items():
+            for pr in people:
+                if not any(x["rel"] == rel for x in self.items[pr]["kontakte"]):
+                    self._contact(pr, self.items[rel].get("datum", "")[:10], rel, None)
+        for org, d, people in met:
+            o = self.items[org] if org else None
+            if o and d and d <= self.today and (not people or any(x in o["personen"] for x in people)):
+                o["eintrag"] = max(o["eintrag"], d)
 
     def _contact(self, person, datum, rel, projekt):
         if not person or not datum or datum > self.today:
@@ -711,11 +737,10 @@ class Index:
                 "zusagen": sum(1 for t in self.tasks if not t["done"] and t["zusage"]), "probleme": arts}
 
     def org_letzter(self, rel):
-        """Letzter Kontakt mit einer Organisation: jüngster Daily-Abschnitt, jüngster Kontakt mit einer ihrer Personen oder in ihren Projekten."""
+        """Letzter Kontakt mit einer Organisation, die einzige Berechnung dafür: jüngster Daily-Abschnitt zu ihr, jüngster Kontakt mit einer ihrer Personen
+        oder jüngster Eintrag in ihren Projekten. Nennt ein Eintrag nur Personen anderer Organisationen, zählt er nicht."""
         o = self.items[rel]
-        ds = [self.items[x].get("letzter") for x in o["personen"] + o["projekte"]] + \
-             [s["datum"] for s in self.sections if s["org"] == rel and s["datum"] <= self.today]
-        return max((d for d in ds if d), default="")
+        return max((d for d in [self.items[x].get("letzter") for x in o["personen"]] + [o["eintrag"]] if d), default="")
 
     def orgs(self):
         return sorted((dict(self.org_fields(o["rel"]), personen=len(o["personen"]), projekte=len(o["projekte"]), letzter=self.org_letzter(o["rel"]))

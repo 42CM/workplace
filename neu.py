@@ -958,6 +958,13 @@ ART_NAMES = {"kunde": "Kunde", "interessent": "Interessent", "partner": "Partner
              "intern": "Eigene Organisation"}
 
 
+def _last_contact(k, today):
+    """Letzter Kontakt für einen Kunden, der nicht als Organisation in der Datenbank steht. Sonst gilt daten.Index.org_letzter."""
+    day = lambda x: str((x.get("date") if isinstance(x, dict) else x) or "")[:10]
+    ds = [day(t) for t in k["talks"] + k["notes"]] + [day(p.get("last")) for p in k["people"] if p.get("src") != "vorschlag"]
+    return max((x for x in ds if x and x <= today), default="")
+
+
 def kunden_details(kunden, d, cfg):
     """Mehr Inhalt je Kunde: Projekte mit Stand, Ansprechpartner, Notizen und Absprachen aus den Daily Notes,
     Gespräche, Themen. Nur lesen, nichts schreiben."""
@@ -1112,6 +1119,7 @@ def kunden_details(kunden, d, cfg):
             k["zus"] = [{"mine": t["mine"], "person": ix.items[t["person"]]["name"] if t["person"] else "", "text": t["text"], "due": t["due"],
                          "since": t.get("since"), "src": t["path"]} for t in ov["aufgaben"] if t["zusage"]]
             k["vereinbart"] = [{"t": d_["text"], "d": _de_iso(d_["datum"]), "kind": "entscheidung"} for d_ in ov["entscheidungen"]]
+        k["last"] = ov["letzter"] if ov else _last_contact(k, d["today"])      # Kundenseite, Tageshinweis und Handy-App zeigen diesen Wert und rechnen nicht selbst
         if ov is None:
             k["zus"] = []
             k["inst_names"] = [(insts.get("inst") or {}).get(i, {}).get("name") or i for i in (k.get("inst") or [])]

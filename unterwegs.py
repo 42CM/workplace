@@ -393,16 +393,8 @@ def _kunden(data, now, kunde_status):
         st = (kunde_status or {}).get(k.get("name")) or ""
         if st in ("ruht", "ehemalig"):
             continue
-        ds = [t.get("date") for t in k.get("talks") or []] + [n.get("date") for n in k.get("notes") or []]
+        last = k.get("last") or ""
         staff = [p for p in k.get("people") or [] if not p.get("other")]      # Projektbeteiligte anderer Organisationen sind keine Ansprechpersonen des Kunden
-        ds.append((k.get("org") or {}).get("letzter"))      # wie auf der Kontaktkarte: auch Kalendertermine und Notizen der Projekte
-        for p in staff:
-            last = p.get("last")
-            ds.append(last.get("date") if isinstance(last, dict) else last)
-        for p in k.get("proj") or []:
-            ds.append((p.get("last_talk") or {}).get("date"))
-        ds = sorted(str(x)[:10] for x in ds if x and re.fullmatch(r"\d{4}-\d\d-\d\d", str(x)[:10]) and str(x)[:10] <= today.isoformat())
-        last = ds[-1] if ds else ""
         zus = sorted((z for z in k.get("zus") or [] if not z.get("done")), key=lambda z: (not z.get("mine"), z.get("due") or "9999"))
         out.append({"name": _kurz(k.get("name"), 60), "tage": (today - dt.date.fromisoformat(last)).days if last else None,
                     "aktiv": st != "nebenprojekt" and any(p.get("group") == "active" for p in k.get("proj") or []),

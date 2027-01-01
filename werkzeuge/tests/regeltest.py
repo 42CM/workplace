@@ -728,29 +728,63 @@ class Karten(Basis):
         self.assertEqual(ix.people()[0]["telefon"], "0123")
 
 
-class ClientContact(unittest.TestCase):
-    """Letzter Kontakt und Ansprechpersonen eines Kunden: Projektbeteiligte anderer Organisationen zählen nicht, Kalendertermine des Projekts schon."""
-    NOW = dt.datetime(2026, 12, 31, 9, 0)
+class ClientContact(Basis):
+    """Letzter Kontakt mit einem Kunden: eine Berechnung (daten.Index.org_letzter), die Handy-App und der Tageshinweis nur anzeigen."""
+    TODAY = "2026-12-31"
 
-    def client(self, **more):
-        return dict({"name": "Stadt Musterstadt", "org": {"letzter": ""}, "proj": [{"name": "Leitbild", "group": "active", "status": "Umsetzung", "todos": 1}],
-                     "people": [{"name": "Erika Musterfrau", "src": "kunde", "status": "aktiv", "last": "2026-06-30"},
-                                {"name": "Alex Beispiel", "src": "projekt", "other": True, "status": "aktiv", "last": "2026-12-30"}]}, **more)
+    def setUp(self):
+        super().setUp()
+        for name, art in (("Stadt Musterstadt", "kunde"), ("Institut Beispiel", "partner")):
+            self.notiz("Organisationen/%s.md" % name, "---\ntyp: organisation\nart: %s\n---\n# %s\n" % (art, name))
+        for name, org in (("Erika Musterfrau", "Stadt Musterstadt"), ("Alex Beispiel", "Institut Beispiel")):
+            self.notiz("Personen/%s.md" % name, "---\ntyp: person\norganisation: \"[[%s]]\"\n---\n# %s\n" % (org, name))
+        self.notiz("Projekte/Stadt Musterstadt/Leitbild/Leitbild.md", "---\ntyp: projekt\nkunde: \"[[Stadt Musterstadt]]\"\nbeteiligte: [\"[[Alex Beispiel]]\"]\n---\n# Leitbild\n")
 
-    def phone(self, k):
-        return unterwegs._kunden({"kunden": [k]}, self.NOW, {})[0]
+    def day(self, date, body, listed=""):
+        self.notiz("Tage/2026/%s/%s.md" % (date[:7], date), "---\ntyp: daily\ndatum: %s\nkontakte: [%s]\n---\n# Tag\n\n%s\n" % (date, listed, body))
 
-    def test_people_of_other_organisations_do_not_count(self):
-        x = self.phone(self.client())
+    def view(self):
+        ix = daten.Index(self.v, self.TODAY)
+        return ix.org_view("Organisationen/Stadt Musterstadt.md")
+
+    def test_people_listed_in_the_head_count(self):
+        self.day("2026-12-16", "## Abstimmung\n\nGespräch mit Erika Musterfrau.", "Erika Musterfrau, Alex Beispiel")
+        v = self.view()
+        self.assertEqual(v["letzter"], "2026-12-16")
+        self.assertEqual([p["name"] for p in v["personen"]], ["Erika Musterfrau"])
+        self.assertEqual([p["name"] for p in v["extern"]], ["Alex Beispiel"])
+
+    def test_a_mere_mention_does_not_count(self):
+        self.day("2026-12-16", "## Gedanke\n\nErika Musterfrau müsste man fragen.")
+        self.assertEqual(self.view()["letzter"], "")
+
+    def test_entry_with_only_other_organisations_does_not_count(self):
+        self.day("2026-12-10", "## [[Leitbild]]\n\nErgebnis besprochen.")
+        self.day("2026-12-20", "## [[Leitbild]]\n\nFolien mit [[Alex Beispiel]] gebaut.")
+        self.day("2026-12-21", "## [[Leitbild]]\n\nFolien mit Alex Beispiel gebaut.", "Alex Beispiel")
+        self.assertEqual(self.view()["letzter"], "2026-12-10")
+        self.day("2026-12-22", "## [[Leitbild]]\n\nMit [[Alex Beispiel]] und [[Erika Musterfrau]] gesprochen.")
+        self.assertEqual(self.view()["letzter"], "2026-12-22")
+
+    def test_talk_in_the_project_folder_counts_a_paper_does_not(self):
+        (self.v / "Projekte/Stadt Musterstadt/Leitbild/Leitbild.md").rename(self.v / "Projekte/Stadt Musterstadt/Leitbild/! Leitbild.md")
+        self.notiz("Projekte/Stadt Musterstadt/Leitbild/Gespräche/2026-11-05 Auftakt.md", "---\ntyp: gespraech\n---\n# Auftakt\n")
+        self.notiz("Projekte/Stadt Musterstadt/Leitbild/Artefakte/Konzept.md", "---\ntyp: notiz\ndatum: 2026-12-01\nprojekt: \"[[Leitbild]]\"\n---\n# Konzept\n")
+        self.assertEqual(self.view()["letzter"], "2026-11-05")
+
+    def client(self, last):
+        return {"name": "Stadt Musterstadt", "last": last, "proj": [{"name": "Leitbild", "group": "active", "status": "Umsetzung", "todos": 1, "last_talk": {"date": "2026-12-30"}}],
+                "people": [{"name": "Erika Musterfrau", "src": "kunde", "status": "aktiv", "last": "2026-12-30"},
+                           {"name": "Alex Beispiel", "src": "projekt", "other": True, "status": "aktiv", "last": "2026-12-30"}]}
+
+    def test_phone_and_hint_show_the_same_value(self):
+        now = dt.datetime(2026, 12, 31, 9, 0)
+        x = unterwegs._kunden({"kunden": [self.client("2026-06-30")]}, now, {})[0]
         self.assertEqual((x["personen"], x["tage"]), (["Erika Musterfrau"], 184))
-
-    def test_meeting_of_the_project_counts(self):
-        self.assertEqual(self.phone(self.client(org={"letzter": "2026-12-29"}))["tage"], 2)
-
-    def test_hint_follows_the_same_rule(self):
-        arts = lambda k: [x["k"] for x in hinweis.kandidaten({"kunden": [k], "dailyAll": [{"date": "2026-12-30", "body": "Mit Alex Beispiel gesprochen"}]}, self.NOW.date())]
-        self.assertNotIn("still:Stadt Musterstadt", arts(self.client(org={"letzter": "2026-12-29"})))
-        self.assertIn("still:Stadt Musterstadt", arts(self.client(org={"letzter": "2026-06-30"})))
+        self.assertIsNone(unterwegs._kunden({"kunden": [self.client("")]}, now, {})[0]["tage"])
+        keys = lambda last: [h["k"] for h in hinweis.kandidaten({"kunden": [self.client(last)]}, now.date())]
+        self.assertIn("still:Stadt Musterstadt", keys("2026-06-30"))
+        self.assertNotIn("still:Stadt Musterstadt", keys("2026-12-20"))
 
 
 class Farben(unittest.TestCase):

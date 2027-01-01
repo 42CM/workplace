@@ -31,22 +31,6 @@ def _short(t, n=110):
     return t if len(t) <= n else t[:n - 1].rstrip() + "…"
 
 
-def _kontakt_daily(k, data):
-    """Daten der Daily Notes, die eine Person dieser Organisation nennen oder ihr Kürzel-Tag tragen.
-    Gesprächsnotizen liegen oft bei einem anderen Projekt (z. B. beim Auftraggeber), der Kontakt zählt trotzdem."""
-    names = [str(p.get("name") or "").lower() for p in k.get("people") or [] if not p.get("other") and " " in str(p.get("name") or "")]
-    kurz = str((k.get("org") or {}).get("kurz") or "").lower()
-    out = []
-    for dn in (data.get("dailyAll") or []) + (data.get("dailies") or []):
-        tags = [str(t).lower() for t in dn.get("tags") or []]
-        blob = " ".join(str(dn.get(f) or "") for f in ("title", "lead", "heads", "kontakte", "body")).lower()
-        if (kurz and any(t == kurz or t.startswith(kurz + "-") for t in tags)) or any(n in blob for n in names):
-            x = _d(dn.get("date"))
-            if x:
-                out.append(x)
-    return out
-
-
 def inbox_teile(data):
     """Was in der Inbox liegt, je Bereich. Dieselbe Zählung wie eingangN() in web/cockpit.html."""
     e = data.get("eingang") or {}
@@ -82,10 +66,7 @@ def kandidaten(data, today, bk=None):
             act = [p for p in k.get("proj") or [] if p.get("group") == "active" and rollen.get(p.get("name")) not in ("mitarbeit", "experte")]
             if not act:
                 continue
-            dates = [_d(t.get("date")) for t in k.get("talks") or []] + [_d((p.get("last_talk") or {}).get("date")) for p in act]
-            dates.append(_d((k.get("org") or {}).get("letzter")))      # Kalendertermine und Notizen der Projekte
-            dates = [x for x in dates if x] + _kontakt_daily(k, data)   # auch Daily Notes, in denen Personen der Organisation vorkommen
-            last = max(dates) if dates else None
+            last = _d(k.get("last"))
             if last and (today - last).days >= 35:
                 n = (today - last).days
                 add("still:" + k["name"], 30 + min(n, 120) / 2, "%s ist still geworden" % k["name"],
