@@ -123,7 +123,7 @@ HOOKS["doc_full"] = lambda art: False                # Vollbild und Präsentatio
 APP_DEFAULTS = {
     "float_on_start": True, "float_opacity": 0.82, "float_hide_share": True, "float_hide_meeting": False,
     "main_hide_share": True,
-    "avatar": "", "avatar_anim": "dezent", "avatar_every": 14, "avatar_eyes": True, "avatar_me": {}, "photo_anim": True, "photo_ring": True,
+    "avatar": "", "avatar_anim": "dezent", "avatar_every": 14, "avatar_eyes": True, "avatar_me": {}, "avatar_style": "porcelain", "photo_anim": True, "photo_ring": True,
     "setup_done": False,
     "glass_background": "morning", "glass_strength": 45, "glass_mode": "auto",     # Aussehen (Einstellungen › Darstellung), erlaubte Werte in appearance.py
     "icon_set": "fine",
@@ -10191,6 +10191,8 @@ def settings_save(req):
             raise c.Conflict("Unbekannte Animation")
         elif k == "avatar" and not re.fullmatch(r"([answxgfqb]\d{1,2}|me)?", str(v)):
             raise c.Conflict("Unbekannter Avatar")
+        elif k == "avatar_style" and v not in ("porcelain", "watercolor"):
+            raise c.Conflict("Unbekannter Zeichenstil")
         elif k == "avatar_me":      # Avatar aus dem Foto: nur Farben, Frisur und zwei Schalter
             v = v if isinstance(v, dict) else {}
             col = lambda x: x if re.fullmatch(r"#[0-9a-fA-F]{6}", str(x or "")) else ""
@@ -10543,7 +10545,7 @@ class Handler(c.Handler):
             if path in ("/project", "/picture"):           # Fenster „Projektmanagement“ und „Projektbild“
                 page = lang_page("project-window.html" if path == "/project" else "project-picture.html")
                 return self.send(200, page, "text/html; charset=utf-8")
-            if path in ("/shared.js", "/shared.css", "/glass.js", "/glass.css", "/people-picker.js", "/parts.js", "/entry-windows.js", "/project-window.js", "/project-window.css", "/project-board.js", "/project-desk.js", "/project-actions.js", "/templates.js", "/org-logos.js", "/folders.js", "/document-order.js", "/files-page.js", "/radar-views.js", "/files-page.css", "/meeting-prep.js", "/project-desk.css", "/contracts.js", "/reporting.js", "/billing.js", "/project-picture.js", "/project-picture.css"):
+            if path in ("/shared.js", "/shared.css", "/glass.js", "/glass.css", "/people-picker.js", "/parts.js", "/entry-windows.js", "/project-window.js", "/project-window.css", "/project-board.js", "/project-desk.js", "/project-actions.js", "/templates.js", "/org-logos.js", "/folders.js", "/document-order.js", "/files-page.js", "/radar-views.js", "/avatar-styles.js", "/files-page.css", "/meeting-prep.js", "/project-desk.css", "/contracts.js", "/reporting.js", "/billing.js", "/project-picture.js", "/project-picture.css"):
                 return self.send(200, (c.WEB_DIR / path[1:]).read_bytes(), ("text/css" if path.endswith("css") else "application/javascript") + "; charset=utf-8")
             if path == "/contract-name.js":
                 return self.send(200, ("window.CONTRACT_NAME = %s; window.STATES = %s; window.PAUSED = %s;" % tuple(json.dumps(x, ensure_ascii=False) for x in (contracts.PAGE_NAMES_EN if ui_lang() == "en" else contracts.PAGE_NAMES, project_status.STATES, project_status.PAUSED))).encode("utf-8"), "application/javascript; charset=utf-8")
@@ -10557,7 +10559,7 @@ class Handler(c.Handler):
                 if data is None:
                     return self.send(500, json.dumps({"error": _ui["error"] or "Daten nicht verfügbar"}, ensure_ascii=False))
                 CFG = load_cfg(); A = CFG["app"]; ST = named_state(Path(CFG.get("vault_path") or ""))
-                return self.send(200, json.dumps(dict(data, eingang=inbox_jetzt(data), aufr={"diff": len(_notes["diff"]), "match": _notes["match"]}, ver=_ui.get("have", 0), built_at=int(_ui.get("built", 0) * 1000), ampel=ampel(), workday=[CFG.get("workday_start", 8), CFG.get("workday_end", 18)], app=dict({k: A[k] for k in ("prep_evening", "prep_auto", "claude_target", "user_name", "user_role", "doc_hint_pptx", "doc_hint_docx", "avatar", "avatar_anim", "avatar_every", "avatar_eyes", "avatar_icon", "avatar_me", "photo_anim", "photo_ring", "setup_done", "energy", *appearance.KEYS, "lang", "stamm_web", "logo_anim", "ui_zoom")}, web_filled=ST.get("web_filled", {}), lang_eff=ui_lang(A), photo=(DATA_DIR / "profilbild.jpg").exists(), photo_rand=(DATA_DIR / "profilbild-rand.jpg").exists(), face=(DATA_DIR / "gesicht.png").exists(), logo=firmenlogo_stand(), picture=appearance.picture_state(DATA_DIR / "background.jpg"), org_logos=org_logo_names(Path(CFG.get("vault_path") or "")), setup_needed=setup_needed(), release_notes=release_notes_pending(), ws=ws_badge(CFG), beispiel=beispiel_info(CFG), open_with=open_with(CFG), obsidian=obsidian_installed(), lunch=A.get("lunch", ""), kunde_status=ST.get("kunde_status", {}), kunde_wv={k: v for k, v in ST.get("kunde_wv", {}).items() if v > dt.date.today().isoformat()}, workplace=c.WORKPLACE, company=A.get("company", ""), kanban=kanban_get(), wp_recent=[n for n in ST.get("wp_recent", []) if n in {p["name"] for p in workplace.project_list(data)}][:5], ft=FILE_TOKEN)), ensure_ascii=False))
+                return self.send(200, json.dumps(dict(data, eingang=inbox_jetzt(data), aufr={"diff": len(_notes["diff"]), "match": _notes["match"]}, ver=_ui.get("have", 0), built_at=int(_ui.get("built", 0) * 1000), ampel=ampel(), workday=[CFG.get("workday_start", 8), CFG.get("workday_end", 18)], app=dict({k: A[k] for k in ("prep_evening", "prep_auto", "claude_target", "user_name", "user_role", "doc_hint_pptx", "doc_hint_docx", "avatar", "avatar_anim", "avatar_every", "avatar_style", "avatar_eyes", "avatar_icon", "avatar_me", "photo_anim", "photo_ring", "setup_done", "energy", *appearance.KEYS, "lang", "stamm_web", "logo_anim", "ui_zoom")}, web_filled=ST.get("web_filled", {}), lang_eff=ui_lang(A), photo=(DATA_DIR / "profilbild.jpg").exists(), photo_rand=(DATA_DIR / "profilbild-rand.jpg").exists(), face=(DATA_DIR / "gesicht.png").exists(), logo=firmenlogo_stand(), picture=appearance.picture_state(DATA_DIR / "background.jpg"), org_logos=org_logo_names(Path(CFG.get("vault_path") or "")), setup_needed=setup_needed(), release_notes=release_notes_pending(), ws=ws_badge(CFG), beispiel=beispiel_info(CFG), open_with=open_with(CFG), obsidian=obsidian_installed(), lunch=A.get("lunch", ""), kunde_status=ST.get("kunde_status", {}), kunde_wv={k: v for k, v in ST.get("kunde_wv", {}).items() if v > dt.date.today().isoformat()}, workplace=c.WORKPLACE, company=A.get("company", ""), kanban=kanban_get(), wp_recent=[n for n in ST.get("wp_recent", []) if n in {p["name"] for p in workplace.project_list(data)}][:5], ft=FILE_TOKEN)), ensure_ascii=False))
             if path == "/api/float":
                 return self.send(200, json.dumps(dict(float_data(), look=appearance.look(load_cfg()["app"], appearance.picture_state(DATA_DIR / "background.jpg"))), ensure_ascii=False))
             if path == "/api/status":
