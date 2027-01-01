@@ -361,7 +361,7 @@ TXT = {
   "sign_p2": "Der Kopf zeigt, was work/place gerade tut. Seine Farbe wechselt mit dem Zustand der App, in der Taskleiste genauso wie im Fenster. So siehst du auf einen Blick, ob die App zuhört, arbeitet oder etwas für dich hat.",
   "sign_states": ["Bereit", "Hört zu", "KI arbeitet", "Bereitet vor", "Gespeichert", "Neuer Hinweis", "Aha-Moment", "Diktat vom Handy", "Pause", "Ohne Verbindung"],
   "fx_other_h": "Außerdem", "fx_other": [("Zweisprachig", "Deutsch und Englisch, wählbar im Assistenten oder in den Einstellungen. Claude antwortet in der gewählten Sprache."),
-                                           ("Acht Design-Sets", "Vom klaren Standard bis Comic, mit Hell und Dunkel und eigener Bildsprache je Darstellung. Hintergrund und Hauptfarbe wählst du für jedes Set selbst."),
+                                           ("Dein Hintergrund", "Neun Bilder oder ein eigenes Foto, darüber Flächen wie aus Glas. Wie klar das Glas ist, hell oder dunkel und welche Symbole du siehst, wählst du selbst."),
                                            ("Größe nach Wunsch", "Schrift, Knöpfe und Bilder zusammen größer oder kleiner stellen, von 80 bis 150 %: mit Strg und + oder −, mit dem Mausrad oder per Regler. Die Größe bleibt gespeichert."),
                                            ("Handy-App", "Einsprechen, dein Tag, Termine, Projekte, Kunden, News und Events auf dem Handy, Ende-zu-Ende verschlüsselt über deine eigene Webadresse. Einmal koppeln, danach entsperrst du mit Gesichtserkennung oder Fingerabdruck."),
                                            ("Schnell gefunden", "Eine Nummer wie A-12 oder P-3 im Suchfeld öffnet die Aufgabe oder das Projekt. Das Handbuch hat ein eigenes Suchfeld."),
@@ -508,7 +508,7 @@ TXT = {
   "sign_p2": "The head shows what work/place is doing. Its colour changes with the state of the app, in the taskbar as well as in the window. So you can see at a glance whether the app is listening, working or has something for you.",
   "sign_states": ["Ready", "Listening", "AI at work", "Preparing", "Saved", "New hint", "Aha moment", "Dictation from phone", "Paused", "Offline"],
   "fx_other_h": "Also", "fx_other": [("Bilingual", "English and German, chosen in the assistant or in the settings. Claude answers in the chosen language."),
-                                       ("Eight design sets", "From the clear standard to comic, with light and dark and its own pictograms per look. You choose background and main colour for each set."),
+                                       ("Your background", "Nine pictures or a photo of your own, with surfaces like glass on top. You choose how clear the glass is, light or dark, and which symbols you see."),
                                        ("The size you need", "Make text, buttons and pictures larger or smaller together, from 80 to 150 %: with Ctrl and + or −, with the mouse wheel or with a slider. The size stays saved."),
                                        ("Phone app", "Dictate, see your day, meetings, projects, clients, news and events on your phone, end-to-end encrypted via your own web address. Pair once, then unlock with face recognition or fingerprint."),
                                        ("Found quickly", "A number such as A-12 or P-3 in the search field opens the task or project. The manual has its own search field."),
@@ -716,10 +716,8 @@ def img(lang, path, name, alt, cls="shot", zoom=True, lazy=True):
     return '<a class="%s" href="%s">%s</a>' % (cls, src, tag) if zoom else '<div class="%s">%s</div>' % (cls, tag)
 
 
-DESIGNS = {"de": [("klassisch", "Klassisch"), ("siebdruck", "Comic"), ("natur", "Natur"), ("weltraum", "Weltraum"),
-                   ("bunt", "Bunt 3D"), ("sanft", "Sanft"), ("pixel", "Pixel-Retro"), ("nuechtern", "Nüchtern")],
-           "en": [("klassisch", "Classic"), ("siebdruck", "Comic"), ("natur", "Nature"), ("weltraum", "Space"),
-                   ("bunt", "Colourful 3D"), ("sanft", "Soft"), ("pixel", "Pixel retro"), ("nuechtern", "Plain")]}
+DESIGNS = {"de": [("morning", "Morgenlicht"), ("gold", "Goldstunde"), ("milk", "Milch"), ("mountains", "Nebelberge"), ("dusk", "Abendrot"), ("night", "Nacht")],
+           "en": [("morning", "Morning light"), ("gold", "Golden hour"), ("milk", "Milk"), ("mountains", "Misty mountains"), ("dusk", "Sunset"), ("night", "Night")]}
 
 
 def picture_tabs(lang, path, items, label):
@@ -754,7 +752,7 @@ def picture_tabs(lang, path, items, label):
 
 
 def pictures(lang, path, key):
-    """Die Bilder einer Wirkung (start.PICTURES); „anpassen“ zeigt dieselbe Seite in acht Design-Sets."""
+    """Die Bilder einer Wirkung (start.PICTURES); „anpassen“ zeigt dieselbe Seite vor sechs Hintergründen."""
     label = next(w["k"] for w in start.S[lang]["wirk"] if w["id"] == key)
     if key == "anpassen":
         return picture_tabs(lang, path, [("design-" + k, n) for k, n in DESIGNS[lang]], label)
@@ -979,7 +977,7 @@ HOME = {
           ("woche", "Eine Woche, die aufgeht.", "Große Termine bekommen Vorbereitungszeit, knappe Fristen einen Vorschlag für Schreibzeit. Erst dein Ja trägt etwas ein.",
            ["Kapazitätswarnung", "Vorbereitung großer Termine eingeplant", "Energiekurve des Tages"]),
           ("look", "So, wie es zu dir passt.", "Aussehen, Sprache und Rhythmus stellst du selbst ein. work/place passt sich deiner Arbeitsweise an.",
-           ["Acht Design-Sets mit eigenen Piktogrammen und wählbaren Farben, hell oder dunkel", "Gezeichneter Avatar oder eigenes Foto", "Deutsch oder Englisch, Arbeitszeiten, Routinen und Erinnerungen"])],
+           ["Neun Hintergrundbilder oder ein eigenes Foto, acht Symbolsätze, hell oder dunkel", "Gezeichneter Avatar oder eigenes Foto", "Deutsch oder Englisch, Arbeitszeiten, Routinen und Erinnerungen"])],
   "ctl_eyebrow": "Du behältst die Kontrolle", "ctl_h": "work/place schlägt vor. Die Entscheidung bleibt bei dir.",
   "ctl_lead": "work/place schlägt vor, du entscheidest. Deine Notizen bleiben auf deinem Rechner.",
   "mid_cta_h": "Bereit, vorbereitet zu sein?", "mid_cta_p": "Kostenlos herunterladen, Installieren.cmd starten, der Assistent richtet alles ein.", "need": "Du brauchst Windows 10 oder 11 und Obsidian (kostenlos). Für Vorbereitungen, Briefings und Dokumente zusätzlich Claude Desktop mit Claude Code.", "micro": "Für Windows 10 und 11, Mac als Vorschau · ohne Konto · deine Notizen bleiben auf deinem Rechner", "dl": "Kostenlos herunterladen", "star": "Gefällt dir work/place? Ein Stern auf GitHub hilft anderen, es zu finden.",
@@ -1029,7 +1027,7 @@ HOME = {
           ("woche", "A week that works out.", "Big meetings get preparation time, tight deadlines a suggestion for writing time. Nothing is booked without your yes.",
            ["Capacity warning", "Preparation for big meetings planned in", "Energy curve of the day"]),
           ("look", "Made to suit you.", "You set the look, language and rhythm yourself. work/place adapts to the way you work.",
-           ["Eight design sets with their own pictograms and colours you can change, light or dark", "Drawn avatar or your own photo", "German or English, working hours, routines and reminders"])],
+           ["Nine background pictures or your own photo, eight symbol sets, light or dark", "Drawn avatar or your own photo", "German or English, working hours, routines and reminders"])],
   "ctl_eyebrow": "You stay in control", "ctl_h": "work/place suggests. The decision stays with you.",
   "ctl_lead": "work/place suggests, you decide. Your notes stay on your computer.",
   "mid_cta_h": "Ready to be prepared?", "mid_cta_p": "Download for free, run Installieren.cmd, the assistant sets everything up.", "need": "You need Windows 10 or 11 and Obsidian (free). For preparations, briefings and documents also Claude Desktop with Claude Code.", "micro": "For Windows 10 and 11, Mac as a preview · no account · your notes stay on your computer", "dl": "Download for free", "star": "Like work/place? A star on GitHub helps others find it.",

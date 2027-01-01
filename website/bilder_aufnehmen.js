@@ -101,7 +101,7 @@ const billing = async de => { const call = async x => { const r = await API("/ap
   for(const [i, pay] of [[0, true], [1, false]]){ const L = await call({op: "invoice_propose", contract: c, source: "packages"}), one = L.lines.find(x => x.text.includes(P[i].name)); const id = (await call({op: "invoice_new", contract: c, source: "packages", keys: [one.key], kind: "interim"})).new.id, r = await call({op: "invoice_show", id});
     await call({op: "invoice_issue", id, number: r.content.number}); if(pay) await call({op: "invoice_pay", id, day: "2026-12-18", cents: r.content.gross_cents}) }
   await call({op: "evidence_save", contract: c, data: {name: t("Berufshaftpflicht", "Professional liability"), kind: "insurance", valid_until: "2027-12-31"}}) };
-const SETS = ["klassisch", "siebdruck", "natur", "weltraum", "bunt", "sanft", "pixel", "nuechtern"];
+const SETS = ["morning", "gold", "milk", "mountains", "dusk", "night"];   // Hintergründe, siehe DESIGNS in bauen.py
 fs.mkdirSync(ZIEL, {recursive: true});
 (async () => {
   const br = await chromium.launch({env: {...process.env, LANGUAGE: L === "de" ? "de" : "en_GB"}, args: ["--lang=" + (L === "de" ? "de-DE" : "en-GB"), "--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"]}), will = n => !NUR || NUR.split(",").includes(n);
@@ -125,8 +125,8 @@ fs.mkdirSync(ZIEL, {recursive: true});
     await foto(p, n) }
   if(will("projektbild")){ await p.goto(URL_ + "/picture?name=Datenplattform"); await p.waitForFunction(() => window.PB && PB.data() && !PB.data().loading, null, {timeout: 60000}); await ruhe(p); await foto(p, "projektbild"); await start(p) }
   if(SETS.some(t => will("design-" + t))){ await p.evaluate(() => go("heute"));
-    for(const t of SETS) if(will("design-" + t)){ await p.evaluate(x => ACT.themeSet(x), t); await ruhe(p); await p.evaluate(() => dlgCloseNow()); await p.waitForTimeout(500); await foto(p, "design-" + t) }
-    await p.evaluate(() => ACT.themeSet("klassisch")); await ruhe(p); await p.evaluate(() => dlgCloseNow()) }
+    for(const t of SETS) if(will("design-" + t)){ await p.evaluate(x => ACT.lookSet("glass_background|" + x), t); await ruhe(p); await p.evaluate(() => dlgCloseNow()); await p.waitForTimeout(500); await foto(p, "design-" + t) }
+    await p.evaluate(() => ACT.lookSet("glass_background|morning")); await ruhe(p); await p.evaluate(() => dlgCloseNow()) }
   if(will("dokfenster")){ await p.goto(URL_ + "/?dok=" + encodeURIComponent(DOK)); await ruhe(p); await p.waitForTimeout(2000); await p.evaluate(() => ACT.dwGo("4")); await ruhe(p);
     await p.fill("#dwtx", L === "de" ? "Überschrift kürzer, Einkauf zuerst" : "Shorter title, purchasing first"); await foto(p, "dokfenster") }
   /* Aufgenommenes Gespräch: Text und Zusammenfassung stehen in der Notiz (beispiel_wirtschaft.py), Ton und Vorschläge sind erfunden und stehen nur in der Seite */
