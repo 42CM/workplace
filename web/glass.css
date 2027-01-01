@@ -57,6 +57,7 @@ select,.qform :is(input,select),.dlg :is(input:not([type=checkbox]):not([type=ra
 input[type=range],input[type=checkbox],input[type=radio]{accent-color:var(--blue)}
 /* Fenster, Menüs, Meldungen */
 .ovl{background:rgba(190,205,228,.42);backdrop-filter:blur(7px)}.dlg{border-radius:26px;border:1px solid #fff;background:rgba(var(--tint),.9);box-shadow:0 40px 80px -34px rgba(20,36,74,.75);backdrop-filter:blur(30px) saturate(1.4);padding:24px 26px}.dlg h3{font-size:23px;font-weight:400;letter-spacing:-.025em}.dlg .bb{background:none;position:static}
+.hdr .srch{z-index:40}.hdr #sres{background:rgb(var(--tint))}        /* glass makes a layer of its own, without this the page covers the list of results */
 :is(.wppm,.wpmenu,#sres,#sug,.aktp,.wphin,.dwpop){border:1px solid #fff;border-radius:18px;box-shadow:0 26px 54px -26px rgba(20,36,74,.75);backdrop-filter:blur(26px)}
 #toast div{background:#26324d;border-radius:18px;font-weight:500}#toast div.err{background:#9f1d1d}
 /* Projekte und Projektseite: gleiche Felder ohne eigene Flächenfarbe */
