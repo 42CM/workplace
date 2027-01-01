@@ -42,8 +42,9 @@ The rule covers names only. Interface texts are still needed in German and Engli
 | `lernen.py` | learning | rules learned from the user's corrections |
 | `mobil.py` | mobile | status file and inbox through a synchronised folder |
 | `neu.py` | new | bin, bulk actions and other later additions |
-| `quellen.py` | sources | news sources, event feeds and search terms |
-| `quellenvorschlag.py` | source suggestion | AI suggestions for news and event sources |
+| `quellen.py` | sources | search terms, topics and region in `Quellen.md`, testing an address |
+| `source_list.py` | source list (UI: „Quellen und KI“) | the sources in the database, what each is used for, the one-time move out of the notes and the lists written back for reading |
+| `quellenvorschlag.py` | source suggestion | AI suggestions for news, events, topics and institutions with studies |
 | `vault_import.py`, `web/vault-import.js` | import (UI: „Vorhandene Notizen übernehmen“, „Übernahme“) | reads an existing vault once and suggests organisations, projects and people for the database |
 | `org_logos.py`, `web/org-logos.js` | logos of organisations (UI: „Logos holen“) | reads the website of an organisation, shows the logos found there and keeps the one the user accepts |
 | `contacts_import.py`, `web/contacts-import.js` | contacts import (UI: „Kontakte importieren“) | reads a vCard or CSV file from an address book and suggests new and changed contacts |
@@ -168,6 +169,7 @@ The rule covers names only. Interface texts are still needed in German and Engli
 | `suggestion` | suggestion (UI: „Vorschlag“) | proposed entry of the plan, stored but without effect until accepted |
 | `web/game-objects.js` | game objects | pictures of the moments for each design set of the game |
 | `web/spiel.js` | game | the game inside the time travel view |
+| `web/sources.js` | sources (UI: „Quellen und KI“) | the list by origin with the five symbols, suggestions and the source window |
 | `topics.py`, `web/topics.js` | topics (UI: „Themen“) | fields of work, regions and the optional news search |
 | `web/fields.json` | fields of work (UI: „Arbeitsfelder“) | catalogue: topics, search terms and trade sources per field of work |
 | `web/places.json` | places | German towns and postcodes with coordinates (GeoNames) |

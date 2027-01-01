@@ -1,8 +1,7 @@
-"""Einstellungen › Quellen: News-Quellen, Event-Feeds und Suchbegriffe pflegen.
+"""Einstellungen › Quellen und KI: Suchbegriffe pflegen und Adressen prüfen.
 
-Die Quellen bleiben in den Vault-Dateien (Quellen.md, Veranstaltungen.md › Feeds), weil Claude sie für das
-Lage-Briefing liest. Die Veranstaltungen selbst stehen in der Datenbank (events_posts.py). Jede Änderung legt vorher eine Kopie der ganzen Datei in den Cockpit-Papierkorb
-(mit Protokoll und Rückgängig). Erklärtexte und alles andere in den Dateien bleiben unangetastet.
+Die Quellen selbst stehen in der Datenbank (source_list.py), die Suchbegriffe in Quellen.md. Jede Änderung an der Notiz legt vorher eine
+Kopie der ganzen Datei in den Cockpit-Papierkorb (mit Protokoll und Rückgängig). Erklärtexte und alles andere bleiben unangetastet.
 """
 import datetime as dt
 import re
@@ -13,15 +12,10 @@ import neu
 import tasks_note
 
 TERM_GROUPS = ("Kunden", "Themen", "Region", "Politik", "Ausblenden", "Suche")
-OFF = ("aus", "pausiert")
 
 
 def _rel_news():
     return c.NEWS_FILE
-
-
-def _rel_ev():
-    return c.EV_FILE
 
 
 def _load(vault: Path, rel):
@@ -58,144 +52,7 @@ def _cell(s):
     return re.sub(r"\s+", " ", str(s or "")).replace("|", "\\|").strip()
 
 
-# ----------------------------------------------------------------------- News-Quellen
-def _tables(lines):
-    """Alle Quellen-Tabellen: Abschnitt, Kopfzeile, Zeilen mit Zeilennummer."""
-    out, section, header, hidx = [], "", None, None
-    for i, l in enumerate(lines):
-        s = l.strip()
-        if s.startswith("## "):
-            section, header = s[3:].strip(), None
-            continue
-        if not s.startswith("|"):
-            header = None
-            continue
-        if re.match(r"^\|\s*:?-", s):
-            continue
-        cells = c.split_row(s)
-        if header is None:
-            header, hidx = [x.lower() for x in cells], i
-            if any(h.startswith("adresse") for h in header):
-                out.append({"section": section, "header": header, "hline": i, "rows": []})
-            continue
-        if out and out[-1]["hline"] == hidx:
-            out[-1]["rows"].append((i, l, cells))
-    return out
-
-
-def sources(vault: Path):
-    p, lines, _, _ = _load(vault, _rel_news())
-    out = []
-    for t in _tables(lines):
-        g = lambda cells, k: next((cells[j] for j, h in enumerate(t["header"]) if h.startswith(k) and j < len(cells)), "").strip()
-        for i, raw, cells in t["rows"]:
-            url = re.search(r"https?://\S+", g(cells, "adresse"))
-            if not g(cells, "quelle"):
-                continue
-            st = g(cells, "status")
-            out.append({"line": i + 1, "raw": raw, "section": t["section"], "name": c.clean_md(g(cells, "quelle").replace("\\|", "|")),
-                        "art": g(cells, "art").lower(), "url": url.group(0) if url else "", "bezug": c.clean_md(g(cells, "bezug").replace("\\|", "|")),
-                        "rhythmus": g(cells, "rhythmus"), "status": st, "on": st.strip().lower() not in OFF})
-    sections = [t["section"] for t in _tables(lines)]
-    return {"items": out, "sections": sections, "path": _rel_news()}
-
-
-def _find_line(lines, line, raw):
-    idx = line - 1
-    if 0 <= idx < len(lines) and lines[idx] == raw:
-        return idx
-    hits = [i for i, l in enumerate(lines) if l == raw]
-    if len(hits) != 1:
-        raise c.Conflict("Die Zeile wurde inzwischen an anderer Stelle geändert. Bitte neu laden.")
-    return hits[0]
-
-
-def source_toggle(vault: Path, cfg, line, raw, on):
-    def fn(lines):
-        idx = _find_line(lines, line, raw)
-        t = next(t for t in _tables(lines) if any(r[0] == idx for r in t["rows"]))
-        si = next((j for j, h in enumerate(t["header"]) if h.startswith("status")), None)
-        if si is None:
-            raise c.Conflict("Die Tabelle hat keine Spalte Status")
-        cells = c.split_row(lines[idx])
-        while len(cells) < len(t["header"]):
-            cells.append("")
-        cells[si] = "zu prüfen" if on else "aus"
-        lines[idx] = "| " + " | ".join(cells) + " |"
-        return lines
-    return _edit(vault, cfg, _rel_news(), "Quelle %s" % ("an" if on else "aus"), fn)
-
-
-def source_remove(vault: Path, cfg, line, raw):
-    def fn(lines):
-        del lines[_find_line(lines, line, raw)]
-        return lines
-    return _edit(vault, cfg, _rel_news(), "Quelle entfernt", fn)
-
-
-def _source_checked(name, art, url):
-    if not name or not re.match(r"^https?://\S+$", url):
-        raise c.Conflict("Bitte Name und eine Adresse mit https:// angeben")
-    if art not in ("rss", "web", "podcast"):
-        raise c.Conflict("Art bitte rss, web oder podcast")
-
-
-def _insert_source(lines, section, name, art, url, bezug):
-    tabs = _tables(lines)
-    t = next((t for t in tabs if t["section"] == section), None) or (tabs[0] if tabs else None)
-    vals = {"quelle": name, "art": art, "adresse": url, "bezug": bezug, "rhythmus": "täglich", "status": "zu prüfen"}
-    if t is None:   # noch keine Tabelle: Abschnitt neu anlegen
-        lines += ["", "## " + (section or "Deine Medien"), "", "| Quelle | Art | Adresse | Bezug | Rhythmus | Status |",
-                  "|---|---|---|---|---|---|", "| %s | %s | %s | %s | täglich | zu prüfen |" % tuple(_cell(x) for x in (name, art, url, bezug))]
-        return
-    row = "| " + " | ".join(_cell(next((v for k, v in vals.items() if h.startswith(k)), "")) for h in t["header"]) + " |"
-    lines.insert((t["rows"][-1][0] if t["rows"] else t["hline"] + 1) + 1, row)
-
-
-def _has_url(lines, url):
-    """Steht genau diese Adresse schon drin? Eine längere Adresse derselben Seite zählt nicht."""
-    return url.rstrip("/)") in {u.rstrip("/)") for l in lines for u in re.findall(r"https?://[^\s|>\]]+", l)}
-
-
-def source_add(vault: Path, cfg, section, name, art, url, bezug):
-    name, url, bezug = name.strip(), url.strip(), bezug.strip()
-    _source_checked(name, art, url)
-
-    def fn(lines):
-        if _has_url(lines, url):
-            raise c.Conflict("Diese Adresse steht schon in den Quellen")
-        _insert_source(lines, section, name, art, url, bezug)
-        return lines
-    return _edit(vault, cfg, _rel_news(), "Quelle hinzugefügt", fn)
-
-
-def selection_save(vault: Path, cfg, terms_, sources_):
-    """Speichert die Auswahl aus dem Themenkatalog in einem Schritt: Begriffe und neue Quellen, eine Kopie im Papierkorb.
-    Vorhandene Quellen bleiben, wie sie sind."""
-    rows = []
-    for x in (sources_ or [])[:200]:
-        r = [re.sub(r"\s+", " ", str(x.get(k) or "")).strip() for k in ("name", "art", "url", "bezug")]
-        _source_checked(*r[:3])
-        rows.append(r)
-    added = []
-
-    def fn(lines):
-        lines = _terms_apply(lines, terms_ or {})
-        have = {m.rstrip("/") for l in lines for m in re.findall(r"https?://[^\s|)>\]]+", l)}
-        tabs = [t["section"] for t in _tables(lines)]
-        section = next((s for s in tabs if s.lower() != "kunden"), "Deine Medien")
-        for name, art, url, bezug in rows:
-            if url.rstrip("/") in have:
-                continue
-            have.add(url.rstrip("/"))
-            _insert_source(lines, section, name, art, url, bezug)
-            added.append(name)
-        return lines
-    res = _edit(vault, cfg, _rel_news(), "Themen und Region geändert", fn)
-    res["added"] = len(added)
-    return res
-
-
+# ----------------------------------------------------------------------- Quellen: Adresse prüfen
 def source_test(url, art="rss"):
     """Liest eine Quelle einmal probehalber, ohne etwas zu speichern."""
     if not re.match(r"^https?://\S+$", url or ""):
@@ -216,53 +73,6 @@ def source_test(url, art="rss"):
         return {"ok": False, "count": 0, "msg": "Nicht erreichbar: %s" % str(ex)[:140]}
 
 
-# ----------------------------------------------------------------------- Event-Feeds
-def _feeds_block(lines):
-    s = next((i for i, l in enumerate(lines) if re.match(r"^##\s+Feeds\s*$", l.strip())), None)
-    if s is None:
-        return None, None
-    e = next((i for i in range(s + 1, len(lines)) if lines[i].startswith("## ")), len(lines))
-    return s, e
-
-
-def ev_feeds(vault: Path):
-    p, lines, _, _ = _load(vault, _rel_ev())
-    s, e = _feeds_block(lines)
-    out = []
-    if s is not None:
-        for i in range(s + 1, e):
-            for u in re.findall(r"https?://[^\s)>\]]+", lines[i]):
-                label = re.sub(r"https?://\S+|[*\[\]()<>]", " ", re.sub(r"^\s*[-*+]\s+", "", lines[i])).strip(" :·-")
-                out.append({"line": i + 1, "raw": lines[i], "url": u, "label": re.sub(r"\s+", " ", label)[:60]})
-    return {"items": out, "path": _rel_ev(), "has_section": s is not None}
-
-
-def ev_feed_add(vault: Path, cfg, url, label=""):
-    url = url.strip()
-    if not re.match(r"^(https?|webcal)://\S+$", url):
-        raise c.Conflict("Bitte einen Kalender-Link (ICS) mit https:// angeben")
-    url = url.replace("webcal://", "https://", 1)
-
-    def fn(lines):
-        if _has_url(lines, url):
-            raise c.Conflict("Dieser Feed steht schon drin")
-        s, e = _feeds_block(lines)
-        row = "- %s%s" % ((label.strip() + ": ") if label.strip() else "", url)
-        if s is None:
-            return lines + ["", "## Feeds", "", row]
-        last = max([i for i in range(s + 1, e) if lines[i].strip()], default=s)
-        lines.insert(last + 1, row)
-        return lines
-    return _edit(vault, cfg, _rel_ev(), "Event-Feed hinzugefügt", fn)
-
-
-def ev_feed_remove(vault: Path, cfg, line, raw):
-    def fn(lines):
-        del lines[_find_line(lines, line, raw)]
-        return lines
-    return _edit(vault, cfg, _rel_ev(), "Event-Feed entfernt", fn)
-
-
 def ev_feed_test(url):
     try:
         text = c.http_get(url.replace("webcal://", "https://", 1))[0]
@@ -277,6 +87,11 @@ def terms(vault: Path):
     t = c.load_news_terms(vault, {})
     return {"kunden": [{"k": k["k"], "name": k["name"], "terms": k["terms"]} for k in t["kunden"]],
             "themen": t["themen"], "region": t["region"], "politik": t["politik"], "ausblenden": t["ausblenden"], "suche": t["suche"]}
+
+
+def terms_view(vault: Path):
+    """Für die Einstellungen: None, wenn die Notiz fehlt (dann bietet die Seite die Vorlage an)."""
+    return terms(vault) if c.safe_path(vault, _rel_news()).exists() else None
 
 
 def _bullets(group, items):

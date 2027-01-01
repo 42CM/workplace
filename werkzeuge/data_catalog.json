@@ -1,7 +1,7 @@
 {
  "about": "Datenkatalog von work/place: jede Angabe mit Bedeutung und einzigem Ort. Geprüft von werkzeuge/catalog_check.py. Änderungen nur mit Freigabe des Inhabers.",
  "baseline": {"version": "2.6.0", "fields": 498},
- "approval": {"date": "2027-01-01", "what": "2.39.0: Tabelle source mit 18 Feldern, study.source_id statt publisher und sells, Tabelle topic_event mit 8 Feldern, Einstellung foresight_folders_off", "fingerprint": "c7d2d17ba2a2803e"},
+ "approval": {"date": "2027-01-01", "what": "2.39.0: Tabelle source mit 18 Feldern, study.source_id statt publisher und sells, Tabelle topic_event mit 8 Feldern, Einstellung foresight_folders_off. Umzug der Quellen: Die Listen in Quellen.md und Veranstaltungen.md sind nur noch Ausgabe", "fingerprint": "e7ea2397da542c7d"},
  "tables": {
   "absence": {
    "name": "Abwesenheit",
@@ -1006,13 +1006,13 @@
   {"file": "Dokumente (Word, PowerPoint, PDF, Excel)", "holds": "Datei", "now": "Quelle", "then": "ein Ort je Datei, Verzeichniseintrag in document"},
   {"file": "Vorlagen, AGB, Nachweise", "holds": "Datei", "now": "Quelle", "then": "bleibt"},
   {"file": "System/Logos/<Nummer der Organisation>.png", "holds": "Logo einer Organisation", "now": "Quelle, ein Bild je Organisation, abgelegt erst nach Bestätigung (ab 2.26.0)", "then": "bleibt"},
-  {"file": "Profil, Quellen, Themen", "holds": "Einstellungen als Text", "now": "Quelle", "then": "bleibt, eine Datei je Thema"},
+  {"file": "Profil, Themen und Suchbegriffe (Quellen.md)", "holds": "Einstellungen als Text", "now": "Quelle, nur die Tabelle der Quellen darin ist Ausgabe der Datenbank (Tabelle source)", "then": "bleibt, eine Datei je Thema"},
   {"file": "Zusagen.md", "holds": "Zusagen", "now": "seit 2.7.0 Ausgabe der Datenbank", "then": "bleibt"},
   {"file": "Institutionen.md", "holds": "Personen und Organisationen", "now": "seit 2.6.0 nicht mehr gelesen, sobald es eine Datenbank gibt", "then": "entbehrlich"},
   {"file": "Personen/, Organisationen/, Termine/", "holds": "Spiegeldateien", "now": "heute teils zurückgelesen", "then": "nur noch Ausgabe"},
   {"file": "Hinweise für Vorbereitungen.md", "holds": "Terminhinweise", "now": "heute Ausgabe", "then": "bleibt Ausgabe"},
   {"file": "Kalender.md, Wochenplan.md, Nachrichten.md", "holds": "Übersichten", "now": "Ausgabe", "then": "bleibt Ausgabe"},
-  {"file": "Veranstaltungen.md", "holds": "gemerkte Veranstaltungen mit Status", "now": "Quelle nur für die Liste der Kalender-Feeds, seit 2.7.0 sonst Ausgabe", "then": "bleibt"},
+  {"file": "Veranstaltungen.md", "holds": "gemerkte Veranstaltungen mit Status", "now": "Ausgabe der Datenbank, auch die Kalender unter Feeds (Tabelle source)", "then": "bleibt"},
   {"file": "Speaking-Tracker.md", "holds": "Vorträge und Anfragen mit Status", "now": "seit 2.7.0 nicht mehr gelesen", "then": "entbehrlich"},
   {"file": "Workplace Beiträge.md", "holds": "Beiträge für soziale Medien mit Status", "now": "seit 2.7.0 Ausgabe der Datenbank", "then": "bleibt"},
   {"file": "Kontakt-Log.md, Projekt-Cockpit.md, Eingang offen.md, Board-Vorschläge.md", "holds": "ältere Listen", "now": "heute teils gelesen", "then": "Inhalt einmal übernehmen, danach nur Ausgabe"},

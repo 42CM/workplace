@@ -167,7 +167,7 @@ def events_table(k):
 
 
 def events_note(k, old):
-    """The note with the table replaced. Everything else in it, above all the feeds, stays as it is."""
+    """The note with the table replaced. Everything else in it stays as it is, the feeds are written by source_list.py."""
     lines = old.split("\n")
     at = next((i for i, l in enumerate(lines) if re.match(r"##\s+Veranstaltungen\s*$", l)), None)
     body = ["", NOTE % ("Tabelle", "Events"), ""] + events_table(k) + [""]
@@ -204,15 +204,18 @@ def promises_note(k):
 
 
 def publish(vault, k, cockpit, posts_rel):
-    """Writes the three notes when they are out of date. A copy of the former one is kept."""
+    """Writes the four notes when they are out of date. A copy of the former one is kept."""
     import cockpit as c
-    files = [(cockpit + "/Veranstaltungen.md", lambda old: events_note(k, old)), (posts_rel, lambda old: posts_note(k) if old or rows(k, "post") else ""), (cockpit + "/Briefings/Zusagen.md", lambda old: promises_note(k))]
+    import source_list
+    own = source_list.taken(k)              # before the move the sources still stand in the notes
+    files = [(cockpit + "/Quellen.md", lambda old: source_list.note_news(k, old) if own else ""),
+             (cockpit + "/Veranstaltungen.md", lambda old: source_list.note_events(k, events_note(k, old)) if own else events_note(k, old)), (posts_rel, lambda old: posts_note(k) if old or rows(k, "post") else ""), (cockpit + "/Briefings/Zusagen.md", lambda old: promises_note(k))]
     for rel, make in files:
         p = c.safe_path(vault, rel)
         try:
             old = c.read(p) if p.is_file() else ""
             new = make(old.replace("\r\n", "\n"))
-            if not new or new == old.replace("\r\n", "\n") or (rel.endswith("Veranstaltungen.md") and not old):
+            if not new or new == old.replace("\r\n", "\n") or (rel.endswith(("Veranstaltungen.md", "Quellen.md")) and not old):
                 continue
             with c._write_lock:
                 p.parent.mkdir(parents=True, exist_ok=True)

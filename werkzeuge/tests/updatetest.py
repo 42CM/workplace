@@ -213,7 +213,7 @@ def fold(s):
 
 def derived(path):
     """These notes are written out of the database, their layout may change with a version."""
-    return Path(path).name.startswith("Projektplan ") or Path(path).name in ("Zusagen.md", "Veranstaltungen.md", "Workplace Beiträge.md")
+    return Path(path).name.startswith("Projektplan ") or Path(path).name in ("Zusagen.md", "Veranstaltungen.md", "Quellen.md", "Workplace Beiträge.md")
 
 
 def git(*a):
