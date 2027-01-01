@@ -33,12 +33,19 @@ work/place ist kostenlos und wird ohne Gewähr bereitgestellt. Es gibt keinen Su
 
 ## Neu in 2.39.0
 
-Tippen statt sprechen: In der Handy-App steht neben jedem Mikrofon jetzt ein Stift.
+work/place hat ein neues Aussehen, fasst dir die News zusammen und zeigt mit Foresight, wo du, deine Kunden und die Forschung bei einem Thema stehen.
 
-- **Eintippen:** Der Stift öffnet ein Schreibfenster, auf „Heute“, bei Projekten, Kunden, Terminen und Personen. Dein Text geht denselben Weg wie ein eingesprochener und landet gleich beim richtigen Projekt oder Kunden.
-- **Nur Symbole:** Mikrofon, Stift und Vorlesen brauchen keine Beschriftung mehr und stehen in einer Reihe. Das feste Textfeld unten auf „Heute“ entfällt dafür.
-- **Angefangenes bleibt:** Gehst du vor dem Senden zurück, wartet dein Text bei genau diesem Projekt oder Kunden. Ein Punkt am Stift erinnert daran. Schließt du die App ganz, ist er weg.
-- **Einmal hochladen:** Damit das auf dem Handy ankommt, erstelle unter Einstellungen › Handy das Webspace-Paket neu und lade es hoch. Die Kopplung bleibt.
+- **Foresight:** Die neue Seite unter „Analyse“ vergleicht deinen Stand zu einem Thema mit Studien über deine Kunden, den Markt und die Forschung. Du legst Themen aus Vorschlägen an, und jede Aussage zählt erst, wenn du sie übernimmst.
+- **Quellen und KI:** Alle Quellen stehen jetzt in einer Liste. Fünf Symbole zeigen, wofür du jede nutzt: News, Events, Foresight, Kunden und Überblick. Deine bisherigen Quellen ziehen beim ersten Start einmal um, vorher entstehen Sicherungskopien. Danach änderst du sie nur noch hier und nicht mehr in der Notiz „Quellen“.
+- **News zusammengefasst:** Auf „Heute“ fasst die KI einmal am Morgen die wichtigsten Themen der letzten fünf Tage zusammen, jedes mit seinen Quellen. Den Auftrag „News zusammenfassen“ schaltest du unter Einstellungen › Vorbereitung & Routinen ein und aus.
+- **Kundennews:** Der neue Reiter auf „Heute“ zeigt die Meldungen der letzten 14 Tage über deine Kunden. Die Daily Notes stehen jetzt rechts unter den Aufgaben.
+- **Kundenseite und Projektüberblick aufgeräumt:** Zwei gleich breite Spalten mit festen Plätzen. Lange Listen zeigen zuerst zwei Einträge, „5 mehr“ klappt sie auf. Was leer ist, steht gesammelt in einer Zeile.
+- **News zum Projekt:** Der Überblick zeigt passende Meldungen, jede mit dem Grund, warum sie dort steht.
+- **Behoben:** Meldungen erschienen teils beim falschen Kunden, wenn dessen Kürzel in einem anderen Wort steckte.
+- **Aus den letzten Notizen:** Der Projekt-Überblick zeigt, was in deinen letzten Notizen zum Projekt steht. Termine, die nicht dazugehören, blendest du mit „Ignorieren“ aus und holst sie bei Bedarf zurück.
+- **Letzter Kontakt stimmt:** Kundenkarte, Tageshinweis und Handy-App zeigen denselben Wert. Abgesagte Termine und Personen anderer Organisationen zählen nicht mehr.
+- **Nur eigene Schlagwörter:** Bei einem Kunden stehen nur noch seine eigenen Schlagwörter.
+- **Tippen in der Handy-App:** Neben jedem Mikrofon steht ein Stift. Angefangenes bleibt beim Projekt oder Kunden stehen, bis du die App schließt. Erstelle dafür unter Einstellungen › Handy das Webspace-Paket neu und lade es hoch.
 
 ## Neu in 2.38.0
 
