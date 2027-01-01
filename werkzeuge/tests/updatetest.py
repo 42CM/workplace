@@ -353,6 +353,8 @@ class Case:
         self.ok("%s: jede Datei (%d)" % (name, len(a["files"])), not F, F[:8])
         flat = lambda c: {**{k: v for k, v in c.items() if k not in ("app", "vault_path", "port")}, **{"app." + k: v for k, v in c.get("app", {}).items() if k != "backup_dir"}}
         x, y = flat(a["settings"]), flat(b["settings"])
+        if update:      # the design sets are gone, appearance.py replaces their entries
+            x = {k: v for k, v in x.items() if k not in ("app.theme", "app.theme_dark", "app.theme_farben")}
         self.ok("%s: jede Einstellung (%d)" % (name, len(x)), all(y.get(k) == v for k, v in x.items()), {k: (v, y.get(k)) for k, v in x.items() if y.get(k) != v})
 
     def once(self, work):
