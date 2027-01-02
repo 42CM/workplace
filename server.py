@@ -43,6 +43,7 @@ import quellen
 import quellenvorschlag
 import source_list
 import study_search
+import gap_ideas
 import topic_ideas
 import topic_words
 import vorlagen
@@ -1983,6 +1984,10 @@ def _pump():
             _stamm["lauf"] = _stamm_ids(q["payload"])
             j = c.start_claude_job(vault, "stamm:" + dt.datetime.now().strftime("%H%M%S"), "Kontakte im Internet prüfen (%d)" % len(_stamm_ids(q["payload"])),
                                    vorschlag.stamm_prompt(q["payload"]["orgs"], q["payload"]["people"]), ("--allowedTools", "WebSearch,WebFetch"))
+        elif q["kind"] == "gaps":
+            _gaps["run"] = {x["id"] for x in q["payload"]["rows"]}
+            j = c.start_claude_job(vault, "gaps:" + dt.datetime.now().strftime("%H%M%S"), "Angaben aus deinen Notizen vorschlagen (%d)" % len(q["payload"]["rows"]),
+                                   gap_ideas.prompt(q["payload"]["rows"], q["payload"]["known"]), gap_ideas.TOOLS, alone=True)
         elif q["kind"] == "regionen":
             j = c.start_claude_job(vault, "regionen:" + dt.datetime.now().strftime("%H%M%S"), "Regionen per Websuche recherchieren",
                                    vorschlag.region_prompt(q["payload"]["orgs"]), ("--allowedTools", "WebSearch,WebFetch"))
@@ -2036,6 +2041,8 @@ def _pump():
             inbox_merken({"art": "dateien", "ok": False, "fehler": "Der Auftrag ließ sich nicht starten: %s" % str(ex)[:200], "abgelegt": [], "offen": []})
         if q["kind"] == "stamm":
             _stamm["lauf"] = set()
+        if q["kind"] == "gaps":
+            _gaps["run"] = set()
         threading.Thread(target=pump, daemon=True).start()
     finally:
         if not q.get("watched"):          # nichts gestartet
@@ -2071,6 +2078,11 @@ def _watch(j, q):
     if q["kind"] == "stamm":
         try:
             stamm_fertig(j, q["payload"])
+        except Exception:
+            traceback.print_exc()
+    if q["kind"] == "gaps":
+        try:
+            gaps_done(j, q["payload"])
         except Exception:
             traceback.print_exc()
     if q["kind"] == "quellen":
@@ -2178,7 +2190,7 @@ def _watch(j, q):
         lab = j.get("label") or q["kind"]
         if j["status"] == "failed":
             akt_log("%s: nicht geklappt (%s)" % (lab, (j.get("message") or "")[:90]), "fehler")
-        elif q["kind"] not in ("regionen", "stamm", "quellen", "dateien", "landmarks", "otherpath", "plan", "studies", "ideas", "topicwords"):          # melden ihr Ergebnis selbst
+        elif q["kind"] not in ("regionen", "stamm", "gaps", "quellen", "dateien", "landmarks", "otherpath", "plan", "studies", "ideas", "topicwords"):          # melden ihr Ergebnis selbst
             akt_log("%s: fertig" % lab, "ok", "file:" + q["payload"]["out"] if q["kind"] == "doc" and q["payload"].get("out") else "werk" if q["kind"] == "doc" else "page:eingang" if q["kind"] == "routine" and q["payload"] in AUFR_NAMEN else "")
     except Exception:
         traceback.print_exc()
@@ -4845,7 +4857,7 @@ def _stamm_wartend():
         return set().union(*[_stamm_ids(q["payload"]) for q in _queue if q["kind"] == "stamm"])
 
 
-GAP_FIELDS = {"person": ("organisation", "funktion", "email"), "organisation": ("art", "kurz", "ort"), "projekt": ("beteiligte",)}
+GAP_FIELDS = {"person": ("organisation", "funktion", "email"), "organisation": ("art", "kurz", "ort", "tags"), "projekt": ("beteiligte",)}
 
 
 def gaps_open(typ, view):
@@ -4867,7 +4879,7 @@ def _stamm_stand(k, accepted=None):
 
     def missing(typ, row, st):
         ok = (accepted.get(row["id"]) or {}).get("fields")
-        return len([f for f in gaps_open(typ, dict(row, **st)) if f not in ok]) if ok else sum(not str(v or "").strip() for v in st.values())
+        return len([f for f in gaps_open(typ, dict(row, **st)) if f not in ok and f != "tags"]) if ok else sum(not str(v or "").strip() for v in st.values())
     on = {o["id"]: o for o in k.rows("organisation")}
     umfeld = {}
     for x in k.db.execute("SELECT b.person_id, p.name, p.kunde_id FROM team_member b JOIN projekt p ON p.id = b.projekt_id WHERE p.geloescht IS NULL AND (b.ends_on IS NULL OR b.ends_on >= date('now', 'localtime'))").fetchall():
@@ -4888,17 +4900,19 @@ def _stamm_stand(k, accepted=None):
     return out
 
 
-def stamm_plan(cfg):
+def stamm_plan(cfg, notes_too=False):
     """Zahlen für den Dialog „KI prüft im Internet“: wie viele Einträge haben Lücken, wie viele gibt es, was läuft."""
     vault = Path(cfg["vault_path"])
     st0 = state_get()
     alle = workplace.kern_read(vault, lambda k: _stamm_stand(k, st0.get("gaps_accepted")))
     warten = _stamm_wartend() | _stamm["lauf"]
+    notes = {x["id"] for x in gaps_waiting()} | _gaps["run"]
     cut = (dt.date.today() - dt.timedelta(days=STAMM_PAUSE)).isoformat()
     T = st0.get("stamm_geprueft") or {}
     frei = [x for _, x in alle if x["id"] not in warten and (T.get(x["id"]) or {}).get("am", "") < cut]
     return {"luecken": sum(1 for x in frei if x["fehlt"]), "alle": len(frei), "gesamt": len(alle), "paket": STAMM_PAKET, "pause": STAMM_PAUSE,
-            "wartet": len(warten), "ids": sorted(warten), "laeuft": len(_stamm["lauf"]), "an": bool(cfg["app"].get("stamm_web", True)),
+            "notes": len(gaps_rows(cfg, cut)) if notes_too else 0, "notes_pack": GAPS_PACK,
+            "wartet": len(warten | notes), "ids": sorted(warten | notes), "laeuft": len(_stamm["lauf"] | _gaps["run"]), "an": bool(cfg["app"].get("stamm_web", True)),
             "ki": _claude["status"] in ("ok", "unbekannt") and bool(c.find_claude())}
 
 
@@ -4938,8 +4952,8 @@ def vs_stamm(cfg, nur=None, modus="auto"):
 def stamm_stop():
     """Wartende Pakete streichen. Das laufende Paket endet normal, seine Funde bleiben Vorschläge."""
     with _q_lock:
-        n = len(set().union(*[_stamm_ids(q["payload"]) for q in _queue if q["kind"] == "stamm"]))
-        _queue[:] = [q for q in _queue if q["kind"] != "stamm"]
+        n = len(set().union(*[_stamm_ids(q["payload"]) for q in _queue if q["kind"] == "stamm"], *[{x["id"] for x in q["payload"]["rows"]} for q in _queue if q["kind"] == "gaps"]))
+        _queue[:] = [q for q in _queue if q["kind"] not in ("stamm", "gaps")]
     return {"ok": True, "n": n}
 
 
@@ -4996,10 +5010,115 @@ def stamm_einordnen(cfg, res, payload):
             neu_ = sum(bool(vorschlag.angabe(st, typ, rid, name, f, w, alt, q, h)) for f, w, alt, q, h in funde)
             n_neu += neu_
             leer += not neu_
-            T[rid] = {"am": am, "n": len(funde), "ok": best}
+            T[rid] = dict({"am": am, "n": len(funde), "ok": best}, **{k: v for k, v in (T.get(rid) or {}).items() if k == "notes"})
         st.pop("stamm_tried", None)          # Merkliste bis 2.0.95: zählte auch Läufe, von denen nie eine Antwort kam
     state_update(put)
     return n_neu, leer
+
+
+# ---- „Zu ergänzen“: Vorschläge aus eigenen Notizen (ab 2.42.0), je Angabe einer, gespeichert wird erst nach dem Ja
+_gaps = {"run": set()}        # ids of the order the AI is working on
+GAPS_PACK = 10                # entries per order
+
+
+def gaps_waiting():
+    with _q_lock:
+        return [x for q in _queue if q["kind"] == "gaps" for x in q["payload"]["rows"]]
+
+
+def gaps_rows(cfg, cut, only=()):
+    """Entries with an open field whose notes the AI has not read since cut, those with the most to read first. only: ids, whenever they were read."""
+    vault, st, ix = Path(cfg["vault_path"]), state_get(), c.LAST.get("ix")
+    if ix is None:
+        return []
+    T = st.get("stamm_geprueft") or {}
+    busy = {x["id"] for x in gaps_waiting()} | _gaps["run"]
+    wait = {(v["daten"].get("id"), v["daten"].get("feld")) for v in st.get("vorschlaege") or [] if v.get("art") == "angabe" and v.get("status") == "offen"}
+    closed = set(conversation.closed_to_ai(vault))
+
+    def rd(k):
+        def want(typ, row):
+            if row["id"] in busy or (row["id"] not in only if only else (T.get(row["id"]) or {}).get("notes", "") >= cut):
+                return []
+            view = k.view(typ, row)
+            if typ == "projekt" and view["phase"] in (project_status.CHOICES[-1], project_status.PAUSED):
+                return []
+            ok = (gaps_accepted(st, typ, view) or {}).get("fields") or []
+            return [f for f in gaps_open(typ, view) if f not in ok]
+        L = gap_ideas.rows(k, ix, want, wait, closed)
+        if any(x["typ"] == "projekt" for x in L):
+            kand = beteiligte_vorschlag(k, [dict(k.view("person", r), id=r["id"]) for r in k.rows("person")], [dict(k.view("projekt", r), id=r["id"]) for r in k.rows("projekt")])
+            for x in L:
+                if x["typ"] == "projekt":
+                    x["people"] = [p["name"] for p in kand[x["id"]][:gap_ideas.PEOPLE]]
+        return [x for x in L if x["typ"] != "projekt" or x["people"]]
+    return sorted(workplace.kern_read(vault, rd), key=lambda x: ({"organisation": 0, "person": 1, "projekt": 2}[x["typ"]], -len(x["text"])))
+
+
+def vs_gaps(cfg, only=(), auto=False):
+    """Let the AI read the notes about entries with gaps. auto: one small order a day, otherwise all of them."""
+    vault = Path(cfg["vault_path"])
+    if not workplace.kern_on(vault) or auto and not cfg["app"].get("stamm_web", True):
+        return {"ok": True, "n": 0}
+    if _claude["status"] not in ("ok", "unbekannt") or not c.find_claude():
+        return {"ok": True, "n": 0, "claude": False}
+    L = gaps_rows(cfg, (dt.date.today() - dt.timedelta(days=STAMM_RUHE if auto else STAMM_PAUSE)).isoformat(), set(only))
+    if auto:
+        L = L[:GAPS_PACK]
+    if L:
+        known = workplace.kern_read(vault, lambda k: {"tags": [r[0] for r in k.db.execute("SELECT tag FROM organisation_tag WHERE refused = 0 GROUP BY tag ORDER BY count(*) DESC, tag LIMIT 120")],
+                                                      "orgs": [o["name"] for o in k.rows("organisation")][:400]})
+        for i in range(0, len(L), GAPS_PACK):
+            enqueue("gaps", {"rows": L[i:i + GAPS_PACK], "known": known})
+        akt_log("Die KI liest deine Notizen zu %d %s" % (len(L), "Eintrag" if len(L) == 1 else "Einträgen"), "info", "kt:l")
+    return {"ok": True, "n": len(L)}
+
+
+def gaps_done(j, payload):
+    """An order is back. After a failure its entries count as not read."""
+    _gaps["run"] = set()
+    if j["status"] == "failed":
+        return akt_log("Angaben aus deinen Notizen: nicht geklappt (%s)" % (j.get("message") or "")[:80], "fehler", "kt:l")
+    n = gaps_store(load_cfg(), Path(j["log"]).read_text(encoding="utf-8", errors="ignore"), payload)
+    if n is None:
+        return akt_log("Angaben aus deinen Notizen: Die Antwort der KI war nicht lesbar. Nichts geändert, der nächste Lauf versucht es wieder.", "fehler", "kt:l")
+    akt_log("Deine Notizen gelesen: %d %s zum Bestätigen" % (n, "Vorschlag" if n == 1 else "Vorschläge"), "info", "kt:l")
+
+
+def gaps_store(cfg, text, payload):
+    """Turn the answer into suggestions, one per field that is still empty. Writes nothing to the database. Returns their number, None if the answer is not readable."""
+    found = gap_ideas.parse(text, payload["rows"], payload["known"]["orgs"])
+    if found is None:
+        return None
+    ids = {x["id"]: x for x in payload["rows"]}
+
+    def rd(k):
+        return {i: gaps_open(x["typ"], k.view(x["typ"], r)) for i, x in ids.items() for r in [k.get(x["typ"], i)] if r and not r["geloescht"]}
+    still = workplace.kern_read(Path(cfg["vault_path"]), rd)
+    n = 0
+
+    def put(st):
+        nonlocal n
+        V = st.get("vorschlaege") or []
+        no, wait = {}, set()
+        for v in V:
+            d = v.get("daten") or {}
+            if v.get("art") == "angabe" and v["status"] == "abgelehnt" and d.get("feld") in ("tags", "beteiligte"):
+                no.setdefault((d["id"], d["feld"]), set()).update(K.as_list(d["wert"]))          # refused words do not come back in another mix
+            elif v.get("art") == "angabe" and v["status"] == "offen":
+                wait.add((d.get("id"), d.get("feld")))
+        T = st.setdefault("stamm_geprueft", {})
+        for i, got in found.items():
+            if i not in still:
+                continue
+            for f, (w, proof) in got.items():
+                if (i, f) in no:
+                    w = "; ".join(x for x in K.as_list(w) if x not in no[(i, f)])
+                if w and f in still[i] and (i, f) not in wait:
+                    n += bool(vorschlag.angabe(st, ids[i]["typ"], i, ids[i]["name"], f, w, "", "", proof))
+            T[i] = dict(T.get(i) or {}, notes=dt.date.today().isoformat())
+    state_update(put)
+    return n
 
 
 def angaben_setzen(k, typ, rid, d, text, neu_ok=()):
@@ -5106,6 +5225,7 @@ def luecken(cfg):
     P, O, J, D, DO = workplace.kern_read(vault, rd)
     ix = {x["id"]: ("person", x) for x in P}
     ix.update({x["id"]: ("organisation", x) for x in O})
+    ix.update({x["id"]: ("projekt", x) for x in J})
     pn = {x["name"]: x["id"] for x in P}
     vs, alt_ = {}, []
     for v in st.get("vorschlaege") or []:
@@ -5114,7 +5234,8 @@ def luecken(cfg):
         d = v.get("daten") or {}
         if v["art"] == "angabe":
             t, x = ix.get(d.get("id"), ("", None))
-            heute = str((x or {}).get(d.get("feld")) or "").strip()
+            heute = (x or {}).get(d.get("feld"))
+            heute = "; ".join(heute) if isinstance(heute, list) else "" if d.get("feld") == "art" and heute == "kontakt" else str(heute or "").strip()
             if not x or heute != str(d.get("alt") or "").strip():
                 alt_.append(v["id"])          # inzwischen von Hand geändert oder gelöscht
                 continue
@@ -5122,7 +5243,7 @@ def luecken(cfg):
             if t == "person":
                 web = next((o["website"] for o in O if o["name"] == (x.get("organisation") or "")), "")
             vs.setdefault(d["id"], []).append({"vs": v["id"], "feld": d["feld"], "wert": d["wert"], "alt": d.get("alt") or "", "quelle": d["quelle"],
-                                               "hinweis": d.get("hinweis") or "", "eigen": vorschlag.same_site(d["quelle"], web or "-")})
+                                               "hinweis": d.get("hinweis") or "", "notes": not d["quelle"], "eigen": bool(d["quelle"]) and vorschlag.same_site(d["quelle"], web or "-")})
         elif v["art"] == "kontakt" and d.get("person") in pn:          # dein eigener LinkedIn-Export
             i = pn[d["person"]]
             for f, w in (("funktion", d.get("funktion")), ("organisation", d.get("org"))):
@@ -5142,7 +5263,7 @@ def luecken(cfg):
     for typ, rows in (("person", P), ("organisation", O), ("projekt", J)):
         for x in rows:
             x["accepted"] = gaps_accepted(st, typ, x)
-    for x in P + O:
+    for x in P + O + J:
         x["vs"], x["geprueft"] = vs.get(x["id"], []), T.get(x["id"])
         x.pop("notiz", None)
     return {"person": P, "organisation": O, "projekt": J, "doppelt": D, "duplicate_orgs": DO, "ki": stamm_plan(cfg)}
@@ -5183,6 +5304,10 @@ def luecken_save(cfg, req):
                         k.save(typ, data, rid)
                         neu_id, msg = rid, ["Neu angelegt: " + ", ".join(dazu)] if dazu else []
                     else:
+                        drop = [t for v in vs_ if v["art"] == "angabe" and v["daten"]["feld"] == "tags" and "tags" in data for t in K.as_list(v["daten"]["wert"])
+                                if t not in {K.tag(y) for y in K.as_list(data["tags"])}]
+                        if drop:                # taken out of the suggestion: do not offer them again
+                            k.change_tags(rid, (), drop)
                         neu_id, msg = angaben_setzen(k, typ, rid, data, "Ergänzt: %s%s" % (name, " (bestätigt, Quelle %s)" % q[:160] if q else ""), neu_ok)
                 info.extend(msg)
                 if typ == "projekt":
@@ -5195,7 +5320,7 @@ def luecken_save(cfg, req):
                     accept[neu_id] = {"on": dt.date.today().isoformat(), "fields": fields} if fields else None
                     ok_[-1]["accepted"] = accept[neu_id]
                 (fertig if data else declined).extend(v["id"] for v in vs_)
-                von_ki = [v["daten"] for v in vs_ if v["art"] == "angabe" and str(data.get(v["daten"]["feld"]) or "") == v["daten"]["wert"]]
+                von_ki = [v["daten"] for v in vs_ if v["art"] == "angabe" and v["daten"]["quelle"] and str(data.get(v["daten"]["feld"]) or "") == v["daten"]["wert"]]
                 for d in von_ki:
                     marks.append((("person:" if typ == "person" else "org:") + entry_key(vault, ok_[-1]["name"], typ), [d["feld"]], d["quelle"]))
             except (K.KernFehler, c.Conflict) as ex:
@@ -5313,7 +5438,7 @@ def vs_apply(cfg, v, daten):
         w = str(d.get("wert") or "").strip()
         if not w:
             raise c.Conflict("Kein Wert angegeben: " + v["titel"])
-        r = luecken_save(cfg, {"rows": [{"typ": dat["typ"], "id": dat["id"], "data": {dat["feld"]: w}, "vorher": {dat["feld"]: dat.get("alt") or ""}, "vs": [v["id"]]}]})
+        r = luecken_save(cfg, {"rows": [{"typ": dat["typ"], "id": dat["id"], "data": {dat["feld"]: w}, "vorher": {dat["feld"]: dat.get("alt") or ("kontakt" if dat["feld"] == "art" else "")}, "vs": [v["id"]]}]})
         if r["errors"]:
             raise c.Conflict(r["errors"][0]["text"])
     elif art == "stamm":          # bis 2.0.95: mehrere Felder in einem Vorschlag
@@ -8432,7 +8557,7 @@ def tick_vorschlaege(cfg, now):
     if cfg.get("beispiel") or now.hour < 7 or state_get().get("vs_day") == now.date().isoformat():
         return
     state_update(lambda st: st.__setitem__("vs_day", now.date().isoformat()))
-    for f in [lambda: vs_regionen(cfg), lambda: vs_linkedin(cfg), lambda: backup_vorschlag(cfg), lambda: vs_stamm(cfg)] + VS_DAILY:
+    for f in [lambda: vs_regionen(cfg), lambda: vs_linkedin(cfg), lambda: backup_vorschlag(cfg), lambda: vs_stamm(cfg), lambda: vs_gaps(cfg, auto=True)] + VS_DAILY:
         try:
             f() if f.__code__.co_argcount == 0 else f(cfg)
         except Exception:
@@ -11424,11 +11549,13 @@ class Handler(c.Handler):
                 return ok(res)
             if path == "/api/v2/stamm":
                 if req.get("op") == "plan":
-                    return ok(stamm_plan(load_cfg()))
+                    return ok(stamm_plan(load_cfg(), True))
                 if req.get("op") == "stop":
                     return ok(stamm_stop())
                 nur = [str(x) for x in req.get("nur") or []][:20]
                 modus = str(req.get("modus") or "luecken")
+                if modus == "notes":
+                    return ok(vs_gaps(load_cfg(), nur))
                 if not nur and modus not in ("luecken", "alle"):
                     raise c.Conflict("Ungültige Angabe")
                 return ok(vs_stamm(load_cfg(), nur=nur or None, modus=modus))

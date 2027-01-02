@@ -72,6 +72,7 @@ The rule covers names only. Interface texts are still needed in German and Engli
 | `tasks.py`, `task_person` | tasks, people of a task (UI: „Macht“, „Bekommt“, „Betrifft“) | the one place that changes tasks; the roles `does`, `gets` and `about` |
 | `tasks_note.py` | tasks in notes (UI: „Aufgabe: Notiz sagt etwas anderes“) | takes over new tasks once, writes the line of a task, finds differences |
 | `note_steps.py` | numbering while a note is open | keeps the numbers work/place adds to a note when the open editor saves its older text |
+| `gap_ideas.py` | gaps, suggestions from notes (UI: „Zu ergänzen“, „aus deinen Notizen“) | the AI reads passages of the daily notes and suggests missing details of organisations, people and projects; stores nothing itself |
 | `note_findings.py` | from notes (UI: „Aus Notizen“) | suggestions from lines that were not entered in work/place; stores only the answer |
 | `conversation.py`, `web/conversation.js`, `talks`, `talk_…` | conversation (UI: „Gespräch“, „Gespräche aufnehmen“) | records a meeting, writes the transcript, tells speakers apart and turns the answers of the user into tasks, meetings and notes |
 | `dictation.py`, `web/dictation.js`, target `smart`, `dc…` | dictation (UI: „Einsprechen“, „Vorschläge aus Diktaten“) | sorts a spoken text into suggestions (task, meeting, document, note), the user decides. Cards and saving come from `conversation.py` |

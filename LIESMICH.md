@@ -31,6 +31,15 @@ Eng begrenzt und mit Sicherungskopie: Aufgaben abhaken, verschieben oder ins Arc
 
 work/place ist kostenlos und wird ohne Gewähr bereitgestellt. Es gibt keinen Support. Die Nutzung geschieht auf eigene Verantwortung. Soweit gesetzlich zulässig, haftet der Herausgeber nicht für Schäden oder Datenverluste. Bitte sichere deine Daten selbst. Mehr unter „Rechtliche Hinweise“. Lizenz: EUPL-1.2 (Datei LICENSE). Die ausführliche Version steht in der README und im Handbuch.
 
+## Neu in 2.42.0
+
+Unter „Zu ergänzen“ schlägt die KI jetzt auch aus deinen Notizen vor, was fehlt, allen voran die Tags.
+
+- **Tags zum Durcharbeiten:** Jede Organisation hat unter Kontakte › Zu ergänzen ein Feld für Tags. Die KI schlägt sie aus deinen Notizen und Projekten vor. Mit ✕ nimmst du einzelne heraus, „Übernehmen“ speichert den Rest.
+- **Auch die anderen Felder:** Beziehung, Kürzel und Ort bei Organisationen, Organisation, Funktion und E-Mail bei Personen, Beteiligte bei Projekten. Darunter steht, wenn möglich, die Stelle aus deinen Notizen.
+- **Ein Knopf für beides:** „KI schlägt vor …“ liest deine Notizen oder prüft im Internet. Jeden Tag kommen von selbst einige Einträge an die Reihe. Gespeichert wird erst, was du übernimmst.
+- **Nichts kommt doppelt:** Was du verwirfst, schlägt die KI nicht wieder vor. Gespräche „ohne KI“ bleiben außen vor.
+
 ## Neu in 2.41.0
 
 work/place zeigt dir mit Insight, was aus deiner Arbeit geworden ist, und Foresight legt Themen schneller und mit Hilfe der KI an. Dazu ist der alte Code aufgeräumt.

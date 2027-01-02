@@ -2752,8 +2752,8 @@ class Doppelte(Basis):
         self.k.neu_pruefen("Alex Beispiel")
 
 
-class KontaktSuche(Basis):
-    """Kontakte im Internet prüfen: nur öffentliche Quellen, je Angabe ein Vorschlag, gespeichert erst nach dem Ja."""
+class ContactGaps(Basis):
+    """Shared by the tests of „Zu ergänzen“: a small database and the state file in memory."""
     def setUp(self):
         super().setUp()
         with K.Kern(self.v, create=True) as k:
@@ -2784,6 +2784,17 @@ class KontaktSuche(Basis):
         with K.Kern(self.v) as k:
             return k.view("person", k.get("person", i))
 
+    def gap(self, i, typ="person"):
+        return next(x for x in server.luecken(self.cfg)[typ] if x["id"] == i)
+
+    def row(self, i, data=None, typ="person", **more):
+        r = server.luecken_save(self.cfg, {"rows": [dict({"typ": typ, "id": i, "data": data or {}}, **more)]})
+        self.assertEqual(r["errors"], [])
+        return r["fertig"][0]
+
+
+class KontaktSuche(ContactGaps):
+    """Kontakte im Internet prüfen: nur öffentliche Quellen, je Angabe ein Vorschlag, gespeichert erst nach dem Ja."""
     def test_nur_oeffentliche_quellen(self):
         ok = vorschlag.quelle_erlaubt
         self.assertTrue(ok("https://www.musterstadt.example.org/team"))
@@ -2837,14 +2848,6 @@ class KontaktSuche(Basis):
         r = server.luecken_save(self.cfg, {"rows": [{"typ": "person", "id": self.b, "data": {"organisation": "Verein Neuland"}}]})
         self.assertEqual((r["errors"], self.person(self.b)["organisation"]), ([], "Verein Neuland"))
 
-    def gap(self, i, typ="person"):
-        return next(x for x in server.luecken(self.cfg)[typ] if x["id"] == i)
-
-    def row(self, i, data=None, typ="person", **more):
-        r = server.luecken_save(self.cfg, {"rows": [dict({"typ": typ, "id": i, "data": data or {}}, **more)]})
-        self.assertEqual(r["errors"], [])
-        return r["fertig"][0]
-
     def test_passt_so_ohne_alle_angaben(self):
         before = self.person(self.b)
         self.assertEqual(self.row(self.b, accept=True)["accepted"]["fields"], ["organisation", "funktion", "email"])
@@ -2877,7 +2880,7 @@ class KontaktSuche(Basis):
     def test_passt_so_bei_organisation_und_projekt(self):
         with K.Kern(self.v) as k:
             o, p = k.save("organisation", {"name": "Verein Beispiel", "art": "kontakt"}), k.save("projekt", {"name": "Datenplattform", "phase": "Beauftragt", "kunde": "Stadt Musterstadt"})
-        self.assertEqual(self.row(o, {"ort": "Musterstadt"}, "organisation", accept=True)["accepted"]["fields"], ["art", "kurz"])
+        self.assertEqual(self.row(o, {"ort": "Musterstadt"}, "organisation", accept=True)["accepted"]["fields"], ["art", "kurz", "tags"])
         self.assertEqual(self.row(p, None, "projekt", accept=True)["accepted"]["fields"], ["beteiligte"])
         self.row(p, {"beteiligte": ["Alex Müller"]}, "projekt", accept=True)
         self.assertIsNone(self.gap(p, "projekt")["accepted"])
@@ -2887,6 +2890,105 @@ class KontaktSuche(Basis):
         z = vorschlag.kurz_vorschlag
         self.assertEqual([z("Landkreis Beispiel"), z("Gemeinde Musterdorf"), z("Verband Kommunaler Dienste (VKD)"), z("Institut für Digitale Bildung")], ["LK Beispiel", "Musterdorf", "VKD", "IDB"])
         self.assertEqual(z("Landkreis Beispiel", ["LK Beispiel"]), "", "vergebene Kürzel werden nicht vorgeschlagen")
+
+
+class GapsFromNotes(ContactGaps):
+    """„Zu ergänzen“ from 2.42.0: the AI reads the notes, every value is a suggestion, and a changed note never changes the database."""
+    def setUp(self):
+        super().setUp()
+        with K.Kern(self.v) as k:
+            self.n = k.save("organisation", {"name": "Landkreis Beispiel", "art": "kontakt"})
+            self.p = k.save("projekt", {"name": "Glasfaser Nord", "phase": "In Arbeit", "kunde": "Landkreis Beispiel"})
+            k.mirror()
+        self.note = self.v / "Tage" / "2026-12-01.md"
+        self.note.parent.mkdir(parents=True, exist_ok=True)
+        self.note.write_text("---\ntyp: daily\ndatum: 2026-12-01\n---\n\n## [[Landkreis Beispiel]] Abstimmung\n\nAuftrag zum Breitband erteilt, [[Erika Musterfrau]] ist Leitung Tiefbau, erika.musterfrau@example.org.\n\n## [[Glasfaser Nord]]\n\nTrasse mit Erika Musterfrau besprochen.\n", encoding="utf-8")
+        plan = self.v / "Projekte" / "Glasfaser Nord" / "Glasfaser Nord.md"
+        plan.parent.mkdir(parents=True, exist_ok=True)
+        plan.write_text("---\ntyp: projekt\nid: %s\ntags: [tiefbau]\n---\n" % self.p, encoding="utf-8")
+        self.last = c.LAST.get("ix")
+        c.LAST["ix"] = self.index()
+
+    def index(self):
+        return server.daten.load(self.v)
+
+    def tearDown(self):
+        c.LAST["ix"] = self.last
+        super().tearDown()
+
+    def rows(self, **kw):
+        return server.gaps_rows(self.cfg, "2026-01-01", **kw)
+
+    def answer(self, d):
+        L = self.rows()
+        return server.gaps_store(self.cfg, "Text\nERGAENZT: " + json.dumps(d), {"rows": L, "known": {"tags": [], "orgs": ["Landkreis Beispiel", "Stadt Musterstadt"]}})
+
+    def facts(self):
+        with K.Kern(self.v) as k:
+            return [k.view(t, r) for t in ("organisation", "person", "projekt") for r in k.rows(t)]
+
+    V = lambda self, w, proof="Auftrag zum Breitband erteilt": {"wert": w, "beleg": proof}
+
+    def test_was_die_ki_bekommt(self):
+        L = {x["id"]: x for x in self.rows()}
+        self.assertEqual(set(L[self.n]["want"]), {"art", "kurz", "ort", "tags"})
+        self.assertIn("Breitband", L[self.n]["text"][0])
+        self.assertNotIn("[[", server.gap_ideas.prompt(list(L.values()), {"tags": [], "orgs": []}).split("## Einträge")[1])
+        self.assertIn("email", L[self.b]["want"])
+        alt, server.conversation.closed_to_ai = server.conversation.closed_to_ai, lambda v: ["Tage/2026-12-01.md"]
+        try:
+            self.assertFalse([t for x in self.rows() for t in x["text"]], "Gesperrte Notizen gehen nicht an die KI")
+        finally:
+            server.conversation.closed_to_ai = alt
+
+    def test_nur_vorschlaege_und_nur_belegtes(self):
+        before = self.facts()
+        n = self.answer({self.n: {"tags": self.V(["Breitband", "projekt"]), "art": self.V("kunde"), "ort": self.V("Irgendwo"), "kurz": self.V("LKX")},
+                         self.b: {"email": self.V("erfunden.musterfrau@example.org"), "funktion": self.V("Leitung Tiefbau", ""), "organisation": self.V("Landkreis Beispiel")}})
+        self.assertEqual(self.offen(), {("tags", "breitband"), ("art", "kunde"), ("funktion", "Leitung Tiefbau"), ("organisation", "Landkreis Beispiel")})
+        self.assertEqual((n, self.facts()), (4, before), "Nichts steht ohne Ja in der Datenbank")
+        self.assertFalse([x for x in self.rows() if x["id"] in (self.n, self.b)], "Gelesenes kommt nicht sofort wieder dran")
+        self.assertIsNone(server.gaps_store(self.cfg, "Leider nichts.", {"rows": [], "known": {"orgs": []}}))
+
+    def test_eine_geaenderte_notiz_aendert_nichts(self):
+        before = self.facts()
+        self.note.write_text(self.note.read_text(encoding="utf-8").replace("Tiefbau", "Hochbau").replace("Breitband", "Wasser"), encoding="utf-8")
+        c.LAST["ix"] = self.index()
+        self.rows()
+        self.assertEqual((self.facts(), self.offen()), (before, set()))
+
+    def test_tags_uebernehmen_ohne_den_herausgenommenen(self):
+        self.answer({self.n: {"tags": self.V(["breitband", "smart-city"])}})
+        z = self.gap(self.n, "organisation")
+        self.assertEqual([(v["feld"], v["wert"], v["notes"]) for v in z["vs"]], [("tags", "breitband; smart-city", True)])
+        self.row(self.n, {"tags": ["breitband"]}, "organisation", vs=[z["vs"][0]["vs"]], vorher={"tags": []})
+        with K.Kern(self.v) as k:
+            self.assertEqual((k.tags(self.n), k.tags(self.n, 1)), (["breitband"], ["smart-city"]))
+        self.assertEqual((self.offen(), self.st.get("web_filled")), (set(), None), "Herkunft ist kein Fund aus dem Internet")
+
+    def test_verworfene_tags_kommen_nicht_in_anderer_mischung(self):
+        self.answer({self.n: {"tags": self.V(["breitband", "smart-city"])}})
+        server.vs_set(self.cfg, {"ids": [self.st["vorschlaege"][0]["id"]], "mode": "no"})
+        self.st["stamm_geprueft"] = {}
+        self.answer({self.n: {"tags": self.V(["breitband", "wasserbau"])}})
+        self.assertEqual(self.offen(), {("tags", "wasserbau")})
+
+    def test_beziehung_uebernehmen(self):
+        self.answer({self.n: {"art": self.V("kunde")}})
+        self.assertEqual(server.vs_set(self.cfg, {"ids": [self.st["vorschlaege"][0]["id"]], "mode": "ok"})["errors"], [])
+        with K.Kern(self.v) as k:
+            self.assertEqual(k.get("organisation", self.n)["art"], "kunde")
+
+    def test_beteiligte_nur_aus_der_datenbank(self):
+        with K.Kern(self.v) as k:
+            k.save("person", {"organisation": "Landkreis Beispiel"}, self.b)
+        c.LAST["ix"] = self.index()
+        self.assertEqual(next(x for x in self.rows() if x["id"] == self.p)["people"], ["Erika Musterfrau"])
+        self.answer({self.p: {"beteiligte": self.V(["Erika Musterfrau", "Kim Erfunden"])}})
+        self.assertEqual(self.offen(), {("beteiligte", "Erika Musterfrau")})
+        z = self.gap(self.p, "projekt")
+        self.row(self.p, {"beteiligte": ["Erika Musterfrau"]}, "projekt", vs=[z["vs"][0]["vs"]])
+        self.assertEqual(self.gap(self.p, "projekt")["beteiligte"], ["Erika Musterfrau"])
 
 
 class Quellenvorschlaege(Basis):

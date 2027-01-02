@@ -197,7 +197,7 @@ def wait_polite(last):
 ORG_FELDER = ("ort", "adresse", "website", "telefon", "email")
 FELDER = {"person": ("name", "organisation", "funktion", "email"), "organisation": ORG_FELDER + ("region",)}
 FELD_NAME = {"name": "Name", "organisation": "Organisation", "funktion": "Funktion", "email": "E-Mail", "ort": "Ort", "adresse": "Adresse",
-             "website": "Website", "telefon": "Telefon", "region": "Bundesland"}
+             "website": "Website", "telefon": "Telefon", "region": "Bundesland", "tags": "Tags", "art": "Beziehung", "kurz": "Kürzel", "beteiligte": "Beteiligte"}
 _TEL = re.compile(r"^\+?[0-9][0-9 ()/\-]{5,24}$")
 _MAIL = re.compile(r"^[^@\s]{1,64}@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}$")
 FREEMAIL = ("gmail.com", "googlemail.com", "gmx.de", "gmx.net", "gmx.at", "gmx.ch", "web.de", "t-online.de", "outlook.com", "outlook.de",
@@ -336,10 +336,10 @@ def gleich(feld, a, b):
 
 
 def angabe(st, typ, rid, name, feld, wert, alt, quelle, hinweis=""):
-    """Einen Vorschlag für genau ein Feld anlegen. Ein älterer offener Vorschlag für dasselbe Feld wird abgelöst. Gibt True, wenn neu."""
+    """Einen Vorschlag für genau ein Feld anlegen, aus dem Internet (quelle: Adresse der Seite) oder aus eigenen Notizen (quelle leer, hinweis: Stelle). Ein älterer offener Vorschlag für dasselbe Feld wird abgelöst. Gibt True, wenn neu."""
     key = "%s|%s|%s" % (rid, feld, _norm(wert) if feld != "name" else wert)
     neu = add(st, "angabe", key, name, "%s: %s%s" % (FELD_NAME[feld], wert, " (bisher: %s)" % alt if alt else ""),
-              {"typ": typ, "id": rid, "name": name, "feld": feld, "wert": wert, "alt": alt, "quelle": quelle, "hinweis": hinweis}, "Websuche: " + quelle)
+              {"typ": typ, "id": rid, "name": name, "feld": feld, "wert": wert, "alt": alt, "quelle": quelle, "hinweis": hinweis}, "Websuche: " + quelle if quelle else "Deine Notizen")
     i = vid("angabe", key)
     for v in st["vorschlaege"]:          # später wieder aktuell, z. B. nach „Rückgängig“ (verworfene bleiben verworfen)
         if v["id"] == i and v["status"] in ("angenommen", "überholt"):

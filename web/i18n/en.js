@@ -2,6 +2,25 @@
 window.I18N = window.I18N || {};
 window.I18N.en = {
 "full": {
+"Die KI sucht fehlende Angaben in deinen Notizen und auf öffentlichen Seiten.": "The AI looks for missing details in your notes and on public pages.",
+"KI schlägt vor …": "AI suggests …",
+"KI schlägt Angaben vor": "AI suggests details",
+"Vorschläge holen": "Get suggestions",
+"Tags (freiwillig)": "Tags (optional)",
+"Tags fehlen": "Tags missing",
+"Tag hinzufügen": "Add tag",
+"aus deinen Notizen": "from your notes",
+"Jeden Tag liest die KI von selbst deine Notizen zu einigen Einträgen und prüft einige Kontakte im Internet, zuerst die mit Lücken.": "Every day the AI reads your notes about some entries by itself and checks some contacts on the internet, those with gaps first.",
+"Für Vorschläge aus deinen Notizen gehen die passenden Abschnitte deiner Daily Notes, Projektnamen und Namen möglicher Beteiligter an die KI, Gespräche „ohne KI“ nicht. Im Internet sucht sie dabei nicht.": "For suggestions from your notes the AI receives the matching sections of your daily notes, project names and names of possible participants, but no conversations marked “without AI”. It does not search the internet for this.",
+"An die KI gehen bei der Suche im Internet Name, Organisation, Funktion, E-Mail und gemeinsame Projekte der geprüften Kontakte.": "For the internet search the AI receives the name, organisation, role, email and shared projects of the contacts it checks.",
+"Die KI liest deine Notizen zu 1 Eintrag.": "The AI is reading your notes about 1 entry.",
+"Die KI liest nur öffentlich zugängliche Internetseiten, zum Beispiel die Website des Arbeitgebers. Sie nutzt keine anderen Datenbanken, keine Adresshändler und keine Netzwerke mit Anmeldung. Ist zu jemandem nichts veröffentlicht, bleibt das Feld leer. Aus deinen Notizen kommen Tags, Beziehung, Kürzel, Ort, Organisation, Funktion, E-Mail und Beteiligte. Gespeichert wird erst, was du übernimmst.": "The AI only reads publicly accessible web pages, for example the employer's website. It uses no other databases, no address brokers and no networks that need a login. If nothing is published about someone, the field stays empty. Tags, relationship, short name, town, organisation, role, email and participants come from your notes. Only what you accept is saved.",
+"Angaben aus deinen Notizen: Die Antwort der KI war nicht lesbar. Nichts geändert, der nächste Lauf versucht es wieder.": "Details from your notes: the AI's answer was not readable. Nothing changed, the next run tries again.",
+"Unter „Zu ergänzen“ schlägt die KI jetzt auch aus deinen Notizen vor, was fehlt, allen voran die Tags.": "Under “To complete” the AI now also suggests what is missing from your notes, tags first of all.",
+"**Tags zum Durcharbeiten:** Jede Organisation hat unter Kontakte › Zu ergänzen ein Feld für Tags. Die KI schlägt sie aus deinen Notizen und Projekten vor. Mit ✕ nimmst du einzelne heraus, „Übernehmen“ speichert den Rest.": "**Tags to work through:** Every organisation has a field for tags under Contacts › To complete. The AI suggests them from your notes and projects. Take out single ones with ✕, “Apply” saves the rest.",
+"**Auch die anderen Felder:** Beziehung, Kürzel und Ort bei Organisationen, Organisation, Funktion und E-Mail bei Personen, Beteiligte bei Projekten. Darunter steht, wenn möglich, die Stelle aus deinen Notizen.": "**The other fields too:** relationship, short name and town for organisations, organisation, role and email for people, participants for projects. Where possible, the passage from your notes stands below.",
+"**Ein Knopf für beides:** „KI schlägt vor …“ liest deine Notizen oder prüft im Internet. Jeden Tag kommen von selbst einige Einträge an die Reihe. Gespeichert wird erst, was du übernimmst.": "**One button for both:** “AI suggests …” reads your notes or checks the internet. Every day some entries get their turn by themselves. Only what you accept is saved.",
+"**Nichts kommt doppelt:** Was du verwirfst, schlägt die KI nicht wieder vor. Gespräche „ohne KI“ bleiben außen vor.": "**Nothing comes twice:** What you reject is not suggested again. Conversations marked “without AI” are left out.",
 "Tags bei Kunden und Organisationen vergibst du selbst: „+ Tag“ nimmt einen oder mehrere auf, auch eingesprochen, ✕ entfernt einen. Was work/place in den Projekten und in den Notizen zu diesem Kunden findet, steht daneben als Vorschlag. Ein Klick übernimmt ihn, ✕ lehnt ihn ab. Ein entfernter oder abgelehnter Tag wird nicht wieder vorgeschlagen. Die Suche über der Liste findet auch Tags. Deine Notizen ändern sich dabei nicht.": "You give clients and organisations their tags yourself: “+ Tag” takes one or several, also by voice, ✕ removes one. What work/place finds in the projects and in the notes about this client stands beside them as a suggestion. One click accepts it, ✕ rejects it. A removed or rejected tag is not suggested again. The search above the list finds tags too. Your notes do not change.",
 "+ Tag": "+ Tag",
 "Tag entfernen": "Remove tag",
@@ -4661,7 +4680,6 @@ window.I18N.en = {
 "Ja sagen": "Saying yes",
 "Per Knopf oder mit einem Satz.": "By button or with a sentence.",
 "Kontakte prüfen": "Checking contacts",
-"Die KI sucht fehlende Angaben auf öffentlichen Seiten.": "The AI looks for missing details on public pages.",
 "Quellen vorschlagen": "Suggesting sources",
 "Passende Nachrichten und Veranstaltungskalender.": "Suitable news and event calendars.",
 "work/place schlägt vor, du entscheidest": "work/place suggests, you decide",
@@ -5675,12 +5693,11 @@ window.I18N.en = {
 "Die Liste hat sich gerade geändert. Bitte noch einmal klicken.": "The list has just changed. Please click again.",
 "Einsprechen oder tippen. Auch möglich: „alle übernehmen außer …“, „Alex Beispiel verwerfen“, „Alex Beispihl ist Alex Beispiel“": "Speak or type (in German). Also possible: “alle übernehmen außer …”, “Alex Beispiel verwerfen”, “Alex Beispihl ist Alex Beispiel”",
 "Das tägliche Prüfen ist ausgeschaltet (Einstellungen › Datenbank › Personen).": "The daily check is switched off (Settings › Database › People).",
-"Jeden Tag prüft die KI von selbst einige Kontakte, zuerst die mit Lücken.": "Every day the AI checks some contacts by itself, those with gaps first.",
 "Die KI ist gerade nicht verbunden (Einstellungen › KI & Aufnahme). Eintragen und Einsprechen geht trotzdem.": "The AI is not connected right now (Settings › AI & recording). Typing and speaking still work.",
 "Was zu Personen, Organisationen und Projekten noch fehlt. Die KI schlägt vor, du übernimmst, änderst oder verwirfst.": "What is still missing for people, organisations and projects. The AI suggests, you accept, edit or reject.",
-"Kontakte prüfen: Die KI prüft jeden Tag einige Kontakte im Internet, zuerst die mit Lücken, und neue kurz nach dem Anlegen. Sie liest nur öffentlich zugängliche Seiten. Jeder Fund wird ein Vorschlag mit Quelle unter Kontakte › Zu ergänzen, von selbst ändert sie nichts. Abschalten unter Einstellungen › Datenbank › Personen.": "Checking contacts: every day the AI checks some contacts on the internet, those with gaps first, and new ones shortly after you add them. It only reads publicly accessible pages. Every find becomes a suggestion with its source under Contacts › To complete; it changes nothing by itself. Switch it off under Settings › Database › People.",
+"Kontakte prüfen: Die KI prüft jeden Tag einige Kontakte im Internet, zuerst die mit Lücken, und neue kurz nach dem Anlegen. Sie liest dort nur öffentlich zugängliche Seiten. Dazu liest sie jeden Tag deine Notizen zu einigen Einträgen mit Lücken und schlägt zum Beispiel Tags vor. Jeder Fund wird ein Vorschlag mit Quelle unter Kontakte › Zu ergänzen, von selbst ändert sie nichts. Abschalten unter Einstellungen › Datenbank › Personen.": "Checking contacts: every day the AI checks some contacts on the internet, those with gaps first, and new ones shortly after you add them. There it only reads publicly accessible pages. Every day it also reads your notes about some entries with gaps and suggests tags, for example. Every find becomes a suggestion with its source under Contacts › To complete; it changes nothing by itself. Switch it off under Settings › Database › People.",
 "Rechts die Menschen im Projekt. Ein Klick auf den Namen oder ⋯ › „Bearbeiten“ öffnet den Kontakt mit allen Feldern: Name, Organisation, Funktion, E-Mail, Telefon und Notiz. Nach dem Speichern bleibst du im Projekt. „Blinde Flecken“ zeigt, welche Rolle noch niemand besetzt und wo der Kontakt ruht.": "On the right, the people in the project. Clicking the name or ⋯ › “Edit” opens the contact with all fields: name, organisation, role, email, phone and note. After saving you stay in the project. “Blind spots” shows which role nobody fills yet and where contact is dormant.",
-"„Zu ergänzen“ zeigt je Person immer dieselben drei Felder: Organisation, Funktion, E-Mail. Bei Organisationen sind es Beziehung, Kürzel und Ort. Farbig hinterlegt ist, was work/place vorschlägt, darunter steht die Quelle. Du änderst den Vorschlag im Feld, übernimmst ihn mit „Übernehmen“ oder verwirfst ihn mit ✕. Gespeichert wird erst, was du übernimmst.": "“To complete” always shows the same three fields per person: organisation, role, email. For organisations these are relationship, short name and town. Highlighted values are suggestions from work/place, with the source below. You edit the suggestion in the field, accept it with “Apply” or reject it with ✕. Only what you accept is saved.",
+"„Zu ergänzen“ zeigt je Person immer dieselben drei Felder: Organisation, Funktion, E-Mail. Bei Organisationen sind es Beziehung, Kürzel, Ort und Tags, bei Projekten die Beteiligten. Farbig hinterlegt ist, was work/place vorschlägt, darunter steht die Quelle: eine Internetseite oder die Stelle in deinen Notizen. Einen Tag nimmst du mit ✕ am Tag heraus. Du änderst den Vorschlag im Feld, übernimmst ihn mit „Übernehmen“ oder verwirfst ihn mit ✕. Gespeichert wird erst, was du übernimmst.": "“To complete” always shows the same three fields per person: organisation, role, email. For organisations these are relationship, short name, town and tags, for projects the participants. Highlighted values are suggestions from work/place, with the source below: a web page or the passage in your notes. Take out a single tag with the ✕ on it. You edit the suggestion in the field, accept it with “Apply” or reject it with ✕. Only what you accept is saved.",
 "Das Speichern-Symbol am Ende der Zeile schließt einen Eintrag ab, mit oder ohne Änderung und auch dann, wenn dir eine Angabe fehlt, zum Beispiel die E-Mail. Er verschwindet aus der Liste, leere Felder bleiben leer. Dasselbe gilt für „Übernehmen“. Findet die KI später etwas, erscheint er mit dem Vorschlag wieder. Der Filter „Bestätigt“ zeigt alle bestätigten Einträge, „Zurückholen“ nimmt es zurück.": "The save icon at the end of the row finishes an entry, with or without a change, even when you do not have a detail, for example the email. It leaves the list and empty fields stay empty. The same applies to “Apply”. If the AI finds something later, the entry returns with the suggestion. The “Confirmed” filter shows all confirmed entries, and “Restore” undoes it.",
 "Bestätigt": "Confirmed",
 "Speichert die Angaben. Danach verschwindet der Eintrag aus der Liste, auch wenn noch etwas leer ist.": "Saves the details. The entry then leaves the list, even if something is still empty.",
@@ -5712,7 +5729,7 @@ window.I18N.en = {
 "**Nichts geht verloren:** Der neue Filter „Bestätigt“ zeigt alle bestätigten Einträge. Findet die KI später etwas Neues, erscheint der Eintrag wieder mit dem Vorschlag.": "**Nothing gets lost:** the new “Confirmed” filter shows all confirmed entries. If the AI finds something new later, the entry returns with the suggestion.",
 "**Per Sprache:** „Alex Beispiel speichern“ schließt den Eintrag ab.": "**By voice:** saying a person's name followed by the German word for save finishes the entry. Voice commands are in German.",
 "Einsprechen auf „Zu ergänzen“: „Alex Beispiel ist Leitung IT bei Stadt Musterstadt“, „Alex Beispiel übernehmen“, „Alex Beispiel speichern“, „alle übernehmen außer Musterstadt“ oder „Alex Beispiel verwerfen“.": "Speaking on “To complete”: say who has which role in which organisation, accept or reject a person by name, or accept everything except certain entries. Voice commands are in German.",
-"„KI prüft im Internet …“ prüft Einträge mit Lücken oder alle vorhandenen: Fehlt etwas, stimmt die Funktion noch, ist etwas falsch geschrieben? Weicht ein Fund von deiner Angabe ab, stehen beide Werte da, und du entscheidest einzeln. Zusätzlich prüft die KI jeden Tag einige Kontakte von selbst.": "“AI checks the internet …” checks entries with gaps or all existing ones: is something missing, is the role still right, is something misspelled? If a find differs from your entry, both values are shown and you decide one by one. The AI also checks some contacts by itself every day.",
+"„KI schlägt vor …“ liest deine Notizen zu Einträgen mit Lücken und schlägt Tags, Beziehung, Kürzel, Ort, Organisation, Funktion, E-Mail und Beteiligte vor. Oder sie prüft im Internet Einträge mit Lücken oder alle vorhandenen: Fehlt etwas, stimmt die Funktion noch, ist etwas falsch geschrieben? Weicht ein Fund von deiner Angabe ab, stehen beide Werte da, und du entscheidest einzeln. Zusätzlich macht die KI beides jeden Tag für einige Einträge von selbst.": "“AI suggests …” reads your notes about entries with gaps and suggests tags, relationship, short name, town, organisation, role, email and participants. Or it checks entries with gaps or all existing ones on the internet: is something missing, is the role still right, is something misspelled? If a find differs from your entry, both values are shown and you decide one by one. The AI also does both for some entries by itself every day.",
 "Die KI liest nur öffentlich zugängliche Internetseiten, keine anderen Datenbanken und keine Netzwerke mit Anmeldung. Zu manchen Personen ist nichts veröffentlicht, dann bleibt das Feld leer.": "The AI only reads publicly accessible web pages, no other databases and no networks that need a login. For some people nothing is published; the field then stays empty.",
 "Das Kürzel einer Organisation ist freiwillig. Es ist die kurze Form, die du im Alltag benutzt, zum Beispiel „LK Beispiel“. Daran erkennt work/place die Organisation in Schlagwörtern deiner Notizen, in den News-Quellen und in der Suche.": "The short name of an organisation is optional. It is the form you use every day, for example “LK Beispiel”. work/place uses it to recognise the organisation in the tags of your notes, in the news sources and in search.",
 "Steht eine Person doppelt da, etwa nach einem Hörfehler beim Diktat, führst du beide zusammen: unter „Vielleicht dieselbe Person“ oder im Kontakt über „Ist dieselbe Person wie …“. Projekte, Termine und Aufgaben wandern mit. Die falsche Schreibweise führt danach zur richtigen Person. Rückgängig geht sofort oder im Protokoll der Datenbank.": "If a person appears twice, for example after a dictation error, you merge both: under “Maybe the same person” or in the contact via “Is the same person as …”. Projects, appointments and tasks move along. The wrong spelling then leads to the right person. You can undo it right away or in the database log.",
@@ -5734,7 +5751,6 @@ window.I18N.en = {
 "Funde erscheinen hier von selbst.": "Finds appear here by themselves.",
 "Anhalten": "Stop",
 "Die KI liest nur öffentlich zugängliche Internetseiten, zum Beispiel die Website des Arbeitgebers. Sie nutzt keine anderen Datenbanken, keine Adresshändler und keine Netzwerke mit Anmeldung. Ist zu jemandem nichts veröffentlicht, bleibt das Feld leer.": "The AI only reads publicly accessible web pages, for example the employer's website. It uses no other databases, no address brokers and no networks that need a login. If nothing is published about someone, the field stays empty.",
-"Die KI liest nur öffentlich zugängliche Internetseiten, zum Beispiel die Website des Arbeitgebers. Sie nutzt keine anderen Datenbanken, keine Adresshändler und keine Netzwerke mit Anmeldung. Ist zu jemandem nichts veröffentlicht, bleibt das Feld leer. Gespeichert wird erst, was du übernimmst.": "The AI only reads publicly accessible web pages, for example the employer's website. It uses no other databases, no address brokers and no networks that need a login. If nothing is published about someone, the field stays empty. Only what you accept is saved.",
 "Die KI ist gerade nicht verbunden.": "The AI is not connected right now.",
 "Zusammenführen": "Merge",
 "Andersherum": "The other way round",
@@ -5743,10 +5759,8 @@ window.I18N.en = {
 "noch ohne Angaben": "no details yet",
 "Zwei sehr ähnliche Namen, oft ein Hörfehler beim Diktat. Beim Zusammenführen wandern Projekte, Termine und Aufgaben mit. Die falsche Schreibweise führt danach zur richtigen Person und wird nicht noch einmal angelegt.": "Two very similar names, often a dictation error. When you merge them, projects, appointments and tasks move along. The wrong spelling then leads to the right person and is not added again.",
 "Organisation, Funktion und dienstliche E-Mail. Farbig hinterlegt ist, was work/place vorschlägt. Ein Klick auf den Namen öffnet alle Angaben.": "Organisation, role and work email. Highlighted values are suggestions from work/place. Clicking the name opens all details.",
-"Beziehung, Kürzel und Ort. Das Kürzel ist die kurze Form, die du im Alltag benutzt, zum Beispiel „LK Beispiel“. Daran erkennt work/place die Organisation in Schlagwörtern deiner Notizen, in den News-Quellen und in der Suche. Ohne Kürzel fehlt nichts Wichtiges.": "Relationship, short name and town. The short name is the form you use every day, for example “LK Beispiel”. work/place uses it to recognise the organisation in the tags of your notes, in the news sources and in search. Nothing important is missing without it.",
-"KI prüft Kontakte im Internet": "AI checks contacts on the internet",
+"Beziehung, Kürzel, Ort und Tags. Das Kürzel ist die kurze Form, die du im Alltag benutzt, zum Beispiel „LK Beispiel“. Daran erkennt work/place die Organisation in Schlagwörtern deiner Notizen, in den News-Quellen und in der Suche. Ohne Kürzel und Tags fehlt nichts Wichtiges.": "Relationship, short name, town and tags. The short name is the form you use every day, for example “LK Beispiel”. work/place uses it to recognise the organisation in the tags of your notes, in the news sources and in search. Nothing important is missing without a short name or tags.",
 "Prüfung starten": "Start check",
-"KI prüft im Internet …": "AI checks the internet …",
 "Gespeichert wird mit „Speichern“.": "Saved with “Save”.",
 "Zusammengeführt": "Merged",
 "Richtige Person": "Correct person",
@@ -5762,8 +5776,8 @@ window.I18N.en = {
 "Die KI sucht auf öffentlichen Internetseiten. Funde erscheinen unter Kontakte › Zu ergänzen.": "The AI searches public web pages. Finds appear under Contacts › To complete.",
 "Zurücknehmen geht sofort im Hinweis unten oder später unter Einstellungen › Datenbank › Protokoll.": "You can undo it right away in the message below, or later under Settings › Database › Log.",
 "Zurücknehmen: Einstellungen › Datenbank › Protokoll.": "Undo: Settings › Database › Log.",
-"Das tägliche Prüfen der Kontakte im Internet ist ausgeschaltet. Von Hand geht es weiter (Kontakte › Zu ergänzen).": "The daily check of contacts on the internet is switched off. You can still start it by hand (Contacts › To complete).",
-"Die KI prüft Kontakte auf öffentlichen Internetseiten und schlägt Ergänzungen vor (Kontakte › Zu ergänzen). Gespeichert wird erst, was du übernimmst.": "The AI checks contacts on public web pages and suggests additions (Contacts › To complete). Only what you accept is saved.",
+"Die täglichen Vorschläge der KI zu Kontakten sind ausgeschaltet. Von Hand geht es weiter (Kontakte › Zu ergänzen).": "The daily suggestions of the AI for contacts are switched off. You can still start them by hand (Contacts › To complete).",
+"Die KI liest deine Notizen und öffentliche Internetseiten und schlägt Ergänzungen vor (Kontakte › Zu ergänzen). Gespeichert wird erst, was du übernimmst.": "The AI reads your notes and public web pages and suggests additions (Contacts › To complete). Only what you accept is saved.",
 "Erzeugte Datei ansehen": "View generated file",
 "Zu ergänzen öffnen": "Open To complete",
 "eingetragen, bitte in der Zeile bestätigen": "entered, please confirm in the row",
@@ -11459,12 +11473,12 @@ window.I18N.en = {
 "Only empty fields are filled. Suggestions that change an existing detail stay and wait for your decision."
 ],
 [
-"Nur Einträge mit Lücken \\((\\d+)\\)",
-"Only entries with gaps ($1)"
+"Im Internet: nur Einträge mit Lücken \\((\\d+)\\)",
+"On the internet: only entries with gaps ($1)"
 ],
 [
-"Alle Einträge \\((\\d+)\\)",
-"All entries ($1)"
+"Im Internet: alle Einträge \\((\\d+)\\)",
+"On the internet: all entries ($1)"
 ],
 [
 "Sucht fehlende Angaben zu Personen und Organisationen\\.(.*)",
@@ -11478,10 +11492,13 @@ window.I18N.en = {
 " ?Das sind (?:ein KI-Auftrag|etwa (\\d+) KI-Aufträge) zu je (\\d+) Einträgen\\.",
 " AI jobs of $2 entries each: $1."
 ],
-[
-"An die KI gehen Name, Organisation, Funktion, E-Mail und gemeinsame Projekte der geprüften Kontakte\\. .+ in den letzten (\\d+) Tagen geprüft wurden, sind nicht dabei\\.",
-"The AI receives the name, organisation, role, email and shared projects of the contacts it checks. Every find becomes a suggestion with its source. You edit, accept or reject it. The jobs run one after another in the background and use quota of your AI plan. You can stop at any time. Entries checked in the last $1 days are not included."
-],
+["Jeder Fund wird ein Vorschlag\\. Du änderst, übernimmst oder verwirfst ihn\\. .+ in den letzten (\\d+) Tagen an der Reihe waren, sind nicht dabei\\.", "Every find becomes a suggestion. You edit, accept or reject it. The jobs run one after another in the background and use quota of your AI plan. You can stop at any time. Entries that had their turn in the last $1 days are not included."],
+["Aus deinen Notizen \\((\\d+)\\)", "From your notes ($1)"],
+["Liest Daily Notes und Projekte zu Einträgen mit Lücken: Tags, Beziehung, Kürzel, Ort, Organisation, Funktion, E-Mail und Beteiligte\\.(.*)", "Reads daily notes and projects about entries with gaps: tags, relationship, short name, town, organisation, role, email and participants.{{$1}}"],
+["Die KI liest deine Notizen zu (\\d+) Einträgen\\.?", "The AI is reading your notes about $1 entries."],
+["Angaben aus deinen Notizen vorschlagen \\((\\d+)\\)", "Suggest details from your notes ($1)"],
+["Deine Notizen gelesen: (\\d+) Vorschl(?:ag|äge) zum Bestätigen", "Your notes were read: $1 suggestions to confirm"],
+["Angaben aus deinen Notizen: nicht geklappt \\((.*)\\)", "Details from your notes: did not work ($1)"],
 [
 "(\\d+) Kontakte werden geprüft\\.",
 "$1 contacts are being checked."
