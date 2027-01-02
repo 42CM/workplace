@@ -11649,7 +11649,7 @@ window.I18N.en = {
 ["(Mo|Di|Mi|Do|Fr|Sa|So) (\\d[\\d.:, –-]*)", "{{$1}} $2"],
 ["seit (\\d[\\d.:, –-]*) \\((\\d+) Wochen\\)", "since $1 ($2 weeks)"],
 ["\\((\\d+) Wochen\\)", "($1 weeks)"],
-["KW (\\d+) · (\\d[\\d.:, –-]*) ([A-Za-zä]{3,4}\\.?) bis (\\d[\\d.:, –-]*) ([A-Za-zä]{3,4}\\.?)", "CW $1 · $2 {{$3}} to $4 {{$5}}"],
+["(\\d+\\.) ([A-Za-zä]{3}) bis (\\d+\\.) ([A-Za-zä]{3})", "$1 {{$2}} to $3 {{$4}}"],
 ["Weitere in der eigenen Organisation \\((\\d+)\\)", "Others in your own organisation ($1)"],
 ["Weitere in der eigenen Organisation", "Others in your own organisation"],
 ["zuletzt vor (\\d+) Tagen", "last $1 days ago"],

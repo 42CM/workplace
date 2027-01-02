@@ -56,7 +56,12 @@ select,.qform :is(input,select),.dlg :is(input:not([type=checkbox]):not([type=ra
 .q2{border-radius:18px;min-height:36px}.q2 input,.srch input{font-family:inherit;font-size:14px}
 input[type=range],input[type=checkbox],input[type=radio]{accent-color:var(--blue)}
 /* Fenster, Menüs, Meldungen */
-.ovl{background:rgba(190,205,228,.42);backdrop-filter:blur(7px)}.dlg{border-radius:26px;border:1px solid #fff;background:rgba(var(--tint),.9);box-shadow:0 40px 80px -34px rgba(20,36,74,.75);backdrop-filter:blur(30px) saturate(1.4);padding:24px 26px}.dlg h3{font-size:23px;font-weight:400;letter-spacing:-.025em}.dlg .bb{background:none;position:static}
+.ovl{background:rgba(190,205,228,.42);backdrop-filter:blur(7px)}.dlg{border-radius:26px;border:1px solid var(--edge);background:rgba(var(--tint),max(.42,calc(var(--glass,.57)*.88)));box-shadow:0 40px 80px -34px rgba(20,36,74,.75);backdrop-filter:blur(34px) saturate(1.7);padding:24px 26px}.dlg h3{font-size:23px;font-weight:400;letter-spacing:-.025em}.dlg .bb{background:none;position:static}
+/* Im Fenster: Knöpfe und Eingabefelder heben sich vom Glas ab, langer Text liegt auf einem hellen Blatt */
+:is(.dlg,.wbox,#rg){--sheet:rgba(var(--tint),.82);--button:var(--sheet);--under:0 8px 16px -10px rgba(20,36,74,.55)}html.dark :is(.dlg,.wbox,#rg){--button:rgba(24,42,86,.2);--under:none}
+:is(.dlg,.wbox,#rg) .hbtn:not(.p,.on,.g,.warn,.micb,.recb){background:var(--button);border-color:var(--edge);box-shadow:var(--under)}:is(.dlg,.wbox,#rg) .hbtn:not(.p,.on,.g,.warn,.micb,.recb):hover{background:rgb(var(--tint))}:is(.dlg,.wbox,#rg) :is(.act,.chip,.bigbtn.sec){background:var(--button)}
+.dlg :is(input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]),textarea,select){background-color:var(--sheet)}
+.dlg.nvw{padding:20px}.nvw .nvh{border:0;padding:2px 6px 0}.nvw .nvb,.wbody,.dlg div.rel,.dlg>.txt{background:var(--sheet);border:1px solid var(--edge);border-radius:20px}.nvw .nvb{padding:18px 24px}:is(.dlg div.rel,.dlg>.txt){padding:12px 18px}.wbody{margin:14px 14px 0}.wfoot{border:0}
 .hdr .srch{z-index:40}.hdr #sres{background:rgb(var(--tint))}        /* glass makes a layer of its own, without this the page covers the list of results */
 :is(.wppm,.wpmenu,#sres,#sug,.aktp,.wphin,.dwpop){border:1px solid #fff;border-radius:18px;box-shadow:0 26px 54px -26px rgba(20,36,74,.75);backdrop-filter:blur(26px)}
 #toast div{background:#26324d;border-radius:18px;font-weight:500}#toast div.err{background:#9f1d1d}
@@ -84,7 +89,7 @@ html.embed{background:transparent}html.embed body::before{display:none}
 #head,#sections{background:transparent}#sections{gap:3px;border:0;padding:0 24px 4px;overflow-x:auto}
 #sections button{border-bottom:0;border-radius:18px;font-size:15.5px;font-weight:500;padding:7px 16px;min-height:50px}#sections button:hover{background:rgba(var(--tint),.5)}#sections .on{background:#fff;color:var(--ink);box-shadow:0 8px 18px -12px rgba(20,36,74,.7)}
 .body>#page{margin:12px 24px 24px;border:1px solid var(--edge);border-radius:22px;background:var(--pane);box-shadow:var(--lift);backdrop-filter:blur(var(--blur)) saturate(1.35);padding:18px 22px 40px}.embed .body>#page{margin:0;min-height:0;border:0;background:none;box-shadow:none;backdrop-filter:none}.actrec :is(b,small){color:inherit}
-.wside{background:radial-gradient(130% 120% at 0% 0%,rgba(190,214,250,.55),rgba(255,240,200,.35))!important}.wbox{background:var(--pop);border-radius:26px;border:1px solid #fff}
+.wside{background:radial-gradient(130% 120% at 0% 0%,rgba(190,214,250,.55),rgba(255,240,200,.35))!important}.wbox{background:rgba(var(--tint),max(.42,calc(var(--glass,.57)*.88)));border-radius:26px;border:1px solid var(--edge);backdrop-filter:blur(34px) saturate(1.7)}
 @media (max-width:960px){.hdr{padding:12px 14px 4px;gap:5px}.hdr :is(.srch,.pill,.stat,.hbtn):not(.srch){padding:0 9px}.hdr :is(.pill,.stat){flex:0 1 auto;min-width:0;max-width:170px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.hdr .srch{min-width:36px;flex:1 1 36px;width:auto}.srch kbd{display:none}}
 /* Radar: Kreis und vier Felder stehen frei auf dem Hintergrund, rechts daneben Hinweise oder Liste (web/radar-views.js) */
 .rxg.two>.rxpic:first-child{background:none!important;border:0!important;box-shadow:none;backdrop-filter:none;padding:0}

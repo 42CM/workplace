@@ -528,7 +528,7 @@ body.kirun button.kim{animation:kipulse 1.8s ease-in-out infinite}
 .pti{width:38px;height:38px;border-radius:9px;display:grid;place-items:center;background:color-mix(in srgb,#ecebfe 60%,transparent);color:#4f46e5}
 .step{display:flex;gap:4px;margin:8px 0 2px;flex-wrap:wrap}.step span{font-size:12px;padding:1px 9px;border-radius:99px;background:var(--soft);color:var(--mut)}.step span.on{background:var(--grad);color:#fff}.step span.sdn{background:color-mix(in srgb,#ecebfe 60%,transparent);color:#4f46e5}
 .pacts{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;align-items:center} .act .ic{width:14px;height:14px}
-.dnav{display:flex;align-items:center;gap:6px;font-size:14px}.dnav .ibtn{width:30px;height:30px;background:var(--card);box-shadow:0 0 0 1px var(--ring);color:var(--act);font-size:16px}.dnav .ibtn[disabled]{opacity:.35;pointer-events:none}
+.dnact{display:flex;flex-wrap:wrap;gap:10px}@media(min-width:1900px){.dnact{margin-left:auto}}
 .dstrip{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;margin-bottom:14px}
 .dstrip button{all:unset;cursor:pointer;background:var(--card);border-radius:9px;box-shadow:0 0 0 1px var(--ring);padding:6px 8px;font-size:12.5px;text-align:center;color:var(--mut)}.dstrip button b{display:block;font-size:16px;color:var(--ink)}
 .dstrip button.on{box-shadow:0 0 0 1.5px var(--g2)}.dstrip button.td b{color:var(--act)}.dstrip button[disabled]{cursor:default;opacity:.6}
@@ -3459,10 +3459,9 @@ const monday = d => { const x = new Date(d); x.setDate(x.getDate() - (x.getDay()
 const dnTitel = x => { const t = x.title.replace(/^\d{4}-\d{2}-\d{2}\s*[–-]\s*\S+\s*·?\s*/, "") || x.title, d = d0(x.date || t); return /^\d{4}-\d{2}-\d{2}$/.test(t) && !isNaN(d) ? `${DL[d.getDay()]}, ${d.getDate()}. ${ML[d.getMonth()]}` : t };
 R.tage = () => {
  const all = S.dailyAll || [], by = {}; all.forEach(x => by[x.date] = x);
- const t0 = d0(TODAY); let from, to, label;
+ const t0 = d0(TODAY); let from, to, label, kw = 0;
  if(dnR === "woche"){ const m = monday(t0); m.setDate(m.getDate() + 7 * dnOff); from = m; to = new Date(m); to.setDate(m.getDate() + 6);
-  const kw = (() => { const d = new Date(Date.UTC(m.getFullYear(), m.getMonth(), m.getDate() + 3)); const y1 = new Date(Date.UTC(d.getUTCFullYear(), 0, 4)); return 1 + Math.round(((d - y1) / 864e5 - 3 + (y1.getUTCDay() + 6) % 7) / 7) })();
-  label = `KW ${kw} · ${from.getDate()}. ${ML[from.getMonth()].slice(0, 3)} bis ${to.getDate()}. ${ML[to.getMonth()].slice(0, 3)}` }
+  kw = kwOf(m); label = `${from.getDate()}. ${ML[from.getMonth()].slice(0, 3)} bis ${to.getDate()}. ${ML[to.getMonth()].slice(0, 3)}` }
  else if(dnR === "monat"){ from = new Date(t0.getFullYear(), t0.getMonth() + dnOff, 1); to = new Date(from.getFullYear(), from.getMonth() + 1, 0); label = `${ML[from.getMonth()]} ${from.getFullYear()}` }
  else { from = new Date(t0.getFullYear() + dnOff, 0, 1); to = new Date(from.getFullYear(), 11, 31); label = String(from.getFullYear()) }
  const f = isoD(from), t = isoD(to), q = dnQ.toLowerCase();
@@ -3485,10 +3484,11 @@ R.tage = () => {
    ${x.kontakte.length ? `<div class="drow dp">${ic("people")}<div>${x.kontakte.map(k => `<span class="dchip">${esc(k)}</span>`).join("")}</div></div>` : ""}
    ${x.tags.length ? `<div class="drow dtg">${ic("tag")}<div>${x.tags.map(k => `<span class="dtag">${esc(k)}</span>`).join("")}</div></div>` : ""}
    ${x.todos ? `<div class="drow dto">${ic("check")}<div>${x.todos} offene ${x.todos === 1 ? "Aufgabe" : "Aufgaben"}</div></div>` : ""}</div>` };
- $("#v-tage").innerHTML = `<div class="tools"><div class="seg">${[["woche", "Woche"], ["monat", "Monat"], ["jahr", "Jahr"]].map(([k, l]) => `<button class="${dnR === k ? "on" : ""}" data-act="dnR" data-arg="${k}">${l}</button>`).join("")}</div>
-   <div class="dnav"><button class="ibtn" data-act="dnOff" data-arg="-1" aria-label="zurück">‹</button><b>${esc(label)}</b><button class="ibtn" data-act="dnOff" data-arg="1" aria-label="vor" ${dnOff >= 0 ? "disabled" : ""}>›</button>${dnOff ? `<button class="act lite" data-act="dnOff" data-arg="0">Heute</button>` : ""}</div>
+ $("#v-tage").innerHTML = `<div class="tools"><div class="seg calnav"><button class="calar" data-act="dnOff" data-arg="-1" title="Zurück" aria-label="zurück">‹</button><button class="${dnOff ? "" : "on"}" data-act="dnOff" data-arg="0">Heute</button><button class="calar" data-act="dnOff" data-arg="1" title="Vor" aria-label="vor" ${dnOff >= 0 ? "disabled" : ""}>›</button></div>
+   <b class="calmo">${esc(label)}</b>${kw ? `<b class="calkw">KW ${kw}</b>` : ""}
+   <div class="seg">${[["woche", "Woche"], ["monat", "Monat"], ["jahr", "Jahr"]].map(([k, l]) => `<button class="${dnR === k ? "on" : ""}" data-act="dnR" data-arg="${k}">${l}</button>`).join("")}</div>
    <label class="q2">${ic("book")}<input id="dnq" value="${esc(dnQ)}" placeholder="Suchen in Daily Notes"></label>
-   ${dnDay ? `<button class="act" data-act="dnDay" data-arg="">Alle Tage zeigen</button>` : ""}<span class="mute small">${L.length} ${L.length === 1 ? "Notiz" : "Notizen"}${q && !dnDay ? " in allen Daily Notes" : ""}</span><button class="hbtn recb" style="margin-left:auto" data-act="dnRec" title="Einsprechen: der Text landet in der heutigen Daily Note, die KI ordnet Aufgaben und Zusagen zu">${ic("mic")}Einsprechen</button><button class="hbtn" data-act="talkDay" title="Ein Gespräch aufnehmen: Transkript mit Sprechern, Zusammenfassung und Vorschläge für Aufgaben, Termine und Notizen">${ic("meet")}Gespräch aufnehmen</button><button class="hbtn" data-act="talkList" title="Alle aufgenommenen Gespräche, mit und ohne Projekt">Alle Gespräche</button><button class="hbtn" data-act="dnToday" title="Heutige Daily Note öffnen, bei Bedarf anlegen">${ic("pen")}Heutige Note öffnen</button></div>
+   ${dnDay ? `<button class="act" data-act="dnDay" data-arg="">Alle Tage zeigen</button>` : ""}<span class="mute small">${L.length} ${L.length === 1 ? "Notiz" : "Notizen"}${q && !dnDay ? " in allen Daily Notes" : ""}</span><span class="dnact"><button class="hbtn recb" data-act="dnRec" title="Einsprechen: der Text landet in der heutigen Daily Note, die KI ordnet Aufgaben und Zusagen zu">${ic("mic")}Einsprechen</button><button class="hbtn" data-act="talkDay" title="Ein Gespräch aufnehmen: Transkript mit Sprechern, Zusammenfassung und Vorschläge für Aufgaben, Termine und Notizen">${ic("meet")}Gespräch aufnehmen</button><button class="hbtn" data-act="talkList" title="Alle aufgenommenen Gespräche, mit und ohne Projekt">Alle Gespräche</button><button class="hbtn" data-act="dnToday" title="Heutige Daily Note öffnen, bei Bedarf anlegen">${ic("pen")}Heutige Note öffnen</button></span></div>
   ${strip}<div class="tg2">${L.slice(0, 120).map(tile).join("") || `<div class="empty">${q ? "Keine Daily Note passt zur Suche." : "Keine Daily Notes in diesem Zeitraum."}</div>`}</div>`;
  const inp = $("#dnq"); inp.oninput = () => { dnQ = inp.value; clearTimeout(inp._t); inp._t = setTimeout(() => { const p = inp.selectionStart; R.tage(); const i2 = $("#dnq"); i2.focus(); i2.setSelectionRange(p, p) }, 250) } };
 
