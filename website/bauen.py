@@ -1323,6 +1323,7 @@ def page_legal(lang, key):
 # Ältere Einträge stehen vollständig in LIESMICH.md auf GitHub.
 CHG_FROM = (2, 0, 52)
 CHG_NEUTRAL = [
+    ("Word-, Excel-, PowerPoint- und LibreOffice-Dateien, die du", "Textdokumente, Tabellen und Präsentationen, die du"),
     ("aus dem Adressbuch von iPhone oder Outlook", "aus dem Adressbuch von Smartphone oder Mailprogramm"), ("vCard-Dateien (.vcf) vom iPhone und CSV-Dateien aus Outlook", "vCard-Dateien (.vcf) vom Smartphone und CSV-Dateien aus dem Mailprogramm"),
     ("mit Schritten für Outlook, Google, Apple und Nextcloud, im", "mit Schritten für die verbreiteten Kalenderprogramme, im"),
     ("Wer in Outlook den HTML-Link statt des ICS-Links kopiert oder in Nextcloud den Link zur Ansicht, bekommt ihn", "Wer den Link zur Ansicht statt des Kalender-Links kopiert, bekommt ihn bei einigen Anbietern"),
@@ -1342,7 +1343,8 @@ CHG_NEUTRAL = [
 CHG_WARN = re.compile(r"\b(Obsidian|Anthropic|LinkedIn|Nextcloud|Outlook|PowerPoint|Word|Excel|Google|Teams|OneDrive|Dropbox|Whisper|OpenStreetMap)\b")
 
 
-CHG_EN = [("address book of your iPhone or Outlook", "address book of your smartphone or mail program"), ("(.vcf) from the iPhone and CSV files from Outlook", "(.vcf) from the smartphone and CSV files from the mail program"),
+CHG_EN = [("Word, Excel, PowerPoint and LibreOffice files that you", "Text documents, spreadsheets and presentations that you"),
+          ("address book of your iPhone or Outlook", "address book of your smartphone or mail program"), ("(.vcf) from the iPhone and CSV files from Outlook", "(.vcf) from the smartphone and CSV files from the mail program"),
           ("syncs with your address book in Nextcloud", "syncs with the address book in your own cloud"), ("the address of your Nextcloud", "the address of your cloud"), ("deletes it there and in Nextcloud", "deletes it there and in your cloud"),
           ("**iPhone:** If you add your Nextcloud to the iPhone as an account", "**Smartphone:** If you add your cloud to the smartphone as an account"),
           ("as a Word file", "as a text document"), ("as Word", "as a text document"), ("in Obsidian", "in the vault")]
