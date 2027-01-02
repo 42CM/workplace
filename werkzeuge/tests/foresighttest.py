@@ -421,6 +421,21 @@ class Data(unittest.TestCase):
         L = D.proposals(self.k, vault(files), TODAY)
         self.assertEqual([(x["name"], x["tagged"]) for x in L], [("Deichbau", 7), ("Sielbau", 6)])
 
+    def test_proposals_from_fields_of_work_in_the_text(self):
+        """A term nobody set as a tag is proposed if it stands often in three projects. Everyday words and places are not."""
+        text = "Das Deichmanagement der Stadt. Kosten des Deichmanagements. Ohne Deichmanagement geht es nicht. " + "Die Projektplanung läuft. " * 3
+        files = {CITY + "P%d/2026-0%d-01 Notiz.md" % (i, i): "---\ntags: [workshop, musterstadt, musterstadt-hafen, sielbau]\n---\n" + text for i in range(1, 4)}
+        L = D.proposals(self.k, vault(files), TODAY)
+        self.assertEqual([(x["name"], x["projects"], x["from"]) for x in L], [("Deichmanagement", 3, "text"), ("Sielbau", 3, "tags")])
+        del files[CITY + "P3/2026-03-01 Notiz.md"]
+        self.assertEqual(D.proposals(self.k, vault(files), TODAY), [])
+
+    def test_one_large_project_does_not_push_the_others_away(self):
+        """The tag of one large project in every note comes after a term that stands in many projects, and both are shown."""
+        files = {CITY + "Kai/Notiz %d.md" % i: "---\ntags: [sielbau]\ndatum: 2026-01-01\n---\nText" for i in range(90)}
+        files.update({CITY + "P%d/2026-01-01 Notiz.md" % i: "---\ntags: [deichbau]\n---\nText" for i in range(30)})
+        self.assertEqual([(x["name"], x["tagged"]) for x in D.proposals(self.k, vault(files), TODAY)], [("Deichbau", 30), ("Sielbau", 90)])
+
     def test_extend(self):
         """Topics with words and subtopics in one step, all or nothing, and back again."""
         names = lambda: [(t["name"], t["words"]) for t in D.rows(self.k, "topic")]

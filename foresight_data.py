@@ -7,6 +7,7 @@ Notes never change a topic, a study or a finding.
 import datetime as dt
 import json
 import re
+from collections import Counter
 
 import analyse
 import cockpit as c
@@ -33,6 +34,17 @@ FIELDS = {"topic": ("parent_id", "name", "words", "research_words", "position", 
 FLAGS, WHOLE, LINKS = ("hidden", "sells", "off", "need") + USES, ("position", "sample", "measured"), ("parent_id", "topic_id", "source_id", "study_id")
 PERCENT = "%"
 TAGGED = 5                                       # so many notes with the same tag make it a topic, even if all belong to one project
+MOST_TAGGED = 60                                 # more notes with a tag do not lift a proposal any further
+WORD = re.compile(r"[^\W_]+(?:-[^\W_]+)*")
+FIELD = re.compile(r"\b([A-ZÄÖÜ][a-zäöüß]{3,}(?:management|strategie|steuerung|entwicklung|förderung|planung|sicherung|beteiligung|modernisierung|transformation|digitalisierung"
+                   r"|vorsorge|versorgung|schutz|wirtschaft|bildung|infrastruktur|mobilität|sicherheit|ökosystem))(?:s|es|en|n|e)?\b")     # German names of a field of work
+# tags for the kind of a note or for everyday work, no topic of their own
+EVERYDAY = set("""akteure analyse angebot angebote artikel aufgabe aufgaben auswertung bericht besprechung brief buch dashboard design dokument dokumentation email entwurf feedback
+foliengliederung folien gespräch gliederung idee ideen info intern kontext konzept konzepte kunde kunden mail meeting modell notiz notizen organisation planung privat präsentation
+projekt projekte projektentwicklung projektplanung projektsteuerung protokoll recherche rechnung referenz referenzen ressource ressourcen schulung sitzung standard team termin termine
+text thema themen todo veranstaltung veranstaltungen vertrag vorlage vorlagen vortrag vorträge website webseite wichtig workshop workshops""".split())
+PLACE = re.compile(r"(?:hansestadt|landeshauptstadt|stadt|landkreis|kreis|samtgemeinde|gemeinde|region|land) ([^ ,]{3,})")
+COMPANY = re.compile(r"([^ ,]{3,}),? (?:gmbh|ag|se|kg|ug|ohg|e\.? ?v\.?)\b")
 DEFAULTS = {"weights": F.WEIGHTS, "groups": []}
 
 
@@ -407,9 +419,19 @@ def pair(a, b):
     return "%s › %s" % (a, b)
 
 
-def proposals(k, vault, today=None, most=12, off=()):
-    """Topics the user could create: what stands as a topic under „Quellen“, and tags used in several projects or in many notes, daily notes included. Names of
-    clients and persons, existing topics and refused ones stay out. So does a tag named like a project, unless other projects use it too. Only a proposal, nothing is created."""
+def _places(k, vault, folders):
+    """Words that name a region or a client's town or company, so a tag with them is not a topic. From the regions under „Quellen“ and the names of the organisations and the folders of clients."""
+    out = {_named(x) for r in quellen.terms(vault)["region"] for x in [r["name"]] + r["terms"]}
+    for name in [_named(r["name"]) for r in _rows(k, "SELECT name FROM organisation WHERE geloescht IS NULL")] + list(folders):
+        if (m := PLACE.match(name) or COMPANY.match(name)):
+            out.add(m.group(1))
+    return out - {""}
+
+
+def proposals(k, vault, today=None, most=24, off=()):
+    """Topics the user could create: what stands as a topic under „Quellen“, tags used in several projects or in many notes, daily notes included, and fields of
+    work in the text („Fördermittelmanagement“) even if nobody set them as a tag. Names of clients, persons and places, everyday words, existing topics and refused ones
+    stay out. So does a tag named like a project, unless other projects use it too. Only a proposal, nothing is created."""
     units, days = F.read_work(vault, off=off)
     have = {_named(x) for t in rows(k, "topic") for x in [t["name"]] + words(t["words"])}
     have |= {_named(r["name"]) for r in _rows(k, "SELECT name FROM organisation WHERE geloescht IS NULL UNION SELECT name FROM person WHERE geloescht IS NULL")}
@@ -418,7 +440,7 @@ def proposals(k, vault, today=None, most=12, off=()):
         for part in u["id"].split("/")[1:] if u["id"].startswith(c.PATHS["projects"] + "/") else ():
             folders.setdefault(_named(part), set()).add(u["id"])
     have |= {_named(x) for x in task_match.refused_topics(k)}
-    found = {}
+    places, found = _places(k, vault, folders), {}
     for t in quellen.terms(vault)["themen"]:
         if t.get("terms") and not quellenvorschlag.PLATZHALTER.match(t["name"]):
             found.setdefault(_named(t["name"]), {"name": t["name"], "words": list(t["terms"]), "from": "sources"})
@@ -427,16 +449,29 @@ def proposals(k, vault, today=None, most=12, off=()):
         if len(t) > 2 and t.lower() not in c.CONTROL_TAGS and not t.lower().startswith("status/"):
             y = tags.setdefault(_named(t), {"notes": 0, "units": set(), "written": set()})
             y["notes"], y["units"], y["written"] = y["notes"] + x["notes"], y["units"] | x["units"], y["written"] | {t}
+    free = lambda key, ids: key not in EVERYDAY and not any(" %s " % x in " %s " % key for x in places) and not (key in folders and len(ids - folders[key]) < 3)
     for key, x in tags.items():
-        if len(x["units"]) >= 3 or x["notes"] >= TAGGED:
-            if key in folders and len(x["units"] - folders[key]) < 3:
-                continue
+        if (len(x["units"]) >= 3 or x["notes"] >= TAGGED) and free(key, x["units"]):
             name = re.sub(r"[-_/]", " ", sorted(x["written"])[0])
             found.setdefault(key, {"name": name[:1].upper() + name[1:], "words": list(dict.fromkeys([name] + sorted(x["written"]))), "from": "tags"})
-    L = [dict(x, id=key) for key, x in found.items() if key not in have]
+    inside, stands = [Counter(WORD.findall(u["text"].casefold())) for u in units], {}
+    for u in units:
+        for w, n in Counter(m.group(1) for m in FIELD.finditer(u["text"])).items():
+            if n >= F.MENTIONS:
+                stands.setdefault(_named(w), (w, set()))[1].add(u["id"])
+    for key, (w, ids) in stands.items():
+        if len(ids) >= 3 and free(key, ids):
+            found.setdefault(key, {"name": w, "words": [w], "from": "text"})
+
+    def rank(x, projects):
+        """A field of work says more than a single word, and one large project with its tag in every note must not push the others away."""
+        return (projects + min(x["tagged"], MOST_TAGGED) / 3) * (1.5 if FIELD.fullmatch(x["name"]) else 1)
+    L = [dict(x, id=key, tagged=tags.get(key, {}).get("notes", 0)) for key, x in found.items() if key not in have]
+    first = {x["id"]: max(sum(1 for n in inside if n[w.casefold()] >= F.MENTIONS) for w in x["words"] + [x["name"]]) for x in L}
+    L = sorted(L, key=lambda x: (x["from"] != "sources", -rank(x, max(first[x["id"]], len(tags.get(x["id"], {}).get("units", ())))), x["name"]))[:2 * most]      # counting exactly takes long
     n = F.count(units, days, L, today or dt.date.today())["topics"]
-    L = [dict(x, projects=n[x["id"]]["all"], days=n[x["id"]]["days"], tagged=tags.get(x["id"], {}).get("notes", 0)) for x in L]
-    return sorted((x for x in L if x["projects"] or x["days"]), key=lambda x: (-max(x["projects"], x["tagged"] / 3), -x["days"], x["name"]))[:most]
+    L = [dict(x, projects=n[x["id"]]["all"], days=n[x["id"]]["days"]) for x in L]
+    return sorted((x for x in L if x["projects"] or x["days"]), key=lambda x: (-rank(x, x["projects"]), -x["days"], x["name"]))[:most]
 
 
 def view(k, vault, app, until, today=None, load=False, fetch=F._fetch):
