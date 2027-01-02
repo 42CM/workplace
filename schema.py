@@ -10,7 +10,7 @@ each column stands in werkzeuge/data_catalog.json, the rules in docs/storage.md.
 - A path of a note or file stands once, in document.
 """
 
-VERSION = 290                       # PRAGMA user_version. Goes up with every change of a table, together with a step in upgrade.py
+VERSION = 300                       # PRAGMA user_version. Goes up with every change of a table, together with a step in upgrade.py
 
 SCHEMA = """
 -- People, organisations, projects, meetings, tasks
@@ -61,6 +61,10 @@ CREATE TABLE task_person (
 CREATE TABLE alias (
   name TEXT NOT NULL COLLATE NOCASE, typ TEXT NOT NULL, ref_id TEXT NOT NULL, kind TEXT NOT NULL DEFAULT 'name' CHECK (kind IN ('name','keyword')),
   PRIMARY KEY (name, ref_id, kind));
+-- refused: taken away by the user, a tag found in notes is not suggested again
+CREATE TABLE organisation_tag (
+  organisation_id TEXT NOT NULL REFERENCES organisation(id), tag TEXT NOT NULL CHECK (length(tag) >= 2), refused INTEGER NOT NULL DEFAULT 0 CHECK (refused IN (0,1)),
+  PRIMARY KEY (organisation_id, tag));
 CREATE TABLE protokoll (
   nr INTEGER PRIMARY KEY AUTOINCREMENT, zeit TEXT NOT NULL, quelle TEXT NOT NULL, typ TEXT NOT NULL, ref_id TEXT NOT NULL, aktion TEXT NOT NULL,
   text TEXT NOT NULL DEFAULT '', vorher TEXT, nachher TEXT, zurueck TEXT);

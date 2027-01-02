@@ -25,8 +25,8 @@ import project_status
 import schema
 import upgrade_tasks
 
-BACKUP, BACKUP_SMALL = "kern vor 2.7.0", "kern vor 2.39.0"
-FORESIGHT = ("topic", "source", "study", "finding", "topic_study_off", "topic_event", "forecast")
+BACKUP, BACKUP_SMALL = "kern vor 2.7.0", "kern vor 2.40.0"
+ADDED = ("organisation_tag",) + ("topic", "source", "study", "finding", "topic_study_off", "topic_event", "forecast")
 LOOK = "look_"                    # meta: what a project note held when it was last compared, one entry for each project
 NOTE = "upgrade_270"                 # meta: when it ran, the name of the copy, what was brought together, last entry of the log before it
 new_id, minutes_of, MINUTES_PER_DAY = project_basics.new_id, project_basics.minutes_of, project_basics.MINUTES_PER_DAY
@@ -647,12 +647,14 @@ def marks(db):
             db.execute("ALTER TABLE document ADD COLUMN %s %s" % (name, what))
 
 
-def foresight(db, rules):
-    """2.39.0: the tables for topics, sources, studies, events and forecasts. rules: with their indexes and triggers, the big move makes those for all tables at the end."""
+def added(db, rules):
+    """2.39.0: the tables for topics, sources, studies, events and forecasts. 2.40.0: the tags of an organisation. What is there stays. rules: with their indexes and triggers, the big move makes those for all tables at the end."""
+    have = {r["name"] for r in rows(db, "SELECT name FROM sqlite_master WHERE type = 'table'")}
+    new = [t for t in ADDED if t not in have]
     for sql in statements(re.sub(r"(?m)^--.*\n", "", schema.SCHEMA)):
         table = re.match(r"CREATE TABLE (\w+)", sql.strip())
         rule = re.match(r"CREATE (?:UNIQUE )?(?:INDEX|TRIGGER)\b.*? ON (\w+)", sql.strip(), re.S)
-        if table and table[1] in FORESIGHT or rules and rule and rule[1] in FORESIGHT:
+        if table and table[1] in new or rules and rule and rule[1] in new:
             db.execute(sql)
 
 
@@ -693,7 +695,7 @@ def run(db, path=""):
                 return None
             if small:
                 marks(db)
-                foresight(db, True)
+                added(db, True)
                 schema.lock(db)
                 db.execute("COMMIT")
                 return {"left": [], "copy": copy}
@@ -705,7 +707,7 @@ def run(db, path=""):
                 rep = foundation(db)
             upgrade_tasks.move(db, sys.modules[__name__], rep, _now())
             marks(db)
-            foresight(db, False)
+            added(db, False)
             for sql in statements(re.sub(r"(?m)^--.*\n", "", schema.SCHEMA)):          # the tables are there, indexes and triggers come anew
                 if not sql.startswith("CREATE TABLE"):
                     db.execute(sql)

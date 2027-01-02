@@ -6598,6 +6598,15 @@ def uw_projects(cfg, data, pinned, now):
     return [dict(x, favorit=x["id"] in pinned) for x in _uw["cards"]]
 
 
+def uw_client_year(cfg):
+    """Verlauf über 12 Monate je Kunde fürs Handy, aus derselben Auswertung wie am PC. Neu gerechnet wird höchstens jede Stunde und im Hintergrund,
+    bis dahin gilt der letzte Stand."""
+    if _an["data"] is None or time.time() - _an["at"] > 3600:
+        analyse_get(cfg)
+    data = _an["data"]
+    return lambda name: analyse.client_year(data, name)
+
+
 def uw_spiegel(cfg, url, token, geraete, force=False):
     """Tagesansicht je gekoppeltem Handy verschlüsselt hochladen: bei Änderung sofort, sonst alle 10 Minuten (zeigt „PC aktiv“)."""
     if not geraete:
@@ -6620,7 +6629,7 @@ def uw_spiegel(cfg, url, token, geraete, force=False):
     sp = unterwegs.spiegel(data, st.get("vorschlaege") or [], ampel(), st.get("mobil_log") or [], jobs, now, un.split()[0] if un else "",
                            hint=hint, kunde_status=st.get("kunde_status") or {}, fertig=fertig,
                            prep_on=bool(cfg["app"].get("unterwegs_vorbereitung", True)), personen=uw_personen(cfg, data),
-                           projects=uw_projects(cfg, data, st.get("wp_pinned") or [], now))
+                           projects=uw_projects(cfg, data, st.get("wp_pinned") or [], now), client_year=uw_client_year(cfg))
     kern = unterwegs.spiegel_kern(sp)
     _uw["spiegel_at"] = time.time()
     if not force and kern == _uw["kern"] and time.time() - (_uw.get("spiegel_voll") or 0) < 600:
@@ -7858,6 +7867,23 @@ def nicht_ueberholt(jetzt, vorher, data):
             continue                    # gleiche Personen, nur anders sortiert
         if f in data and glatt(jetzt.get(f)) not in (glatt(alt), glatt(data[f])):
             raise c.Conflict("„%s“ wurde inzwischen an anderer Stelle geändert (jetzt: %s). Bitte schließen und neu öffnen." % (K.LABELS.get(f, f), glatt(jetzt.get(f))[:80] or "leer"))
+
+
+def organisation_tags_act(cfg, req):
+    """Give an organisation tags (add) and take some away or refuse suggestions (drop)."""
+    vault = Path(cfg["vault_path"])
+    if not workplace.kern_on(vault):
+        raise c.Conflict("Keine Datenbank in diesem Arbeitsbereich")
+    words = lambda f: [str(x) for x in req[f]][:40] if isinstance(req.get(f), list) else []
+
+    def act(k):
+        _, hit = k.find(str(req.get("name") or ""), "organisation")
+        if not hit:
+            raise c.Conflict("Organisation nicht gefunden")
+        return {"ok": True, "undo": k.change_tags(hit["id"], words("add"), words("drop")), "tags": k.tags(hit["id"])}
+    r = workplace.kern_write(vault, cfg, act)
+    ui_refresh_soon()
+    return r
 
 
 def kern_do(cfg, req):
@@ -11447,13 +11473,16 @@ class Handler(c.Handler):
                 hit = ix and (ix.find(str(req.get("name") or ""), "organisation") or ix.find(workplace.hiess(str(req.get("name") or ""), "organisation") or "-", "organisation"))
                 if not hit:
                     raise c.Conflict("„%s“ steht nicht als Organisation in deinen Kontakten." % str(req.get("name") or ""))
-                return ok(ix.org_view(hit["rel"]))
+                v = ix.org_view(hit["rel"])
+                return ok(dict(v, **neu.organisation_tags(ix, v, c.LAST.get("hide_tags", set()))))
+            if path == "/api/v3/org/tags":
+                return ok(organisation_tags_act(load_cfg(), req))
             if path == "/api/v3/org-logo":
                 return ok(org_logo_act(load_cfg(), req))
             if path == "/api/v3/org/save":
                 if not c.WORKPLACE:
                     raise c.Conflict("Organisationen gibt es nur im work/place-Ordner")
-                f = {k: req[k] for k in ("art", "kurz", "region", "ort", "adresse", "website", "telefon", "email", "notiz", "notiz_alt", "alias", "kundenstatus", "wiedervorlage", "neuer_name", "vorher") if k in req}
+                f = {k: req[k] for k in ("art", "kurz", "region", "ort", "adresse", "website", "telefon", "email", "notiz", "notiz_alt", "alias", "kundenstatus", "wiedervorlage", "tags", "neuer_name", "vorher") if k in req}
                 r = workplace.wp_org_save(vault, cfg, str(req.get("name") or ""), f, bool(req.get("create")))
                 if req.get("create"):
                     stamm_bald(cfg, str(req.get("name") or ""))

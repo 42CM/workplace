@@ -1,6 +1,7 @@
 /* Workplace unterwegs: hält nur die App-Hülle für den Start ohne Netz vor. Daten (api.php) nie im Zwischenspeicher. */
 const CACHE = "wu-__VERSION__";
-const HUELLE = ["./", "index.html", "app.css?v=__VERSION__", "app.js?v=__VERSION__", "manifest.webmanifest", "icon-192.png", "apple-touch-icon.png"];
+const HUELLE = ["./", "index.html", "app.css?v=__VERSION__", "app.js?v=__VERSION__", "manifest.webmanifest", "icon-192.png", "apple-touch-icon.png",
+  "morning.jpg", "night.jpg", "urbanist-latin-wght-normal.woff2", "urbanist-latin-ext-wght-normal.woff2"];
 
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(HUELLE)).then(() => self.skipWaiting()));
