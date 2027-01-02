@@ -15,7 +15,7 @@ import take_over  # noqa: E402
 import tasks  # noqa: E402
 
 MINISTRY, CITY, COUNTY, PARTNER, OWN = "Ministerium Muster", "Stadt Musterstadt", "Landkreis Beispiel", "Partnerbüro Platzhalter", "Beispiel Beratung"
-ORGS = {MINISTRY: dict(art="kunde", kurz="MM", alias=["Ministerium für Muster und Beispiele"], region="Musterland"), CITY: dict(art="kunde"), COUNTY: dict(art="kunde"),
+ORGS = {MINISTRY: dict(art="kunde", kurz="MM", alias=["Ministerium für Muster und Beispiele"], region="Musterland"), CITY: dict(art="kunde"), COUNTY: dict(art="kunde"), "Gemeinde Leerfeld": dict(art="kunde"),          # a client without anything, all its boxes are empty
         PARTNER: dict(art="partner"), OWN: dict(art="intern")}
 PEOPLE = {"Alex Beispiel": OWN, "Erika Musterfrau": MINISTRY, "Jörg Mustermann": MINISTRY, "Karla Beispielhaft": CITY, "Olaf Erfunden": COUNTY, "Pia Platzhalter": PARTNER}
 LOP, ADVICE, DATA, VISION, OWNWORK = "Landesplattform (LOP)", "Allgemeine Beratung", "Datenplattform", "Leitbild", "Wissensspeicher"

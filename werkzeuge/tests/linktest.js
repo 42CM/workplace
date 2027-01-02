@@ -9,7 +9,7 @@ fs.mkdirSync(OUT, {recursive: true});
 const text = sel => page.$$eval(sel, E => E.map(e => e.innerText.trim())), low = L => L.map(x => x.toLowerCase().normalize("NFC")).sort();
 async function same(kind, where, name, a, b){ if(JSON.stringify(a) === JSON.stringify(b)){ good++; return }
  const f = `bild-${found.length + 1}.png`; found.push({kind, page: where, name, text: `${JSON.stringify(a)} statt ${JSON.stringify(b)}`, picture: f}); await page.screenshot({path: path.join(OUT, f)}).catch(() => {}) }
-const box = async title => page.evaluate(t => { const b = [...document.querySelectorAll("#v-kunden .kub")].find(x => x.querySelector("h4").innerText.replace(/^\s+/, "").startsWith(t)); if(!b) return null;
+const box = async title => page.evaluate(t => { const b = [...document.querySelectorAll("#v-kunden .kub")].find(x => (x.querySelector("h4") || {innerText: ""}).innerText.replace(/^\s+/, "").startsWith(t)); if(!b) return null;
  return {n: +((b.querySelector("h4 small") || {}).innerText || 0), empty: !!b.querySelector(".empty"), names: [...b.querySelectorAll(".kuq b a, .kuq b")].filter(e => e.tagName === "A").map(e => e.innerText.trim())} }, title);
 const ago = d => page.evaluate(d => klAgo(klTage(d)), d), day = d => page.evaluate(d => dm(d), d);
 const click = async (sel, arg) => page.evaluate(([sel, arg]) => { const e = [...document.querySelectorAll(sel)].find(x => x.dataset.arg === arg); if(e) e.click(); return !!e }, [sel, arg]);

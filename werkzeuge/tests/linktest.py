@@ -471,8 +471,12 @@ def real(o):
     print("Gezählt: %d Kunden und Organisationen, %d Personen, %d Projekte, %d Einträge" % (len(names.orgs), len(names.people), len(names.projects), len(entries)))
     pages = show(o.program, out / "vault", out / "data", out / "pages.json")
     found = compare(names, entries, met, pages) + (control(o.control, names, entries, pages) if o.control else [])
+    broken = ""
     if o.browser:
-        found += browse(o.program, out, expected(names, entries, met, pages), out / "browser")
+        try:
+            found += browse(o.program, out, expected(names, entries, met, pages), out / "browser")
+        except (RuntimeError, subprocess.TimeoutExpired) as e:          # what was counted is kept, the night goes on with it
+            broken = str(e)[:200]
     data_ = link_doubts.look(names, entries, met, pages["today"])
     change = differences(show(o.old, out / "vault", out / "data", out / "pages-old.json"), pages) if o.old else []
     seen_file = out / "seen.json"
@@ -483,6 +487,7 @@ def real(o):
     if not o.control:
         (out / "control-list.json").write_text(json.dumps(template(names, entries, met, pages["today"]), ensure_ascii=False, indent=1), encoding="utf-8")
     L = ["# Prüfung vom %s, Version %s" % (pages["today"], pages["version"]), "", "Neu: %d Fehler der App, %d Auffälligkeiten in den Daten. Schon bekannt: %d." % (len(fresh), len(fresh_data), len(now & seen)), ""]
+    L += ["Der Browser-Teil ist abgebrochen, Abweichungen am Bildschirm fehlen hier.", ""] if broken else []
     L += ["## Fehler der App", ""]
     for kind in RANK + ["control list"]:
         X = [f for f in fresh if f.kind == kind]
@@ -506,6 +511,8 @@ def real(o):
         print("\nÄnderungen gegenüber der Vorversion: %d" % len(change))
     if pages["errors"]:
         print("\nSeiten mit Programmfehler: %d" % len(pages["errors"]))
+    if broken:
+        sys.exit(broken)
     print("\nEinzelheiten stehen nur in report.md im Arbeitsordner.")
     return len(found)
 
