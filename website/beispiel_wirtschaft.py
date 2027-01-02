@@ -218,6 +218,10 @@ JAHR = {  # Projekt: Menschen, Zeiten mit Häufigkeit (Tage vor heute), Entschei
     "Meeting Digitalisierung": (["Petra Lang", "Anna Weber"], [(-260, -240, .3), (-140, -110, .35)], [], []),
     "Vortrag Datenkultur": (["Jonas Berg"], [(-190, -170, .45), (-28, -1, .4)], [], [("Vortrag Datenkultur.pptx", -6)]),
 }
+THEMEN = {  # Schlagwörter der Daily Notes je Projekt, damit die Seite „Themen“ etwas zeigt
+    "Datenplattform": ["datenqualität", "digitalisierung"], "Rahmenvertrag": ["einkauf"], "Strategie 2030": ["strategie", "beteiligung"],
+    "Onlineshop-Relaunch": ["onlinehandel"], "Meeting Digitalisierung": ["digitalisierung"], "Vortrag Datenkultur": ["datenkultur"],
+}
 SATZ = ["Nächste Schritte abgestimmt", "Rückfragen geklärt", "Entwurf besprochen", "Zeitplan angepasst", "Ergebnisse zusammengefasst"]
 TUN = ["Protokoll verschicken", "Entwurf prüfen", "Zahlen ergänzen", "Einladung schreiben", "Rückmeldung einholen", "Folien überarbeiten"]
 
@@ -261,18 +265,19 @@ def momente(root):
 
 
 def jahr(root):
-    """Ein Jahr erfundene Arbeit (Daily Notes, Gespräche, Entscheidungen, Dokumente) für Verlaufsleiste, Zeitreise, Projektweg und Arbeitsbilanz."""
+    """Ein Jahr erfundene Arbeit (Daily Notes, Gespräche, Entscheidungen, Dokumente) für Verlaufsleiste, Zeitreise, Projektweg und Insight."""
     rnd, today = random.Random(7), dt.date.today()
     hub = {p.stem: p for p in (root / "Projekte").rglob("*.md") if p.stem == p.parent.name}
     for n in range(-364, 0):
         d = today + dt.timedelta(days=n)
         if d.weekday() > 4 or any(a <= n <= b for a, b in URLAUB):
             continue
-        teile = []
+        teile, tags = [], set()
         for name, (leute, zeiten, _, _) in JAHR.items():
             w = max([w for a, b, w in zeiten if a <= n <= b] or [0]) * (1.3 if d.weekday() == 3 else 0.7 if d.weekday() == 4 else 1)
             if rnd.random() >= w:
                 continue
+            tags |= set(THEMEN[name])
             wer = rnd.choice(leute)
             t = "## [[%s]]\n\n%s mit [[%s]].\n" % (name, rnd.choice(SATZ), wer)
             if rnd.random() < .35:
@@ -287,6 +292,8 @@ def jahr(root):
         f = root / "Tage" / str(d.year) / d.strftime("%Y-%m") / ("%s.md" % d)
         f.parent.mkdir(parents=True, exist_ok=True)
         alt = f.read_text(encoding="utf-8").rstrip("\n") if f.exists() else "---\ntyp: daily\ndatum: %s\n---\n# %s" % (d, d)
+        if "\ntags:" not in alt.split("\n---", 1)[0]:
+            alt = alt.replace("---\n", "---\ntags: [%s]\n" % ", ".join(sorted(tags)), 1)
         f.write_text(alt + "\n\n" + "\n".join(teile), encoding="utf-8")
     for name, (_, _, entschieden, dateien) in JAHR.items():
         t = hub[name].read_text(encoding="utf-8")

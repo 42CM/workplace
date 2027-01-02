@@ -3016,6 +3016,9 @@ class Arbeitsbilanz(unittest.TestCase):
         dated = [N(i, d="2025-06-0%d" % (i + 1), fd="2025-06-0%d" % (i + 1)) for i in range(3)]
         x = next(x for x in analyse.radar(dated + [N(i) for i in range(10, 30)], {}, self.HEUTE)["items"] if x["typ"] == "thema")
         self.assertEqual((x["n"], x["r"], x["last"], sum(x["m"]), x["with"]), (3, 0, "2025-06-03", 3, [("person:Anna Weber", 23)]))
+        # Ein Eintrag mit Datum genügt, wenn weitere Notizen ohne Datum dazukommen. Sonst hieße es beim Kunden fälschlich „kein Kontakt in deinen Notizen“
+        found = lambda notes: [(x["n"], x["last"]) for x in analyse.radar(notes, {}, self.HEUTE)["items"] if x["typ"] == "thema"]
+        self.assertEqual((found(dated[:1] + [N(10)]), found(dated[:1]), found([N(10), N(11)])), ([(1, "2025-06-01")], [], []))
         (self.v / "Kopie.md").write_text("---\ndatum: 2025-03-02\n---\nText", encoding="utf-8")
         with mock.patch.dict(analyse._cache, {"key": None, "data": None}):
             self.assertEqual([(n["d"], n.get("fd")) for n in analyse.build(self.v, {})["notes"]], [("2025-03-02", "2025-03-02")])

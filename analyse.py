@@ -254,7 +254,7 @@ def radar(notes, insts, today):
     """Themen (Tags), Personen, Kunden und Projekte: wie oft, wie zuletzt, Trend, mit wem zusammen."""
     months = _months(today)
     t0 = (today - dt.timedelta(days=365)).isoformat()
-    ent = defaultdict(lambda: {"m": Counter(), "last": "", "n": 0, "with": Counter(), "ku": Counter(), "days": []})
+    ent = defaultdict(lambda: {"m": Counter(), "last": "", "n": 0, "all": 0, "with": Counter(), "ku": Counter(), "days": []})
     proj_names = {}
     for n in notes:
         if n["k"] == "projekt":
@@ -276,6 +276,7 @@ def radar(notes, insts, today):
         keys = list(dict.fromkeys(keys))
         for k in keys:
             e = ent[k]
+            e["all"] += 1
             for kk in ([n["ku"]] if n["ku"] else []) + n.get("kus", []):
                 e["ku"][kk] += 1
             for k2 in keys:
@@ -291,7 +292,7 @@ def radar(notes, insts, today):
     d180 = (today - dt.timedelta(days=180)).isoformat()
     out = []
     for (typ, name), e in ent.items():
-        if e["n"] < 2:
+        if not e["n"] or e["all"] < 2:      # eine Notiz mit Datum genügt, wenn weitere ohne Datum dazukommen
             continue
         recent = sum(1 for d in e["days"] if d >= d30)
         before = sum(1 for d in e["days"] if d180 <= d < d30) / 5.0
