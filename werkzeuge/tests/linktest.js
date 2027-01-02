@@ -22,7 +22,7 @@ const click = async (sel, arg) => page.evaluate(([sel, arg]) => { const e = [...
   await same("last contact", "Kundenliste", name, await page.evaluate(n => { const e = [...document.querySelectorAll("#v-kunden .klr")].find(x => x.dataset.arg === n); return e && e.querySelector(".klt").innerText.trim() }, name), await ago(w.last));
   if(!await click("#v-kunden .klr", name)){ await same("missing project", "Kundenliste", name, "fehlt", "Eintrag"); continue }
   await page.waitForFunction(n => (document.querySelector("#v-kunden .kuht b") || {}).innerText === n, name, {timeout: 15000}).catch(() => {});
-  const line = (await text("#v-kunden .ktfad"))[0] || "", said = line.match(/letztes Gespräch (\d\d\.\d\d\.)/);
+  const line = (await text("#v-kunden .ktfad"))[0] || "", said = line.match(/letzter Kontakt (\d\d\.\d\d\.)/);
   if(line) await same("last contact", "Der Faden", name, said ? said[1] : "", w.last ? await day(w.last) : "");
   const staff = await box("Ansprechpartner"), notes = await box("Aus den Daily Notes"), talks = await box("Gespräche");
   await same("foreign person", "Ansprechpartner", name, low(staff ? staff.names : []), low(w.people));
@@ -33,6 +33,11 @@ const click = async (sel, arg) => page.evaluate(([sel, arg]) => { const e = [...
  }
  await page.evaluate(() => { dlgCloseNow(); go("kontakte"); ACT.ktTab && ACT.ktTab("p") }); await page.waitForFunction(() => document.querySelector("#v-kontakte .klr"), null, {timeout: 30000}).catch(() => {}); await page.waitForTimeout(800);
  for(const [name, w] of Object.entries(want.people)) await same("last contact", "Kontakte", name, await page.evaluate(n => { const e = [...document.querySelectorAll("#v-kontakte .klr")].find(x => x.dataset.arg === n); return e && e.querySelector(".klt").innerText.trim() }, name), await ago(w.last));
+ /* Every client the board offers is a real one, and a deleted person is gone from the open project at once. Only in the invented vault, because it changes data. */
+ await page.evaluate(() => go("board")); await page.waitForSelector("#bkunde"); await same("foreign section", "Board, Filter nach Kunden", "", await page.evaluate(() => { const real = new Set((S.kunden || []).map(k => k.name)); return [...document.querySelectorAll("#bkunde option")].slice(1).map(o => o.innerText).concat([...document.querySelectorAll(".kbk p span")].map(e => e.innerText)).filter(n => /^(Daily Notes|Sonstige)$/.test(n)) }), []);
+ if(want.invented){ await page.evaluate(() => go("wp")); await page.waitForSelector(".wpppl .ppr b", {timeout: 20000}); const staff = () => text(".wpppl .ppr b"), who = (await staff())[0];
+  await page.evaluate(n => { go("kontakte"); ACT.ktSel(n) }, who); await page.waitForFunction(n => KT.v && KT.v.name === n, who, {timeout: 15000}); await page.evaluate(() => { ACT.ktDel() }); await page.waitForFunction(n => KT.sel !== n, who, {timeout: 15000});
+  await page.evaluate(() => go("wp")); await same("foreign person", "Projektseite nach dem Löschen", who, (await staff()).includes(who), false) }
  for(const e of [...new Set(errors)]) found.push({kind: "script error", page: "", name: "", text: e});
  await b.close(); fs.writeFileSync(path.join(OUT, "findings.json"), JSON.stringify(found, null, 1));
  console.log(`${good} Angaben am Bildschirm stimmen, ${found.length} weichen ab`); for(const k of [...new Set(found.map(f => f.kind + "|" + f.page))]) console.log(`  ${found.filter(f => f.kind + "|" + f.page === k).length} × ${k.replace("|", ", ")}`);

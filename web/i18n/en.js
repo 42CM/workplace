@@ -11600,8 +11600,8 @@ window.I18N.en = {
 ["([\\d,.]+) von ([\\d,.]+) Std eingeplant", "$1 of $2 h scheduled"],
 ["(\\d+) Verbindungen", "$1 connections"],
 ["(\\d+) Kontakte", "$1 contacts"],
-["(.+), letztes Gespräch (\\d[\\d.:, –-]*)", "{{$1}}, last conversation $2"],
-["letztes Gespräch (\\d[\\d.:, –-]*)", "last conversation $1"],
+["(.+), letzter Kontakt (\\d[\\d.:, –-]*)", "{{$1}}, last contact $2"],
+["letzter Kontakt (\\d[\\d.:, –-]*)", "last contact $1"],
 ["(.+), du erwartest (\\d+) Zusagen?", "{{$1}}, $2 promised to you"],
 ["du erwartest (\\d+) Zusagen?", "$1 promised to you"],
 ["Aufgaben aufgeräumt: (\\d+) Dateien", "Tasks tidied up: $1 files"],
@@ -11874,8 +11874,8 @@ window.I18N.en = {
 "{{$1}}, $2"
 ],
 [
-"läuft, letztes Gespräch (.+)",
-"on track, last conversation $1"
+"läuft, letzter Kontakt (.+)",
+"on track, last contact $1"
 ],
 [
 "Vorschläge aus Notizen \\((\\d+)\\)",
@@ -13169,8 +13169,8 @@ window.I18N.en = {
 "$1 h $2 min"
 ],
 [
-"^letztes Gespräch ([\\d.]+)$",
-"last conversation $1"
+"^letzter Kontakt ([\\d.]+)$",
+"last contact $1"
 ],
 [
 "^Rot (\\d+) von (\\d+)$",
@@ -13185,8 +13185,8 @@ window.I18N.en = {
 "Side project: $1"
 ],
 [
-"^Nebenprojekt, letztes Gespräch (.+)$",
-"Side project, last conversation $1"
+"^Nebenprojekt, letzter Kontakt (.+)$",
+"Side project, last contact $1"
 ],
 [
 "^(.+) ist jetzt Nebenprojekt: Die Erinnerung bleibt, aber nicht mehr rot\\.$",

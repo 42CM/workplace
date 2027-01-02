@@ -1,12 +1,13 @@
 /* The only hands of the agents of night.py: a small MCP server on stdin and stdout. An agent has no files, no shell and no network, only these tools.
 
-   node werkzeuge/tests/night_tools.js <mode> <output folder> [<address>]
+   node werkzeuge/tests/night_tools.js <mode> <output folder> [<address> [<duty as JSON>]]
 
    mode app:   look at the throwaway app, click, type, report a finding        mode check: the same, plus verdict, to refute findings of others
    mode data:  suggest a correction of a record                                 mode doubt: verdict on suggestions
-   Every call is one line in trace.jsonl (sign of life for the supervisor), findings stand in findings.jsonl at once, so nothing is lost if an agent fails. */
+   Every call is one line in trace.jsonl (sign of life for the supervisor), findings stand in findings.jsonl at once, so nothing is lost if an agent fails.
+   duty: pages, number of clients and projects and steps an agent has to go through before done is accepted, so that nobody stops after a minute. */
 const fs = require("fs"), path = require("path"), readline = require("readline");
-const [MODE, OUT, URL_] = process.argv.slice(2), APP = MODE === "app" || MODE === "check"; fs.mkdirSync(OUT, {recursive: true});
+const [MODE, OUT, URL_, DUTY = "{}"] = process.argv.slice(2), duty = {pages: [], clients: 0, projects: 0, steps: 0, ...JSON.parse(DUTY)}, been = {pages: new Set(), clients: new Set(), projects: new Set(), steps: 0, since: 0}, APP = MODE === "app" || MODE === "check"; fs.mkdirSync(OUT, {recursive: true});
 const add = (f, x) => fs.appendFileSync(path.join(OUT, f), JSON.stringify(x) + "\n");
 const lines = f => { try { return fs.readFileSync(path.join(OUT, f), "utf8").split("\n").filter(Boolean).length } catch { return 0 } };
 let browser, page, errors = [], before = "", pictures = 0;
@@ -29,6 +30,9 @@ const news = () => { const e = [...new Set(errors)]; errors = []; return e.lengt
 async function look(find, from = 0){ const s = await seen(); before = s.text; const q = (find || "").toLowerCase();
  const L = s.text.split("\n"), T = q ? L.flatMap((l, i) => l.toLowerCase().includes(q) ? L.slice(Math.max(0, i - 2), i + 5) : []) : L, I = s.items.filter(i => i.free && (!q || i.t.toLowerCase().includes(q)));
  const text = T.join("\n"); return `TEXT (${text.length} Zeichen, ab ${from}):\n${text.slice(from, from + 3500)}\n\nKLICKBAR (${I.length}):\n${I.slice(0, 90).map(i => `${i.n}: ${i.t}${i.below ? " ↓" : ""}`).join("\n")}${I.length > 90 ? "\n… mehr mit look und Suchwort" : ""}${news()}` }
+/* Where the agent is: counted by the app itself, not by what the agent says */
+async function walked(){ been.steps++; been.since++; const w = await page.evaluate(() => ({page: PAGE, client: PAGE === "kunden" ? kSel : "", project: PAGE === "wp" ? WP.name : ""})); been.pages.add(w.page); for(const k of ["client", "project"]) if(w[k]) been[k + "s"].add(w[k]) }
+const open = () => [...duty.pages.filter(p => !been.pages.has(p)).map(p => "Seite " + p), ...["clients", "projects"].filter(k => been[k].size < duty[k]).map(k => `${duty[k] - been[k].size} weitere ${k === "clients" ? "Kunden" : "Projekte"} öffnen`), ...(been.steps < duty.steps ? [`noch ${duty.steps - been.steps} Schritte`] : [])];
 async function after(){ await wait(900); const s = await seen(), old = new Set(before.split("\n")), fresh = s.text.split("\n").filter(l => l.trim() && !old.has(l)); before = s.text;
  return `NEU ZU SEHEN:\n${fresh.join("\n").slice(0, 1800) || "(nichts hat sich sichtbar geändert)"}${news()}\nNummern gelten nach jedem Schritt neu, hole sie mit look.` }
 const el = n => page.locator(`[data-night="${+n}"]`).first();
@@ -49,12 +53,12 @@ if(MODE === "app") tool("report", "Meldet einen Fund mit Bild des jetzigen Fenst
 if(MODE === "data") tool("suggest", "Schlägt die Korrektur eines Datensatzes vor. Es wird nichts geändert, der Mensch entscheidet.",
  {title: str("was falsch ist, ein Satz"), record: str("Datensatz und Feld"), correction: str("Vorschlag"), evidence: str("Beleg: wörtliche Stelle mit Notiz und Tag"), certain: {type: "integer", enum: [1, 2, 3], description: "1 eindeutig belegt, 2 wahrscheinlich, 3 nur ein Hinweis"}}, ["title", "record", "correction", "evidence", "certain"],
  async a => { const nr = lines("findings.jsonl") + 1; add("findings.jsonl", {...a, nr}); return `Vorschlag ${nr} ist notiert.` });
-if(MODE === "check" || MODE === "doubt") tool("verdict", "Dein Urteil zu einem Fund.", {id: str("Kennung des Funds"), holds: {type: "boolean", description: "true nur, wenn der Widerlegungsversuch gescheitert ist"}, why: str("Begründung in einem Satz")}, ["id", "holds", "why"], async a => { add("verdicts.jsonl", a); return "Notiert." });
-tool("done", "Beendet deinen Auftrag.", {summary: str("was du geprüft hast, was nicht, zwei bis vier Sätze")}, ["summary"], async a => { add("done.jsonl", a); return "Danke, du kannst aufhören." });
+if(MODE === "check" || MODE === "doubt") tool("verdict", "Dein Urteil zu einem Fund.", {id: str("Kennung des Funds"), holds: {type: "boolean", description: "true nur, wenn der Widerlegungsversuch gescheitert ist"}, why: str("Begründung in einem Satz, mit dem, was du selbst gesehen hast")}, ["id", "holds", "why"], async a => { if(APP && been.since < 2) throw Error("Stell diesen Fund zuerst selbst in der App nach, dann urteile"); been.since = 0; add("verdicts.jsonl", a); return "Notiert." });
+tool("done", "Beendet deinen Auftrag.", {summary: str("was du geprüft hast, was nicht, zwei bis vier Sätze")}, ["summary"], async a => { const L = MODE === "app" ? open() : []; if(L.length) throw Error("Noch nicht fertig: " + L.join(", ") + ". Seitennamen: heute, woche (Kalender), board, eingang (Inbox), wp (Projekte), kunden, kontakte (Personen), tage (Daily Notes)"); add("done.jsonl", {...a, pages: [...been.pages], clients: been.clients.size, projects: been.projects.size, steps: been.steps}); return "Danke, du kannst aufhören." });
 
 const say = x => process.stdout.write(JSON.stringify({jsonrpc: "2.0", ...x}) + "\n"); let queue = Promise.resolve();
 async function call(id, p){ const t = T[p.name], a = p.arguments || {}; let text = "", image = "", bad = false;
- try { if(!t) throw Error("Dieses Werkzeug gibt es nicht"); for(const k of t.inputSchema.required) if(a[k] === undefined) throw Error("Es fehlt: " + k); if(APP && !page) await start(); const r = await t.run(a); if(r && r.image) image = r.image; else text = String(r) }
+ try { if(!t) throw Error("Dieses Werkzeug gibt es nicht"); for(const k of t.inputSchema.required) if(a[k] === undefined) throw Error("Es fehlt: " + k); if(APP && !page) await start(); const r = await t.run(a); if(APP && !["report", "verdict", "done"].includes(p.name)) await walked(); if(r && r.image) image = r.image; else text = String(r) }
  catch(e){ bad = true; text = "Ging nicht: " + String(e.message || e).split("\n")[0].slice(0, 300) + (APP && page ? "\nVielleicht verdeckt oder nicht mehr da. Hole mit look den jetzigen Stand." : "") }
  add("trace.jsonl", {t: new Date().toISOString(), tool: p.name, a, bad, r: text.slice(0, 160)}); say({id, result: {isError: bad, content: [image ? {type: "image", data: image, mimeType: "image/jpeg"} : {type: "text", text}]}}) }
 readline.createInterface({input: process.stdin}).on("line", l => { let m; try { m = JSON.parse(l) } catch { return } if(m.id === undefined) return;

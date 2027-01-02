@@ -78,7 +78,7 @@ def forms():
 # (text, project, stands in the project note, more). In the note the second one is ticked and has another wording: the database still holds it as open.
 TASKS = [("Zeitplan für die Plattform prüfen", LOP, True, {"frist": "2031-05-05"}), ("Schnittstelle beschreiben", LOP, True, {}), ("Nur in der Datenbank angelegt", LOP, False, {}),
          ("Zahlen liefern", LOP, False, {"people": {"does": E}}), ("Übersicht schicken", ADVICE, False, {"people": {"gets": J}}), ("Schon fertig", ADVICE, False, {"status": "erledigt", "erledigt": "2026-12-01"}),
-         ("Quellen ordnen", DATA, True, {})]
+         ("Quellen ordnen", DATA, True, {}), ("Ohne Projekt und ohne Kunde", None, False, {})]
 
 
 def build(target, today=None):
@@ -109,7 +109,7 @@ def build(target, today=None):
             k.save("projekt", {"name": n, "kunde": client, "phase": "Beauftragt", "beteiligte": team, "notiz_pfad": main(n) + ".md"})
         ids = {t: {r["name"]: r["id"] for r in k.rows(t)} for t in ("person", "projekt")}
         for text, project, note, more in TASKS:
-            tasks.save(k, dict(more, text=text, projekt_id=ids["projekt"][project], pfad=main(project) + ".md" if note else "",
+            tasks.save(k, dict(more, text=text, projekt_id=ids["projekt"].get(project), pfad=main(project) + ".md" if note else "",
                                people={r: [ids["person"][n]] for r, n in (more.get("people") or {}).items()}))
         k.db.execute("INSERT INTO meta (k, v) VALUES (?, '{}')", (take_over.DONE,))         # in use for a while: the lines of the notes were taken over long ago
         k.mirror()

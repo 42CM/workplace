@@ -354,7 +354,7 @@ def invented(program, browser=True):
                 marks = [form[m] for m in re.findall(r"Merkwort\d{3}", f.source + f.text) if m in form]
                 print("          %s, %s: %s%s" % (f.page, f.name, f.text, " [%s]" % marks[0] if marks else ""))
         if browser and shutil.which("node"):
-            L = browse(program, t, expected(names, entries, met, pages), t / "browser")
+            L = browse(program, t, dict(expected(names, entries, met, pages), invented=True), t / "browser")
             ok("am Bildschirm steht dasselbe wie in den Notizen", not L, "%d Abweichungen" % len(L))
             for f in L:
                 print("          %s, %s: %s" % (f.page, f.name, f.text))

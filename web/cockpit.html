@@ -3353,7 +3353,7 @@ const BL = {f: "", by: "", dir: 1, open: {}}, bKey = () => bView + "|" + BL.f;
 function datumGo(k){ bKunde = ""; BL.f = ""; BL.open["datum|"] = new Set(k ? [k] : ["inbox", "cleanup"]); ACT.bView("datum") }
 /* Was das Board gerade zeigt: Kundenfilter, ohne schon Erledigtes. Sammelknöpfe wirken nur darauf. */
 const bMerk = t => t ? t.tid || t.path + "\n" + t.text : "";   /* womit eine ausgewählte Aufgabe nach dem Neuladen wiedergefunden wird */
-const bBase = () => allTasks().filter(t => (!bKunde || t.kunde === bKunde) && (!kbFrist || bView !== "kanban" || t.due));
+const bBase = () => allTasks().filter(t => (!bKunde || taskKunde(t) === bKunde) && (!kbFrist || bView !== "kanban" || t.due));
 const dayGroup = t => isWait(t) ? "hold" : taskLate(t) ? "late" : taskDay(t) ? dueCol(taskDay(t)) : t.col;
 const bGroup = t => bView === "client" ? taskKunde(t) : bView === "project" ? taskProj(t) : dayGroup(t);      /* Abschnitt einer Aufgabe in den Listen */
 const bChip = t => bView === "datum" ? kbCol(t) : dayGroup(t);      /* wonach die Knöpfe über der Liste filtern: nach Datum der Stand, sonst die Fälligkeit */
@@ -3375,7 +3375,7 @@ async function kbSugLoad(){ if(!(S.app || {}).workplace){ KBS = []; return } try
 
 function kbStats(B){ const K = KB(), arb = new Set(K.cols.filter(c => c.role === "arbeit").map(c => c.id));
  const inArb = B.filter(t => arb.has(kbCol(t))).length, over = B.filter(taskLate);
- const by = {}; B.forEach(t => { const k = kShort(t.kunde) || "ohne Kunde"; by[k] = (by[k] || 0) + 1 });
+ const by = {}; B.forEach(t => { const k = kShort(taskKunde(t)) || "ohne Kunde"; by[k] = (by[k] || 0) + 1 });
  const top = Object.entries(by).sort((a, b) => b[1] - a[1]).slice(0, 4), mx = Math.max(1, ...top.map(x => x[1]));
  return `<div class="kbst">
   <div><em>Offen</em><b>${B.length}</b><span>davon ${inArb} in Arbeit</span></div>
@@ -3389,10 +3389,10 @@ function kbUnified(B){
  const cur = taskId(bPicked(B) || {}), sug = (KBS || []).filter(x => !bKunde || !x.project || (S.pipeline || []).concat(S.projects || []).some(p => p.name === x.project && p.kunde === bKunde));
  const tcard = t => { const lose = !t.project || /^Daily /.test(t.project);
   return `<div class="kbcd task${lose ? " lose" : ""}${bSel.has(t.id) ? " sel" : ""}${cur === taskId(t) ? " cur" : ""}" draggable="true" data-tid="${esc(t.id)}" data-act="tsel" data-arg="${esc(taskId(t))}" style="--kc:${t.kunde ? wpCol(t.kunde) : "#94a3b8"}"><div class="kbt">${bBox(t)}<button class="tt" data-act="tsel" data-arg="${esc(taskId(t))}" data-noi18n>${esc(t.title || t.text)}</button></div>
-   <small>${t.pkg ? `<em class="pkb">Arbeitspaket</em> ` : ""}${[t.prom || t.pkg && t.wait ? esc(taskWho(t)) : "", lose ? "lose Aufgabe" : "", esc(t.project || ""), esc(kShort(t.kunde) || ""), t.due ? `<span class="${t.due < TODAY ? "over" : ""}">Frist ${esc(dm(t.due))}</span>` : "", esc(planLabel(t))].filter(Boolean).join(" · ")}</small></div>` };
+   <small>${t.pkg ? `<em class="pkb">Arbeitspaket</em> ` : ""}${[t.prom || t.pkg && t.wait ? esc(taskWho(t)) : "", lose ? "lose Aufgabe" : "", esc(t.project || ""), esc(kShort(taskKunde(t))), t.due ? `<span class="${t.due < TODAY ? "over" : ""}">Frist ${esc(dm(t.due))}</span>` : "", esc(planLabel(t))].filter(Boolean).join(" · ")}</small></div>` };
  const scard = x => `<div class="kbcd sug"><div class="kbt">${ic("spark")}<span><b>Die KI schlägt vor:</b> ${esc(x.text)}</span></div>${x.why ? `<small>${esc(x.why)}</small>` : ""}<small>${esc([x.project || "ohne Projekt (landet in der Daily Note)", x.col ? "→ " + x.col : ""].filter(Boolean).join(" · "))}</small>
   <div class="kbca">${suggestBtns({yes: "kbSugOk", no: "kbSugNo", arg: String(x.line)})}</div></div>`;
- const grpd = L => { if(!kbGrp) return L.map(tcard).join(""); const g = {}; L.forEach(t => { const k = kbGrp === "kunde" ? (kShort(t.kunde) || "ohne Kunde") : (t.project && !/^Daily /.test(t.project) ? t.project : "ohne Projekt"); (g[k] = g[k] || []).push(t) });
+ const grpd = L => { if(!kbGrp) return L.map(tcard).join(""); const g = {}; L.forEach(t => { const k = kbGrp === "kunde" ? (kShort(taskKunde(t)) || "ohne Kunde") : (t.project && !/^Daily /.test(t.project) ? t.project : "ohne Projekt"); (g[k] = g[k] || []).push(t) });
   return Object.keys(g).sort((a, b) => a.localeCompare(b, "de")).map(k => `<div class="kbgh">${esc(k)} <span>${g[k].length}</span></div>` + g[k].map(tcard).join("")).join("") };
  const by = {}; K.cols.forEach(c => by[c.id] = []); B.forEach(t => by[kbCol(t)].push(t));
  const sugFor = c => sug.filter(x => (x.col && x.col.toLowerCase() === c.name.toLowerCase()) || (!x.col || !K.cols.some(y => y.name.toLowerCase() === x.col.toLowerCase())) && c === K.cols[0]);
@@ -3438,7 +3438,7 @@ function bList(B){ const all = bBase(), names = bView === "datum" ? KB().cols.ma
 R.board = () => {
  if(bView === "sort"){ if((S.app || {}).workplace) return R.sort(); bView = "kanban" }
  if(KBS === null && (S.app || {}).workplace){ KBS = []; kbSugLoad() }
- const all = allTasks(), ks = [...new Set(all.map(t => t.kunde).filter(Boolean))].sort((a, b) => a.localeCompare(b, "de"));
+ const all = allTasks(), ks = [...new Set(all.map(taskKunde).filter(Boolean))].sort((a, b) => a.localeCompare(b, "de"));
  if(bKunde && !ks.includes(bKunde)) bKunde = "";
  const B = bShown(), kan = bView === "kanban";
  if(bSel.size){ const da = new Set(B.map(t => t.id)); for(const [id, m] of [...bSel]) if(!da.has(id)){ bSel.delete(id); const n = B.filter(t => bMerk(t) === m); if(n.length === 1) bSel.set(n[0].id, m) } }   /* neue Frist oder Spalte ändert die Zeile und damit die Kennung: die Auswahl zieht mit */   /* Filter gewechselt: Verborgenes bleibt nicht ausgewählt */
@@ -7427,13 +7427,13 @@ function kAmpel(k){ if(!k) return null; const act = (k.proj || []).filter(p => p
  if(st === "ruht" || st === "ehemalig") return {lv: "n", st, why, last, txt: (st === "ruht" ? "Ruht" : "Ehemalig") + ": keine Warnung"};
  if(wv > TODAY) return {lv: "n", st, wv, why, last, txt: "Wiedervorlage " + dm(wv) + (why.length ? ": " + why.join(", ") : "")};
  const ruhig = st === "nebenprojekt";   // „Nebenprojekt“: erinnert weiter, wird aber nie rot
- if(ruhig) return {lv: "n", st: "nebenprojekt", why, last, txt: "Nebenprojekt" + (why.length ? ": " + why.join(", ") : last ? `, letztes Gespräch ${dm(last)}` : "")};
- return {lv, why, last, txt: lv === "g" ? "läuft" + (last ? `, letztes Gespräch ${dm(last)}` : "") : why.join(", ")} }
-/* Der Faden eines Kunden: letztes Gespräch, offene Zusagen, nächster Termin; dazu „Nebenprojekt“ und das Durchgehen roter Kunden */
+ if(ruhig) return {lv: "n", st: "nebenprojekt", why, last, txt: "Nebenprojekt" + (why.length ? ": " + why.join(", ") : last ? `, letzter Kontakt ${dm(last)}` : "")};
+ return {lv, why, last, txt: lv === "g" ? "läuft" + (last ? `, letzter Kontakt ${dm(last)}` : "") : why.join(", ")} }
+/* Der Faden eines Kunden: letzter Kontakt, offene Zusagen, nächster Termin; dazu „Nebenprojekt“ und das Durchgehen roter Kunden */
 let KWALK = [];
 function kuFaden(k, evs){ const a = kAmpel(k); if(!a) return ""; const kd = vsNorm(kShort(k.name)).trim(), zs = (S.zusall || []).filter(z => z.kunde && vsNorm(kShort(z.kunde)).trim() === kd), mine = zs.filter(z => z.mine), late = mine.filter(z => taskLate(z)).length;
  const nxt = (evs || []).find(e => e.start >= TODAY), pp = (k.people || []).filter(p => p.src !== "vorschlag" && !p.other).length, parts = [];
- parts.push(a.last ? `letztes Gespräch ${dm(a.last)}` : "noch kein Gespräch erfasst" + (pp ? ` (${pp} Ansprechpartner bekannt)` : ""));
+ parts.push(a.last ? `letzter Kontakt ${dm(a.last)}` : "noch kein Gespräch erfasst" + (pp ? ` (${pp} Ansprechpartner bekannt)` : ""));
  if(mine.length) parts.push(`<span class="${late ? "fzl" : ""}">du schuldest ${mine.length} ${mine.length === 1 ? "Zusage" : "Zusagen"}${late ? `, ${late} über der Frist` : ""}</span>`);
  if(zs.length - mine.length) parts.push(`du erwartest ${zs.length - mine.length} ${zs.length - mine.length === 1 ? "Zusage" : "Zusagen"}`);
  parts.push(nxt ? `nächster Termin ${dm(nxt.start)}` : "kein Termin geplant");
