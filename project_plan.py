@@ -1183,7 +1183,8 @@ def undo(k, entry):
             mine = {f: v for f, v in b.items() if v != a[f] and f != "geaendert"} if b else {"geloescht": _now()}
             if cur["package_id"] and "package_id" not in mine:
                 mine.pop("strand_id", None)         # went into a package since: the strand of the package counts
-            if any(cur[f] != a[f] for f in mine if f not in ("board_position", "document_id")):
+            into = mine.get("package_id") and "strand_id" not in mine and cur["strand_id"]      # got a strand of its own since it left the package: both together do not work
+            if into or any(cur[f] != a[f] for f in mine if f not in ("board_position", "document_id")):
                 raise k.Error("Seitdem hat sich die Aufgabe „%s“ wieder geändert. Nimm zuerst die späteren Änderungen zurück." % _line(tasks.get(k, cur["nr"])["text"], 80))
             now_[t + json.dumps(key)] = (t, key, {f: v for f, v in mine.items() if cur[f] == a[f]})
             continue

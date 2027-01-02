@@ -3672,6 +3672,19 @@ class ProjectLog(unittest.TestCase):
         self.k.undo(nr)
         self.assertEqual(tuple(self.k.db.execute("SELECT strand_id, package_id FROM aufgabe").fetchone()), (None, package))
 
+    def test_undo_does_not_put_a_task_with_a_strand_into_a_package(self):
+        """The other way round: it left the package and got a strand meanwhile. The refusal says why, instead of „passt nicht zu den übrigen Daten“."""
+        n = "A-%d" % server.tasks.number(server.tasks.save(self.k, {"text": "Liste schicken", "projekt_id": self.pid}))
+        strand, package = (self.P.save(self.k, self.pid, t, {"name": "Betrieb"}) for t in ("strand", "work_package"))
+        self.P.link_task(self.k, self.pid, n, package)
+        self.P.link_task(self.k, self.pid, n, "")
+        nr = self.k.db.execute("SELECT max(nr) FROM protokoll").fetchone()[0]
+        self.P.set_task(self.k, self.pid, n, strand)
+        self.assertRaisesRegex(self.k.Error, "Seitdem hat sich die Aufgabe", self.k.undo, nr)
+        self.P.set_task(self.k, self.pid, n, "")
+        self.k.undo(nr)
+        self.assertEqual(tuple(self.k.db.execute("SELECT strand_id, package_id FROM aufgabe").fetchone()), (None, package))
+
     def test_undone_changes_leave_the_overview(self):
         self.P.save(self.k, "Datenplattform", "goal", {"text": "Weniger Papier"})
         x = self.L.latest(self.k, "Datenplattform")[0]
