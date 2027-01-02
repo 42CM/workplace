@@ -97,7 +97,7 @@ def build(target, today=None):
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_text(text, encoding="utf-8", newline="")
     for p in PROJECTS:
-        w(main(p) + ".md", "---\nstatus: aktiv\ntags: [%s]\n---\n# %s\n\n## Ziel\n\nErfundener Inhalt.\n" % ("eigen-" + p.split()[0].lower(), p))
+        w(main(p) + ".md", "---\nstatus: aktiv\ntags: [%s, Eigenes Thema]\n---\n# %s\n\n## Ziel\n\nErfundener Inhalt.\n" % ("eigen-" + p.split()[0].lower(), p))
         w(folder(p) + "/Dokumente/Konzept.docx", "")
     w(folder(LOP) + "/Dokumente/Skizze.png", "")
     with K.Kern(v, quelle="test", create=True) as k:
