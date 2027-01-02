@@ -15,6 +15,7 @@ import handbuch
 import hashlib
 import html
 import json
+import posixpath
 import re
 import recht
 import installation
@@ -1581,6 +1582,24 @@ def mit_kennung(html, seite):
     return re.sub(r'((src|href|data-src|data-src-m|data-vtt|data-chap)=")([^":?#]+\.(?:jpg|png|svg|mp4|vtt|css|js))(")', neu, html)
 
 
+def dead_links(pages):
+    """Interne Links, deren Seite, Datei oder Sprungmarke es im fertigen Ordner nicht gibt."""
+    ids = {p: set(re.findall(r'\sid="([^"]+)"', h)) for p, h in pages}
+    found = set()
+    for p, h in pages:
+        for url in re.findall(r'\s(?:href|src|poster)="([^"]*)"', h):
+            if re.match(r"[a-z]+:|//", url):
+                continue
+            path, _, mark = html.unescape(url).partition("#")
+            path = path.split("?")[0]
+            target = posixpath.normpath(posixpath.join(posixpath.dirname(p), path)) if path else p
+            if (OUT / target).is_dir():
+                target = posixpath.normpath(posixpath.join(target, "index.html"))
+            if not (OUT / target).is_file() or (mark and target in ids and mark not in ids[target]):
+                found.add("%s: %s" % (p, url))
+    return sorted(found)
+
+
 def main():
     fehlt = [f for f in FILME if not (HERE / "film" / f).is_file()]
     if fehlt and LIVE:
@@ -1621,6 +1640,9 @@ def main():
         (OUT / ".htaccess").write_text(HTACCESS, encoding="utf-8")
     else:
         (OUT / "robots.txt").write_text("User-agent: *\nDisallow: /\n", encoding="utf-8")   # Entwurf: nicht indexieren
+    dead = dead_links(pages)
+    if dead:
+        sys.exit("Abbruch: %d Links führen ins Leere.\n - %s" % (len(dead), "\n - ".join(dead)))
     print("%d Seiten nach %s" % (len(pages), OUT))
     if MISSING:
         print("Ohne englische Übersetzung (%d):" % len(MISSING))
