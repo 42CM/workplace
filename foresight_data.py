@@ -42,7 +42,7 @@ FIELD = re.compile(r"([A-ZÄÖÜ][a-zäöüß]{3,}(?:management|strategie|steuer
 EVERYDAY = set("""akteure analyse angebot angebote artikel aufgabe aufgaben auswertung bericht besprechung brief buch dashboard design dokument dokumentation email entwurf feedback
 foliengliederung folien gespräch gliederung idee ideen info intern kontext konzept konzepte kunde kunden mail meeting modell notiz notizen organisation planung privat präsentation
 projekt projekte projektentwicklung projektplanung projektsteuerung protokoll recherche rechnung referenz referenzen ressource ressourcen schulung sitzung standard team termin termine
-text thema themen todo veranstaltung veranstaltungen vertrag vorlage vorlagen vortrag vorträge website webseite wichtig workshop workshops""".split())
+text thema themen todo weiterentwicklung veranstaltung veranstaltungen vertrag vorlage vorlagen vortrag vorträge website webseite wichtig workshop workshops""".split())
 PLACE = re.compile(r"(?:hansestadt|landeshauptstadt|stadt|landkreis|kreis|samtgemeinde|gemeinde|region|land) ([^ ,]{3,})")
 LEGAL = re.compile(r",? (?:gmbh|ag|se|kg|ug|ohg|e\.? ?v\.?)(?: .*)?$")
 DEFAULTS = {"weights": F.WEIGHTS, "groups": []}
