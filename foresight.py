@@ -68,6 +68,25 @@ def folders(vault, off=()):
     return [{"name": f, "notes": n[f], "off": f in off} for f in sorted(n, key=str.casefold)]
 
 
+def labels(vault, off=()):
+    """{tag as written: {"notes": number of notes with it, "units": projects with it}}, daily notes included. Same limits as read_work."""
+    out, closed, rows = {}, set(), []
+    for p, rel, mt in analyse._scan(Path(vault)):
+        if not _open(rel) or rel.split("/")[0] in off:
+            continue
+        fm, body = c.frontmatter(c.read(p))
+        key = "" if rel.startswith(c.PATHS["daily"] + "/") else _key(rel)
+        if key and str(fm.get("kennzeichen") or "").strip().casefold() == "privat":
+            closed.add(key)
+        rows.append((key, {str(t).lstrip("#").strip() for t in c.as_list(fm.get("tags"))} | set(c.text_tags(body))))
+    for key, tags in rows:
+        for t in tags if key not in closed else ():
+            x = out.setdefault(t, {"notes": 0, "units": set()})
+            x["notes"] += 1
+            x["units"] |= {key} - {""}
+    return out
+
+
 def read_work(vault, demand=(), off=()):
     """(units, daily notes). demand: pairs (path of the project note, date of an offer or order). off: areas that do not count. Private folders and projects stay out."""
     vault, units, days, closed = Path(vault), {}, [], set()
@@ -76,7 +95,7 @@ def read_work(vault, demand=(), off=()):
             continue
         fm, body = c.frontmatter(c.read(p))
         if rel.startswith(c.PATHS["daily"] + "/"):
-            days.append(body)
+            days.append("\n".join([*(str(t).lstrip("#").strip() for t in c.as_list(fm.get("tags"))), body]))
             continue
         key = _key(rel)
         if not key:
@@ -104,7 +123,34 @@ def read_work(vault, demand=(), off=()):
     return out, days
 
 
-def _mentions(word, texts):
+class _Text:
+    """One text with everything counted in it so far: a new topic only needs its own words counted, not those of all the others again."""
+    __slots__ = ("both", "found")
+
+    def __init__(self, text):
+        self.both, self.found = (text, text.casefold()), {}
+
+
+_texts = {}                                     # {text: _Text} of the last count
+
+
+def _known(texts):
+    """A _Text for every text. What is no longer asked for is forgotten."""
+    global _texts
+    have = _texts
+    _texts = {x: have.get(x) or _Text(x) for x in texts}
+    return _texts
+
+
+def _mentions(word, text):
+    """How often a word stands in a _Text, remembered there."""
+    n = text.found.get(word)
+    if n is None:
+        n = text.found[word] = _search(word, text.both)
+    return n
+
+
+def _search(word, texts):
     """How often a word stands in the texts (as written, in small letters). Same rule as for news: the start of a word, abbreviations as a whole."""
     exact = c.term_exact(word)
     text, w, whole, n, i = texts[0 if exact else 1], word if exact else word.casefold(), exact or len(word) <= 5, 0, 0
@@ -131,8 +177,8 @@ def count(units, days, topics, today):
     """topics: [{"id", "words", "subs": [{"id", "words"}]}]. Per topic, each from the start of the vault: the projects, those with a talk or
     article and those with a request (one number per point of the curve), what was new in each twelve months, and all projects per subtopic."""
     rx = {t["id"]: t["words"] for t in topics}
-    both = lambda x: (x, x.casefold())
-    days, heads, bodies = [both(d) for d in days], [both(u["title"]) for u in units], [both(u["text"]) for u in units]
+    known = _known([*days, *(u["title"] for u in units), *(u["text"] for u in units)])
+    days, heads, bodies = [known[d] for d in days], [known[u["title"]] for u in units], [known[u["text"]] for u in units]
     past = [[d for d in u["dates"] if dt.date.fromisoformat(d) <= today] for u in units]
     since = min((d for L in past for d in L), default=today.isoformat())
     n = min(MOST_PERIODS, int((today - dt.date.fromisoformat(since)).days // 365.25) + 1)

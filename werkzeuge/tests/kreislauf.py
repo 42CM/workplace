@@ -1464,7 +1464,7 @@ def _():
                "pin_project",                           # angeheftete Projekte: Ansicht, gemerkt in den Einstellungen
                "history", "history_text",               # Logbuch: rechnet nur aus dem, was schon da ist
                "fill_all",                              # stellt nur KI-Läufe an, Vorschläge gelten erst nach einem Klick (projectfilltest.js)
-               "proposals", "ask_again", "record", "settings", "switch", "confirm", "dismiss", "restore", "study_search", "study_state", "study_weekly", "ideas", "ideas_state", "idea_task", "idea_no", "merge", "unmerge", "folders",   # Foresight: foresighttest.py und foresightpagetest.js
+               "proposals", "ask_again", "record", "settings", "switch", "confirm", "dismiss", "restore", "study_search", "study_state", "study_weekly", "ideas", "ideas_state", "idea_task", "idea_no", "merge", "unmerge", "folders", "words", "words_state", "words_no", "extend", "take_back",   # Foresight: foresighttest.py und foresightpagetest.js
                "add", "alt", "vor"}                     # Beiträge für Social Media
     ist("Aktionen ohne Prüfung", sorted(set(re.findall(r"\bop: ?\"([a-z_]+)\"", q)) - befehle - frei_op), [])
 

@@ -256,12 +256,13 @@ def frontmatter(text):
 CONTROL_TAGS = {"daily", "archiv", "meeting", "todo", "task", "notiz", "projekt", "gespraech", "gespräch", "zusage", "hold"}
 _NO_TAGS = re.compile(r"^\s*(```|~~~).*?(?:^\s*\1|\Z)|`[^`\n]*`|<!--.*?-->|\[\[.*?\]\]|\]\([^)\n]*\)|\b(?:https?|webcal|mailto|obsidian):\S+|^\s{0,3}#{1,6}\s.*?$", re.M | re.S)
 _TEXT_TAG = re.compile(r"(?:^|(?<=[\s(,;„\"]))#([A-Za-zÄÖÜäöüß][\wÄÖÜäöüß/-]{1,40})")
+_TAG_START = re.compile(r"#[A-Za-zÄÖÜäöüß]")      # most notes have headings but no tag in the text: they need no closer look
 
 
 def text_tags(body):
     """Schlagwörter mit Raute aus dem Fließtext, je Schreibweise einmal. Überschriften, Code, Links und steuernde Schlagwörter zählen nicht."""
     found = {}
-    for t in _TEXT_TAG.findall(_NO_TAGS.sub(" ", body)) if "#" in body else []:
+    for t in _TEXT_TAG.findall(_NO_TAGS.sub(" ", body)) if _TAG_START.search(body) else []:
         t = t.rstrip("-/_")
         if t.lower() not in CONTROL_TAGS and not t.lower().startswith("status/"):
             found.setdefault(t.lower(), t)
