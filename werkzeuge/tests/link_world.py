@@ -15,13 +15,14 @@ import take_over  # noqa: E402
 import tasks  # noqa: E402
 
 MINISTRY, CITY, COUNTY, PARTNER, OWN = "Ministerium Muster", "Stadt Musterstadt", "Landkreis Beispiel", "Partnerbüro Platzhalter", "Beispiel Beratung"
-ORGS = {MINISTRY: dict(art="kunde", kurz="MM", alias=["Ministerium für Muster und Beispiele"], region="Musterland"), CITY: dict(art="kunde"), COUNTY: dict(art="kunde"),
+ORGS = {MINISTRY: dict(art="kunde", kurz="MM", alias=["Ministerium für Muster und Beispiele"], region="Musterland"), CITY: dict(art="kunde"), COUNTY: dict(art="kunde"), "Gemeinde Leerfeld": dict(art="kunde"),          # a client without anything, all its boxes are empty
         PARTNER: dict(art="partner"), OWN: dict(art="intern")}
 PEOPLE = {"Alex Beispiel": OWN, "Erika Musterfrau": MINISTRY, "Jörg Mustermann": MINISTRY, "Karla Beispielhaft": CITY, "Olaf Erfunden": COUNTY, "Pia Platzhalter": PARTNER}
 LOP, ADVICE, DATA, VISION, OWNWORK = "Landesplattform (LOP)", "Allgemeine Beratung", "Datenplattform", "Leitbild", "Wissensspeicher"
+FINISHED = "Bürgerbefragung 2019"          # over long ago, its tags still belong to the client
 PROJECTS = {LOP: (MINISTRY, "Ministerium Muster (Land)", ["Alex Beispiel", "Erika Musterfrau", "Pia Platzhalter"]), ADVICE: (MINISTRY, "Ministerium Muster (Land)", ["Jörg Mustermann"]),
             DATA: (CITY, "Musterstadt (Stadt)", ["Karla Beispielhaft", "Pia Platzhalter"]), VISION: (COUNTY, "Landkreis Beispiel", ["Olaf Erfunden", "Pia Platzhalter"]),
-            OWNWORK: (OWN, "Intern", ["Alex Beispiel"])}
+            OWNWORK: (OWN, "Intern", ["Alex Beispiel"]), FINISHED: (COUNTY, "Landkreis Beispiel", ["Olaf Erfunden"])}
 ROOT = "03 Projekte"
 folder = lambda p: "%s/%s/%s" % (ROOT, PROJECTS[p][1], p)
 main = lambda p: "%s/! %s" % (folder(p), p)
@@ -78,7 +79,7 @@ def forms():
 # (text, project, stands in the project note, more). In the note the second one is ticked and has another wording: the database still holds it as open.
 TASKS = [("Zeitplan für die Plattform prüfen", LOP, True, {"frist": "2031-05-05"}), ("Schnittstelle beschreiben", LOP, True, {}), ("Nur in der Datenbank angelegt", LOP, False, {}),
          ("Zahlen liefern", LOP, False, {"people": {"does": E}}), ("Übersicht schicken", ADVICE, False, {"people": {"gets": J}}), ("Schon fertig", ADVICE, False, {"status": "erledigt", "erledigt": "2026-12-01"}),
-         ("Quellen ordnen", DATA, True, {})]
+         ("Quellen ordnen", DATA, True, {}), ("Ohne Projekt und ohne Kunde", None, False, {})]
 
 
 def build(target, today=None):
@@ -97,7 +98,7 @@ def build(target, today=None):
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_text(text, encoding="utf-8", newline="")
     for p in PROJECTS:
-        w(main(p) + ".md", "---\nstatus: aktiv\ntags: [%s]\n---\n# %s\n\n## Ziel\n\nErfundener Inhalt.\n" % ("eigen-" + p.split()[0].lower(), p))
+        w(main(p) + ".md", "---\nstatus: aktiv\ntags: [%s, Eigenes Thema]\n---\n# %s\n\n## Ziel\n\nErfundener Inhalt.\n" % ("eigen-" + p.split()[0].lower(), p))
         w(folder(p) + "/Dokumente/Konzept.docx", "")
     w(folder(LOP) + "/Dokumente/Skizze.png", "")
     with K.Kern(v, quelle="test", create=True) as k:
@@ -106,10 +107,10 @@ def build(target, today=None):
         for n, o in PEOPLE.items():
             k.save("person", {"name": n, "organisation": o, "funktion": "Referat"})
         for n, (client, _, team) in PROJECTS.items():
-            k.save("projekt", {"name": n, "kunde": client, "phase": "Beauftragt", "beteiligte": team, "notiz_pfad": main(n) + ".md"})
+            k.save("projekt", {"name": n, "kunde": client, "phase": "Abgeschlossen" if n == FINISHED else "Beauftragt", "beteiligte": team, "notiz_pfad": main(n) + ".md"})
         ids = {t: {r["name"]: r["id"] for r in k.rows(t)} for t in ("person", "projekt")}
         for text, project, note, more in TASKS:
-            tasks.save(k, dict(more, text=text, projekt_id=ids["projekt"][project], pfad=main(project) + ".md" if note else "",
+            tasks.save(k, dict(more, text=text, projekt_id=ids["projekt"].get(project), pfad=main(project) + ".md" if note else "",
                                people={r: [ids["person"][n]] for r, n in (more.get("people") or {}).items()}))
         k.db.execute("INSERT INTO meta (k, v) VALUES (?, '{}')", (take_over.DONE,))         # in use for a while: the lines of the notes were taken over long ago
         k.mirror()

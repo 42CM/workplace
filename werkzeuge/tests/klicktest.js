@@ -50,7 +50,7 @@ async function neu(browser){
  page.on("dialog", d => d.dismiss().catch(() => {})) }
 async function laden(p, sub){
  await page.goto(URL_ + "/", {waitUntil: "domcontentloaded"});
- await page.waitForFunction(() => { try { return !!S && document.querySelector("#ldr").classList.contains("off") } catch(e){ return false } }, null, {timeout: 40000});
+ await page.waitForFunction(() => { try { return !!S && document.querySelector("#ldr").classList.contains("off") } catch(e){ return false } }, null, {timeout: 120000}); /* the first load of a large vault on a slow disk takes over 40 seconds */
  await page.evaluate(() => { const w = document.querySelector("#wiz"); w && w.classList.remove("on"); dlgClose() });
  if(p) await hin(p, sub) }
 /* Seite direkt ansteuern, nur zum Herstellen der Ausgangslage; die Prüfung selbst klickt */
@@ -150,4 +150,4 @@ async function zufall(){
 (async () => { const browser = await chromium.launch(process.env.CHROME ? {executablePath: process.env.CHROME} : {}); await neu(browser); const t0 = Date.now();
  for(const [n, f] of [["wege", wege], ["knoepfe", knoepfe], ["zufall", zufall]]) if(TEILE.includes(n)) try { await f() } catch(e){ await fund("Testabbruch", String(e.stack || e)) }
  fs.writeFileSync(path.join(OUT, "funde.json"), JSON.stringify({zahl, dauer_s: Math.round((Date.now() - t0) / 1000), funde}, null, 1));
- console.log(JSON.stringify(zahl), "Funde:", funde.length, "Dauer s:", Math.round((Date.now() - t0) / 1000)); await browser.close(); process.exit(funde.length ? 1 : 0) })();
+ console.log(JSON.stringify(zahl), "Funde:", funde.length, funde.some(f => Object.values(f).includes("Testabbruch")) ? "Abgebrochen nach s:" : "Dauer s:", Math.round((Date.now() - t0) / 1000)); await browser.close(); process.exit(funde.length ? 1 : 0) })();

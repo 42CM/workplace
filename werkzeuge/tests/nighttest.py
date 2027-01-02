@@ -27,6 +27,9 @@ def ask(method, **params):
 def use(tool, **k):
     r = ask("tools/call", name=tool, arguments=k); return r["content"][0].get("text", "Bild"), r["isError"]
 ask("initialize", protocolVersion="2025-06-18", capabilities={}); names = [t["name"] for t in ask("tools/list")["tools"]]
+def walk(name):
+    text, bad = use("look", find=name); nr = [int(l.split(":")[0]) for l in text.split("KLICKBAR")[1].splitlines() if l.split(": ", 1)[-1].split(" ↓")[0].startswith(name)]
+    if nr: use("click", n=nr[0])
 mode, again = cfg["args"][1], "Ein früherer Versuch brach ab" in prompt
 find = lambda t: dict(title=t, where="Kunden", steps="Kunden öffnen", expected="Inhalt", kind="app", weight=1)
 if mode == "app":
@@ -34,6 +37,8 @@ if mode == "app":
     text, bad = use("look", find="Kontakte"); nr = next(int(l.split(":")[0]) for l in text.split("KLICKBAR")[1].splitlines() if ": Kontakte" in l)
     text, bad = use("click", n=nr); assert not bad and "NEU ZU SEHEN" in text, text
     assert use("picture")[0] == "Bild" and use("click", n=99999)[1]
+    early = use("done", summary="Zu früh"); assert early[1] and "Noch nicht fertig" in early[0], early
+    for page in ("Heute", "Kalender", "Board", "Inbox", "Projekte", "Daily Notes", "Kontakte", "Personen"): walk(page)
     if "Querdenker" in prompt or "ungeduldig" in prompt:
         if not again: use("report", **find("Fund vor dem Abbruch")); sys.exit(3)
         assert "Fund vor dem Abbruch" in prompt
@@ -45,7 +50,9 @@ elif mode == "data":
     assert "<<<MATERIAL" in prompt and "report" not in names
     use("suggest", title="Person doppelt", record="Person", correction="Zusammenlegen", evidence="Wortlaut", certain=1)
 elif mode == "check":
-    for x in ("clients-1", "contrary-1", "morning-1"): use("verdict", id=x, holds=x != "clients-1", why="Nachgestellt")
+    early = use("verdict", id="clients-1", holds=True, why="Ohne Nachsehen"); assert early[1] and "selbst in der App" in early[0], early
+    for x in ("clients-1", "contrary-1", "morning-1"):
+        use("look"); use("look", find="Kunden"); use("verdict", id=x, holds=x != "clients-1", why="Nachgestellt")
 else: use("verdict", id="data-1", holds=True, why="Belegt")
 use("done", summary="Alles angesehen."); p.stdin.close(); p.wait()
 print(json.dumps({"subtype": "success", "total_cost_usd": 0.5, "usage": {"input_tokens": 10, "output_tokens": 5, "cache_read_input_tokens": 100}}))
@@ -68,7 +75,7 @@ def main():
         if os.name == "nt":
             (t / "bin" / "claude.cmd").write_text('@"%s" "%%~dp0claude" %%*\r\n' % sys.executable, encoding="utf-8")
         env = dict(os.environ, PATH=str(t / "bin") + os.pathsep + os.environ["PATH"], NIGHT_IDLE="45", ANTHROPIC_API_KEY="erfunden", PYTHONUTF8="1")
-        night = lambda *a: subprocess.run([sys.executable, str(HERE / "night.py"), str(t / "o"), "--grown", "--only", "agents", *a], env=env, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=1500)
+        night = lambda *a: subprocess.run([sys.executable, str(HERE / "night.py"), str(t / "o"), "--grown", "--only", "agents", "--steps", "8", *a], env=env, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=1500)
         r = night()
         st = json.loads((t / "o" / "status.json").read_text(encoding="utf-8"))
         S, page = st["steps"], (t / "o" / "report.html").read_text(encoding="utf-8")
