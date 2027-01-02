@@ -68,6 +68,9 @@ class Names:
         self.people = {r["id"]: dict(r, also=also.get(r["id"], [])) for r in rows("SELECT * FROM person WHERE geloescht IS NULL")}
         self.projects = {r["id"]: dict(r, also=also.get(r["id"], []), note=doc.get(r["document_id"]) or "") for r in rows("SELECT * FROM projekt WHERE geloescht IS NULL")
                          if not doc.get(r["document_id"]) or (Path(vault) / doc[r["document_id"]]).is_file()}        # a folder left out of the copy is left out here as well
+        for p in self.projects.values():          # finished projects too: their tags still belong to the client
+            f = Path(vault) / p["note"]
+            p["tags"] = head_of(f.read_text(encoding="utf-8", errors="replace"))[0].get("tags") or [] if p["note"] and f.is_file() else []
         self.staff, self.team = {o: set() for o in self.orgs}, {p: set() for p in self.projects}
         for r in rows("SELECT * FROM zugehoerig WHERE ends_on IS NULL OR ends_on >= date('now', 'localtime')"):
             if r["organisation_id"] in self.staff and r["person_id"] in self.people:

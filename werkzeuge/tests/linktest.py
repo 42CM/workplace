@@ -122,9 +122,9 @@ def compare(names, entries, met, pages):
                 add("foreign person", "Handy", name, p)
         for p in names.staff[i] - {person.get(x["name"]) for x in o["people"]}:
             add("missing person", "Kundenseite", name, names.people[p]["name"])
-        own = {plain(t) for e in wanted for t in e.tags} | {plain(t) for p in o["projects"] for t in (pages["projects"].get(p) or {}).get("tags", [])}
+        own = {one_tag(t) for e in wanted for t in e.tags} | {one_tag(t) for p in names.projects.values() if p["kunde_id"] == i for t in p["tags"]}
         for t in o["tags"]:
-            if plain(t) not in own:
+            if one_tag(t) not in own:
                 add("foreign tag", "Kundenseite", name, "#" + t)
         for e in talks:
             if i in {names.projects[p]["kunde_id"] for p in e.projects if e.path.startswith(str(Path(names.projects[p]["note"]).parent.as_posix()) + "/")} and e.path not in map(nfc, o["talks"]) and any(names.projects[p]["name"] in o["projects"] for p in e.projects):
@@ -271,7 +271,7 @@ def numbers(findings):
     return "\n".join("  %4d  %s (%s)" % (n, WORDS.get(k, "Abweichung von der Kontrollliste"), page) for (k, page), n in sorted(collections.Counter((f.kind, f.page) for f in findings).items(), key=lambda x: (RANK + ["control list"]).index(x[0][0])))
 
 
-def plain(t):
+def one_tag(t):
     """One spelling per tag, whether a project says „Digitale Strategie“ or a note says „#digitale-strategie“."""
     return "".join(ch for ch in "-".join(nfc(t).split()).lower() if ch.isalnum() or ch in "_/-").strip("-/_")[:40]
 
@@ -288,7 +288,7 @@ def expected(names, entries, met, pages):
         own = {p for p in names.projects if names.projects[p]["kunde_id"] == i and names.projects[p]["name"] in page["projects"]}
         out["clients"][o["name"]] = {"last": R.last_contact(names, entries, met, i, today), "people": [names.people[p]["name"] for p in names.staff[i]], "sections": len(L),
                                      "talks": len({e.path for e in entries if e.kind == "talk" and any(nfc(e.path).startswith(nfc(Path(names.projects[p]["note"]).parent.as_posix()) + "/") for p in own)}),
-                                     "tags": sorted({plain(t) for e in L for t in e.tags} | {plain(t) for p in page["projects"] for t in (pages["projects"].get(p) or {}).get("tags", [])})}
+                                     "tags": sorted({one_tag(t) for e in L for t in e.tags} | {one_tag(t) for p in names.projects.values() if p["kunde_id"] == i for t in p["tags"]})}
     for i, p in names.people.items():
         if i not in self_ and p["name"] in pages["people"]:
             out["people"][p["name"]] = {"last": max((d for d in met.get(i, ()) if d <= today), default="")}

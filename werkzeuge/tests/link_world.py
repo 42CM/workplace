@@ -19,9 +19,10 @@ ORGS = {MINISTRY: dict(art="kunde", kurz="MM", alias=["Ministerium für Muster u
         PARTNER: dict(art="partner"), OWN: dict(art="intern")}
 PEOPLE = {"Alex Beispiel": OWN, "Erika Musterfrau": MINISTRY, "Jörg Mustermann": MINISTRY, "Karla Beispielhaft": CITY, "Olaf Erfunden": COUNTY, "Pia Platzhalter": PARTNER}
 LOP, ADVICE, DATA, VISION, OWNWORK = "Landesplattform (LOP)", "Allgemeine Beratung", "Datenplattform", "Leitbild", "Wissensspeicher"
+FINISHED = "Bürgerbefragung 2019"          # over long ago, its tags still belong to the client
 PROJECTS = {LOP: (MINISTRY, "Ministerium Muster (Land)", ["Alex Beispiel", "Erika Musterfrau", "Pia Platzhalter"]), ADVICE: (MINISTRY, "Ministerium Muster (Land)", ["Jörg Mustermann"]),
             DATA: (CITY, "Musterstadt (Stadt)", ["Karla Beispielhaft", "Pia Platzhalter"]), VISION: (COUNTY, "Landkreis Beispiel", ["Olaf Erfunden", "Pia Platzhalter"]),
-            OWNWORK: (OWN, "Intern", ["Alex Beispiel"])}
+            OWNWORK: (OWN, "Intern", ["Alex Beispiel"]), FINISHED: (COUNTY, "Landkreis Beispiel", ["Olaf Erfunden"])}
 ROOT = "03 Projekte"
 folder = lambda p: "%s/%s/%s" % (ROOT, PROJECTS[p][1], p)
 main = lambda p: "%s/! %s" % (folder(p), p)
@@ -106,7 +107,7 @@ def build(target, today=None):
         for n, o in PEOPLE.items():
             k.save("person", {"name": n, "organisation": o, "funktion": "Referat"})
         for n, (client, _, team) in PROJECTS.items():
-            k.save("projekt", {"name": n, "kunde": client, "phase": "Beauftragt", "beteiligte": team, "notiz_pfad": main(n) + ".md"})
+            k.save("projekt", {"name": n, "kunde": client, "phase": "Abgeschlossen" if n == FINISHED else "Beauftragt", "beteiligte": team, "notiz_pfad": main(n) + ".md"})
         ids = {t: {r["name"]: r["id"] for r in k.rows(t)} for t in ("person", "projekt")}
         for text, project, note, more in TASKS:
             tasks.save(k, dict(more, text=text, projekt_id=ids["projekt"].get(project), pfad=main(project) + ".md" if note else "",
