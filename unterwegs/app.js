@@ -670,7 +670,7 @@ function ansichtHeute(sp) {
   ${sp.leer ? `<section class="karte"><p>Gekoppelt. Sobald work/place auf dem PC läuft, erscheint hier dein Tag.</p></section>` : ""}
   ${(sp.wichtig || []).length ? `<h2>Jetzt wichtig</h2><section class="karte"><ul class="liste">${sp.wichtig.map(t => `<li>${esc(t)}</li>`).join("")}</ul></section>` : ""}
   ${n ? `<h2>Als Nächstes</h2><section class="karte">
-    <button class="karten-knopf" data-act="blatt" data-art="termin" data-id="${esc(n.key || "")}"><div class="titel">${esc(tagName(n.start) === "heute" ? "" : tagName(n.start) + " ")}${esc(hm(n.start))}–${esc(hm(n.end))} ${esc(n.titel)}</div>
+    <button class="karten-knopf" data-act="blatt" data-art="termin" data-id="${esc(n.key || "")}"><div class="next-time">${esc(hm(n.start))} <small>${esc(tagName(n.start) === "heute" ? "" : tagName(n.start) + " ")}bis ${esc(hm(n.end))}</small></div><div class="titel">${esc(n.titel)}</div>
     ${n.kunde || n.ort ? `<div class="mute">${esc([n.kunde, n.ort].filter(Boolean).join(" · "))}</div>` : ""}
     ${(n.personen || []).length ? `<div class="mute">Mit: ${esc(n.personen.join(", "))}</div>` : ""}
     ${(n.punkte || []).length ? `<ul class="liste">${n.punkte.map(t => `<li>${esc(t)}</li>`).join("")}</ul>` : ""}
@@ -921,6 +921,17 @@ function ansichtKunden(sp) {
     + shortList("clients-all", K, needs, clientRow);
 }
 
+/* Verlauf über 12 Monate: Erwähnungen je Monat, ältester zuerst, vom PC gerechnet. Die Fläche läuft nach unten aus. */
+function yearCard(V) {
+  if (V.length < 2 || !V.some(v => v)) return "";
+  const top = Math.max(3, ...V), P = V.map((v, i) => [i * 320 / (V.length - 1), 86 - v / top * 76].map(n => +n.toFixed(1)));
+  const line = P.map(([x, y], i) => { if (!i) return `M${x} ${y}`; const [a, b] = P[i - 1], m = +((a + x) / 2).toFixed(1); return `C${m} ${b} ${m} ${y} ${x} ${y}`; }).join("");
+  const first = new Date(); first.setDate(1); first.setMonth(first.getMonth() - V.length + 1);
+  return `<section class="karte wave"><div class="titel">Verlauf über 12 Monate</div><div class="klein mute">Erwähnungen in deinen Notizen</div>
+    <svg viewBox="0 0 320 92" preserveAspectRatio="none" role="img" aria-label="Erwähnungen je Monat: ${V.join(", ")}"><defs><linearGradient id="wave" x1="0" y1="0" x2="0" y2="1"><stop offset="0"/><stop offset="1" stop-opacity="0"/></linearGradient></defs><path fill="url(#wave)" d="${line}L320 92L0 92Z"/><path class="edge" d="${line}"/></svg>
+    <div class="ends"><span>${esc(first.toLocaleDateString("de-DE", {month: "long"}))}</span><span>heute</span></div></section>`;
+}
+
 function clientPage(k) {
   if (!k) return `${backBar()}<section class="karte"><p class="mute">Diesen Kunden gibt es nicht mehr oder er ruht.</p></section>`;
   const P = projectsOf(k), g = clientReason(k), N = P.filter(p => reasons(p).length), Z = k.zusagen || [], key = "k:" + k.name, next = P.filter(p => p.naechster && p.naechster.start > jetztIso()).sort((a, b) => a.naechster.start.localeCompare(b.naechster.start))[0];
@@ -928,6 +939,7 @@ function clientPage(k) {
   return `${backBar()}
   <div class="page-head">${avatar(k.name, true)}<div><h1>${esc(k.name)}</h1><div class="mute">${esc(projectCount(P.length))}</div></div></div>
   ${report(key, g ? g.line + "." : contactLine(k) + ".", say.slice(0, 2), say, {zweck: "notiz", kunde: k.name}, k.name)}
+  ${yearCard(k.year || [])}
   ${P.length ? heading("Projekte", P.length) + rows(P.map(p => projectRow(p, p.phase || ""))) : ""}
   ${(k.personen || []).length ? heading("Ansprechpersonen", k.personen.length) + `<section class="karte eng">${people(k.personen.map(name => ({name, org: k.name})))}</section>` : ""}
   ${Z.length ? heading("Offene Zusagen", k.zusagen_n) + `<section class="karte"><ul class="liste ohne lines">${Z.map(z => `<li>${esc(z.text)}<span class="sub ${z.mine && z.faellig && z.faellig < heuteIso() ? "warn" : "mute"}">${esc((z.mine ? "Du" + (z.person ? " an " + z.person : "") : (z.person || "Jemand") + " an dich") + (z.faellig ? ", bis " + dayMonth(z.faellig) : ""))}</span></li>`).join("")}</ul>${k.zusagen_n > Z.length ? `<p class="klein mute">Alle Zusagen stehen am PC.</p>` : ""}</section>` : ""}

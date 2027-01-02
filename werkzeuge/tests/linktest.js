@@ -28,7 +28,8 @@ const click = async (sel, arg) => page.evaluate(([sel, arg]) => { const e = [...
   await same("foreign person", "Ansprechpartner", name, low(staff ? staff.names : []), low(w.people));
   await same("empty box", "Aus den Daily Notes", name, !!notes && !notes.empty, w.sections > 0);
   await same("missing conversation", "Gespräche", name, talks ? talks.n : 0, w.talks);
-  const tags = low((await text("#v-kunden .kutags .dtag")).map(t => t.replace(/^#/, ""))), own = low(w.tags);
+  /* only what was found in notes, the tags of the user may be anything */ await page.evaluate(() => { const e = document.querySelector('#v-kunden [data-act="tagMore"]'); if(e) e.click() });
+  const tags = low((await text("#v-kunden .kutags .dtag.hint [data-noi18n]")).map(t => t.replace(/^[+\s#]+/, ""))), own = low(w.tags);
   await same("foreign tag", "Kundenseite", name, tags.filter(t => !own.includes(t)), []);
  }
  await page.evaluate(() => { dlgCloseNow(); go("kontakte"); ACT.ktTab && ACT.ktTab("p") }); await page.waitForFunction(() => document.querySelector("#v-kontakte .klr"), null, {timeout: 30000}).catch(() => {}); await page.waitForTimeout(800);

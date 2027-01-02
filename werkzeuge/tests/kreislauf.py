@@ -927,6 +927,11 @@ def _():
     post("/api/v3/org/save", name="Kreis Probe", neuer_name="Kreis Probe Nord")
     r = zeile("organisation", "Kreis Probe Nord")
     ist("Datenbank", (r["telefon"], r["kurz"], "Kreis Probe" in r["alias"]), ("0000 77", "KP", True))
+    tags = lambda: post("/api/v3/org", name="Kreis Probe Nord")["tags"]
+    post("/api/v3/org/tags", name="Kreis Probe Nord", add=["Smart City", "haushalt"], drop=[])
+    ist("Tags", (tags(), zeile("organisation", "Kreis Probe Nord")["tags"]), (["haushalt", "smart-city"],) * 2)
+    post("/api/v3/org/tags", name="Kreis Probe Nord", add=[], drop=["haushalt"])
+    ist("Tag entfernt", tags(), ["smart-city"])
     post("/api/v3/org/save", name="Verein Beispiel", art="partner", create=True)
     ist("neu", zeile("organisation", "Verein Beispiel")["art"], "partner")
     act("trash", path=post("/api/v3/org", name="Verein Beispiel")["rel"], label="weg")

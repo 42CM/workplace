@@ -124,6 +124,7 @@ Auch diese Quellen ändert der Test einmal und vergleicht alle Ausgaben. „Date
 | Ort einer Organisation | `organisation.ort` | Kontakte, Datei |
 | Adresse einer Organisation | `organisation.adresse` | Kontakte, Datei. Die Anschrift für Rechnungen steht im Auftrag (`contract.bill_street`) |
 | Notiz zu einer Organisation | `organisation.notiz` | Kontakte, Datei |
+| Tag einer Organisation | `organisation_tag.tag` | Kontakte, Datei. Gilt nur mit `refused` = 0. In Projekten und Notizen gefundene Tags sind nur Vorschläge (`neu.organisation_tags`). Abgelehnte stehen mit `refused` = 1 |
 | Wiedervorlage eines Kunden | `organisation.wiedervorlage` | Kontakte |
 
 Diese Angaben verbinden Einträge miteinander:
@@ -228,4 +229,4 @@ Der Vermerk „intern“ oder „privat“ steht nur im Kopf der Projektnotiz. F
 
 ## Umzug älterer Datenbanken
 
-`upgrade.py` ordnet eine Datenbank aus einer älteren Version einmal um. Vorher entsteht unter `System/` eine vollständige Kopie. Felder und Tabellen, die dabei wegfallen, gibt es danach nicht mehr. Eine ältere Version öffnet die neue Datenbank nicht und verändert sie nicht. Mit 2.28.0 kommen nur die beiden Spalten für Favorit und Farbe dazu (Kopie `System/kern vor 2.28.0.db`), mit 2.39.0 nur die sieben leeren Tabellen für Foresight (Kopie `System/kern vor 2.39.0.db`). Alle übrigen Einträge bleiben, wie sie sind.
+`upgrade.py` ordnet eine Datenbank aus einer älteren Version einmal um. Vorher entsteht unter `System/` eine vollständige Kopie. Felder und Tabellen, die dabei wegfallen, gibt es danach nicht mehr. Eine ältere Version öffnet die neue Datenbank nicht und verändert sie nicht. Mit 2.28.0 kommen nur die beiden Spalten für Favorit und Farbe dazu (Kopie `System/kern vor 2.28.0.db`), mit 2.39.0 nur die sieben leeren Tabellen für Foresight (Kopie `System/kern vor 2.39.0.db`), mit 2.40.0 nur die leere Tabelle für Tags (Kopie `System/kern vor 2.40.0.db`). Alle übrigen Einträge bleiben, wie sie sind.
