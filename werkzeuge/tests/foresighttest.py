@@ -430,6 +430,22 @@ class Data(unittest.TestCase):
         del files[CITY + "P3/2026-03-01 Notiz.md"]
         self.assertEqual(D.proposals(self.k, vault(files), TODAY), [])
 
+    def test_proposals_know_two_spellings_and_abbreviations(self):
+        """„foerdermittel“ as a tag and „Fördermittel“ in the text are one proposal. An abbreviation is shown as it is written and comes last, a company stays out."""
+        self.k.db.execute("INSERT INTO organisation (id, name, art) VALUES ('org-x', 'Kai & Kran GmbH', 'kunde')")
+        files = {CITY + "P%d/2026-0%d-01 Notiz.md" % (i, i): "---\ntags: [foerdermittel, abcd, kai-and-kran]\n---\nFördermittel und ABCD, ABCD" for i in range(1, 4)}
+        L = D.proposals(self.k, vault(files), TODAY)
+        self.assertEqual([(x["name"], x["projects"]) for x in L], [("Fördermittel", 3), ("ABCD", 3)])
+        self.assertEqual(sorted(L[0]["words"]), ["foerdermittel", "fördermittel"])
+        D.save(self.k, "topic", {"name": "Fördermittel"})
+        self.assertEqual([x["name"] for x in D.proposals(self.k, vault(files), TODAY)], ["ABCD"])
+
+    def test_a_field_of_work_counts_wherever_it_stands(self):
+        """Mentioned often in three projects and once in many: it comes before a tag of a few projects."""
+        files = {CITY + "P%d/2026-01-01 Notiz.md" % i: "---\ntags: [sielbau]\n---\n" + "Deichmanagement " * 3 for i in range(3)}
+        files.update({CITY + "Q%d/2026-01-01 Notiz.md" % i: "---\ntags: [%s]\n---\nEinmal Deichmanagement" % ("sielbau" if i < 6 else "") for i in range(20)})
+        self.assertEqual([x["name"] for x in D.proposals(self.k, vault(files), TODAY)], ["Deichmanagement", "Sielbau"])
+
     def test_one_large_project_does_not_push_the_others_away(self):
         """The tag of one large project in every note comes after a term that stands in many projects, and both are shown."""
         files = {CITY + "Kai/Notiz %d.md" % i: "---\ntags: [sielbau]\ndatum: 2026-01-01\n---\nText" for i in range(90)}
