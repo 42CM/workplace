@@ -1480,8 +1480,8 @@ const PAGES = [
  {g: "Nachschlagen", id: "events", t: "Horizont", i: "ticket"},
  {g: "Analyse", id: "radar", t: "Radar", i: "radar"},
  {g: "Analyse", id: "bilanz", t: "Insight", i: "hour"},
- {g: "Analyse", id: "netz", t: "Wissensnetz", i: "graph"},
  {g: "Analyse", id: "foresight", t: "Foresight", i: "foresight", wp: 1, key: 0},
+ {g: "Analyse", id: "netz", t: "Wissensnetz", i: "graph"},
  {sub: "bilanz", id: "themen", t: "Themen", i: "heat"},
  {sub: "contracts", id: "offers", t: "Angebote", i: "file", wp: 1},
  {sub: "contracts", id: "orders", t: "Aufträge", i: "file", wp: 1},
@@ -2753,7 +2753,7 @@ document.addEventListener("change", e => { const s = e.target.closest && e.targe
    Kernaussagen (Was hat mich beschäftigt?), Zeitbild (Wann war was los?), Bilanz (Wie verteilt sich die Arbeit, was ruht?).
    Der Server liefert einzelne Einträge mit Datum (bilanz.py), gerechnet wird hier. */
 const BIL = {v: store.get("bil.v", "feld"), r: store.get("bil.r", 13), g: "p", w: "", all: 0, said: "", q: ""};
-const BILV = [["feld", "Einsatz und Ergebnis"], ["kern", "Kernaussagen"], ["zeit", "Zeitbild"], ["bilanz", "Bilanz"]], BILR = [[4, "Monat"], [13, "Quartal"], [52, "Jahr"]];
+const BILV = [["feld", "Einsatz und Ergebnis"], ["kern", "Kernaussagen"], ["bilanz", "Bilanz"], ["zeit", "Zeitbild"]], BILR = [[4, "Monat"], [13, "Quartal"], [52, "Jahr"]];
 const BILF = ["#1f4fd0", "#e08a3c", "#0f8a80", "#e0a92e", "#7d78cf", "#b4557a"], BILG = "#98a2b3";
 const BILA = {t: ["Daily Note", "Daily Notes"], g: ["Gespräch", "Gespräche"], n: ["Notiz", "Notizen"], e: ["erledigte Aufgabe", "erledigte Aufgaben"], b: ["Entscheidung", "Entscheidungen"]};
 const bilTag = (iso, n) => { const d = d0(iso); d.setDate(d.getDate() + n); return isoD(d) }, bilMo = iso => bilTag(iso, -((d0(iso).getDay() + 6) % 7));
@@ -6116,7 +6116,7 @@ const HB_GRP = [
  ["day", "Tag", ["heute", "board", "pipeline", "vorbereitung", "einsprechen", "talks", "suche", "eingang", "spick", "unterwegs", "playful", "zeitreise", "spiel"]],
  ["work", "Arbeit", ["wp", "projektplan", "reporting", "contracts", "projektangebot", "billing", "projektbild", "projektweg", "aufm", "pstat", "werk", "dokfenster", "praesentation", "woche", "beitraege"]],
  ["look", "Nachschlagen", ["dateien", "kunden", "kimport", "kmap", "tage", "events", "news"]],
- ["analysis", "Analyse", ["radar", "bilanz", "themen", "netz", "foresight"]],
+ ["analysis", "Analyse", ["radar", "bilanz", "themen", "foresight", "netz"]],
  ["settings", "Einstellungen", ["einstellungen", "st-allg", "st-profil", "st-look", "st-energie", "st-ordner", "datenbank", "st-vorl", "st-sicher", "st-handy", "st-quellen", "st-kanaele", "st-controlling", "st-kal", "st-vorb", "st-erin", "st-spick", "st-claude", "st-leser", "st-ueber", "st-dev"]],
  ["system", "System", ["papierkorb", "mac", "tasten", "rechtliches"]]];
 const HB = [
@@ -6356,8 +6356,8 @@ const HB = [
   s: ["Einsatz und Ergebnis: Jedes Projekt ist ein Punkt. Je weiter rechts, desto mehr Einträge, je weiter oben, desto mehr Ergebnisse. Ergebnisse sind Entscheidungen aus deinen Notizen, erreichte Meilensteine und eigene Dokumente. Die gestrichelte Linie ist dein Durchschnitt, die Spur zeigt den Weg seit dem Zeitraum davor.",
    "Ein Klick auf einen Punkt zeigt die Ergebnisse und Themen des Projekts. Fällt ein Projekt mit viel Einsatz und wenig Ergebnis auf, legst du daraus eine Aufgabe an oder blendest den Hinweis mit „Passt so“ für vier Wochen aus.",
    "Kernaussagen: Schwerpunkt, Ergebnisse, Menschen und dein vollster Wochentag in klaren Sätzen.",
-   "Zeitbild: wann an welchem Projekt gearbeitet wurde, je Projekt eine Fläche. Ein Klick auf eine Woche zeigt ihre Einträge.",
    "Bilanz: welcher Anteil der Einträge auf welches Projekt entfällt, was wächst und was seit mindestens vier Wochen ruht. Ein ruhendes Projekt lässt sich für vier Wochen ausblenden.",
+   "Zeitbild: wann an welchem Projekt gearbeitet wurde, je Projekt eine Fläche. Ein Klick auf eine Woche zeigt ihre Einträge.",
    "Einsprechen: „Zeig mir den Oktober“, „Quartal“ oder den Namen eines Reiters. Andere Fragen gehen an das Radar."], v: "Die Zahlen messen Einträge in deinen Notizen, keine Arbeitszeit. Insight liest nur."},
  {id: "radar", t: "Radar", i: "radar", w: "Das Radar zeigt, was dir sonst verborgen bleibt. Fünf feste Übersichten, jede mit einem Bild und Hinweisen in Ampelfarben: Rot heißt handeln, Gelb im Blick behalten, Grün läuft gut.",
   s: ["Beziehungen: wer wegdriftet, wer mehrere Kunden verbindet, wer neu im Umfeld auftaucht.", "Kunden: eine Matrix aus Gewicht (laufende Projekte, Erwähnungen, Ansprechpersonen) und Wärme (letzter Kontakt). Oben links stehen die wichtigen Kunden, bei denen es still geworden ist. Die Hinweise zeigen, wo niemand mit Entscheidungsrolle bekannt ist oder alles an einer einzigen Person hängt.", "Markt und Themen: eine Matrix aus Bewegung im Markt (News, Events) und deiner Präsenz (Notizen, Projekte). Unten rechts liegen die Lücken.", "Umfeld: Meldungen zu deinen Kunden und Events der nächsten Wochen, die noch auf eine Entscheidung warten. Die Kunden stehen mit vollem Namen da. work/place sucht dazu das Kürzel aus deinen Quellen bei den Organisationen in deinen Kontakten (Feld „Kürzel“). Ein Klick öffnet genau diese Organisation. Steht noch ein Kürzel da, trag es bei der passenden Organisation ein.", "Social Media: deine Themen der letzten 30 Tage und die Beitrags-Ideen dazu, darunter die Reaktionen auf deine letzten Beiträge auf den verbundenen Kanälen. Hinweise: ein Beitrag kam deutlich besser an als sonst, seit drei Wochen nichts gepostet, die LinkedIn-Statistik ist älter als einen Monat.", "Frag das Radar: Frage einsprechen oder tippen, zum Beispiel „Welche Kunden haben ein Smart-City-Thema, aber kein Projekt mit mir?“. work/place zählt die Zahlen, die KI wählt daraus das passende Bild (Radar mit eigenen Merkmalen, Matrix, Balken, Karte, Zeitlinie, Netz, Raster oder Tabelle) und schreibt Hinweise in Ampelfarben. Die Knöpfe darunter stellen Anschlussfragen. „Merken als Übersicht“ legt die Auswertung unter „Gemerkt“ ab.", "Über jedem Bild stehen Filter, zum Beispiel der Zeitraum bei Markt und Umfeld, die Rolle bei Beziehungen oder „nur mit laufendem Projekt“ bei Kunden. work/place merkt sich die Auswahl.", "Ebene LinkedIn unter Beziehungen: zeigt, wer auch auf LinkedIn mit dir verbunden ist. LinkedIn gibt das nur als Datei heraus. Fordere dort unter Einstellungen › Datenschutz die Kopie deiner Daten an, entpacke die ZIP-Datei aus der E-Mail und wähle im Radar den entpackten Ordner. work/place liest ihn nur, auf deinem Rechner.", "Projektstatus steht jetzt unter Projekte, die Landkarte der Kunden unter Kontakte."],
@@ -6489,6 +6489,7 @@ const HB = [
    "Suchen in Daily Notes: Sucht im ganzen Text aller Tagesnotizen, auch außerhalb des gewählten Zeitraums.",
    "Einsprechen und „Heutige Note öffnen“: Beides führt zur Notiz von heute. Gibt es sie noch nicht, legt work/place sie an."], v: "Liest bis zu 12 Monate zurück."},
  {id: "themen", t: "Themen", i: "heat", img: "themen", w: "Worüber du schreibst: oben der Anteil jedes Themas je Monat, darunter die Wärmekarte Woche für Woche mit Ausblick auf kommende Termine. Die Seite ist der letzte Reiter von Insight.", s: ["Ein Thema ist ein Schlagwort mit Raute in deinen Notizen, zum Beispiel #Digitalisierung. In der Wärmekarte ist jede Zeile ein Thema und jede Spalte eine Woche.",
+   "Namen deiner Kunden, anderer Organisationen und deiner Kontakte zählen nicht als Thema. Woran du wann gearbeitet hast, zeigt der Reiter „Zeitbild“.",
    "Je kräftiger die Farbe, desto öfter kam das Thema in dieser Woche vor. Ein Klick auf ein Feld zeigt die Notizen dazu.",
    "Zeitraum: Monat, Quartal, Halbjahr oder Jahr.",
    "Ausblick nächstes Quartal: Orange gestreifte Felder zeigen, zu welchen Themen schon Termine im Kalender stehen.",

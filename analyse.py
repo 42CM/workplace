@@ -213,7 +213,9 @@ def build(vault: Path, cfg, stand=0):
     for n in notes:
         n.pop("links", None)
         n.pop("_txt", None)
-    data["radar"] = radar(notes, insts, dt.date.today())
+    # Schlagworte, die nur einen Kunden, eine andere Organisation oder einen Menschen nennen, sind kein Thema. An der Notiz bleiben sie stehen
+    data["name_tags"] = sorted(K.name_tags({t for n in notes for t in n["tags"]}, (kd["orgs"] if kd else []) + [{"name": k} for k in data["kunden"]], people))
+    data["radar"] = radar(notes, insts, dt.date.today(), set(data["name_tags"]))
     data["bilanz"] = _bilanz(vault, notes, cfg)
     with _lock:
         _cache.update(key=key, data=data)
@@ -250,8 +252,8 @@ def client_year(data, name):
     return []
 
 
-def radar(notes, insts, today):
-    """Themen (Tags), Personen, Kunden und Projekte: wie oft, wie zuletzt, Trend, mit wem zusammen."""
+def radar(notes, insts, today, name_tags=frozenset()):
+    """Themen (Tags ohne name_tags), Personen, Kunden und Projekte: wie oft, wie zuletzt, Trend, mit wem zusammen."""
     months = _months(today)
     t0 = (today - dt.timedelta(days=365)).isoformat()
     ent = defaultdict(lambda: {"m": Counter(), "last": "", "n": 0, "all": 0, "with": Counter(), "ku": Counter(), "days": []})
@@ -263,7 +265,7 @@ def radar(notes, insts, today):
         # Projektnotizen selbst zählen nicht: sie werden beim Abgleich mit der Datenbank oft neu geschrieben und wirkten sonst immer frisch
         if n["d"] < t0 or n["k"] in ("cockpit", "projekt") or n.get("db"):
             continue
-        keys = [("thema", t) for t in n["tags"]] + [("person", p) for p in n["kont"]]
+        keys = [("thema", t) for t in n["tags"] if t not in name_tags] + [("person", p) for p in n["kont"]]
         if n["ku"]:
             keys.append(("kunde", n["ku"]))
         # Projekt: Hub-Notiz oder Notizen im selben Projektordner

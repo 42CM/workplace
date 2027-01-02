@@ -3016,6 +3016,15 @@ class Arbeitsbilanz(unittest.TestCase):
         f.write_text("- 2026-01-04 10:00 · Dokument fertig: P/Alt.docx\n- 2026-01-05 10:00 · Umbenannt: P/Alt.docx → P/Neu.docx\n- 2026-01-06 10:00 · Verschoben: Q/Fremd.docx → P/Fremd.docx\n", encoding="utf-8")
         self.assertEqual(bilanz.made_here(self.v), {"P/Neu.docx": "2026-01-04"})
 
+    def test_a_name_is_no_topic(self):
+        """Kunden, andere Organisationen und Kontakte sind kein Thema, Fachwörter daraus schon."""
+        orgs = [{"name": "Region Musterstadt", "kurz": "RM", "alias": ["Musterregion"]}, {"name": "Landkreis Musterberg-Beispielau"}, {"name": "Ministerium für Digitalisierung"}, {"name": "Institut für Stadt und Raum"}, {"name": "Börde Süd GmbH"}]
+        no = {"region-musterstadt", "regionmusterstadt", "musterstadt", "rm", "musterregion", "musterberg-beispielau", "beispielau", "lk-musterberg-beispielau", "boerde-süd", "erika-musterfrau"}
+        yes = {"digitalisierung", "raum", "stadtentwicklung", "musterstadt-app", "region", "erika", "smart-city", "süd"}
+        self.assertEqual(K.name_tags(no | yes, orgs, ["Erika Musterfrau", "Erika"]), no)
+        notes = [{"id": "%d.md" % i, "k": "notiz", "t": str(i), "ku": "", "tags": ["musterstadt", "digitalisierung"], "kont": [], "d": "2026-01-0%d" % (i + 1), "fd": "2026-01-0%d" % (i + 1)} for i in range(3)]
+        self.assertEqual([x["name"] for x in analyse.radar(notes, {}, self.HEUTE, {"musterstadt"})["items"]], ["digitalisierung"])
+
     def test_a_copied_note_does_not_move_a_topic(self):
         """Themen auf und ab: Das Änderungsdatum der Datei zählt nicht, „datum“ im Kopf schon."""
         N = lambda i, **k: dict({"id": "%s.md" % i, "k": "notiz", "t": str(i), "ku": "", "tags": ["beispielthema"], "kont": ["Anna Weber"], "d": "2026-01-10"}, **k)
