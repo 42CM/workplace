@@ -33,7 +33,8 @@ def complete_order(k, ids):
     free = [t for t in tops if not study_search.private(k, [t["name"]])]
     sent = lambda names: [n for n in names if not study_search.private(k, [n])]
     return {"skipped": [t["id"] for t in tops if t not in free],
-            "topics": [{"id": t["id"], "name": t["name"], "words": sent(D.words(t["words"])), "subs": sent([s["name"] for s in L if s["parent_id"] == t["id"]])} for t in free]}
+            "topics": [{"id": t["id"], "name": t["name"], "words": sent(D.words(t["words"])), "subs": sent([s["name"] for s in L if s["parent_id"] == t["id"]]),
+                        "thin": sent([s["name"] for s in L if s["parent_id"] == t["id"] and not (s["words"] and s["research_words"])])} for t in free]}     # subtopics without words
 
 
 def complete_prompt(o):
@@ -45,10 +46,12 @@ def complete_prompt(o):
 ## Regeln
 %s
 - Was schon dabeisteht, nicht wiederholen.
+- Steht bei einem Thema „Ohne Begriffe“, nimm jedes dieser Unterthemen zusätzlich in unterthemen auf, mit genau diesem Namen und mit begriffe und englisch.
 
 Antworte mit genau einer Zeile, die mit BEGRIFFE: beginnt, gefolgt von JSON ohne Zeilenumbruch, mit der Nummer des Themas als Schlüssel, zum Beispiel:
 BEGRIFFE: {"1": {"begriffe": ["Nahwärme"], "englisch": ["district heating"], "unterthemen": [{"name": "Wärmespeicher", "begriffe": ["Speicherbecken"], "englisch": ["thermal energy storage"]}]}}
-""" % ("\n".join("%d. %s%s%s" % (i, t["name"], "; Begriffe: " + ", ".join(t["words"]) if t["words"] else "", "; Unterthemen: " + ", ".join(t["subs"]) if t["subs"] else "")
+""" % ("\n".join("%d. %s%s%s%s" % (i, t["name"], "; Begriffe: " + ", ".join(t["words"]) if t["words"] else "", "; Unterthemen: " + ", ".join(t["subs"]) if t["subs"] else "",
+                                           "; Ohne Begriffe: " + ", ".join(t["thin"]) if t["thin"] else "")
                  for i, t in enumerate(o["topics"], 1)), RULES)
 
 
@@ -124,20 +127,23 @@ def _list(v, most, known=()):
     return out
 
 
-def _filled(x, name, words=(), subs=()):
-    out, known = [], [name, *subs]
+def _filled(x, name, words=(), subs=(), thin=()):
+    """thin: subtopics that exist but have no words yet. They may come back with words, and do not count as new ones."""
+    thin = {D._named(s): s for s in thin}
+    out, more, known = [], [], [name, *(s for s in subs if D._named(s) not in thin)]
     for s in x.get("unterthemen") if isinstance(x.get("unterthemen"), list) else ():
         n = _list([s.get("name")], 1, known) if isinstance(s, dict) else []
-        if n and len(out) < SUBS:
+        if n and (len(out) < SUBS or D._named(n[0]) in thin):
             known.append(n[0])
-            out.append({"name": n[0], "words": _list(s.get("begriffe"), 3, n), "research_words": _list(s.get("englisch"), ENGLISH)})
-    return {"words": _list(x.get("begriffe"), WORDS, [name, *words]), "research_words": _list(x.get("englisch"), ENGLISH), "subs": out}
+            n = [thin.get(D._named(n[0]), n[0])]
+            (more if n[0] in thin.values() else out).append({"name": n[0], "words": _list(s.get("begriffe"), 3, n), "research_words": _list(s.get("englisch"), ENGLISH)})
+    return {"words": _list(x.get("begriffe"), WORDS, [name, *words]), "research_words": _list(x.get("englisch"), ENGLISH), "subs": more + out}
 
 
 def complete_parse(text, o):
     """{topic id: {"words", "research_words", "subs"}}, None without a readable answer."""
     found = _answer(text, "BEGRIFFE", dict)
-    return None if found is None else {t["id"]: _filled(found[str(i)], t["name"], t["words"], t["subs"]) for i, t in enumerate(o["topics"], 1) if isinstance(found.get(str(i)), dict)}
+    return None if found is None else {t["id"]: _filled(found[str(i)], t["name"], t["words"], t["subs"], t["thin"]) for i, t in enumerate(o["topics"], 1) if isinstance(found.get(str(i)), dict)}
 
 
 def find_parse(text, o):
@@ -164,9 +170,13 @@ def open_parts(k, found):
         x = found.get(t["id"])
         if not x or "words" not in x:
             continue
-        subs = {D._named(s["name"]) for s in L if s["parent_id"] == t["id"]}
+        subs = {D._named(s["name"]): s for s in L if s["parent_id"] == t["id"]}
+
+        def rest(s):                     # of a subtopic that exists only the words it lacks
+            old = subs.get(D._named(s["name"]))
+            return s if not old else {"id": old["id"], "name": old["name"], "words": [] if old["words"] else s["words"], "research_words": [] if old["research_words"] else s["research_words"]}
         left = {"words": _list(x["words"], WORDS, [t["name"], *D.words(t["words"])]), "research_words": _list(x["research_words"], ENGLISH, D.words(t["research_words"])),
-                "subs": [s for s in x["subs"] if D._named(s["name"]) not in subs]}
+                "subs": [s for s in map(rest, x["subs"]) if not s.get("id") or s["words"] or s["research_words"]]}
         if any(left.values()):
             out[t["id"]] = left
     return out

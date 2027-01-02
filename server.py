@@ -9822,8 +9822,9 @@ _topic_words_lock = threading.Lock()
 
 def topic_words_state(k):
     have = dict(_topic_words)
-    return {"busy": [t for t, x in have.items() if x.get("running") or x.get("waiting")], "errors": {t: x["error"] for t, x in have.items() if x.get("error")},
-            "parts": topic_words.open_parts(k, have), "topics": (have.get("") or {}).get("topics")}
+    parts = topic_words.open_parts(k, have)
+    return {"done": [t for t, x in have.items() if t and t not in parts and not any(x.get(y) for y in ("running", "waiting", "error"))], "busy": [t for t, x in have.items() if x.get("running") or x.get("waiting")], "errors": {t: x["error"] for t, x in have.items() if x.get("error")},
+            "parts": parts, "topics": (have.get("") or {}).get("topics")}
 
 
 def topic_words_start(vault, k, ids, off=()):
@@ -9987,7 +9988,7 @@ def foresight_act(cfg, req):
         if op == "words_state":
             return topic_words_state(k)
         if op == "words_no":                # bis zum nächsten Auftrag weg, gelöscht wird nichts
-            _topic_words.pop(rid, None)
+            _topic_words[rid] = {}
             return topic_words_state(k)
         if op == "extend":
             new, back = foresight_data.extend(k, [x for x in data.get("list") or [] if isinstance(x, dict)][:60])
