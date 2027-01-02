@@ -829,6 +829,37 @@ class ClientContact(Basis):
         self.assertEqual([s["h"] for s in v["abschnitte"]], ["Name", "Person", "Datei", "Verweis"])
         self.assertEqual(v["letzter"], "")          # nachlesen ja, Kontakt nein
 
+    def test_an_event_of_another_client_stays_there(self):
+        self.notiz("Organisationen/Landkreis Beispiel.md", "---\ntyp: organisation\nart: kunde\n---\n# Landkreis Beispiel\n")
+        self.day("2026-12-10", "## Abschlussabend\n\nTreffen des Landkreis Beispiel.\n\n**Gespräch mit Alex Beispiel**\n- An Erika Musterfrau weitergeleitet.", "Erika Musterfrau, Alex Beispiel")
+        v = self.view()
+        self.assertEqual((v["abschnitte"], v["gespraeche"]), ([], []))
+        self.day("2026-12-11", "## Abschlussabend\n\nTreffen des Landkreis Beispiel.\n\n**Gespräch mit Erika Musterfrau**\n- Kurz.", "Erika Musterfrau")
+        self.assertEqual([(t["date"], t["title"]) for t in self.view()["gespraeche"]], [("2026-12-11", "Gespräch mit Erika Musterfrau")])
+
+    def test_conversations_from_notes_and_daily_notes(self):
+        (self.v / "Projekte/Stadt Musterstadt/Leitbild/Leitbild.md").rename(self.v / "Projekte/Stadt Musterstadt/Leitbild/! Leitbild.md")
+        for name in ("2026-11-05 Auftakt", "2026-11-05 Auftakt – Transkript", "2026-11-20 Workshop Zielbild"):
+            self.notiz("Projekte/Stadt Musterstadt/Leitbild/Gespräche/%s.md" % name, "---\ntyp: gespraech\n---\n# Auftakt\n")
+        self.day("2026-11-20", "## Stadt Musterstadt: Workshop zum Zielbild\n\nKurz.")                      # the same as the note of that day
+        self.day("2026-12-01", "## Telefonat Musterfrau\n\nZeitplan.", "Erika Musterfrau")                   # the last name is enough
+        self.day("2026-12-02", "## Termin zu Leitbild, Stadt Musterstadt\n\nRundgang.")
+        self.day("2026-12-03", "## Gespräch mit Alex Beispiel\n\nEs ging auch um Erika Musterfrau.", "Erika Musterfrau, Alex Beispiel")
+        self.day("2026-12-04", "## Termin Stadt Musterstadt vorbereiten\n\nFolien.")
+        self.day("2026-12-05", "## Termin Stadt Musterstadt ausgefallen\n\nNeu im Januar.")
+        self.day("2026-12-06", "## Stadt Musterstadt: Konzept fertig\n\nVersand am Montag.")
+        self.assertEqual([(t["date"], t["title"]) for t in self.view()["gespraeche"]], [("2026-12-02", "Termin zu Leitbild, Stadt Musterstadt"), ("2026-12-01", "Telefonat Musterfrau"),
+                                                                                       ("2026-11-20", "Workshop Zielbild"), ("2026-11-05", "Auftakt")])
+
+    def test_short_lines_for_the_client(self):
+        import note_highlights
+        self.day("2026-12-10", "## Stadt Musterstadt: Termin\n\n- ⚠️ Datum unklar\n- Erster Punkt im Haus.\n- Der Plan ist beschlossen.\n- Dritter Punkt ohne Belang.\n- [ ] Aufgabe\n- %s" % ("lang " * 60))
+        self.day("2026-12-09", "## Sammlung\n\n- Brot kaufen und Milch holen.\n- Erika Musterfrau fragt nach dem Plan.")
+        ix = daten.Index(self.v, self.TODAY)
+        rel = "Organisationen/Stadt Musterstadt.md"
+        L = [note_highlights.of_client(s, rel, ix.names_rx(rel)) for s in ix.sections_about(rel)]
+        self.assertEqual(L, [["Erster Punkt im Haus.", "Der Plan ist beschlossen."], ["Erika Musterfrau fragt nach dem Plan."]])
+
     def client(self, last):
         return {"name": "Stadt Musterstadt", "last": last, "proj": [{"name": "Leitbild", "group": "active", "status": "Umsetzung", "todos": 1, "last_talk": {"date": "2026-12-30"}}],
                 "people": [{"name": "Erika Musterfrau", "src": "kunde", "status": "aktiv", "last": "2026-12-30"},

@@ -20,6 +20,7 @@ import cockpit as c
 import daten
 import kern
 import news_summary
+import note_highlights
 import project_status
 
 TRASH_DEFAULT = "08 Lokale Dateien/Sicherungen/Cockpit-Papierkorb"
@@ -1098,12 +1099,12 @@ def kunden_details(kunden, d, cfg):
                       [{"name": q["name"], "funktion": q["funktion"], "inst": q["org"], "inst_name": q["org"], "roles": [], "src": "projekt", "status": q["status"],
                         "project": ", ".join(q["via"]), "projects": q["via"], "other": True, "n": 0, "last": q["letzter"], "rel": q["rel"]} for q in ov["extern"]]
                 k["codes"] = []
-                by = {}
+                by, rx = {}, ix.names_rx(o_["rel"])
                 for sc in ov["abschnitte"]:
                     n = by.setdefault(sc["daily"], {"date": sc["datum"], "path": sc["daily"], "title": sc["datum"], "secs": [], "kontakte": []})
                     tds = [daten.LINK_RE.sub(lambda m: m.group(2) or m.group(1), re.sub(r"^[-*]\s+\[.\]\s+", "", t)) for t in sc["text"] if re.match(r"^[-*]\s+\[ \]", t)]
                     pts = [daten.LINK_RE.sub(lambda m: m.group(2) or m.group(1), re.sub(r"^[-*>]\s+", "", t)) for t in sc["text"] if not re.match(r"^[-*]\s+\[.\]", t)]
-                    n["secs"].append({"h": sc["h"], "p": pts[:3], "a": [], "t": tds[:3]})
+                    n["secs"].append({"h": sc["h"], "p": pts[:3], "a": [], "t": tds[:3], "key": note_highlights.of_client(sc, o_["rel"], rx)})
                     for pr in sc["personen"]:
                         if ix.items[pr]["name"] not in n["kontakte"]:
                             n["kontakte"].append(ix.items[pr]["name"])
@@ -1131,6 +1132,9 @@ def kunden_details(kunden, d, cfg):
                     m = re.match(r"(\d{4}-\d{2}-\d{2})", f.name)
                     talks.append({"date": m.group(1) if m else "", "title": re.sub(r"^\d{4}-\d{2}-\d{2}\s*[–-]?\s*", "", f.stem),
                                   "path": f.relative_to(vault).as_posix(), "project": p["name"]})
+        if ov is not None:          # same attribution as for the daily notes, so a conversation counts wherever it was written down
+            known = {t["path"] for t in ov["gespraeche"]}
+            talks = ov["gespraeche"] + [t for t in talks if t["path"] not in known]
         talks.sort(key=lambda t: t["date"], reverse=True)
         k["talks"] = talks
         if ov is not None:

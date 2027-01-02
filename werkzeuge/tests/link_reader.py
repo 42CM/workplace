@@ -18,7 +18,7 @@ from pathlib import Path
 LINK = re.compile(r"\[\[([^\[\]]+?)\]\]")
 DAY = re.compile(r"\d{4}-\d{2}-\d{2}")
 TAG = re.compile(r"(?:^|(?<=[\s(,;]))#([A-Za-zÄÖÜäöüß][\wÄÖÜäöüß/-]{1,40})")
-CANCELLED = re.compile(r"\b(?:abgesagt|entfällt|cancell?ed)\b", re.I)
+CANCELLED = re.compile(r"\b(?:abgesagt|ausgefallen|entfällt|cancell?ed)\b", re.I)
 ASSIGN = re.compile(r"(?m)^\**(?:Projekt|Kontakt):?\**:?[ \t]*(\[\[[^\]]+\]\])[ \t]*$")
 PEOPLE_FIELDS = ("kontakte", "personen", "teilnehmende")
 
@@ -188,7 +188,10 @@ class Entry:
         self.projects = {i for k, i in hits if k == "project"} | ({project} if project else set())
         self.people = {i for k, i in hits if k == "person"}
         self.orgs = {i for k, i in hits if k == "org"} | {names.projects[p]["kunde_id"] for p in self.projects if names.projects[p]["kunde_id"] in names.orgs}
-        self.orgs |= {o for o, staff in names.staff.items() if staff & self.people}
+        # somebody of a client among the guests does not make the event of another client its own, unless the heading names the person
+        top = {i for k, i in names.of_text(head, head)[0] if k == "person"}
+        taken = any(names.orgs[o]["art"] in ("kunde", "interessent") for o in self.orgs)
+        self.orgs |= {o for o, staff in names.staff.items() if staff & (top if taken and names.orgs[o]["art"] in ("kunde", "interessent") else self.people)}
         self.there = self.linked | (listed if kind == "talk" else listed & self.people)      # of the people named here, who took part
         first = LINK.search(head)
         own = names.of_text((first.group() if first else "") + " " + " ".join(ASSIGN.findall(text)))[0]

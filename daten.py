@@ -27,7 +27,12 @@ LINK_RE = re.compile(r"\[\[([^\]|#]+?)\\?(?:#[^\]|]*)?(?:\|([^\]]+))?\]\]")
 TASK_RE = re.compile(r"^(\s*)[-*]\s+\[(.)\]\s+(.*)$")
 DUE_RE = re.compile(r"📅\s*(\d{4}-\d{2}-\d{2})")
 SCHED_RE = re.compile(r"⏳\s*(\d{4}-\d{2}-\d{2})")
-_CANCELLED = re.compile(r"\b(?:abgesagt|entfällt|cancell?ed)\b", re.I)
+# A heading that names a conversation („Telefonat mit …“, „Krisengespräch“). Plans for one do not count: „Terminanfrage“, „Gesprächsvorbereitung“, „Termin vorbereiten“
+_TALK = re.compile(r"(?<!\w)(?:[\w-]*(?:gespräche?|telefonate?|telefontermin|besprechung|abstimmung|austausch|treffen|sitzung|termin|workshop|meeting|videokonferenz|interview)|telko|call|jour[ -]fixe|runde|anruf|kick-?off)(?!\w)|\(\d{1,2}[:.]\d\d", re.I)
+_TALK_PLAN = re.compile(r"vorbereit|vereinbaren|anfragen?\b|planen\b|einladung|nächste schritte|^zusagen", re.I)
+_SPOKEN = re.compile(r"(?<!\w)(?:besprochen|gesprochen|telefoniert)(?!\w)", re.I)
+_BOLD_LINE = re.compile(r"^\*\*([^*]+)\*\*:?$")
+_CANCELLED = re.compile(r"\b(?:abgesagt|ausgefallen|entfällt|cancell?ed)\b", re.I)
 MARK_RE = re.compile(r"\s*🆔\s*[A-Za-z0-9_-]+|\s*(?:⏳|📅|✅|🛫)\s*\d{4}-\d{2}-\d{2}|\s*#zusage\b|\s+(?:an|von)\s+\[\[[^\]]+\]\]")
 DECIDE_RE = re.compile(r"^\s*[-*]\s+Entschieden\s+(\d{1,2}\.\d{1,2}\.(?:\d{2,4})?)\s*:\s*(.+)$", re.I)
 
@@ -591,6 +596,9 @@ class Index:
             out = {r for r in rels if self.items[r]["typ"] == "organisation"} | {self.items[r].get("kunde") for r in rels if self.items[r]["typ"] == "projekt"}
             return (out | {o for r in rels if self.items[r]["typ"] == "person" for o in [self.items[r].get("org")] + [x for x, _ in self.items[r].get("weitere") or []]}) - {None}
         own = {r for r, it in self.items.items() if it["typ"] == "organisation" and str(it["fm"].get("art")) == "intern"}
+        customers = {r for r, it in self.items.items() if it["typ"] == "organisation" and str(it["fm"].get("art") or "").lower() in self.KUNDE_ARTEN}
+        mine = self._mine()
+        self.words = words
         for s in self.sections:
             text, code = list(s["heads"]), False
             for line in s["text"]:
@@ -607,12 +615,47 @@ class Index:
             about |= {p for p in maybe if self.items[p].get("kunde") in near or p in titled and self.items[p].get("kunde") in own}      # the common word counts where its client occurs as well, for an own project in a heading
             people = [x for x in about if self.items[x]["typ"] == "person"]
             s["there"] = list(dict.fromkeys(s["personen"] + [x for x in listed.get(s["daily"]) or [] if x in people]))
-            s["about"] = sorted(about | clients(about))
             head, perhaps = subjects(unicodedata.normalize("NFC", s["heads"][0]))
+            named = [x for x in head - {None} if self.items[x]["typ"] == "person"]
+            things = clients([x for x in about if self.items[x]["typ"] != "person"])
+            # an event of another client stays there, even if somebody of this client is named among the guests
+            guests = (clients(people) - things - clients(named)) & customers if things & customers else set()
+            s["about"] = sorted((about | clients(about)) - guests)
             head = [x for x in head - {None} if self.items[x]["typ"] != "person"]
             head += [p for p in perhaps if self.items[p].get("kunde") in clients(head) | own]
             # whose meeting it was: the one it belongs to, otherwise who stands in the heading. A cancelled one was none
             s["contact"] = [] if _CANCELLED.search(s["heads"][0]) else sorted({s["org"]} - {None} or clients(head))
+            s["clients"] = [x for x in s["about"] if x in customers]
+            s["talk"] = dict.fromkeys(self._talk_with(s, named, listed.get(s["daily"]) or [], mine))          # organisation -> title, if it is not the heading of the section
+            # „### Gespräch mit …“ or a line in bold, „**Gespräch mit …**“, inside of a section is a conversation of its own, whatever the section is about
+            for title in s["heads"][1:] + [m.group(1) for m in map(_BOLD_LINE.match, s["text"]) if m]:
+                if _TALK.search(title) and not _TALK_PLAN.search(title) and not _CANCELLED.search(title):
+                    for o in clients([x for x in subjects(unicodedata.normalize("NFC", title))[0] - {None} if x in s["there"]]):
+                        s["talk"].setdefault(o, title)
+
+    def _mine(self):
+        """The user and the own team: always there, so they do not say with whom."""
+        return {r for r, it in self.items.items() if it["typ"] == "person" and it.get("org") and str(self.items[it["org"]]["fm"].get("art")) == "intern"}
+
+    def _talk_with(self, s, named, listed, mine):
+        """Organisations a section of a daily note reports a conversation with. The heading names it as one, or the text says that they spoke, or one of their
+        people took part. Whoever stands in the heading is who it was with, also with the first or last name alone if the head of the note lists the person.
+        Like for the last contact, a section with only people of other organisations is none."""
+        top = unicodedata.normalize("NFC", s["heads"][0])
+        if _CANCELLED.search(top) or _TALK_PLAN.search(top):
+            return []
+        word, there = bool(_TALK.search(top)), [x for x in s["there"] if x not in mine]
+        staff = lambda people: {o for o, it in self.items.items() if it["typ"] == "organisation" and any(x in it["personen"] for x in people)}
+        said, short = set(re.findall(r"\w[\w-]+", top)), {}
+        for x in {*listed, *mine}:
+            for n in {self.items[x]["name"].split()[0], self.items[x]["name"].split()[-1]}:
+                short.setdefault(n, []).append(x)
+        who = set(named) | {L[0] for n, L in short.items() if len(L) == 1 and n in said}
+        if who:
+            return sorted(staff([x for x in who - mine if word and x in listed or x in there]))
+        spoken = word or any(_SPOKEN.search(x) for x in s["text"] if not TASK_RE.match(x))
+        near = staff(there)
+        return sorted({o for o in s["contact"] if o in near or spoken and not there} | (near if word and not s["contact"] else set()))
 
     def _derive(self):
         met = []          # Einträge zu einer Organisation oder ihren Projekten: (Organisation, Datum, Personen). Ob sie als Kontakt zählen, steht erst fest, wenn alle Personen zugeordnet sind
@@ -671,7 +714,7 @@ class Index:
             for pr in people:
                 if not any(x["rel"] == rel for x in self.items[pr]["kontakte"]):
                     self._contact(pr, self.items[rel].get("datum", "")[:10], rel, None)
-        mine = {r for r, it in self.items.items() if it["typ"] == "person" and it.get("org") and str(self.items[it["org"]]["fm"].get("art")) == "intern"}      # der Nutzer und sein Team sind immer dabei und sagen nichts darüber, mit wem
+        mine = self._mine()      # der Nutzer und sein Team sind immer dabei und sagen nichts darüber, mit wem
         for org, d, people in met:
             o, people = self.items[org] if org else None, [x for x in people if x not in mine]
             if o and d and d <= self.today and (not people or any(x in o["personen"] for x in people)):
@@ -744,6 +787,39 @@ class Index:
         """Abschnitte der Daily Notes, in denen es um einen Kunden, ein Projekt oder eine Person geht, neueste zuerst. Nur zum Nachlesen: Was als Kontakt zählt, sagt org_letzter."""
         return sorted((s for s in self.sections if rel in s["about"]), key=lambda s: s["datum"], reverse=True)
 
+    def talks_with(self, rel):
+        """Conversations with an organisation, newest first: conversation notes of its projects or with one of its people, and sections of the daily notes that
+        report one. A section that points to a conversation note of the list, or has the same day and subject, is the same conversation."""
+        o, files, out = self.items[rel], {}, []
+        for it in self.items.values():
+            if it["typ"] == "gespraech" and ((self.items.get(it.get("projekt")) or {}).get("kunde") == rel or any(x in o["personen"] for x in it["personen"] + self._listed(it))):
+                files[it["rel"]] = {"date": (it.get("datum") or "")[:10], "title": re.sub(r"^\d{4}-\d{2}-\d{2}\s*[–-]?\s*", "", Path(it["rel"]).stem), "path": it["rel"], "project": (self.items.get(it.get("projekt")) or {}).get("name", "")}
+        for p in [p for p, t in files.items() if re.search(r"\btranskript$", t["title"], re.I)]:          # the transcript beside its note is no second conversation
+            base = re.sub(r"[\s–-]*transkript$", "", files[p]["title"], flags=re.I)
+            if any(t["title"] == base and t["date"] == files[p]["date"] for q, t in files.items() if q != p):
+                del files[p]
+        plain = {key(x) for n in [o["name"]] + o["alias"] for x in re.findall(r"\w+", n)} | {"termin", "gespräch", "meeting"}
+        words = lambda title: {key(x) for x in re.findall(r"\w{5,}", title)} - plain
+        noted = [(t["date"], words(t["title"])) for t in files.values()]
+        seen = set()
+        for s in self.sections:
+            if rel not in s["talk"] or not s["datum"] or s["datum"][:10] > self.today or (s["daily"], s["h"]) in seen:
+                continue
+            if any((self.find(m.group(1)) or {}).get("rel") in files for x in s["text"] for m in LINK_RE.finditer(x)):
+                continue
+            if any(d == s["datum"][:10] and w & words(s["talk"][rel] or s["h"]) for d, w in noted):
+                continue
+            seen.add((s["daily"], s["h"]))
+            out.append({"date": s["datum"][:10], "title": _clean(s["talk"][rel] or s["h"]) or "Notiz", "path": s["daily"], "project": (self.items.get(s["projekt"]) or {}).get("name", ""), "daily": True})
+        return sorted(list(files.values()) + out, key=lambda t: t["date"], reverse=True)
+
+    def names_rx(self, rel):
+        """Every name an organisation, its projects and its people are known by in the notes."""
+        o = self.items[rel]
+        mine = {rel, *o["personen"], *(p for p in o["projekte"] if self.items[p].get("kunde") == rel)}
+        names = [n for n, r in self.words.items() if r in mine] + [self.items[p]["dir"] + "/" for p in mine if self.items[p]["typ"] == "projekt" and self.items[p]["dir"]]
+        return re.compile(r"(?<!\w)(?:%s)" % "|".join(re.escape(n) + (r"(?!\w)" if not n.endswith("/") else "") for n in sorted(names, key=len, reverse=True))) if names else None
+
     def org_view(self, rel):
         o = self.items[rel]
         ppl = [self.person_row(p, rel) for p in o["personen"]]
@@ -761,6 +837,7 @@ class Index:
                 "projekte": [self.project_row(p) for p in o["projekte"]],
                 "aufgaben": [t for t in self.tasks if not t["done"] and t["org"] == rel],
                 "abschnitte": self.sections_about(rel)[:30],
+                "gespraeche": self.talks_with(rel),
                 "entscheidungen": [d for d in self.decisions if d["projekt"] in o["projekte"]]})
 
     ORG_FIELDS = ("art", "kurz", "region", "ort", "adresse", "website", "telefon", "email")
