@@ -2270,7 +2270,7 @@ function radOpen(typ, name){ if(typ === "kunde") return ACT.wpKunde(name); if(ty
 const RADACT = {
  radView: a => { RAD.view = a; RAD.more = ""; store.set("radv", a); R.radar(); head(); $("#v-radar").scrollTop = 0 },
  radPick: a => { const [typ, ...n] = a.split("|"), name = n.join("|"); if(PAGE !== "themen") return radOpen(typ, name); const i = RAD.sel.findIndex(z => z.typ === typ && z.name === name); if(i >= 0) RAD.sel.splice(i, 1); else { RAD.sel.push({typ, name}); if(RAD.sel.length > 4) RAD.sel.shift() } R.radar() },
- radDrop: a => RADACT.radPick(a),
+ radDrop: a => RADACT.radPick(a), topicMonth: m => topicMonth(m),
  rxqGo: () => { const q = $("#rxq"); if(!q) return; if(!q.value.trim()){ q.focus(); return toast("Bitte erst eine Frage eintippen.") } RAD.q = q.value; radAskDo(q.value) },
  anRefresh: () => { toast("Werte neu aus …"); anLoad(true) },
  netType: a => { NET.types[a] = !NET.types[a]; NET.built = false; R.netz() },
@@ -2474,16 +2474,7 @@ const RXB = {
    <div class="psum"><b>${L.length} ${L.length === 1 ? "Projekt" : "Projekte"} in „${RAD.ph}“</b><span><i style="background:${AMP.r}"></i>${cnt.r} ${cnt.r === 1 ? "ruht" : "ruhen"} seit über 6 Wochen</span><span><i style="background:${AMP.y}"></i>${cnt.y} in 6 Wochen bewegt</span><span><i style="background:${AMP.g}"></i>${cnt.g} diese Woche</span>${cnt[""] ? `<span><i style="background:#ced4da"></i>${cnt[""]} nie erwähnt</span>` : ""}</div>
    ${L.length ? `<div class="pst${plans ? " pl" : ""}"><div class="pr ph0"><i></i><b>Projekt</b><span class="k">Kunde</span>${plans ? `<span class="f">Fortschritt</span>` : ""}<span class="a">Letzte Notiz</span><span class="m">Erwähnungen</span><span class="d">Dokumente</span></div>${L.map(({p, a, n: c}) => `<button class="pr" data-act="wpGo" data-arg="${esc(p.name)}" title="${esc(p.name)} · ${c}× in 12 Monaten erwähnt"><i style="background:${lv(a) ? AMP[lv(a)] : "#ced4da"}"></i><b>${esc(p.name)}</b><span class="k">${esc(kS(p.kunde || ""))}</span>${plans ? `<span class="f">${rxPlanShort(p.plan)}</span>` : ""}<span class="a">${a >= 999 ? "nie erwähnt" : rxDays(a)}</span><span class="m"><em style="width:${Math.round(100 * c / mx)}%"></em></span><span class="d">${p.docs || 0}</span></button>`).join("")}</div>` : `<div class="empty">Keine Projekte mit diesem Status.</div>`}
    <p class="mute small" style="margin:8px 4px 0">Ganz oben steht, was am längsten ruht. Klick öffnet den Schreibtisch des Projekts.</p>` },
- thema: () => { const RD = AN.radar, L = RD.items.filter(x => x.typ === "thema").slice(0, 6); if(!L.length) return `<div class="empty">Noch keine Themen. Ein Thema ist ein Schlagwort mit Raute in deinen Notizen, zum Beispiel #Digitalisierung.</div>`;
-  const W = 640, H = 340, x0 = 24, x1 = 470, yb = 160, n = RD.months.length, tot = RD.months.map((_, i) => L.reduce((s, x) => s + x.m[i], 0)), sc = 230 / Math.max(1, ...tot), X = i => x0 + (x1 - x0) * i / (n - 1);
-  const PAL = ["#2f9e44", "#e8590c", "#3b5bdb", "#c2255c", "#7048e8", "#1098ad"], sm = P => P.map((p, i) => i ? `C${((P[i - 1][0] + p[0]) / 2).toFixed(1)},${P[i - 1][1].toFixed(1)} ${((P[i - 1][0] + p[0]) / 2).toFixed(1)},${p[1].toFixed(1)} ${p[0].toFixed(1)},${p[1].toFixed(1)}` : `M${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(" ");
-  let cur = tot.map(t => -t / 2); const o = [], labs = [];
-  L.forEach((x, k) => { const top = x.m.map((v, i) => [X(i), yb + cur[i] * sc]), bot = x.m.map((v, i) => [X(i), yb + (cur[i] + v) * sc]), on = RAD.sel.some(z => z.typ === "thema" && z.name === x.name);
-   o.push(`<path d="${sm(top)} L${sm(bot.slice().reverse()).slice(1)} Z" fill="${PAL[k]}" fill-opacity="${on ? 1 : .82}" stroke="${on ? "#0f1b33" : "#fff"}" stroke-width="${on ? 2 : 1}" class="rdot" data-act="radPick" data-arg="thema|${esc(x.name)}"><title>${esc(x.name)} · ${x.n}× im Jahr · ${TRL[x.trend]}</title></path>`);
-   const mid = yb + (cur[n - 1] + x.m[n - 1] / 2) * sc; labs.push({y: mid, t: x.name, c: PAL[k], tr: x.trend}); cur = cur.map((c, i) => c + x.m[i]) });
-  labs.sort((a, b) => a.y - b.y); labs.forEach((l, i) => { if(i && l.y - labs[i - 1].y < 16) l.y = labs[i - 1].y + 16; o.push(rxT(x1 + 12, l.y + 4, l.t + (l.tr === "neu" ? " · neu" : l.tr === "steigt" ? " ▲" : l.tr === "sinkt" || l.tr === "still" ? " ▼" : ""), l.c, {a: "start", b: 1, s: 12.5})) });
-  RD.months.forEach((m, i) => o.push(rxT(X(i), H - 8, ML[+m.slice(5) - 1].slice(0, 3), "#6b6658", {s: 11})));
-  return `<svg viewBox="0 0 ${W} ${H}" class="radsvg">${o.join("")}</svg><div class="rxleg"><span class="mute">Breite = wie oft das Thema in Notizen, Gesprächen und Dokumenten vorkommt · Klick: Vergleich</span></div>` },
+ thema: () => AN.radar.items.some(x => x.typ === "thema") ? topicStream() : `<div class="empty">Noch keine Themen. Ein Thema ist ein Schlagwort mit Raute in deinen Notizen, zum Beispiel #Digitalisierung.</div>`,   // web/radar-views.js
  linse: () => { const K = AN.kern; if(K && !K.projects.length) return rxLeer(); if(!K) return `<div class="empty">„Blinde Flecken“ braucht einen work/place-Ordner mit Datenbank (Projekte, Personen, Organisationen).</div>`;
   const L = rxLens(), pr = L.pr, P = K.projects.filter(p => p.phase !== ST_DONE).sort((a, b) => a.name.localeCompare(b.name, "de"));
   const W = 640, H = 470, cx = 320, cy = 238, R1 = 70, R2 = 175, seg = 2 * Math.PI / ROLES.length, o = [], labs = [];
@@ -6602,7 +6593,7 @@ const HB = [
    "Je kräftiger die Farbe, desto öfter kam das Thema in dieser Woche vor. Ein Klick auf ein Feld zeigt die Notizen dazu.",
    "Zeitraum: Monat, Quartal, Halbjahr oder Jahr.",
    "Ausblick nächstes Quartal: Orange gestreifte Felder zeigen, zu welchen Themen schon Termine im Kalender stehen.",
-   "Reiter „Auf und ab“: Welche Themen in deinen Notizen wichtiger werden und welche abklingen."], v: ""},
+   "Reiter „Auf und ab“: Welche Themen in deinen Notizen wichtiger werden und welche abklingen. Jeder Monat ist 100 %, die Breite zeigt den Anteil eines Themas an allen Themen-Nennungen. Fahre über einen Monat, dann stehen rechts die Anteile und die Veränderung zum Vormonat."], v: ""},
  {id: "events", t: "Events", i: "ticket", img: "events", w: "Unter „Horizont“: Veranstaltungen aus deiner Liste und aus Event-Kalendern, mit Suche, Filter und Sortierung.", s: ["Suchen und filtern: Alle, Meine, Neu aus Quellen, deine Region und Ausgeblendet. Dazu Format, Art und die Sortierung nach Datum, Relevanz oder Status.",
    "Status je Veranstaltung: Vortrag, Dabei, Geplant, Interessant oder Nein. Damit merkt sich work/place deine Entscheidung. „Nein“ blendet die Veranstaltung aus.",
    "Ein Klick auf den Titel öffnet die Seite der Veranstaltung im Browser.",
