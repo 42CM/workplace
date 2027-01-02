@@ -222,7 +222,8 @@ class Night:
         d, have = dict(DUTY[role]), load(self.copy / "data.json", {})
         d["clients"] = min(d.get("clients", 0), sum(o["kind"] == "kunde" for o in have.get("organisations", [])))
         d["projects"] = min(d.get("projects", 0), len(have.get("projects", [])) // 2)
-        d["steps"] = min(d["steps"], self.o.steps) if self.o.steps is not None else d["steps"]
+        if self.o.steps is not None:
+            d.update(steps=min(d["steps"], self.o.steps), clients=min(d["clients"], 1), projects=min(d["projects"], 1))
         return d
 
     def clicks(self):

@@ -38,7 +38,7 @@ if mode == "app":
     text, bad = use("click", n=nr); assert not bad and "NEU ZU SEHEN" in text, text
     assert use("picture")[0] == "Bild" and use("click", n=99999)[1]
     early = use("done", summary="Zu früh"); assert early[1] and "Noch nicht fertig" in early[0], early
-    for page in ("Heute", "Kalender", "Board", "Inbox", "Projekte", "Daily Notes", "Kontakte"): walk(page)
+    for page in ("Heute", "Kalender", "Board", "Inbox", "Projekte", "Daily Notes", "Kontakte", "Personen"): walk(page)
     if "Querdenker" in prompt or "ungeduldig" in prompt:
         if not again: use("report", **find("Fund vor dem Abbruch")); sys.exit(3)
         assert "Fund vor dem Abbruch" in prompt
