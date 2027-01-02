@@ -4,9 +4,11 @@ Read from the notes each time, nothing is stored and no AI is used: every line i
 Sections of the daily notes, conversations and free notes count alike. Lines about what was decided, what is still open, a risk or a date come first.
 Tasks stay out, they stand under „Braucht dich“."""
 import re
+import unicodedata
 
 import cockpit as c
 
+SHORT, SHORT_LINES = 140, 2        # a section on the page of a client
 NOTES, LINES, LENGTH, READ = 3, 2, 220, 12        # notes on the card, lines of each, characters of a line, files opened at most
 SKIP = re.compile(r"^(?:transkript|aufnahme|unklar\b|einordnung|aufgaben|diktat\b)", re.I)          # sections that hold no result
 TRANSCRIPT = re.compile(r"transkript|transcript", re.I)
@@ -17,10 +19,11 @@ MARKS = (("open", 3, re.compile(r"\b(?:offen(?:e[rns]?)? (?:ist|sind|bleib\w*|fr
          ("date", 2, re.compile(r"\b(?:frist|deadline|stichtag|abgabe)\b|\bbis (?:zum |ende |anfang |mitte |spätestens )?(?:\d{1,2}\.\s?\d{1,2}\.|\d{1,2}\. ?[A-ZÄ]|(?:mon|diens|donners|frei|sams|sonn)tag|mittwoch|januar|februar|märz|april|mai|juni|juli|august|september|oktober|november|dezember)", re.I)))
 HEADS = ((re.compile(r"^(?:entscheid|beschl|vereinbar|ergebnis)", re.I), "decision", 4), (re.compile(r"^(?:offen|fragen)", re.I), "open", 3), (re.compile(r"^risik", re.I), "risk", 3),
          (re.compile(r"^(?:kernpunkt|zusammenfassung|fazit|wichtig|nächste schritte)", re.I), "", 2))
+ASIDE = re.compile(r"^(?:[-*+]\s+)?\**(?:⚠|Teilnehmende|Teilnehmer|Dabei\b)", re.I)          # remarks of the writer and lists of people say nothing about the result
 
 
-def lines_of(raw, wanted=None):
-    """The telling lines of a text in their order: [{"text", "mark"}], at most LINES. wanted: only lines that match it."""
+def lines_of(raw, wanted=None, most=LINES, length=LENGTH):
+    """The telling lines of a text in their order: [{"text", "mark"}], at most `most` of them. wanted: only lines that match it."""
     found, skip, head, code = [], False, ("", 1), False
     for i, line in enumerate(raw):
         s = line.strip()
@@ -33,7 +36,7 @@ def lines_of(raw, wanted=None):
                 skip = bool(SKIP.match(title))
             head = next(((m, n) for rx, m, n in HEADS if rx.match(title)), ("", 1))
             continue
-        if code or skip or not s or s.startswith(("|", "<!--", "---", ">", "![")) or re.match(r"^[-*+]\s+\[.\]", s) or "In work/place eintragen:" in s or re.match(r"^(?:[-*+]\s+)?(?:Projekt|Datum|Kunde|Teilnehmende|Personen):\s", s):
+        if code or skip or not s or s.startswith(("|", "<!--", "---", ">", "![", "→")) or re.match(r"^[-*+]\s+\[.\]", s) or "In work/place eintragen:" in s or re.match(r"^(?:[-*+]\s+)?(?:Projekt|Datum|Kunde|Teilnehmende|Personen):\s", s):
             continue
         if wanted and not wanted.search(s):
             continue
@@ -41,9 +44,19 @@ def lines_of(raw, wanted=None):
         if len(text) < 12 or text.endswith(":"):
             continue
         mark, weight = next(((m, n) for m, n, rx in MARKS if rx.search(text)), ("", 0))
-        found.append((max(weight, head[1]), i, {"text": text if len(text) <= LENGTH else text[:LENGTH].rsplit(" ", 1)[0] + " …", "mark": mark or head[0]}))
-    best = sorted(found, key=lambda x: (-x[0], x[1]))[:LINES]
+        found.append((max(weight, head[1]), i, {"text": text if len(text) <= length else text[:length].rsplit(" ", 1)[0] + " …", "mark": mark or head[0]}))
+    best = sorted(found, key=lambda x: (-x[0], x[1]))[:most]
     return [x[2] for x in sorted(best, key=lambda x: x[1])]
+
+
+def of_client(s, org, rx):
+    """The one or two lines of a section that matter for a client. A section the client only occurs in gives the lines that name it."""
+    raw = [unicodedata.normalize("NFC", x) for x in s["text"] if not ASIDE.match(x)]
+    if org not in s["contact"]:
+        found = lines_of(raw, rx, SHORT_LINES, SHORT) if rx else []
+        if found or any(x != org for x in s["clients"]):
+            return [x["text"] for x in found]
+    return [x["text"] for x in lines_of(raw, None, SHORT_LINES, SHORT)]
 
 
 def collect(vault, sections, notes, today, wanted=None):

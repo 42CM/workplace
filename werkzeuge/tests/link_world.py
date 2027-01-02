@@ -68,6 +68,7 @@ def forms():
         ("lower case link", "MARK Klein", "Siehe [[%s]]." % ADVICE.lower(), [ADVICE], M, []),
         ("no heading at all", None, "MARK Nur Text zur LOP und zu %s." % E, [LOP], M, [E]),
         ("two projects of two clients", "MARK Vergleich", "[[%s|Landesplattform]] und [[%s|Datenplattform]] nebeneinander." % (L, D), [LOP, DATA], [MINISTRY, CITY], []),
+        ("guest at an event of another client", "MARK Abschlussabend", "Abend der %s. Dabei: %s." % (CITY, J), [], [CITY], [J]),
         ("common word with its client", "MARK Anlauf", "In der %s läuft die Datenplattform an." % CITY, [DATA], [CITY], []),
         # what must not be attributed
         ("common word without its client", "MARK Fachliches", "Jede Verwaltung braucht eine Datenplattform und ein Leitbild.", [], [], []),
