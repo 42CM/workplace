@@ -1445,9 +1445,6 @@ class Kern:
         r = self.db.execute("SELECT * FROM protokoll WHERE nr = ?", (nr,)).fetchone()
         return dict(r, vorher=json.loads(r["vorher"]) if r["vorher"] else None) if r else None
 
-    def protokoll_zurueck(self, nr):
-        self.db.execute("UPDATE protokoll SET zurueck = ? WHERE nr = ?", (now(), nr))
-
     # ------------------------------------------------------------------ Prüfung
     def pruefen(self):
         """Was die Datenbank nicht schon selbst verhindert: beschädigte Datei, Verweise auf gelöschte Datensätze, Projekte ohne Kunde."""

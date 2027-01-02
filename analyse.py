@@ -157,8 +157,8 @@ def build(vault: Path, cfg, stand=0):
         date = dm.group(1) if dm else None
         try:
             dt.date.fromisoformat(date or "")
-        except ValueError:      # Tippfehler wie 2026-02-30: Änderungsdatum der Datei nehmen
-            date = dt.date.fromtimestamp(mt).isoformat()
+        except ValueError:      # kein „date“ oder ein Tippfehler wie 2026-02-30: die anderen Felder, zuletzt die Änderung der Datei
+            date = bilanz.fest(fm, p.stem) or dt.date.fromtimestamp(mt).isoformat()
         kind = _kind(rel, title)
         if rel in hubs_db:      # Projektnotiz laut Datenbank (Workplace-Ordner haben kein „!“ im Namen)
             kind, title = "projekt", hubs_db[rel]
@@ -225,7 +225,7 @@ def _bilanz(vault, notes, cfg):
         return bilanz.build(vault, notes, cfg)
     except Exception as ex:      # Radar und Wissensnetz sollen daran nie scheitern
         traceback.print_exc()
-        return {"error": "Die Arbeitsbilanz ließ sich nicht berechnen: %s" % ex}
+        return {"error": "Insight ließ sich nicht berechnen: %s" % ex}
 
 
 def _months(today, n=12):
@@ -254,7 +254,7 @@ def radar(notes, insts, today):
     """Themen (Tags), Personen, Kunden und Projekte: wie oft, wie zuletzt, Trend, mit wem zusammen."""
     months = _months(today)
     t0 = (today - dt.timedelta(days=365)).isoformat()
-    ent = defaultdict(lambda: {"m": Counter(), "last": "", "n": 0, "with": Counter(), "ku": Counter(), "days": []})
+    ent = defaultdict(lambda: {"m": Counter(), "last": "", "n": 0, "all": 0, "with": Counter(), "ku": Counter(), "days": []})
     proj_names = {}
     for n in notes:
         if n["k"] == "projekt":
@@ -276,20 +276,23 @@ def radar(notes, insts, today):
         keys = list(dict.fromkeys(keys))
         for k in keys:
             e = ent[k]
-            e["m"][n["d"][:7]] += 1
-            e["n"] += 1
-            e["days"].append(n["d"])
-            e["last"] = max(e["last"], n["d"])
+            e["all"] += 1
             for kk in ([n["ku"]] if n["ku"] else []) + n.get("kus", []):
                 e["ku"][kk] += 1
             for k2 in keys:
                 if k2 != k:
                     e["with"]["%s:%s" % k2] += 1
+            if not n.get("fd"):     # ohne festes Datum: Wer oder was zusammengehört, zählt. Wann es war, ist unbekannt, Kopieren ändert das Datum der Datei
+                continue
+            e["m"][n["d"][:7]] += 1
+            e["n"] += 1
+            e["days"].append(n["d"])
+            e["last"] = max(e["last"], n["d"])
     d30 = (today - dt.timedelta(days=30)).isoformat()
     d180 = (today - dt.timedelta(days=180)).isoformat()
     out = []
     for (typ, name), e in ent.items():
-        if e["n"] < 2:
+        if not e["n"] or e["all"] < 2:      # eine Notiz mit Datum genügt, wenn weitere ohne Datum dazukommen
             continue
         recent = sum(1 for d in e["days"] if d >= d30)
         before = sum(1 for d in e["days"] if d180 <= d < d30) / 5.0
@@ -340,7 +343,7 @@ def insights(items, notes, today):
         I.append({"k": "single", "t": "Hängt an einer Person", "s": "Bei diesen Kunden taucht nur ein Ansprechpartner auf. Fällt die Person weg, fehlt der Zugang.",
                   "items": single[:6]})
     d30 = (today - dt.timedelta(days=30)).isoformat()
-    share = Counter(k for n in notes if n["d"] >= d30 for k in set(([n["ku"]] if n["ku"] else []) + n.get("kus", [])))
+    share = Counter(k for n in notes if n.get("fd") and n["d"] >= d30 for k in set(([n["ku"]] if n["ku"] else []) + n.get("kus", [])))
     tot = sum(share.values())
     if tot >= 10:
         top, v = share.most_common(1)[0]

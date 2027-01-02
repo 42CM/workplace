@@ -50,7 +50,7 @@ async function neu(browser){
  page.on("dialog", d => d.dismiss().catch(() => {})) }
 async function laden(p, sub){
  await page.goto(URL_ + "/", {waitUntil: "domcontentloaded"});
- await page.waitForFunction(() => { try { return !!S && document.querySelector("#ldr").classList.contains("off") } catch(e){ return false } }, null, {timeout: 40000});
+ await page.waitForFunction(() => { try { return !!S && document.querySelector("#ldr").classList.contains("off") } catch(e){ return false } }, null, {timeout: 120000}); /* the first load of a large vault on a slow disk takes over 40 seconds */
  await page.evaluate(() => { const w = document.querySelector("#wiz"); w && w.classList.remove("on"); dlgClose() });
  if(p) await hin(p, sub) }
 /* Seite direkt ansteuern, nur zum Herstellen der Ausgangslage; die Prüfung selbst klickt */
@@ -96,7 +96,7 @@ const griff = async (wo, d) => { const hs = await page.$$(wo + " [data-act]," + 
 
 async function zustaende(){
  const st = await page.evaluate(() => ({set: ST_GROUPS.flatMap(g => g[1]), hb: HB.map(x => x.id), proj: (S.pipeline || []).map(p => p.name || p.project).filter(Boolean).slice(0, 3), pages: PAGES.filter(p => !p.wp || S.app.workplace).map(p => p.id), rad: typeof RADV !== "undefined" ? RADV.map(v => v[0]) : []}));
- const Z = []; for(const p of st.pages){ if(p === "kontakte") Z.push(["kontakte", "p"], ["kontakte", "o"], ["kontakte", "l"]); else if(p === "radar") st.rad.forEach(r => Z.push(["radar", "radView:" + r])); else if(p === "bilanz") ["kern", "zeit", "bilanz"].forEach(r => Z.push(["bilanz", "bilV:" + r])); else if(p === "board") Z.push(["board", "bView:kanban"], ["board", "bView:datum"], ["board", "bView:client"], ["board", "bView:project"], ["board", "bView:sort"]); else if(p === "themen") Z.push(["themen", "thV:karte"], ["themen", "thV:trend"]); else Z.push([p, ""]) }
+ const Z = []; for(const p of st.pages){ if(p === "kontakte") Z.push(["kontakte", "p"], ["kontakte", "o"], ["kontakte", "l"]); else if(p === "radar") st.rad.forEach(r => Z.push(["radar", "radView:" + r])); else if(p === "bilanz") ["feld", "kern", "zeit", "bilanz"].forEach(r => Z.push(["bilanz", "bilV:" + r])); else if(p === "board") Z.push(["board", "bView:kanban"], ["board", "bView:datum"], ["board", "bView:client"], ["board", "bView:project"], ["board", "bView:sort"]); else Z.push([p, ""]) }
  st.proj.forEach(p => Z.push(["wp", p])); st.set.forEach(s => Z.push(["einstellungen", s])); st.hb.forEach(s => Z.push(["handbuch", s])); Z.push(["papierkorb", ""]);
  return Z.filter(z => !OHNE.includes(z[0])).filter(z => !NUR.length || NUR.some(n => n === z[0] || n === z[0] + "|" + z[1])) }
 
@@ -107,7 +107,7 @@ async function wege(){
  for(const a of seiten) for(const b of seiten){ if(a === b) continue; if(NUR.length && !NUR.includes(a)) continue; seite = a; schritt = a + " → " + b;
   await klick(await page.$(knopf(a)), "Seitenleiste " + a); await schlaf(120); const e = await klick(await page.$(knopf(b)), "Seitenleiste " + b); zahl.wege++; if(e) await fund("Klick", e, {knopf: "Seitenleiste " + b});
   await schlaf(200); const s = await pruefen("Seitenleiste " + b); if(s.page !== b && !(b === "wp" && s.page === "wp")) await fund("Falsches Ziel", `Klick auf ${b} landet auf ${s.page}`, {knopf: b});
-  if(a === seiten[0]){ await fertig("Seitenleiste " + b); const tabs = await liste("#head"); for(const t of tabs.filter(t => ["page", "subTab", "radView", "thV", "bView"].includes(t.act))){ schritt = b + " › Reiter " + t.txt; const h = await griff("#head", t); if(!h) continue; await klick(h, name(t)); zahl.wege++; await ruhe(); await fertig(name(t)); await pruefen(name(t)); await page.evaluate(() => { if($("#ovl").classList.contains("on")) dlgCloseNow() }) } } }   // „Dokument erstellen“ öffnet ein Fenster statt einer Seite
+  if(a === seiten[0]){ await fertig("Seitenleiste " + b); const tabs = await liste("#head"); for(const t of tabs.filter(t => ["page", "subTab", "radView", "bilV", "bView"].includes(t.act))){ schritt = b + " › Reiter " + t.txt; const h = await griff("#head", t); if(!h) continue; await klick(h, name(t)); zahl.wege++; await ruhe(); await fertig(name(t)); await pruefen(name(t)); await page.evaluate(() => { if($("#ovl").classList.contains("on")) dlgCloseNow() }) } } }   // „Dokument erstellen“ öffnet ein Fenster statt einer Seite
  /* Zurück und Vor müssen dieselbe Folge rückwärts und vorwärts zeigen */
  await laden("heute"); schritt = "Zurück/Vor"; const folge = ["eingang", "wp", "board", "woche", "kunden", "tage", "radar", "bilanz"].filter(p => seiten.includes(p)); for(const p of folge){ await klick(await page.$(knopf(p)), p); await schlaf(350) }
  for(let i = folge.length - 2; i >= 0; i--){ await page.evaluate(() => history.back()); await schlaf(450); const s = await stand(); if(s.page !== folge[i]) await fund("Zurück", `erwartet ${folge[i]}, gezeigt ${s.page}`, {knopf: "Zurück"}) }
@@ -150,4 +150,4 @@ async function zufall(){
 (async () => { const browser = await chromium.launch(process.env.CHROME ? {executablePath: process.env.CHROME} : {}); await neu(browser); const t0 = Date.now();
  for(const [n, f] of [["wege", wege], ["knoepfe", knoepfe], ["zufall", zufall]]) if(TEILE.includes(n)) try { await f() } catch(e){ await fund("Testabbruch", String(e.stack || e)) }
  fs.writeFileSync(path.join(OUT, "funde.json"), JSON.stringify({zahl, dauer_s: Math.round((Date.now() - t0) / 1000), funde}, null, 1));
- console.log(JSON.stringify(zahl), "Funde:", funde.length, "Dauer s:", Math.round((Date.now() - t0) / 1000)); await browser.close(); process.exit(funde.length ? 1 : 0) })();
+ console.log(JSON.stringify(zahl), "Funde:", funde.length, funde.some(f => Object.values(f).includes("Testabbruch")) ? "Abgebrochen nach s:" : "Dauer s:", Math.round((Date.now() - t0) / 1000)); await browser.close(); process.exit(funde.length ? 1 : 0) })();

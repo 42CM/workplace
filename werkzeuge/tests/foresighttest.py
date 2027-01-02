@@ -23,6 +23,7 @@ import kern  # noqa: E402
 import study_search as S  # noqa: E402
 import task_match  # noqa: E402
 import topic_ideas as I  # noqa: E402
+import topic_words as W  # noqa: E402
 import task_match  # noqa: E402
 
 c.PATHS.update(c.WP_PATHS)
@@ -75,8 +76,8 @@ class OwnState(unittest.TestCase):
     def test_words(self):
         """The same rule as for news, apart from „A + B“, which is counted here."""
         for word, text in (("Hafen", "Hafen hafen Hafenbau Binnenhafen"), ("Logistik", "Logistikzentrum Hafenlogistik LOGISTIK"), ("KAI", "KAI Kai KAIs"), ("Übung", "übung Übungen")):
-            self.assertEqual(F._hits([word], (text, text.casefold())), len(c.term_rx(word).findall(text)), word)
-        self.assertEqual(F._hits(["Kai + Kran"], ("Kai Kran Kai", "kai kran kai")), 1)
+            self.assertEqual(F._hits([word], F._Text(text)), len(c.term_rx(word).findall(text)), word)
+        self.assertEqual(F._hits(["Kai + Kran"], F._Text("Kai Kran Kai")), 1)
 
     def test_subtopic(self):
         r = counted({CITY + "Kai/2026-05-01 Notiz.md": "Kranführung " * 3, CITY + "Alt/2023-05-01 Notiz.md": "Kranführung " * 3, "Tage/2026/2026-05-02.md": "Kranführung geübt"})
@@ -411,6 +412,110 @@ class Data(unittest.TestCase):
         self.assertEqual(len(D.proposals(self.k, vault(files), TODAY)), 1)
         D.save(self.k, "topic", {"name": L[0]["name"], "words": ";".join(L[0]["words"])})
         self.assertEqual(D.proposals(self.k, vault(files), TODAY), [])
+
+    def test_proposals_from_one_large_project_and_daily_notes(self):
+        """A tag in many notes is a topic even if only one project or only daily notes carry it. A tag named like the project itself is not."""
+        files = {CITY + "Kai/2026-0%d-01 Notiz.md" % i: "---\ntags: [deichbau, kai]\n---\nText" for i in range(1, 7)}
+        files.update({"Tage/2026/2026-05-0%d.md" % i: "---\ntags: [daily, sielbau]\n---\nText" for i in range(1, 7)})
+        files["Wissen/Deichbau/Notiz.md"] = "---\ntags: [deichbau]\n---\nText"          # a folder with the name of the topic does not hide it
+        L = D.proposals(self.k, vault(files), TODAY)
+        self.assertEqual([(x["name"], x["tagged"]) for x in L], [("Deichbau", 7), ("Sielbau", 6)])
+
+    def test_proposals_from_fields_of_work_in_the_text(self):
+        """A term nobody set as a tag is proposed if it stands often in three projects. Everyday words and places are not."""
+        text = "Das Deichmanagement der Stadt. Kosten des Deichmanagements. Ohne Deichmanagement geht es nicht. " + "Die Projektplanung läuft. " * 3
+        files = {CITY + "P%d/2026-0%d-01 Notiz.md" % (i, i): "---\ntags: [workshop, musterstadt, musterstadt-hafen, sielbau]\n---\n" + text for i in range(1, 4)}
+        L = D.proposals(self.k, vault(files), TODAY)
+        self.assertEqual([(x["name"], x["projects"], x["from"]) for x in L], [("Deichmanagement", 3, "text"), ("Sielbau", 3, "tags")])
+        del files[CITY + "P3/2026-03-01 Notiz.md"]
+        self.assertEqual(D.proposals(self.k, vault(files), TODAY), [])
+
+    def test_proposals_know_two_spellings_and_abbreviations(self):
+        """„foerdermittel“ as a tag and „Fördermittel“ in the text are one proposal. An abbreviation is shown as it is written and comes last, a company stays out."""
+        self.k.db.execute("INSERT INTO organisation (id, name, art) VALUES ('org-x', 'Kai & Kran GmbH', 'kunde')")
+        files = {CITY + "P%d/2026-0%d-01 Notiz.md" % (i, i): "---\ntags: [foerdermittel, abcd, kai-and-kran]\n---\nFördermittel und ABCD, ABCD" for i in range(1, 4)}
+        L = D.proposals(self.k, vault(files), TODAY)
+        self.assertEqual([(x["name"], x["projects"]) for x in L], [("Fördermittel", 3), ("ABCD", 3)])
+        self.assertEqual(sorted(L[0]["words"]), ["foerdermittel", "fördermittel"])
+        D.save(self.k, "topic", {"name": "Fördermittel"})
+        self.assertEqual([x["name"] for x in D.proposals(self.k, vault(files), TODAY)], ["ABCD"])
+
+    def test_a_field_of_work_counts_wherever_it_stands(self):
+        """Mentioned often in three projects and once in many: it comes before a tag of a few projects."""
+        files = {CITY + "P%d/2026-01-01 Notiz.md" % i: "---\ntags: [sielbau]\n---\n" + "Deichmanagement " * 3 for i in range(3)}
+        files.update({CITY + "Q%d/2026-01-01 Notiz.md" % i: "---\ntags: [%s]\n---\nEinmal Deichmanagement" % ("sielbau" if i < 6 else "") for i in range(20)})
+        self.assertEqual([x["name"] for x in D.proposals(self.k, vault(files), TODAY)], ["Deichmanagement", "Sielbau"])
+
+    def test_one_large_project_does_not_push_the_others_away(self):
+        """The tag of one large project in every note comes after a term that stands in many projects, and both are shown."""
+        files = {CITY + "Kai/Notiz %d.md" % i: "---\ntags: [sielbau]\ndatum: 2026-01-01\n---\nText" for i in range(90)}
+        files.update({CITY + "P%d/2026-01-01 Notiz.md" % i: "---\ntags: [deichbau]\n---\nText" for i in range(30)})
+        self.assertEqual([(x["name"], x["tagged"]) for x in D.proposals(self.k, vault(files), TODAY)], [("Deichbau", 30), ("Sielbau", 90)])
+
+    def test_extend(self):
+        """Topics with words and subtopics in one step, all or nothing, and back again."""
+        names = lambda: [(t["name"], t["words"]) for t in D.rows(self.k, "topic")]
+        before = names()
+        ids, back = D.extend(self.k, [{"id": self.top, "words": ["Umschlag"]}, {"name": "Deichbau", "subs": [{"name": "Sielbau", "words": ["Siel"]}, {"name": "Warften"}]}])
+        self.assertEqual(ids[0], self.top)
+        self.assertIn("Umschlag", D.words(next(t["words"] for t in D.rows(self.k, "topic") if t["id"] == self.top)))
+        self.assertEqual([x for x in names() if x not in before][-3:], [("Deichbau", ""), ("Sielbau", "Sielbau; Siel"), ("Warften", "")])
+        D.take_back(self.k, back)
+        self.assertEqual(names(), before)
+        with self.assertRaises(self.k.Error):
+            D.extend(self.k, [{"name": "Deichbau"}, {"name": "deichbau"}])
+        self.assertEqual(names(), before)
+
+    def test_ai_completes_topics(self):
+        """Names from the database are not sent, and of the answer only clean new words are left."""
+        self.k.db.execute("INSERT INTO organisation (id, name, art) VALUES ('org-1', 'Stadt Musterstadt', 'kunde')")
+        ship = D.save(self.k, "topic", {"name": "Schifffahrt", "words": "Schifffahrt; Reederei"})
+        client = D.save(self.k, "topic", {"name": "Stadt Musterstadt und Hafen"})
+        o = W.complete_order(self.k, [ship, client])
+        self.assertEqual(([t["name"] for t in o["topics"]], o["skipped"]), (["Schifffahrt"], [client]))
+        self.assertNotIn("Musterstadt", W.complete_prompt(o))
+        say = {"1": {"begriffe": ["reederei", "Seefracht", "a;b", 7, "Seefracht"], "englisch": ["shipping"], "unterthemen": [{"name": "Schifffahrt"}, {"name": "Autonome Schiffe", "begriffe": ["Lotsen"], "englisch": []}, "x"]}}
+        found = W.complete_parse("Text\nBEGRIFFE: " + json.dumps(say), o)
+        self.assertEqual(found, {ship: {"words": ["Seefracht"], "research_words": ["shipping"], "subs": [{"name": "Autonome Schiffe", "words": ["Lotsen"], "research_words": []}]}})
+        self.assertIsNone(W.complete_parse("keine Antwort", o))
+        D.extend(self.k, [dict(found[ship], id=ship)])
+        self.assertEqual(W.open_parts(self.k, found), {})                 # taken: nothing is proposed twice
+
+    def test_ai_proposes_topics_from_frequent_words(self):
+        """Single words only, no client, and a topic needs one of them."""
+        files = {CITY + "P%d/2026-0%d-01 Notiz.md" % (i, i): "Das Fördermittelmanagement mit Musterstadt und Geheimniskram%s" % ("" if i == 1 else "x") for i in range(1, 4)}
+        o = W.find_order(self.k, vault(files))
+        self.assertEqual(o["words"], [("Fördermittelmanagement", 3, 0)])
+        self.assertNotRegex(W.find_prompt(o), "Musterstadt|Geheimnis")
+        say = [{"name": "Fördermittel", "belege": ["Fördermittelmanagement"], "begriffe": ["Zuwendung"], "englisch": ["grants"], "unterthemen": []}, {"name": "Raumfahrt", "belege": ["Raumfahrt"]}, {"name": o["have"][0], "belege": ["Fördermittelmanagement"]}]
+        self.assertEqual(W.find_parse("THEMEN: " + json.dumps(say), o), [{"name": "Fördermittel", "words": ["Fördermittel", "Fördermittelmanagement", "Zuwendung"], "research_words": ["grants"], "subs": []}])
+
+    def test_orders_wait_for_each_other(self):
+        """Topics created while the AI works go out together afterwards. Studies are searched for a few topics at a time."""
+        import server
+        sent, ids = [], [D.save(self.k, "topic", {"name": "Gebiet %d" % i}) for i in range(1, 8)]
+        root = Path(tempfile.mkdtemp())
+        answer = lambda text: (root / "log").write_text(text, encoding="utf-8") and {"status": "done", "log": str(root / "log")}
+        with mock.patch.multiple(server.workplace, kern_on=lambda v: True, kern_read=lambda v, f: f(self.k)), mock.patch.object(server.c, "find_claude", lambda: "x"), mock.patch.dict(server._claude, status="ok"), \
+                mock.patch.dict(server._studies, {"running": False}, clear=True), mock.patch.dict(server._topic_words, {}, clear=True), \
+                mock.patch.multiple(server, enqueue=lambda kind, o, **kw: sent.append((kind, o)), load_cfg=lambda: {"vault_path": str(root)}, akt_log=lambda *a: None):
+            server.topic_words_start(root, self.k, ids[:1])
+            server.topic_words_start(root, self.k, ids[1:3])
+            self.assertEqual((len(sent), sorted(server.topic_words_state(self.k)["busy"])), (1, sorted(ids[:3])))
+            server.topic_words_done(answer('BEGRIFFE: {"1": {"begriffe": ["Anderes Wort"]}}'), sent[0][1])
+            self.assertEqual([t["id"] for t in sent[1][1]["topics"]], ids[1:3])
+            self.assertEqual(server.topic_words_state(self.k)["parts"][ids[0]]["words"], ["Anderes Wort"])
+            server.topic_words_done({"status": "failed", "message": "Aus", "log": ""}, sent[1][1])
+            self.assertEqual((server.topic_words_state(self.k)["busy"], server.topic_words_state(self.k)["errors"]), ([], {i: "Aus" for i in ids[1:3]}))
+            del sent[:]
+            server.studies_start(root, self.k, {})
+            for n in range(20):
+                if not server._studies["running"]:
+                    break
+                server.studies_done(answer("STUDIEN: []"), sent[-1][1])
+            asked = [t["id"] for kind, o in sent for t in o["topics"]]
+            self.assertEqual((len(asked), len(set(asked)), max(len(o["topics"]) for kind, o in sent)), (server._studies["of"], len(asked), server.STUDY_TOPICS))
+            self.assertEqual((server._studies["found"], server._studies["error"]), (0, ""))
 
     def test_clients_get_an_outlook_only_with_the_same_question(self):
         for year, value in SERIES:

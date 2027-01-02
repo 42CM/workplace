@@ -122,9 +122,9 @@ def compare(names, entries, met, pages):
                 add("foreign person", "Handy", name, p)
         for p in names.staff[i] - {person.get(x["name"]) for x in o["people"]}:
             add("missing person", "Kundenseite", name, names.people[p]["name"])
-        own = {t.casefold() for e in wanted for t in e.tags} | {t.casefold() for p in o["projects"] for t in (pages["projects"].get(p) or {}).get("tags", [])}
+        own = {one_tag(t) for e in wanted for t in e.tags} | {one_tag(t) for p in names.projects.values() if p["kunde_id"] == i for t in p["tags"]}
         for t in o["tags"]:
-            if t.casefold().lstrip("#") not in own:
+            if one_tag(t) not in own:
                 add("foreign tag", "Kundenseite", name, "#" + t)
         for e in talks:
             if i in {names.projects[p]["kunde_id"] for p in e.projects if e.path.startswith(str(Path(names.projects[p]["note"]).parent.as_posix()) + "/")} and e.path not in map(nfc, o["talks"]) and any(names.projects[p]["name"] in o["projects"] for p in e.projects):
@@ -271,6 +271,11 @@ def numbers(findings):
     return "\n".join("  %4d  %s (%s)" % (n, WORDS.get(k, "Abweichung von der Kontrollliste"), page) for (k, page), n in sorted(collections.Counter((f.kind, f.page) for f in findings).items(), key=lambda x: (RANK + ["control list"]).index(x[0][0])))
 
 
+def one_tag(t):
+    """One spelling per tag, whether a project says „Digitale Strategie“ or a note says „#digitale-strategie“."""
+    return "".join(ch for ch in "-".join(nfc(t).split()).lower() if ch.isalnum() or ch in "_/-").strip("-/_")[:40]
+
+
 def expected(names, entries, met, pages):
     """What the browser part must find written on the screen."""
     today, out = pages["today"], {"clients": {}, "people": {}}
@@ -283,7 +288,7 @@ def expected(names, entries, met, pages):
         own = {p for p in names.projects if names.projects[p]["kunde_id"] == i and names.projects[p]["name"] in page["projects"]}
         out["clients"][o["name"]] = {"last": R.last_contact(names, entries, met, i, today), "people": [names.people[p]["name"] for p in names.staff[i]], "sections": len(L),
                                      "talks": len({e.path for e in entries if e.kind == "talk" and any(nfc(e.path).startswith(nfc(Path(names.projects[p]["note"]).parent.as_posix()) + "/") for p in own)}),
-                                     "tags": sorted({t for e in L for t in e.tags} | {t for p in page["projects"] for t in (pages["projects"].get(p) or {}).get("tags", [])})}
+                                     "tags": sorted({one_tag(t) for e in L for t in e.tags} | {one_tag(t) for p in names.projects.values() if p["kunde_id"] == i for t in p["tags"]})}
     for i, p in names.people.items():
         if i not in self_ and p["name"] in pages["people"]:
             out["people"][p["name"]] = {"last": max((d for d in met.get(i, ()) if d <= today), default="")}
@@ -354,7 +359,7 @@ def invented(program, browser=True):
                 marks = [form[m] for m in re.findall(r"Merkwort\d{3}", f.source + f.text) if m in form]
                 print("          %s, %s: %s%s" % (f.page, f.name, f.text, " [%s]" % marks[0] if marks else ""))
         if browser and shutil.which("node"):
-            L = browse(program, t, expected(names, entries, met, pages), t / "browser")
+            L = browse(program, t, dict(expected(names, entries, met, pages), invented=True), t / "browser")
             ok("am Bildschirm steht dasselbe wie in den Notizen", not L, "%d Abweichungen" % len(L))
             for f in L:
                 print("          %s, %s: %s" % (f.page, f.name, f.text))
@@ -471,8 +476,12 @@ def real(o):
     print("Gezählt: %d Kunden und Organisationen, %d Personen, %d Projekte, %d Einträge" % (len(names.orgs), len(names.people), len(names.projects), len(entries)))
     pages = show(o.program, out / "vault", out / "data", out / "pages.json")
     found = compare(names, entries, met, pages) + (control(o.control, names, entries, pages) if o.control else [])
+    broken = ""
     if o.browser:
-        found += browse(o.program, out, expected(names, entries, met, pages), out / "browser")
+        try:
+            found += browse(o.program, out, expected(names, entries, met, pages), out / "browser")
+        except (RuntimeError, subprocess.TimeoutExpired) as e:          # what was counted is kept, the night goes on with it
+            broken = str(e)[:200]
     data_ = link_doubts.look(names, entries, met, pages["today"])
     change = differences(show(o.old, out / "vault", out / "data", out / "pages-old.json"), pages) if o.old else []
     seen_file = out / "seen.json"
@@ -483,6 +492,7 @@ def real(o):
     if not o.control:
         (out / "control-list.json").write_text(json.dumps(template(names, entries, met, pages["today"]), ensure_ascii=False, indent=1), encoding="utf-8")
     L = ["# Prüfung vom %s, Version %s" % (pages["today"], pages["version"]), "", "Neu: %d Fehler der App, %d Auffälligkeiten in den Daten. Schon bekannt: %d." % (len(fresh), len(fresh_data), len(now & seen)), ""]
+    L += ["Der Browser-Teil ist abgebrochen, Abweichungen am Bildschirm fehlen hier.", ""] if broken else []
     L += ["## Fehler der App", ""]
     for kind in RANK + ["control list"]:
         X = [f for f in fresh if f.kind == kind]
@@ -506,6 +516,8 @@ def real(o):
         print("\nÄnderungen gegenüber der Vorversion: %d" % len(change))
     if pages["errors"]:
         print("\nSeiten mit Programmfehler: %d" % len(pages["errors"]))
+    if broken:
+        sys.exit(broken)
     print("\nEinzelheiten stehen nur in report.md im Arbeitsordner.")
     return len(found)
 

@@ -4,7 +4,7 @@ Workplace, Datenteil: liest einen Obsidian-Vault.
 
 Liest den Vault bei jedem Aufruf live. Schreibt nur in eng begrenzten Faellen
 (Todo abhaken/verschieben, Brain Dump, neue Gespraechsnotiz) – mit Zeilenpruefung
-und Sicherungskopie. Laeuft nur lokal auf http://127.0.0.1:<port>.
+und Sicherungskopie.
 
 Benötigt nur Python 3.9+ (keine Zusatzpakete).
 """
@@ -15,11 +15,10 @@ import os
 import re
 import shutil
 import subprocess
-import sys
 import threading
 import time
 import urllib.request
-from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
+from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 
 import calendar_feed
@@ -76,7 +75,6 @@ DEFAULT_CONFIG = {
     "calendar_stale_days": 3,
     "workday_start": 8,
     "workday_end": 18,
-    "contact_overdue_days": 30,
     "daily_todo_days": 21,
     "self_names": [],
     "calendar_export": True,
@@ -258,12 +256,13 @@ def frontmatter(text):
 CONTROL_TAGS = {"daily", "archiv", "meeting", "todo", "task", "notiz", "projekt", "gespraech", "gespräch", "zusage", "hold"}
 _NO_TAGS = re.compile(r"^\s*(```|~~~).*?(?:^\s*\1|\Z)|`[^`\n]*`|<!--.*?-->|\[\[.*?\]\]|\]\([^)\n]*\)|\b(?:https?|webcal|mailto|obsidian):\S+|^\s{0,3}#{1,6}\s.*?$", re.M | re.S)
 _TEXT_TAG = re.compile(r"(?:^|(?<=[\s(,;„\"]))#([A-Za-zÄÖÜäöüß][\wÄÖÜäöüß/-]{1,40})")
+_TAG_START = re.compile(r"#[A-Za-zÄÖÜäöüß]")      # most notes have headings but no tag in the text: they need no closer look
 
 
 def text_tags(body):
     """Schlagwörter mit Raute aus dem Fließtext, je Schreibweise einmal. Überschriften, Code, Links und steuernde Schlagwörter zählen nicht."""
     found = {}
-    for t in _TEXT_TAG.findall(_NO_TAGS.sub(" ", body)) if "#" in body else []:
+    for t in _TEXT_TAG.findall(_NO_TAGS.sub(" ", body)) if _TAG_START.search(body) else []:
         t = t.rstrip("-/_")
         if t.lower() not in CONTROL_TAGS and not t.lower().startswith("status/"):
             found.setdefault(t.lower(), t)
@@ -1047,49 +1046,6 @@ def snippets(days, keys, link_name, limit=6, since=None):
     return out
 
 
-def build_graph(projects, contacts, insts):
-    """Knoten und Kanten fuer die Netzwerk-Ansicht: Projekte, Institutionen, Personen."""
-    live = {p["name"]: p for p in projects if p["group"] in ("active", "occasional")}
-    nodes, edges, seen = [], [], set()
-
-    def node(nid, **kw):
-        if nid not in seen:
-            seen.add(nid)
-            nodes.append(dict(id=nid, **kw))
-    for k, i in insts["inst"].items():
-        node("i:" + k, kind="inst", label=k, name=i["name"], typ=i["typ"])
-        for pr in i["projects"]:
-            if pr in live:
-                edges.append({"a": "i:" + k, "b": "p:" + pr, "kind": "pi"})
-    for name, p in live.items():
-        node("p:" + name, kind="project", label=name, health=p.get("health", "g"), path=p["path"], inst=p.get("inst", []))
-    for c in contacts:
-        in_table = c["name"] in insts["people"]
-        if not in_table and not (len(c["name"].split()) >= 2 and c["count"] >= 3):
-            continue
-        # nur belastbare Verbindungen: Rollen aus der Tabelle, Gespraechsnotizen, kontakte der Projektnotiz
-        prs = [r["project"] for r in c.get("roles", []) if r["project"] in live] + \
-              [x for x in c.get("solid_projects", []) if x in live]
-        if not prs and not in_table:
-            prs = [x for x in c["projects"] if x in live][:1]
-        if not prs and not c.get("inst"):
-            continue
-        node("c:" + c["name"], kind="person", label=c["name"], inst=c.get("inst"), funktion=c.get("funktion", ""),
-             roles=c.get("roles", []), last=c.get("last"), count=c["count"],
-             bridge=len(set(r["project"] for r in c.get("roles", []) if r["project"] in live) |
-                        set(x for x in c.get("solid_projects", []) if x in live)) >= 2)
-        if c.get("inst"):
-            edges.append({"a": "c:" + c["name"], "b": "i:" + c["inst"], "kind": "ci"})
-        for pr in dict.fromkeys(prs):
-            edges.append({"a": "c:" + c["name"], "b": "p:" + pr, "kind": "cp"})
-    ids = {n["id"] for n in nodes}
-    edges = [e for e in edges if e["a"] in ids and e["b"] in ids]
-    # Projekte ohne jede Verbindung weglassen
-    linked = {e["a"] for e in edges} | {e["b"] for e in edges}
-    nodes = [n for n in nodes if n["id"] in linked]
-    return {"nodes": nodes, "edges": edges}
-
-
 def build_ahead(events, projects, proj_inst, today):
     """Termine je Projekt fuer die naechsten 8 Wochen (Themen-Ausblick)."""
     start = today - dt.timedelta(days=today.weekday()) + (dt.timedelta(days=7) if today.weekday() >= 5 else dt.timedelta())
@@ -1111,56 +1067,6 @@ def build_ahead(events, projects, proj_inst, today):
                 r["events"].append({"start": e["start"], "title": e["title"]})
     items = sorted(rows.values(), key=lambda r: (-sum(r["v"][:4]), -sum(r["v"])))
     return {"weeks": [w.isocalendar()[1] for w in weeks], "items": items}
-
-
-def _norm_tag(t):
-    return t.lower().replace("ö", "oe").replace("ä", "ae").replace("ü", "ue").replace("ß", "ss").strip()
-
-
-def _slug(t):
-    return re.sub(r"[^a-z0-9]+", "-", _norm_tag(t)).strip("-")
-
-
-def build_ahead_themes(events, projects, insts, contacts, hide_tags, today, n_weeks=8):
-    """Themen der naechsten Wochen: Tags der Projekte, zu denen die Termine gehoeren.
-    Kunden-, Orts- und Personennamen werden ausgeblendet (die stehen als Siegel/Projekte daneben)."""
-    stop = {"der", "die", "das", "und", "fuer", "fur", "von", "des", "im", "in", "the"}
-    client = set()
-    for k, i in insts["inst"].items():
-        client.add(_slug(k))
-        client.add(_slug(i["name"]))
-        client.update(w for w in re.split(r"[^a-z0-9-]+", _norm_tag(i["name"])) if len(w) >= 3 and w not in stop)
-    for p in projects:
-        client.add(_slug(p["name"]))
-        client.add(_slug(p["name"].split(" – ")[0]))
-    for c in contacts:
-        parts = c["name"].split()
-        if len(parts) >= 2:
-            client.add(_norm_tag(parts[-1]))
-    hide = {_norm_tag(t) for t in hide_tags} | {"veranstaltung", "speaking", "angebot", "kommunen", "city-and-bits-intern",
-                                                 "ablaufplan", "vergabe", "kontext", "dashboard", "cockpit"}
-    ptags = {p["name"]: [t for t in dict.fromkeys(_norm_tag(x) for x in p["tags"]) if t not in hide and t not in client]
-             for p in projects}
-    start = today - dt.timedelta(days=today.weekday()) + (dt.timedelta(days=7) if today.weekday() >= 5 else dt.timedelta())
-    weeks = [(start + dt.timedelta(weeks=i)) for i in range(n_weeks)]
-    rows = {}
-    for e in events:
-        pr = e.get("project")
-        if not pr or e["follow"] or not (e.get("meeting") or e.get("talk")):
-            continue
-        d = dt.date.fromisoformat(e["start"][:10])
-        i = (d - start).days // 7
-        if d < today or not 0 <= i < n_weeks:
-            continue
-        for t in ptags.get(pr, []):
-            r = rows.setdefault(t, {"tag": t, "v": [0] * n_weeks, "projects": [], "events": [[] for _ in range(n_weeks)]})
-            r["v"][i] += 1
-            if pr not in r["projects"]:
-                r["projects"].append(pr)
-            if len(r["events"][i]) < 8:
-                r["events"][i].append({"start": e["start"], "title": e["title"], "project": pr})
-    items = sorted(rows.values(), key=lambda r: (-sum(r["v"][:4]), -sum(r["v"])))
-    return {"weeks": [w.isocalendar()[1] for w in weeks], "items": items[:14]}
 
 
 def proj_name_of(e, projects):
@@ -1482,37 +1388,6 @@ def build_data(cfg):
                    and c["name"] in (e.get("persons") or [])), None)
         c["next_meeting"] = {"start": nm["start"], "title": nm["title"]} if nm else None
         c["days"] = (today - dt.date.fromisoformat(c["last"])).days if c["last"] else None
-        c["overdue"] = bool(len(c["name"].split()) >= 2 and c["count"] >= 3 and c["days"] is not None and c["days"] > cfg["contact_overdue_days"]
-                            and not c["next_meeting"])
-
-    # ---- Themen-Trends aus Tags
-    weeks = []
-    for i in range(8, -1, -1):
-        d = today - dt.timedelta(weeks=i)
-        weeks.append(d.isocalendar()[:2])
-    wkey = {w: i for i, w in enumerate(weeks)}
-    series, notes_by_tag = {}, {}
-    for d in days:
-        w = tuple(dt.date.fromisoformat(d["date"]).isocalendar()[:2])
-        if w not in wkey:
-            continue
-        for t in d["tags"]:
-            tl = t.lower()
-            if tl in hide_tags:
-                continue
-            series.setdefault(t, [0] * len(weeks))[wkey[w]] += 1
-            notes_by_tag.setdefault(t, []).append({"date": d["date"], "title": d["title"], "path": d["path"]})
-    trends = []
-    for t, v in series.items():
-        tot = sum(v)
-        if tot < 2:
-            continue
-        recent, before = sum(v[-3:]), sum(v[-6:-3])
-        trends.append({"tag": t, "v": v, "total": tot, "recent": recent,
-                       "dir": "up" if recent > before else "down" if recent < before else "flat",
-                       "new": before == 0 and sum(v[:-3]) == 0 and recent > 0,
-                       "notes": sorted(notes_by_tag[t], key=lambda x: x["date"], reverse=True)[:30]})
-    trends.sort(key=lambda x: (-x["recent"], -x["total"]))
 
     # ---- Speaking
     import events_posts
@@ -1534,8 +1409,7 @@ def build_data(cfg):
     if cal["source"] == "Outlook live" and cfg.get("calendar_export", True):
         export_calendar(vault, events, today)
 
-    # ---- Woche / Kapazitaet / Nachbereitung
-    cap = capacity(events, today, cfg)
+    # ---- Nachbereitung
     followups = missing_followups(events, days, today)
 
     veranstaltungen = load_events(vault, kept, events, today, (today + dt.timedelta(days=60)).isoformat())
@@ -1560,9 +1434,7 @@ def build_data(cfg):
     month_ago = (today - dt.timedelta(days=45)).isoformat()
     news["items"] = [i for i in news["items"] if (i.get("date") or "")[:10] >= month_ago or i["level"] == "kunde"][:900]
 
-    graph = build_graph(projects, contacts, insts)
     ahead = build_ahead(events, projects, proj_inst, today)
-    ahead_themes = build_ahead_themes(events, projects, insts, contacts, hide_tags, today)
 
     LAST["days"] = [dict(x) for x in days]          # fuer die Desktop-App: Daily Notes mit Text und Tags
     LAST["hide_tags"] = hide_tags
@@ -1572,15 +1444,13 @@ def build_data(cfg):
         d.pop("_body", None)
         d.pop("todos", None)
     return {
-        "institutions": insts["inst"], "institutions_path": insts["path"], "graph": graph, "ahead": ahead, "ahead_themes": ahead_themes,
-        "generated": now.isoformat(timespec="seconds"), "today": today.isoformat(),
+        "ahead": ahead, "today": today.isoformat(),
         "vault_name": cfg["vault_name"], "calendar": cal,
-        "plan_week": {"end": plan_week_end(today).isoformat(), "kw": (plan_week_end(today)).isocalendar()[1]}, "events": events,
+        "events": events,
         "projects": projects, "todos": todos, "contacts": contacts, "preps": preps,
-        "trends": {"weeks": [w[1] for w in weeks], "items": trends[:14]},
         "speaking": speaking, "inbox": load_inbox(vault),
-        "briefings": load_claude_briefings(vault, today), "capacity": cap, "followups_missing": followups,
-        "protocol": load_protocol(vault), "veranstaltungen": veranstaltungen, "news": news,
+        "briefings": load_claude_briefings(vault, today), "followups_missing": followups,
+        "veranstaltungen": veranstaltungen, "news": news,
         "aeltere": sum(len(d["alt"]) for d in days), "daily_tage": cfg["daily_todo_days"],
         "daily": [{k: d[k] for k in ("date", "title", "path", "kontakte", "vortrag")} for d in days[-60:]],
         "build_ms": int((time.time() - t0) * 1000),
@@ -1740,15 +1610,7 @@ def read_institutions(vault: Path):
     return {"path": PATHS["cockpit"] + "/Institutionen.md", "inst": inst, "people": people}
 
 
-def load_protocol(vault: Path):
-    text = read(vault / PATHS["cockpit"] / "Briefings" / "Protokoll Routinen.md")
-    _, body = frontmatter(text)
-    lines = [l for l in body.splitlines() if l.strip().startswith("- ")]
-    return lines[-25:][::-1]
-
-
 # ======================================================================= Veranstaltungen
-EV_STATUS = ("vortrag", "dabei", "geplant", "interessant", "nein")
 EV_FEED_TTL = 6 * 3600
 _feeds = {}            # url -> {"t": zeit, "items": [...], "err": text, "busy": bool}
 _feeds_lock = threading.Lock()
@@ -2897,23 +2759,10 @@ def kill_tree(proc):
         pass
 
 
-CLAUDE_ROUTINES = {"lagebriefing": ("Lage-Briefing", True), "umfeldradar": ("Umfeld-Radar", True)}
-
-
-def prep_prompt(req):
-    tpl = read(APP_DIR / "routinen" / "vorbereitung-einzeln.md")
-    if not tpl:
-        raise Conflict("Auftrag routinen/vorbereitung-einzeln.md fehlt.")
-    vals = {"TITEL": req.get("title", ""), "TERMIN": req.get("start", "")[:16], "ENDE": req.get("end", "")[11:16],
-            "ORT": req.get("loc", "") or "–", "PROJEKT": req.get("project", "") or "–",
-            "PERSONEN": ", ".join(req.get("persons") or []) or "–"}
-    for k, v in vals.items():
-        tpl = tpl.replace("{{" + k + "}}", v)
-    return tpl
-
-
 # ======================================================================= Webserver
 class Handler(BaseHTTPRequestHandler):
+    """Grundlage für server.Handler: Antworten senden und die Wege für News."""
+
     def log_message(self, *a):
         pass
 
@@ -2930,18 +2779,6 @@ class Handler(BaseHTTPRequestHandler):
             pass   # Fenster wurde geschlossen oder neu geladen, bevor die Antwort ankam
 
     def do_GET(self):
-        path = self.path.split("?", 1)[0]
-        if path in ("/", "/index.html"):
-            return self.send(200, (WEB_DIR / "index.html").read_bytes(), "text/html; charset=utf-8")
-        if path == "/api/jobs":
-            return self.send(200, json.dumps(list(JOBS.values()), ensure_ascii=False))
-        if path == "/api/data":
-            try:
-                return self.send(200, json.dumps(build_data(load_config()), ensure_ascii=False))
-            except Exception as e:
-                import traceback
-                traceback.print_exc()
-                return self.send(500, json.dumps({"error": str(e)}))
         return self.send(404, "nicht gefunden", "text/plain; charset=utf-8")
 
     def do_POST(self):
@@ -2954,35 +2791,7 @@ class Handler(BaseHTTPRequestHandler):
             req = json.loads(self.rfile.read(n).decode("utf-8") or "{}")
             cfg = load_config()
             vault = Path(cfg["vault_path"])
-            today = dt.date.today()
             path = self.path.split("?", 1)[0]
-            if path == "/api/todo":
-                new = modify_line(vault, req["path"], int(req["line"]), req["raw"],
-                                  lambda l: set_marker(l, req["target"], today))
-                return self.send(200, json.dumps({"ok": True, "raw": new}, ensure_ascii=False))
-            if path == "/api/capture":
-                capture(vault, req.get("text", ""))
-                return self.send(200, json.dumps({"ok": True}))
-            if path == "/api/followup":
-                rel, created = create_followup(vault, req.get("project") or "", req.get("title", ""),
-                                               req.get("date", ""), req.get("persons") or [], req.get("meta", ""))
-                return self.send(200, json.dumps({"ok": True, "path": rel, "created": created}, ensure_ascii=False))
-            if path == "/api/claude/prep":
-                if not re.fullmatch(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}", (req.get("start") or "")[:16]):
-                    raise Conflict("Termin ungültig")
-                j = start_claude_job(vault, "prep:" + req["start"][:16], "Vorbereitung " + req.get("title", "")[:60],
-                                     prep_prompt(req), ("--allowedTools", "WebSearch,WebFetch"))
-                return self.send(200, json.dumps(j, ensure_ascii=False))
-            if path == "/api/claude/routine":
-                name = req.get("name", "")
-                if name not in CLAUDE_ROUTINES:
-                    raise Conflict("Unbekannte Routine")
-                tpl = read(APP_DIR / "routinen" / (name + ".md"))
-                if not tpl:
-                    raise Conflict("Auftrag routinen/%s.md fehlt." % name)
-                label, web = CLAUDE_ROUTINES[name]
-                j = start_claude_job(vault, "routine:" + name, label, tpl, ("--allowedTools", "WebSearch,WebFetch") if web else ())
-                return self.send(200, json.dumps(j, ensure_ascii=False))
             if path == "/api/news/refresh":
                 news_trigger(load_news_sources(vault), force=True)
                 return self.send(200, json.dumps({"ok": True}))
@@ -2996,28 +2805,3 @@ class Handler(BaseHTTPRequestHandler):
             import traceback
             traceback.print_exc()
             return self.send(500, json.dumps({"error": str(e)}, ensure_ascii=False))
-
-
-def main():
-    cfg = load_config()
-    if "--dump" in sys.argv:
-        print(json.dumps(build_data(cfg), ensure_ascii=False, indent=1))
-        return
-    port = int(cfg["port"])
-    url = "http://127.0.0.1:%d" % port
-    import webbrowser
-    try:
-        srv = ThreadingHTTPServer(("127.0.0.1", port), Handler)
-    except OSError:
-        print("Cockpit läuft schon auf", url)
-        if "--open" in sys.argv:
-            webbrowser.open(url)
-        return
-    print("Workplace läuft auf %s  (Beenden mit Strg+C)" % url)
-    if "--open" in sys.argv:
-        threading.Timer(0.8, lambda: webbrowser.open(url)).start()
-    srv.serve_forever()
-
-
-if __name__ == "__main__":
-    main()

@@ -37,7 +37,7 @@ What you know, discuss and plan comes together in one place. Your notes are the 
 - **Drafts documents:** texts and presentations from your notes and templates. You say what should change, and work/place keeps a copy first.
 - **Looks after contacts:** last contact, open commitments and next meeting for each client, with a hint when things have gone quiet. Existing address books from iPhone and Outlook come in as a file. An address book in a Nextcloud can be read every hour, without changing anything there.
 - **Radar:** news, events and tenders from sources you choose.
-- **Time travel and work review:** fly through your past weeks, view a project as a path, rediscover important moments as pictures and think ahead, play your own year as a jump-and-run, see where your work went.
+- **Time travel and Insight:** fly through your past weeks, view a project as a path, rediscover important moments as pictures and think ahead, play your own year as a jump-and-run, see what has come of your work.
 - **Phone:** a web app on your own web space, end-to-end encrypted. It is currently in German only.
 
 | Cheat sheet | Editor |

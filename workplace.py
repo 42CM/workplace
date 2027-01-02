@@ -2116,7 +2116,7 @@ def view(vault: Path, cfg, name, ui, last_visit, me=()):
     if pi:
         # Workplace ab 2.0: Zusagen und Entscheidungen genau dieses Projekts
         pv_ = ix.project_view(pi["rel"])
-        zus = [{"mine": t["mine"], "person": ix.items[t["person"]]["name"] if t["person"] else "", "text": t["text"], "due": t["due"],
+        zus = [{"mine": t["mine"], "person": ", ".join(ix.promise_people(t)), "people": ix.promise_people(t), "text": t["text"], "due": t["due"],
                 "since": t.get("since"), "src": t["path"], "path": t["path"], "line": t["line"], "raw": t["raw"]} for t in pv_["zusagen"]]
         verein = [{"t": d_["text"], "d": neu._de_iso(d_["datum"]), "kind": "entscheidung"} for d_ in pv_["entscheidungen"]][:8]
     ppl = wp_people(p) if c.WORKPLACE and c.LAST.get("ix") else kunde_people(vault, p["kunde"], me) if p.get("kunde") else {"people": [{"name": n, "funktion": "", "inst": "", "src": "projekt", "project": name, "known": False, "roles": []} for n in p.get("kontakte") or []], "codes": []}

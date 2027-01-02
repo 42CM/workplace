@@ -37,7 +37,7 @@ Was du weißt, besprichst und planst, kommt an einem Ort zusammen. Deine Notizen
 - **Dokumente:** Texte und Präsentationen aus deinen Notizen und Vorlagen. Änderungen sagst du an, vorher legt work/place eine Kopie an.
 - **Kontakte:** letzter Kontakt, offene Zusagen und nächster Termin je Kunde, mit Hinweis, wenn es lange still war. Vorhandene Adressbücher aus iPhone und Outlook übernimmst du per Datei. Ein Adressbuch in der Nextcloud gleicht work/place auf Wunsch stündlich ab, nur lesend.
 - **Radar:** News, Veranstaltungen und Ausschreibungen aus deinen eigenen Quellen.
-- **Zeitreise und Arbeitsbilanz:** durch die vergangenen Wochen fliegen, ein Projekt als Weg ansehen, wichtige Momente als Bilder wiederfinden und weiterdenken, das eigene Jahr als Jump-and-Run spielen, sehen, wohin die Arbeit gegangen ist.
+- **Zeitreise und Insight:** durch die vergangenen Wochen fliegen, ein Projekt als Weg ansehen, wichtige Momente als Bilder wiederfinden und weiterdenken, das eigene Jahr als Jump-and-Run spielen, sehen, was aus der Arbeit geworden ist.
 - **Handy:** eine Web-App auf deinem eigenen Webspace, Ende-zu-Ende verschlüsselt.
 
 | Spickzettel | Editor |

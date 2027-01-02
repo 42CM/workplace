@@ -87,6 +87,18 @@ def act(op, **d):
     return post("/api/v2/wp/act", op=op, **d)
 
 
+def remove(p, seconds=10):
+    """Löscht eine Datei. Liest die App sie gerade, verweigert Windows das kurz, deshalb mehrere Versuche."""
+    end = time.time() + seconds
+    while True:
+        try:
+            return p.unlink()
+        except PermissionError:
+            if time.time() > end:
+                raise
+            time.sleep(0.1)
+
+
 def lies(rel):
     return (V / rel).read_text(encoding="utf-8")
 
@@ -441,7 +453,7 @@ def _():
     ist("früher", [(x["organisation"], x["funktion"], x["ends_on"]) for x in p["former"]], [("Stadt Beispielhausen", "Leitung", tag(0))])
     do("former_remove", typ="person", id=p["id"], entry=p["former"][0]["id"]); ist("entfernt", post("/api/v3/person", name="Fiona Probe")["former"], [])
     n = V / "Projekte" / "Probenotiz.md"; n.write_text("Gespräch mit [[Fiona Probe]]\n", encoding="utf-8")
-    x = do("forget", typ="person", id=p["id"]); n.unlink()
+    x = do("forget", typ="person", id=p["id"]); remove(n)
     ist("Name weg, Notiz genannt", (zeile("person", "Fiona Probe"), x["new"].startswith("Gelöschte Person"), "Probenotiz" in str(x["paths"]), list((V / "Personen").glob("Fiona Probe*"))), (None, True, True, []))
 
 
@@ -759,14 +771,14 @@ def _():
 def _():
     for typ in ("organisation", "person", "projekt", "termin"):
         p = Path(do("export", typ=typ)["abs"])
-        t = p.read_text(encoding="utf-8-sig"); p.unlink()
+        t = p.read_text(encoding="utf-8-sig"); remove(p)
         b = do("import", typ=typ, text=t, apply=False)
         ist(typ + " unverändert", (b["neu"], b["geaendert"], b["fehler"], b["zeilen"][:3]), (0, 0, [], []))
         if typ == "person":
             b = do("import", typ=typ, text="name;funktion;email\nMira Probe;Amtsleitung;mira@example.org\nNeu Aus Tabelle;Beratung;\n", apply=True)
             ist("übernommen", (b["neu"], b["geaendert"]), (1, 1))
     ist("Funktion", zeile("person", "Mira Probe")["funktion"], "Amtsleitung")
-    p = Path(do("export", typ="aufgabe")["abs"]); t = p.read_text(encoding="utf-8-sig"); p.unlink()
+    p = Path(do("export", typ="aufgabe")["abs"]); t = p.read_text(encoding="utf-8-sig"); remove(p)
     ist("alle offenen Aufgaben in der Tabelle", sum(1 for z in t.splitlines() if re.match(r"A-\d+;", z)), len(rows("aufgabe")))
 
 
@@ -1035,7 +1047,7 @@ def _():
     ist("Vorschau ohne Lücke", [r["gaps"], r["content"]["note"]], [[], "Danke Probe"])
     n = plan("invoice_issue", id=i, number=r["content"]["number"])["new"]
     ist("Rechnung, E-Rechnung und Nachweis liegen im Ordner", [(V / n[f]).is_file() for f in ("file_path", "xml_path", "sheet_path")], [True] * 3)
-    ist("Nummer beginnt beim Startwert", r["content"]["number"][-3:], "007"); (V / n["xml_path"]).unlink(); plan("invoice_files", id=i)
+    ist("Nummer beginnt beim Startwert", r["content"]["number"][-3:], "007"); remove(V / n["xml_path"]); plan("invoice_files", id=i)
     ist("verlorene E-Rechnung kommt wieder", (V / plan("view")["invoices"][0]["files"]["xml"]).is_file(), True)
     plan("invoice_sent", id=i); plan("invoice_pay", id=i); ist("bezahlt", plan("view")["invoices"][0]["state"], "paid")
     ist("Übersicht kennt die Rechnung", post("/api/v3/contracts")["billing"]["figures"]["open"], 0)
@@ -1343,7 +1355,7 @@ def _():
     (d / "Probe.txt").write_text("bleibt", encoding="utf-8")
     post("/api/v3/contracts", op="folders")
     ist("vorhandene Datei bleibt", (d / "Probe.txt").read_text(encoding="utf-8"), "bleibt")
-    (d / "Probe.txt").unlink()
+    remove(d / "Probe.txt")
 
 
 @fall("Veranstaltung: Status aus einem Kalender-Feed merken und ändern")
@@ -1460,11 +1472,11 @@ def _():
     wege = {p.rstrip("/") for p in re.findall(r"[\"'`](/api/[A-Za-z0-9/_-]+)", q)}
     ist("Meldung schließen", post("/api/msg/dismiss", id="gibt-es-nicht") is not None, True)
     ist("Wege ohne Prüfung", sorted(p for p in wege if p not in benutzt and not any(b.startswith(p + "/") for b in teil) and not any(fnmatch.fnmatch(p, f) or f == p + "/*" for f in frei)), [])
-    frei_op = {"open_dir", "open_vault", "open_tpl", "search", "offer_show",      # öffnet oder sucht nur
+    frei_op = {"open_vault", "open_tpl", "search", "offer_show",      # öffnet oder sucht nur
                "pin_project",                           # angeheftete Projekte: Ansicht, gemerkt in den Einstellungen
                "history", "history_text",               # Logbuch: rechnet nur aus dem, was schon da ist
                "fill_all",                              # stellt nur KI-Läufe an, Vorschläge gelten erst nach einem Klick (projectfilltest.js)
-               "proposals", "ask_again", "record", "settings", "switch", "confirm", "dismiss", "restore", "study_search", "study_state", "study_weekly", "ideas", "ideas_state", "idea_task", "idea_no", "merge", "unmerge", "folders",   # Foresight: foresighttest.py und foresightpagetest.js
+               "proposals", "ask_again", "record", "settings", "switch", "confirm", "dismiss", "restore", "study_search", "study_state", "study_weekly", "ideas", "ideas_state", "idea_task", "idea_no", "merge", "unmerge", "folders", "words", "words_state", "words_no", "extend", "take_back",   # Foresight: foresighttest.py und foresightpagetest.js
                "add", "alt", "vor"}                     # Beiträge für Social Media
     ist("Aktionen ohne Prüfung", sorted(set(re.findall(r"\bop: ?\"([a-z_]+)\"", q)) - befehle - frei_op), [])
 

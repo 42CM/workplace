@@ -27,7 +27,6 @@ LINK_RE = re.compile(r"\[\[([^\]|#]+?)\\?(?:#[^\]|]*)?(?:\|([^\]]+))?\]\]")
 TASK_RE = re.compile(r"^(\s*)[-*]\s+\[(.)\]\s+(.*)$")
 DUE_RE = re.compile(r"📅\s*(\d{4}-\d{2}-\d{2})")
 SCHED_RE = re.compile(r"⏳\s*(\d{4}-\d{2}-\d{2})")
-DONE_RE = re.compile(r"✅\s*(\d{4}-\d{2}-\d{2})")
 _CANCELLED = re.compile(r"\b(?:abgesagt|entfällt|cancell?ed)\b", re.I)
 MARK_RE = re.compile(r"\s*🆔\s*[A-Za-z0-9_-]+|\s*(?:⏳|📅|✅|🛫)\s*\d{4}-\d{2}-\d{2}|\s*#zusage\b|\s+(?:an|von)\s+\[\[[^\]]+\]\]")
 DECIDE_RE = re.compile(r"^\s*[-*]\s+Entschieden\s+(\d{1,2}\.\d{1,2}\.(?:\d{2,4})?)\s*:\s*(.+)$", re.I)
@@ -534,6 +533,12 @@ class Index:
                 self.cards.append(x)
         self.tasks += [t for t in at.values() if t["done"]]          # a number this database does not know: finished long ago
 
+    def promise_people(self, t):
+        """Everybody a promise is about: who does it, otherwise who gets it. One place for the board, "Heute" and the page of the project."""
+        if "does" in t:
+            return list(t["does"] or t["gets"])
+        return [self.items[t["person"]]["name"]] if t.get("person") in self.items else []
+
     def _listed(self, it):
         """Personen aus der Liste „kontakte“ im Kopf einer Notiz. Wer dort steht, war an dem Tag dabei; eine bloße Erwähnung im Text zählt nicht."""
         found = (self.find(n, "person") or self.find(re.sub(r"\s*\([^)]*\)\s*$", "", n), "person") for n in map(str, as_list(it["fm"].get("kontakte"))))      # also „Name (Firma)“
@@ -735,10 +740,6 @@ class Index:
                             self._issue("name", "Name ohne Verweis: %s" % m.group(1), it["rel"], line=i + it["off"], target=known[m.group(1)])
 
     # ------------------------------------------------------------------ Ausgabe
-    def brief(self, rel):
-        it = self.items.get(rel)
-        return {"rel": rel, "name": it["name"], "typ": it["typ"]} if it else None
-
     def sections_about(self, rel):
         """Abschnitte der Daily Notes, in denen es um einen Kunden, ein Projekt oder eine Person geht, neueste zuerst. Nur zum Nachlesen: Was als Kontakt zählt, sagt org_letzter."""
         return sorted((s for s in self.sections if rel in s["about"]), key=lambda s: s["datum"], reverse=True)

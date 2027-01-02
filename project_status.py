@@ -53,12 +53,6 @@ def group(word):
     return "paused" if p else "done" if s == DONE else "running" if s in RUNNING else "open"
 
 
-def forward(now, to):
-    """The later one of two states. What the app concludes on its own never leads back."""
-    a = read(now)[0] or STATES[0]
-    return to if STATES.index(to) > STATES.index(a) else a
-
-
 def before_pause(db, rid):
     """The status a project had before somebody paused or finished it, from the log. "" when the log does not know it."""
     for v, n in db.execute("SELECT vorher, nachher FROM protokoll WHERE ref_id = ? AND typ = 'projekt' AND vorher IS NOT NULL AND nachher IS NOT NULL ORDER BY nr DESC", (rid,)):

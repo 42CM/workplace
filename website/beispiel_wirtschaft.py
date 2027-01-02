@@ -10,6 +10,7 @@ Aufruf: python website/beispiel_wirtschaft.py <zielordner> [--daten <datenordner
 5. mit --daten: schreibt config.json (falls sie fehlt). Der Tageshinweis („Birken Bau KG ist still geworden“)
    ergibt sich aus den Notizen.
 6. Aufruf mit --zeiten, sobald der Server läuft: setzt die Zeiten der Dateien für das Bild der Seite „Dateien“.
+7. Aufruf mit --jahre: ergänzt abgeschlossene Arbeiten der Jahre 2022 bis 2025, nur für das Bild der Seite „Foresight“.
 
 Alle Namen sind erfunden. Der Zielordner muss leer sein oder fehlen.
 """
@@ -218,6 +219,10 @@ JAHR = {  # Projekt: Menschen, Zeiten mit Häufigkeit (Tage vor heute), Entschei
     "Meeting Digitalisierung": (["Petra Lang", "Anna Weber"], [(-260, -240, .3), (-140, -110, .35)], [], []),
     "Vortrag Datenkultur": (["Jonas Berg"], [(-190, -170, .45), (-28, -1, .4)], [], [("Vortrag Datenkultur.pptx", -6)]),
 }
+THEMEN = {  # Schlagwörter der Daily Notes je Projekt, damit die Seite „Themen“ etwas zeigt
+    "Datenplattform": ["datenqualität", "digitalisierung"], "Rahmenvertrag": ["einkauf"], "Strategie 2030": ["strategie", "beteiligung"],
+    "Onlineshop-Relaunch": ["onlinehandel"], "Meeting Digitalisierung": ["digitalisierung"], "Vortrag Datenkultur": ["datenkultur"],
+}
 SATZ = ["Nächste Schritte abgestimmt", "Rückfragen geklärt", "Entwurf besprochen", "Zeitplan angepasst", "Ergebnisse zusammengefasst"]
 TUN = ["Protokoll verschicken", "Entwurf prüfen", "Zahlen ergänzen", "Einladung schreiben", "Rückmeldung einholen", "Folien überarbeiten"]
 
@@ -261,18 +266,19 @@ def momente(root):
 
 
 def jahr(root):
-    """Ein Jahr erfundene Arbeit (Daily Notes, Gespräche, Entscheidungen, Dokumente) für Verlaufsleiste, Zeitreise, Projektweg und Arbeitsbilanz."""
+    """Ein Jahr erfundene Arbeit (Daily Notes, Gespräche, Entscheidungen, Dokumente) für Verlaufsleiste, Zeitreise, Projektweg und Insight."""
     rnd, today = random.Random(7), dt.date.today()
     hub = {p.stem: p for p in (root / "Projekte").rglob("*.md") if p.stem == p.parent.name}
     for n in range(-364, 0):
         d = today + dt.timedelta(days=n)
         if d.weekday() > 4 or any(a <= n <= b for a, b in URLAUB):
             continue
-        teile = []
+        teile, tags = [], set()
         for name, (leute, zeiten, _, _) in JAHR.items():
             w = max([w for a, b, w in zeiten if a <= n <= b] or [0]) * (1.3 if d.weekday() == 3 else 0.7 if d.weekday() == 4 else 1)
             if rnd.random() >= w:
                 continue
+            tags |= set(THEMEN[name])
             wer = rnd.choice(leute)
             t = "## [[%s]]\n\n%s mit [[%s]].\n" % (name, rnd.choice(SATZ), wer)
             if rnd.random() < .35:
@@ -287,6 +293,8 @@ def jahr(root):
         f = root / "Tage" / str(d.year) / d.strftime("%Y-%m") / ("%s.md" % d)
         f.parent.mkdir(parents=True, exist_ok=True)
         alt = f.read_text(encoding="utf-8").rstrip("\n") if f.exists() else "---\ntyp: daily\ndatum: %s\n---\n# %s" % (d, d)
+        if "\ntags:" not in alt.split("\n---", 1)[0]:
+            alt = alt.replace("---\n", "---\ntags: [%s]\n" % ", ".join(sorted(tags)), 1)
         f.write_text(alt + "\n\n" + "\n".join(teile), encoding="utf-8")
     for name, (_, _, entschieden, dateien) in JAHR.items():
         t = hub[name].read_text(encoding="utf-8")
@@ -369,6 +377,22 @@ def talk(root, lang):
         % (day, day, day.replace("-", ""), day, title, summary, own, text), encoding="utf-8")
 
 
+EARLIER = [  # (Datum, Schlagwort, Ordner): erfundene abgeschlossene Arbeiten früherer Jahre
+    ("2022-03-15", "einkauf", "Lieferantenvergleich"), ("2022-09-20", "einkauf", "Bestellwege"), ("2023-04-18", "einkauf", "Rahmenliste Büromaterial"),
+    ("2023-02-14", "digitalisierung", "Digitale Poststelle"), ("2024-05-07", "digitalisierung", "Papierloses Lager"), ("2024-10-09", "digitalisierung", "Schichtplan am Bildschirm"),
+    ("2025-03-11", "digitalisierung", "Mobile Kommissionierung"), ("2024-02-20", "beteiligung", "Werkstattgespräche"), ("2025-06-17", "beteiligung", "Ideenrunde Werk Süd"),
+    ("2024-11-12", "datenqualität", "Artikelstamm"), ("2025-09-16", "datenqualität", "Dublettenprüfung"), ("2025-11-04", "datenqualität", "Kennzahlen Lager"),
+]
+
+
+def earlier_years(root):
+    """Abgeschlossene Arbeiten früherer Jahre, nur für das Bild der Seite „Foresight“. Sie zeigt den Verlauf über Jahre."""
+    for date, tag, name in EARLIER:
+        f = root / "Archiv" / name / ("%s – Abschluss.md" % date)
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text("---\ndatum: %s\ntags: [%s]\n---\n# %s\n\nAbgeschlossen.\n" % (date, tag, name), encoding="utf-8")
+
+
 def history(root):
     """Zeiten der Dateien und Zeilen im Protokoll für die Seite „Dateien“: Das meiste liegt Wochen zurück, wenige Dateien sind von heute und gestern."""
     for i, f in enumerate(sorted(f for f in root.rglob("*") if f.is_file() and f.suffix not in (".db", ".ics") and not f.name.startswith("kern.db"))):
@@ -406,6 +430,8 @@ def main():
     if len(pos) != 1:
         sys.exit(__doc__)
     root, lang, data = Path(pos[0]), opt("--lang", "de"), opt("--daten")
+    if "--jahre" in args:
+        return earlier_years(root)
     if "--zeiten" in args:       # nach dem Start des Servers: Er schreibt die Notizen einmal, danach gelten wieder die Zeiten des Beispiels
         return history(root)
     if not (root / "System" / "kern.db").exists():
