@@ -11016,7 +11016,7 @@ class Handler(c.Handler):
                 if re.fullmatch(r"[a-z0-9_-]+\.js", name) and f.exists():
                     return self.send(200, f.read_bytes(), "application/javascript; charset=utf-8")
                 return self.send(404, json.dumps({"error": "nicht gefunden"}))
-            if path in ("/topics.js", "/sources.js", "/vault-import.js", "/contacts-import.js", "/conversation.js", "/dictation.js", "/zeitreise.js", "/spiel.js", "/landmarks.js", "/game-objects.js", "/goal-view.js"):   # Zeitreise mit Projektweg und das Spiel darin, erst beim ersten Öffnen geladen
+            if path in ("/topics.js", "/sources.js", "/vault-import.js", "/contacts-import.js", "/conversation.js", "/dictation.js", "/zeitreise.js", "/spiel.js", "/landmarks.js", "/journey-look.js", "/game-objects.js", "/goal-view.js"):   # Zeitreise mit Projektweg und das Spiel darin, erst beim ersten Öffnen geladen
                 return self.send(200, (c.WEB_DIR / path[1:]).read_bytes(), "application/javascript; charset=utf-8")
             if path in ("/fields.json", "/places.json"):   # Themenkatalog und Orte, erst bei Bedarf geladen
                 return self.send(200, (c.WEB_DIR / path[1:]).read_bytes(), "application/json; charset=utf-8")
