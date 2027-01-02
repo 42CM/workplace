@@ -33,11 +33,20 @@ work/place ist kostenlos und wird ohne Gewähr bereitgestellt. Es gibt keinen Su
 
 ## Neu in 2.41.0
 
-work/place ist aufgeräumt: Alter Code, den keine Funktion mehr nutzt, ist entfernt. Was du siehst und bedienst, bleibt gleich.
+work/place zeigt dir mit Insight, was aus deiner Arbeit geworden ist, und Foresight legt Themen schneller und mit Hilfe der KI an. Dazu ist der alte Code aufgeräumt.
 
-- **Aufgeräumt:** Reste früherer Ansichten, der alten Design-Sets und einer wirkungslosen Einstellung sind weg. Deine Daten ändern sich dadurch nicht.
+- **Insight statt Arbeitsbilanz:** Der neue Reiter „Einsatz und Ergebnis“ zeigt jedes Projekt als Punkt: nach rechts deine Einträge, nach oben die Ergebnisse. Ergebnisse sind Entscheidungen, erreichte Meilensteine und eigene Dokumente. Aus einem Hinweis machst du mit einem Klick eine Aufgabe.
+- **Themen in Insight:** „Themen“ ist jetzt der letzte Reiter von Insight und kein eigener Menüpunkt mehr. Der Verlauf zeigt die Anteile je Monat, darunter steht die Wärmekarte.
+- **Nur eigene Dokumente zählen:** Gezählt werden Word-, Excel-, PowerPoint- und LibreOffice-Dateien, die du zuletzt gespeichert hast, und was du mit work/place erstellt oder geändert hast. PDFs und Dateien anderer zählen nicht mehr. Steht in deinen Dokumenten ein anderer Name, fragt Insight nach.
+- **Foresight, Themen in Ruhe anlegen:** Du legst mehrere Themen nacheinander an, ohne zu warten und ohne dass die Seite wechselt. „Fertig“ bringt dich zu „Blick nach vorn“.
+- **Bessere Vorschläge aus deinem Vault:** Foresight erkennt jetzt auch Fachbegriffe, die nur im Text stehen. Alltagswörter, Orte und Firmen bleiben draußen.
+- **Die KI ergänzt deine Themen:** Synonyme, englische Fachbegriffe und Unterthemen erscheinen als Vorschlag am Thema. Ein Klick übernimmt sie.
+- **Studien suchen lassen:** Nach dem Anlegen bietet Foresight an, passende Studien zu deinen Themen zu suchen. Eine Aussage zählt erst, wenn du sie übernimmst.
+- **Board ohne falsche Kunden:** „Daily Notes“ und „Sonstige“ stehen nicht mehr als Kunden im Board. Solche Aufgaben stehen unter „ohne Kunde“.
+- **Ruhigere Oberfläche:** Das Glas ist überall gleich stark, das Radar kommt ohne Zoomknöpfe aus, und auf „Heute“ stört keine Bildlaufleiste mehr.
 - **Vorlagen:** Bei den Projektvorlagen stehen die Knöpfe zum Öffnen und Hinzufügen wieder rechts neben dem Namen.
 - **Papierkorb:** „Protokoll ansehen“ öffnet jetzt auch dann, wenn der Name der gelöschten Aufgabe ein # enthält.
+- **Aufgeräumt:** Reste früherer Ansichten, der alten Design-Sets und einer wirkungslosen Einstellung sind weg. Deine Daten ändern sich dadurch nicht.
 
 ## Neu in 2.40.0
 
