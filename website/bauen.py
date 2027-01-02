@@ -1590,9 +1590,10 @@ def dead_links(pages):
     found = set()
     for p, h in pages:
         for url in re.findall(r'\s(?:href|src|poster)="([^"]*)"', h):
+            url = html.unescape(url)            # E-Mail-Links stehen verschleiert in der Seite
             if re.match(r"[a-z]+:|//", url):
                 continue
-            path, _, mark = html.unescape(url).partition("#")
+            path, _, mark = url.partition("#")
             path = path.split("?")[0]
             target = posixpath.normpath(posixpath.join(posixpath.dirname(p), path)) if path else p
             if (OUT / target).is_dir():
