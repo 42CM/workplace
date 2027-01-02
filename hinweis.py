@@ -55,7 +55,7 @@ def kandidaten(data, today, bk=None):
             # Zusagen stehen ohnehin unter „Zu tun heute“: etwas weniger Gewicht
             add("zus:" + str(z.get("id")), 35 + min(n, 60) / 2, "Eine Zusage ist seit %d Tagen über der Frist" % n,
                 "Du hast %s zugesagt: „%s“ (bis %s)." % (wer, _short(z.get("text")), due.strftime("%d.%m.")),
-                task="Zusage an %s klären: %s" % (wer, _short(z.get("text"), 80)), proj=z.get("project") or "", art="Zusage")
+                proj=z.get("project") or "", act=["promises", "", "Durchgehen"], art="Zusage")          # the promise is a task already, no second one
     except Exception as e:  # eine fehlerhafte Regel soll die anderen nicht verhindern
         fehler.append("%s: %s" % (type(e).__name__, e))
 
@@ -115,9 +115,12 @@ def kandidaten(data, today, bk=None):
     except Exception as e:  # eine fehlerhafte Regel soll die anderen nicht verhindern
         fehler.append("%s: %s" % (type(e).__name__, e))
 
-    # 6b. Viele Aufgaben ohne Datum: gezählt wie auf der Seite „Aufgaben › Nach Datum“ (boardT, ohne Zusagen anderer)
+    # 6b. Viele Aufgaben ohne Datum: gezählt wie auf der Seite „Aufgaben › Nach Datum“ (allTasks in web/cockpit.html): dazu eigene Zusagen und Arbeitspakete
     try:
         ohne = sum(1 for t in data.get("boardT") or [] if t.get("col") == "inbox")
+        here = {t.get("raw") for t in data.get("boardT") or []}
+        ohne += sum(1 for z in data.get("zusall") or [] if z.get("mine") and z.get("raw") not in here and not z.get("due") and not z.get("sched"))
+        ohne += sum(1 for p in data.get("packT") or [] if not p.get("wait") and not p.get("due"))
         alt = sum(1 for t in data.get("boardT") or [] if t.get("col") == "cleanup")
         if ohne + alt >= 30:
             add("datum:%d" % ((ohne + alt) // 10), 20 + min(ohne + alt, 80) / 4, "%d Aufgaben haben kein aktuelles Datum" % (ohne + alt),

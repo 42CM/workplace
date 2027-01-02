@@ -534,6 +534,12 @@ class Index:
                 self.cards.append(x)
         self.tasks += [t for t in at.values() if t["done"]]          # a number this database does not know: finished long ago
 
+    def promise_people(self, t):
+        """Everybody a promise is about: who does it, otherwise who gets it. One place for the board, "Heute" and the page of the project."""
+        if "does" in t:
+            return list(t["does"] or t["gets"])
+        return [self.items[t["person"]]["name"]] if t.get("person") in self.items else []
+
     def _listed(self, it):
         """Personen aus der Liste „kontakte“ im Kopf einer Notiz. Wer dort steht, war an dem Tag dabei; eine bloße Erwähnung im Text zählt nicht."""
         found = (self.find(n, "person") or self.find(re.sub(r"\s*\([^)]*\)\s*$", "", n), "person") for n in map(str, as_list(it["fm"].get("kontakte"))))      # also „Name (Firma)“

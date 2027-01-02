@@ -1235,7 +1235,7 @@ window.I18N.en = {
 "Alle Gespräche": "All conversations",
 "Alle aufgenommenen Gespräche, mit und ohne Projekt": "All recorded conversations, with and without a project",
 "Gespräche ohne Projekt": "Conversations without a project",
-"Noch kein Gespräch aufgenommen.": "No conversation recorded yet.",
+"Noch kein Gespräch mit work/place aufgenommen.": "No conversation recorded with work/place yet.",
 "Gespeichert unter": "Saved in",
 "Entsteht gerade:": "Being made:",
 "Zurück zu einem früheren Stand dieser Datei, auch mehrere Schritte": "Back to an earlier version of this file, several steps if you like",
@@ -13039,10 +13039,6 @@ window.I18N.en = {
 [
 "Du hast (.+) zugesagt: „(.+)“ \\(bis (.+)\\)\\.",
 "You promised $1: “$2” (by $3)."
-],
-[
-"Zusage an (.+) klären: (.+)",
-"Clarify promise to $1: $2"
 ],
 [
 "(.+) ist still geworden",

@@ -12,6 +12,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 import kern as K  # noqa: E402
 import take_over  # noqa: E402
+import project_plan  # noqa: E402
 import tasks  # noqa: E402
 
 MINISTRY, CITY, COUNTY, PARTNER, OWN = "Ministerium Muster", "Stadt Musterstadt", "Landkreis Beispiel", "Partnerbüro Platzhalter", "Beispiel Beratung"
@@ -79,7 +80,8 @@ def forms():
 # (text, project, stands in the project note, more). In the note the second one is ticked and has another wording: the database still holds it as open.
 TASKS = [("Zeitplan für die Plattform prüfen", LOP, True, {"frist": "2031-05-05"}), ("Schnittstelle beschreiben", LOP, True, {}), ("Nur in der Datenbank angelegt", LOP, False, {}),
          ("Zahlen liefern", LOP, False, {"people": {"does": E}}), ("Übersicht schicken", ADVICE, False, {"people": {"gets": J}}), ("Schon fertig", ADVICE, False, {"status": "erledigt", "erledigt": "2026-12-01"}),
-         ("Quellen ordnen", DATA, True, {}), ("Ohne Projekt und ohne Kunde", None, False, {})]
+         ("Quellen ordnen", DATA, True, {}), ("Ohne Projekt und ohne Kunde", None, False, {}),
+         ("Zusage an zwei Personen", ADVICE, False, {"people": {"gets": [J, E]}})]
 
 
 def build(target, today=None):
@@ -111,7 +113,8 @@ def build(target, today=None):
         ids = {t: {r["name"]: r["id"] for r in k.rows(t)} for t in ("person", "projekt")}
         for text, project, note, more in TASKS:
             tasks.save(k, dict(more, text=text, projekt_id=ids["projekt"].get(project), pfad=main(project) + ".md" if note else "",
-                               people={r: [ids["person"][n]] for r, n in (more.get("people") or {}).items()}))
+                               people={r: [ids["person"][x] for x in ([n] if isinstance(n, str) else n)] for r, n in (more.get("people") or {}).items()}))
+        project_plan.save(k, DATA, "work_package", {"name": "Paket ohne Aufgabe"})
         k.db.execute("INSERT INTO meta (k, v) VALUES (?, '{}')", (take_over.DONE,))         # in use for a while: the lines of the notes were taken over long ago
         k.mirror()
         k.write_project_heads(None)

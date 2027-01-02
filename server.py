@@ -809,9 +809,9 @@ def build_ui():
         name = lambda rel: ix_.items[rel]["name"] if rel in ix_.items else None
         for t in ix_.tasks:
             if t["zusage"] and not t["done"] and not re.search(r"(?<!\S)#archiv\b", t["raw"]):
-                who = ", ".join(t["does"] or t["gets"]) if "does" in t else name(t["person"])
-                zus.append({"id": t["id"], "tid": t.get("tid"), "person": who or "", "text": t["text"], "since": t.get("since"), "mine": t["mine"], "src": t["path"], "path": t["path"], "line": t["line"], "raw": t["raw"],
-                            "due": t["due"], "due_raw": t["due"], "sched": t.get("sched") or "", "project": name(t["projekt"]), "kunde": name(t["org"]) or cinst.get((who or "").lower())})
+                who = ", ".join(ix_.promise_people(t))
+                zus.append({"id": t["id"], "tid": t.get("tid"), "person": who, "text": t["text"], "since": t.get("since"), "mine": t["mine"], "src": t["path"], "path": t["path"], "line": t["line"], "raw": t["raw"],
+                            "due": t["due"], "due_raw": t["due"], "sched": t.get("sched") or "", "project": name(t["projekt"]), "kunde": name(t["org"]) or cinst.get(who.lower())})
     for z in zus:
         z.update(task_split.view(z["text"]))
     tf = lambda t: {k: t.get(k) for k in ("id", "text", "path", "line", "raw", "project", "col", "sched", "due", "source")} | \
