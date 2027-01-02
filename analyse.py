@@ -225,7 +225,7 @@ def _bilanz(vault, notes, cfg):
         return bilanz.build(vault, notes, cfg)
     except Exception as ex:      # Radar und Wissensnetz sollen daran nie scheitern
         traceback.print_exc()
-        return {"error": "Die Arbeitsbilanz ließ sich nicht berechnen: %s" % ex}
+        return {"error": "Insight ließ sich nicht berechnen: %s" % ex}
 
 
 def _months(today, n=12):
