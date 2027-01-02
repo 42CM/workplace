@@ -10,6 +10,7 @@ Aufruf: python website/beispiel_wirtschaft.py <zielordner> [--daten <datenordner
 5. mit --daten: schreibt config.json (falls sie fehlt). Der Tageshinweis („Birken Bau KG ist still geworden“)
    ergibt sich aus den Notizen.
 6. Aufruf mit --zeiten, sobald der Server läuft: setzt die Zeiten der Dateien für das Bild der Seite „Dateien“.
+7. Aufruf mit --jahre: ergänzt abgeschlossene Arbeiten der Jahre 2022 bis 2025, nur für das Bild der Seite „Foresight“.
 
 Alle Namen sind erfunden. Der Zielordner muss leer sein oder fehlen.
 """
@@ -376,6 +377,22 @@ def talk(root, lang):
         % (day, day, day.replace("-", ""), day, title, summary, own, text), encoding="utf-8")
 
 
+EARLIER = [  # (Datum, Schlagwort, Ordner): erfundene abgeschlossene Arbeiten früherer Jahre
+    ("2022-03-15", "einkauf", "Lieferantenvergleich"), ("2022-09-20", "einkauf", "Bestellwege"), ("2023-04-18", "einkauf", "Rahmenliste Büromaterial"),
+    ("2023-02-14", "digitalisierung", "Digitale Poststelle"), ("2024-05-07", "digitalisierung", "Papierloses Lager"), ("2024-10-09", "digitalisierung", "Schichtplan am Bildschirm"),
+    ("2025-03-11", "digitalisierung", "Mobile Kommissionierung"), ("2024-02-20", "beteiligung", "Werkstattgespräche"), ("2025-06-17", "beteiligung", "Ideenrunde Werk Süd"),
+    ("2024-11-12", "datenqualität", "Artikelstamm"), ("2025-09-16", "datenqualität", "Dublettenprüfung"), ("2025-11-04", "datenqualität", "Kennzahlen Lager"),
+]
+
+
+def earlier_years(root):
+    """Abgeschlossene Arbeiten früherer Jahre, nur für das Bild der Seite „Foresight“. Sie zeigt den Verlauf über Jahre."""
+    for date, tag, name in EARLIER:
+        f = root / "Archiv" / name / ("%s – Abschluss.md" % date)
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text("---\ndatum: %s\ntags: [%s]\n---\n# %s\n\nAbgeschlossen.\n" % (date, tag, name), encoding="utf-8")
+
+
 def history(root):
     """Zeiten der Dateien und Zeilen im Protokoll für die Seite „Dateien“: Das meiste liegt Wochen zurück, wenige Dateien sind von heute und gestern."""
     for i, f in enumerate(sorted(f for f in root.rglob("*") if f.is_file() and f.suffix not in (".db", ".ics") and not f.name.startswith("kern.db"))):
@@ -413,6 +430,8 @@ def main():
     if len(pos) != 1:
         sys.exit(__doc__)
     root, lang, data = Path(pos[0]), opt("--lang", "de"), opt("--daten")
+    if "--jahre" in args:
+        return earlier_years(root)
     if "--zeiten" in args:       # nach dem Start des Servers: Er schreibt die Notizen einmal, danach gelten wieder die Zeiten des Beispiels
         return history(root)
     if not (root / "System" / "kern.db").exists():

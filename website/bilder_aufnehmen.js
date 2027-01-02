@@ -6,6 +6,7 @@
    dabei über libfaketime auf Freitag, 18.12.2026, 10:25 Uhr (FAKETIME="@2026-12-18 10:25:30"), damit Termin und Vorbereitung passen. FAKETIME_DONT_FAKE_MONOTONIC=1 gehört dazu,
    sonst bleiben Anfragen im Server stehen.
    Für das Bild „dateien“ danach einmal beispiel_wirtschaft.py <ordner> --zeiten aufrufen, sonst gelten alle Notizen als gerade geändert.
+   Das Bild „foresight“ zuletzt und einzeln aufnehmen, vorher beispiel_wirtschaft.py <ordner> --jahre aufrufen.
    Die Handy-Bilder kommen aus handy_bilder.js, Zeitreise, Projektweg und Spiel samt Schleifen aus record_loops.js. */
 const {chromium} = require("playwright"), path = require("path"), fs = require("fs");
 const [URL_, L, ZIEL, NUR] = process.argv.slice(2);
