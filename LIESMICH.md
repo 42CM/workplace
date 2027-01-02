@@ -43,6 +43,8 @@ work/place zeigt dir mit Insight, was aus deiner Arbeit geworden ist, und Foresi
 - **Die KI ergänzt deine Themen:** Synonyme, englische Fachbegriffe und Unterthemen erscheinen als Vorschlag am Thema. Ein Klick übernimmt sie.
 - **Studien suchen lassen:** Nach dem Anlegen bietet Foresight an, passende Studien zu deinen Themen zu suchen. Eine Aussage zählt erst, wenn du sie übernimmst.
 - **Board ohne falsche Kunden:** „Daily Notes“ und „Sonstige“ stehen nicht mehr als Kunden im Board. Solche Aufgaben stehen unter „ohne Kunde“.
+- **Gleiche Zahlen überall:** Kundenseite, „Heute“ und Board zählen offene Aufgaben jetzt gleich. Die Projektseite nennt bei einer Zusage alle beteiligten Personen.
+- **Zusage über der Frist:** Der Hinweis auf „Heute“ führt mit „Durchgehen“ direkt zu deinen Zusagen und legt keine zweite Aufgabe mehr an.
 - **Ruhigere Oberfläche:** Das Glas ist überall gleich stark, das Radar kommt ohne Zoomknöpfe aus, und auf „Heute“ stört keine Bildlaufleiste mehr.
 - **Vorlagen:** Bei den Projektvorlagen stehen die Knöpfe zum Öffnen und Hinzufügen wieder rechts neben dem Namen.
 - **Papierkorb:** „Protokoll ansehen“ öffnet jetzt auch dann, wenn der Name der gelöschten Aufgabe ein # enthält.

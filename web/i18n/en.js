@@ -441,6 +441,8 @@ window.I18N.en = {
 "**Die KI ergänzt deine Themen:** Synonyme, englische Fachbegriffe und Unterthemen erscheinen als Vorschlag am Thema. Ein Klick übernimmt sie.": "**AI completes your topics:** Synonyms, English technical terms and subtopics appear as suggestions on the topic. One click accepts them.",
 "**Studien suchen lassen:** Nach dem Anlegen bietet Foresight an, passende Studien zu deinen Themen zu suchen. Eine Aussage zählt erst, wenn du sie übernimmst.": "**Have studies found for you:** After you add topics, Foresight offers to look for matching studies. A finding counts only once you accept it.",
 "**Board ohne falsche Kunden:** „Daily Notes“ und „Sonstige“ stehen nicht mehr als Kunden im Board. Solche Aufgaben stehen unter „ohne Kunde“.": "**Board without false clients:** “Daily Notes” and “Sonstige” no longer appear as clients on the board. Such tasks are listed under “without client”.",
+"**Gleiche Zahlen überall:** Kundenseite, „Heute“ und Board zählen offene Aufgaben jetzt gleich. Die Projektseite nennt bei einer Zusage alle beteiligten Personen.": "**The same numbers everywhere:** The client page, “Today” and the board now count open tasks in the same way. The project page names everyone involved in a promise.",
+"**Zusage über der Frist:** Der Hinweis auf „Heute“ führt mit „Durchgehen“ direkt zu deinen Zusagen und legt keine zweite Aufgabe mehr an.": "**Overdue promise:** The hint on “Today” takes you straight to your promises with “Go through” and no longer creates a second task.",
 "**Ruhigere Oberfläche:** Das Glas ist überall gleich stark, das Radar kommt ohne Zoomknöpfe aus, und auf „Heute“ stört keine Bildlaufleiste mehr.": "**Calmer interface:** The glass is equally strong everywhere, the radar does without zoom buttons, and no scroll bar gets in the way on “Today”.",
 "**Aufgeräumt:** Reste früherer Ansichten, der alten Design-Sets und einer wirkungslosen Einstellung sind weg. Deine Daten ändern sich dadurch nicht.": "**Tidied up:** Leftovers of former views, of the old design sets and of a setting without effect are gone. Your data does not change.",
 "**Vorlagen:** Bei den Projektvorlagen stehen die Knöpfe zum Öffnen und Hinzufügen wieder rechts neben dem Namen.": "**Templates:** In the project templates, the buttons for opening and adding are back on the right next to the name.",
@@ -1280,7 +1282,7 @@ window.I18N.en = {
 "Alle Gespräche": "All conversations",
 "Alle aufgenommenen Gespräche, mit und ohne Projekt": "All recorded conversations, with and without a project",
 "Gespräche ohne Projekt": "Conversations without a project",
-"Noch kein Gespräch aufgenommen.": "No conversation recorded yet.",
+"Noch kein Gespräch mit work/place aufgenommen.": "No conversation recorded with work/place yet.",
 "Gespeichert unter": "Saved in",
 "Entsteht gerade:": "Being made:",
 "Zurück zu einem früheren Stand dieser Datei, auch mehrere Schritte": "Back to an earlier version of this file, several steps if you like",
@@ -13022,10 +13024,6 @@ window.I18N.en = {
 [
 "Du hast (.+) zugesagt: „(.+)“ \\(bis (.+)\\)\\.",
 "You promised $1: “$2” (by $3)."
-],
-[
-"Zusage an (.+) klären: (.+)",
-"Clarify promise to $1: $2"
 ],
 [
 "(.+) ist still geworden",

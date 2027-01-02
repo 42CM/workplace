@@ -1709,6 +1709,12 @@ class Datenbank(Basis):
         L = {x["art"]: x for x in hinweis.kandidaten(daten_(1, tasks), tag)}
         self.assertNotIn("Inbox", L)
         self.assertTrue(L["Aufgaben"]["t"].startswith("37 "))
+        more = dict(daten_(1, tasks), zusall=[{"id": "1", "mine": True, "raw": "a"}, {"id": "2", "mine": True, "raw": "b", "due": "2026-12-30"}, {"id": "3", "mine": False, "raw": "c"}],
+                    packT=[{"id": "p", "due": ""}, {"id": "q", "due": "", "wait": True}])
+        self.assertTrue(next(x for x in hinweis.kandidaten(more, tag) if x["art"] == "Aufgaben")["t"].startswith("39 "))          # as the board: own promises and packages too
+        late = [{"id": "1", "mine": True, "raw": "a", "text": "Liefern", "person": "Alex Beispiel", "due": "2026-12-01"}]
+        h = next(x for x in hinweis.kandidaten(dict(daten_(1, []), zusall=late), tag) if x["art"] == "Zusage")
+        self.assertEqual((h["task"], h["act"][0]), ("", "promises"))          # a promise is a task already
         L = {x["art"]: x for x in hinweis.kandidaten(daten_(12, []), tag)}
         self.assertEqual((L["Inbox"]["t"], "Aufgaben" in L), ("In der Inbox liegen 12 Dinge", False))
         h = dict(L["Inbox"], date=tag.isoformat(), v=hinweis.V)
