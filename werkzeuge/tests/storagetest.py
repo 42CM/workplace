@@ -146,6 +146,8 @@ class Everyday(World):
             return k.save("person", {field: value}, i["kim"])
         if table in ("organisation", "projekt", "termin"):
             return k.save(table, {field: value}, i[table])
+        if table == "organisation_tag":
+            return k.change_tags(i["organisation"], [value])
         if table == "zugehoerig":
             return k.save("person", {"funktion": value}, i["kim"])
         if table == "aufgabe":
@@ -224,6 +226,7 @@ EVERYDAY = [
     ("Ort einer Organisation", "organisation", "ort", (CONTACTS, FILE)),
     ("Adresse einer Organisation", "organisation", "adresse", (CONTACTS, FILE)),
     ("Notiz zu einer Organisation", "organisation", "notiz", (CONTACTS, FILE)),
+    ("Tag einer Organisation", "organisation_tag", "tag", {None: "kennworttag", CONTACTS: "kennworttag", FILE: "kennworttag"}),
     ("Wiedervorlage eines Kunden", "organisation", "wiedervorlage", {None: d(51)[0], CONTACTS: d(51)[0]}),
     ("Name des Projekts an Terminen und Aufgaben", "projekt", "name", (MEETINGS, FILE, PAGE, TODAY)),
     ("Titel eines Termins", "termin", "titel", (MEETINGS, FILE)),
@@ -265,7 +268,7 @@ OWN = {     # shown on the project page only, or chosen from a list: one field, 
     "current_state": "stated_on source", "time_entry": "worked_on billable signed_on started_at ended_at", "team_member": "available_days internal_rate_cents level side starts_on ends_on",
     "evidence": "kind issued_on valid_until amount_cents note", "invoice": "number status issued_on due_on paid_on paid_cents period_from period_to file_path xml_path pdf_path sheet_path sent_on kind",
     "invoice_line": "text quantity unit price_cents vat_percent source share_percent own_text", "change_request": "number title reason status sent_on decided_on",
-    "person": "status", "organisation": "art region website telefon email kundenstatus", "zugehoerig": "main starts_on ends_on", "alias": "name typ kind", "projekt": "phase paused",
+    "person": "status", "organisation": "art region website telefon email kundenstatus", "zugehoerig": "main starts_on ends_on", "alias": "name typ kind", "organisation_tag": "refused", "projekt": "phase paused",
     "termin": "ende kalender_id quelle entfallen kal_key frueher hinweise fuer", "meeting_project": "main", "teilnahme": "", "aufgabe": "status spalte priority erledigt", "task_person": "role",
     "event": "starts_on ends_on relation kind status link", "post": "status occasion topic format reason check_first", "post_image": "by_ai", "absence": "starts_on ends_on",
     "suggestion": "target_table payload text source_path source_place status", "change_item": "target_table field old_value new_value", "evidence_use": "required", "package_dependency": "kind lag_days",

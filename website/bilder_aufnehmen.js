@@ -31,6 +31,7 @@ const LOGOS = async () => { const rows = (await olAPI({op: "list", name: ""})).r
     "Muster Logistik GmbH": x => { x.fillStyle = "#0f766e"; for(const l of [20, 100]){ x.beginPath(); x.moveTo(l, 40); x.lineTo(l + 56, 40); x.lineTo(l + 136, 128); x.lineTo(l + 56, 216); x.lineTo(l, 216); x.lineTo(l + 80, 128); x.fill() } },
     "Birken Bau KG": x => { box(x, "#1d4ed8", 24, 120, 60, 112); box(x, "#1d4ed8", 98, 24, 60, 208); box(x, "#60a5fa", 172, 76, 60, 156) }};
   for(const r of rows) if(L[r.name]) S.app.org_logos = (await olAPI({op: "save", id: r.id, data: draw(L[r.name])})).names;
+  await API("/api/v3/org/tags", {name: "Beispiel Maschinenbau AG", add: ["maschinenbau", "strategie"], drop: []}); await load(true);
   ACT.kSel("Beispiel Maschinenbau AG") };
 /* Erfundene Meldungen und ihre Zusammenfassung für „Heute“, Kundenseite und Überblick im Projekt. Sie stehen nur in der Seite. */
 const NEWS = de => { const t = (a, b) => de ? a : b, n = (title, d, via, kunden) => ({id: title, title, link: "https://example.org/" + d, date: isoAdd(-d), via, summary: "", themen: [], level: kunden.length ? "kunde" : "thema", kunden});

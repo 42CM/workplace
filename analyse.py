@@ -238,6 +238,18 @@ def _months(today, n=12):
     return out[::-1]
 
 
+def client_year(data, name):
+    """Mentions of a client per month, oldest first, from a finished analysis. Same matching of names as rxKuIt in web/cockpit.html."""
+    norm = lambda s: re.sub(r"[^a-zäöüß0-9]+", " ", re.sub(r"\s*\(.*?\)", "", str(s or "").lower())).strip()
+    n = norm(name)
+    for x in ((data or {}).get("radar") or {}).get("items") or []:
+        if x["typ"] == "kunde":
+            m = norm(x["name"])
+            if m == n or len(n) > 5 and (n in m or m in n):
+                return x["m"]
+    return []
+
+
 def radar(notes, insts, today):
     """Themen (Tags), Personen, Kunden und Projekte: wie oft, wie zuletzt, Trend, mit wem zusammen."""
     months = _months(today)
