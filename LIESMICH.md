@@ -31,6 +31,14 @@ Eng begrenzt und mit Sicherungskopie: Aufgaben abhaken, verschieben oder ins Arc
 
 work/place ist kostenlos und wird ohne Gewähr bereitgestellt. Es gibt keinen Support. Die Nutzung geschieht auf eigene Verantwortung. Soweit gesetzlich zulässig, haftet der Herausgeber nicht für Schäden oder Datenverluste. Bitte sichere deine Daten selbst. Mehr unter „Rechtliche Hinweise“. Lizenz: EUPL-1.2 (Datei LICENSE). Die ausführliche Version steht in der README und im Handbuch.
 
+## Neu in 2.41.0
+
+work/place ist aufgeräumt: Alter Code, den keine Funktion mehr nutzt, ist entfernt. Was du siehst und bedienst, bleibt gleich.
+
+- **Aufgeräumt:** Reste früherer Ansichten, der alten Design-Sets und einer wirkungslosen Einstellung sind weg. Deine Daten ändern sich dadurch nicht.
+- **Vorlagen:** Bei den Projektvorlagen stehen die Knöpfe zum Öffnen und Hinzufügen wieder rechts neben dem Namen.
+- **Papierkorb:** „Protokoll ansehen“ öffnet jetzt auch dann, wenn der Name der gelöschten Aufgabe ein # enthält.
+
 ## Neu in 2.40.0
 
 Die Tags bei Kunden und Organisationen gehören jetzt dir: Du vergibst und entfernst sie selbst, work/place schlägt nur noch vor. Die Handy-App sieht aus wie am PC.

@@ -31,7 +31,6 @@ FLOOR = 3                                       # the strongest topic counts as 
 MEASURES = ("depth", "practice", "sharing", "demand")
 WEIGHTS = {"depth": 40, "practice": 40, "sharing": 20, "demand": 0}
 TALK = re.compile(r"vortrag|präsentation|keynote|fachartikel|fachbeitrag|impuls|presentation|article|talk\b", re.I)
-RELEVANCE = ("now", "gap", "watch", "quiet", "open")
 SHARE_NEEDED, GROWING, MIN_WORKS = .12, 1.5, 20
 CACHE = c.DATA_DIR / "data" / "foresight.json"
 KEEP_DAYS, PER_RUN = 30, 40                     # OpenAlex without an account allows about 100 searches a day

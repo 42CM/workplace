@@ -4417,6 +4417,16 @@ class ProtectedAndPhone(ProjectPlan):
         for rel in ("Tage/2026-12-30.md", A + "/! Strategie.md", A + "/Dokumente/Quellen.md", top + "/Eigene Notiz.md", top + "/Briefings/Morgen.md", "Meine CLAUDE.md Ideen.md", ""):
             self.assertFalse(filing.guard(rel), rel)
 
+    def test_note_path_with_hash(self):
+        """„Protokoll ansehen“ im Papierkorb: Der Ordner heißt wie die gelöschte Aufgabe, auch mit „#“. Ein Verweis auf einen Abschnitt geht weiter."""
+        rel = "System/Papierkorb/2027-01-01 10-00-00 Aufgabe gelöscht - Zahlen liefern #zusage/Protokoll.md"
+        (self.v / rel).parent.mkdir(parents=True)
+        (self.v / rel).write_text("Mit Raute", encoding="utf-8")
+        self.assertEqual(server.note_read(self.v, rel)["text"], "Mit Raute")
+        (self.v / "Abschnitte.md").write_text("Notiz", encoding="utf-8")
+        for link in ("Abschnitte#Teil", "Abschnitte|Name", "Abschnitte.md#Teil"):
+            self.assertEqual(server.note_read(self.v, link)["text"], "Notiz")
+
     def test_protected_file_needs_consent(self):
         self.notiz("CLAUDE.md", "# Regeln\n")
         f = self.v / "CLAUDE.md"

@@ -3,8 +3,8 @@
 "use strict";
 const PRIO = [["", "Keine Priorität"], ["high", "Hoch"], ["medium", "Mittel"], ["low", "Gering"]], ROLE = {lead: "Verantwortung", contribute: "Mitarbeit", advise: "Beratung", observe: "Beobachtung"}, SSTAT = {active: "läuft", waiting: "wartet", paused: "Pause", done: "fertig"};
 const SIDE = {own: "Eigene", partner: "Partner", client: "Kunde"}, CKIND = {fixed: "Festpreis", packages: "Nach Paketen", time: "Nach Aufwand", framework: "Rahmenvertrag"};
-const STEP = {offer: "Angebot", order: "Beauftragt", delivery: "In Arbeit", acceptance: "Abgenommen", closed: "Abgeschlossen"};        // eigener Status eines Abrufs (contracts.STEPS)
-let bdKind = "packages", bdWish = "packages", bdPicked = "", bdDrag = null, bdNew = "", ctNew = false;
+const STEP = {offer: "Angebot", order: "Beauftragt", delivery: "In Arbeit", acceptance: "Abgenommen", closed: "Abgeschlossen"};        // eigener Status eines Abrufs
+let bdKind = "packages", bdWish = "packages", bdPicked = "", bdDrag = null, ctNew = false;
 try { bdWish = localStorage.getItem("wp.board") === "tasks" ? "tasks" : "packages" } catch(_){}
 
 /* ---------- Board ---------- */
