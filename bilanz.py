@@ -4,24 +4,28 @@ Zeitbild und Bilanz für Monat, Quartal und Jahr.
 
 Gezählt wird nur, was ein festes Datum hat: Abschnitte der Daily Notes, Gesprächs- und andere Notizen mit Datum, erledigte
 Aufgaben mit Erledigt-Datum und Entscheidungen (aus Logbuch, Daily Notes und Gesprächen, siehe landmarks.py). Dokumente zählen nicht mit, weil eine Datei nur ihre letzte
-Änderung kennt; sie stünden sonst immer in der jüngsten Zeit. Aus demselben Grund fehlen Kalendertermine: Der Kalender
-reicht nur wenige Wochen zurück.
+Änderung kennt; sie stünden sonst immer in der jüngsten Zeit. Kalendertermine fehlen, weil der Kalender nur wenige Wochen zurückreicht.
+
+Dokumente stehen daneben als eigene Liste: nur die, die der Nutzer selbst zuletzt gespeichert oder mit der App erstellt oder geändert hat.
+Das Änderungsdatum der Datei zählt nie, weil Kopieren und Herunterladen es ebenfalls setzen.
 """
 import datetime as dt
 import os
 import re
+import unicodedata
 from collections import Counter
 from pathlib import Path
 
 import cockpit as c
 import daten
+import document_author
 import document_peek
 import landmarks
 
 DOCS = {"pptx", "ppt", "key", "odp", "docx", "doc", "odt", "pages", "rtf", "xlsx", "xls", "ods", "numbers", "pdf"}
 SKIP = {"_archiv", "archiv", "node_modules"}
 WEEKS = 106             # zwei Jahre, damit auch das Jahr einen Vergleich hat
-MASSE = 12              # so viele Dateien eines Projekts mit demselben Änderungstag gelten als kopiert, nicht als bearbeitet
+MADE = {"Von der KI erstellt", "Von der KI geändert", "Übersetzung angelegt", "Folien geordnet"}       # events of file_history that mean work on a document
 DONE_RE = re.compile(r"✅\s*(\d{4}-\d{2}-\d{2})")
 DATUM = re.compile(r"(\d{4}-\d{2}-\d{2})")
 FASSUNG = re.compile(r"[\s_-]*(\(\d+\)|v\d+([.,]\d+)*|fassung\s*\d+|version\s*\d+|final|entwurf\s*\d*|kopie)$", re.I)
@@ -46,32 +50,56 @@ def stamm(name):
         s = t
 
 
-def dokumente(vault, projekte, ab, heute):
-    """Je Dokument nur die neueste Version, mit Datum aus dem Namen oder letzter Änderung."""
-    out = []
+def own_names(cfg):
+    """Names of the user out of the settings."""
+    return [str(n).strip() for n in [*(cfg.get("self_names") or []), (cfg.get("app") or {}).get("user_name")] if str(n or "").strip()]
+
+
+def maybe_me(editors, own):
+    """Names to ask the user about („Bist du das?“), when no document carries one of the own names: at most three, first those that share a word with
+    an own name, then the most frequent. Empty as soon as one own name fits. Nothing is assumed, the user decides. A comma separates names in the settings."""
+    if any(document_author.is_me(n, own) for n in editors):
+        return []
+    mine = {w for n in own for w in n.casefold().split()}
+    near = lambda n: bool(mine & set(n.casefold().split()))
+    return sorted((n for n, k in editors.items() if "," not in n and (near(n) or k >= 3)), key=lambda n: (not near(n), -editors[n], n))[:3]
+
+
+def worked_on(f, rel, own, made):
+    """Day of the last work on a document, "" if it is not known to be work of the user. made: {path: day} of what the app created or changed."""
+    who, day = document_author.last_saved(f)
+    return max(day if document_author.is_me(who, own) else "", made.get(unicodedata.normalize("NFC", rel), ""))
+
+
+def made_here(vault):
+    """{path: day} of the documents the app created or changed for the user, out of its log."""
+    import file_history       # imports neighbours of this module, so only when needed
+    return {rel: dt.date.fromtimestamp(max(at)).isoformat() for rel, L in file_history.events(file_history.log_tail(vault)).items()
+            if (at := [e["at"] for e in L if e["what"] in MADE and e["at"]])}
+
+
+def dokumente(vault, projekte, ab, heute, own=(), made=None, editors=None):
+    """Dokumente, an denen der Nutzer gearbeitet hat (siehe worked_on), je Dokument nur die neueste Version.
+    editors: counts who saved the documents last, see maybe_me."""
+    out, made = [], made or {}
     for i, p in enumerate(projekte):
         if not p.get("is_dir"):
             continue
-        L = []
+        neu_ = {}
         for root, dirs, names in os.walk(vault / p["dir"], onerror=lambda e: None):
             dirs[:] = [d for d in dirs if not d.startswith(".") and d.lower() not in SKIP]
             for nm in names:
                 f = Path(root) / nm
                 ext = f.suffix.lower().lstrip(".")
-                if ext not in DOCS or nm.startswith((".", "~$")):
+                if ext not in DOCS or ext == "pdf" or nm.startswith((".", "~$")):      # a PDF is an output or comes from others, nobody works on it
                     continue
-                try:
-                    m = DATUM.search(f.stem)
-                    fix = m.group(1) if m and c.valid_iso(m.group(1)) else ""
-                    L.append({"d": fix or dt.date.fromtimestamp(f.stat().st_mtime).isoformat(), "fix": bool(fix), "p": i, "t": f.stem, "x": ext,
-                              "r": f.relative_to(vault).as_posix()})
-                except (OSError, ValueError):
-                    continue
-        tage = Counter(x["d"] for x in L if not x["fix"])
-        neu_ = {}
-        for x in sorted(L, key=lambda x: x["d"]):
-            if ab <= x["d"] <= heute and (x["fix"] or tage[x["d"]] <= MASSE):
-                neu_[(stamm(x["t"]), x["x"])] = {k: x[k] for k in ("d", "p", "t", "x", "r")}
+                rel = f.relative_to(vault).as_posix()
+                day, key = worked_on(f, rel, own, made), (stamm(f.stem), ext)
+                who = document_author.last_saved(f)[0]
+                if who and editors is not None:
+                    editors[who] += 1
+                if ab <= day <= heute and (key not in neu_ or (neu_[key]["d"], neu_[key]["t"]) < (day, f.stem)):
+                    neu_[key] = {"d": day, "p": i, "t": f.stem, "x": ext, "r": rel}
         out += neu_.values()
     return shown_names(vault, sorted(out, key=lambda x: x["d"], reverse=True)[:400])
 
@@ -309,7 +337,8 @@ def build(vault, notes, cfg, today=None):
                     sources.append(landmarks.Source(n["id"], 0, c.frontmatter(c.read(Path(vault) / n["id"]))[1], n["fd"], [i] if i >= 0 else [], n["kont"]))
                 dazu(n["fd"], i, "g" if n["k"] == "gespraech" else "n", re.sub(r"^\d{4}-\d{2}-\d{2}\s*[–-]?\s*", "", n["t"]) or n["t"], n["id"], n["kont"])
     known = landmarks.stored(vault)
-    docs = dokumente(Path(vault), P, ab, heute)
+    editors, own_ = Counter(), own_names(cfg)
+    docs = dokumente(Path(vault), P, ab, heute, own_, made_here(Path(vault)), editors)
     marks, CANDIDATES[str(vault)] = landmarks.collect(sources, known, ab, heute, verweis, landmarks.papers(docs, lambda i: P[i]["name"] if P[i].get("book") else ""),
                                                          lambda i: P[i]["name"] + (" (Kunde: %s)" % P[i]["kunde"] if P[i].get("kunde") else "") if i >= 0 else "")
     for m in marks:
@@ -334,5 +363,5 @@ def build(vault, notes, cfg, today=None):
     marks.sort(key=lambda m: m[0])
     others = [it["name"] for it in ix.items.values() if it.get("typ") == "person"] if ix else [x for n in notes for x in n["kont"]]
     items.sort(key=lambda x: x[0])
-    return {"proj": proj, "leute": list(leute), "items": items, "docs": docs, "heute": heute,
+    return {"proj": proj, "leute": list(leute), "items": items, "docs": docs, "maybe_me": maybe_me(editors, own_), "heute": heute,
             "marks": marks, "goals": goals, "plans": ahead, "store": (Path(vault) / "System" / "kern.db").is_file(), "away": landmarks.away(vault, sources, me, others, ab, heute)}

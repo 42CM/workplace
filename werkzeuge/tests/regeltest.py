@@ -24,6 +24,7 @@ from unittest import mock
 os.environ.setdefault("BRIEFING_DATA", tempfile.mkdtemp(prefix="wp-regeltest-"))
 os.environ.setdefault("WORKPLACE_DATA", os.environ["BRIEFING_DATA"])
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+import analyse  # noqa: E402
 import appearance  # noqa: E402
 import analyse  # noqa: E402
 import aufgaben  # noqa: E402
@@ -33,6 +34,7 @@ import cockpit as c  # noqa: E402
 import consistency  # noqa: E402
 import controlling  # noqa: E402
 import daten  # noqa: E402
+import document_author  # noqa: E402
 import einrichtung  # noqa: E402
 import einsortieren as es  # noqa: E402
 import entries  # noqa: E402
@@ -2955,15 +2957,68 @@ class Arbeitsbilanz(unittest.TestCase):
         self.assertEqual(bilanz.fest({"datum": "2026-01-03"}, "Runde"), "2026-01-03")
         self.assertEqual(bilanz.fest({"datum": "2026-02-30"}, "Runde"), "")
 
-    def test_dokumente(self):
+    def office(self, name, who, saved, day="2026-01-13"):
+        """A document that says who saved it last. day is the date of the file, as copying it would set it."""
+        f = self.d / "Dokumente" / name
+        with zipfile.ZipFile(f, "w") as z:
+            z.writestr("docProps/core.xml", '<cp:coreProperties xmlns:cp="a" xmlns:dcterms="b"><cp:lastModifiedBy>%s</cp:lastModifiedBy>'
+                       '<dcterms:modified xsi:type="dcterms:W3CDTF">%sT12:00:00Z</dcterms:modified></cp:coreProperties>' % (who, saved))
+        z = dt.datetime.fromisoformat(day + "T12:00").timestamp()
+        os.utime(f, (z, z))
+
+    def test_only_own_documents_count(self):
+        """2.39.0 zeigte heruntergeladene PDFs als bearbeitet, weil das Änderungsdatum der Datei zählte."""
         self.assertEqual(bilanz.stamm("2026-01-02 Konzept V2"), bilanz.stamm("Konzept V3 final"))
-        for n, t in (("Konzept V1.docx", "2026-01-02"), ("Konzept V2.docx", "2026-01-05"), ("~$Konzept V2.docx", "2026-01-05"), ("_Archiv/Alt.docx", "2026-01-05"),
-                     ("Notiz.md", "2026-01-05"), ("2025-12-01 Bericht.pdf", "2026-01-05")):
+        for n, t in (("Fremder Aufsatz.pdf", "2026-01-07"), ("2026-01-05 Bericht.pdf", "2026-01-05"), ("Ohne Angabe.docx", "2026-01-07"), ("Notiz.md", "2026-01-05")):
             self.datei(n, t)
-        for i in range(bilanz.MASSE + 1):      # an einem Tag hineinkopiert, sagt nichts über Arbeit
-            self.datei("Kopie von Unterlage %s.pdf" % chr(65 + i), "2026-01-07")
-        L = bilanz.dokumente(self.v, c.LAST["projects"], "2024-01-01", "2026-01-14")
-        self.assertEqual([(x["t"], x["d"]) for x in L], [("Konzept V2", "2026-01-05"), ("2025-12-01 Bericht", "2025-12-01")])
+        self.office("Konzept V1.docx", "Alex Beispiel", "2026-01-02")
+        self.office("Konzept V2.docx", "Alex Beispiel, Beispiel &amp; Partner", "2026-01-05")
+        self.office("Zahlen.xlsx", "Beispiel, Alex", "2026-01-03")
+        self.office("~$Konzept V2.docx", "Alex Beispiel", "2026-01-05")
+        self.office("_Archiv/Alt.docx", "Alex Beispiel", "2026-01-05")
+        self.office("Von anderen.docx", "Erika Musterfrau", "2026-01-06")
+        self.office("Leer.pptx", "", "2026-01-06")
+        self.office("Von der App.docx", "", "2026-01-06")
+        self.office("Morgen.docx", "Alex Beispiel", "2026-01-20")
+        made = {self.rel.rsplit("/", 1)[0] + "/Dokumente/Von der App.docx": "2026-01-08"}
+        L = bilanz.dokumente(self.v, c.LAST["projects"], "2024-01-01", "2026-01-14", ["Alex Beispiel"], made)
+        self.assertEqual([(x["t"], x["d"]) for x in L], [("Von der App", "2026-01-08"), ("Konzept V2", "2026-01-05"), ("Zahlen", "2026-01-03")])
+        self.assertEqual(bilanz.dokumente(self.v, c.LAST["projects"], "2024-01-01", "2026-01-14"), [])
+
+    def test_whose_name_it_is(self):
+        me = document_author.is_me
+        self.assertTrue(me("alex beispiel", ["Alex Beispiel"]))
+        self.assertTrue(me("Alex", ["Alex"]))
+        for name, own in (("Alex Musterfrau", ["Alex"]), ("Alexandra Beispiel", ["Alex Beispiel"]), ("", ["Alex"]), ("Alex", [""]), ("Alex", [])):
+            self.assertFalse(me(name, own), name)
+
+    def test_an_unknown_name_is_asked_about(self):
+        """Steht in Word ein anderer Name als in den Einstellungen, zeigte die Seite ohne Erklärung zu wenig."""
+        E = {"Erika Musterfrau": 9, "Alex Beispiel": 2, "Max Muster": 2, "Muster, Max": 5}
+        self.assertEqual(bilanz.maybe_me(E, ["Alex"]), ["Alex Beispiel", "Erika Musterfrau"])
+        self.assertEqual(bilanz.maybe_me(E, ["Alex Beispiel"]), [])
+        self.assertEqual(bilanz.maybe_me({}, ["Alex"]), [])
+        self.office("Konzept.docx", "Alex Beispiel", "2026-01-05")
+        b = bilanz.build(self.v, [], {"self_names": ["Alex"]}, self.HEUTE)
+        self.assertEqual((b["docs"], b["maybe_me"]), ([], ["Alex Beispiel"]))
+        b = bilanz.build(self.v, [], {"self_names": ["Alex", "Alex Beispiel"]}, self.HEUTE)
+        self.assertEqual(([d["t"] for d in b["docs"]], b["maybe_me"]), (["Konzept"], []))
+
+    def test_the_log_names_documents_of_the_app(self):
+        f = self.v / c.PATHS["cockpit"] / "Briefings" / "Protokoll Routinen.md"
+        f.parent.mkdir(parents=True)
+        f.write_text("- 2026-01-04 10:00 · Dokument fertig: P/Alt.docx\n- 2026-01-05 10:00 · Umbenannt: P/Alt.docx → P/Neu.docx\n- 2026-01-06 10:00 · Verschoben: Q/Fremd.docx → P/Fremd.docx\n", encoding="utf-8")
+        self.assertEqual(bilanz.made_here(self.v), {"P/Neu.docx": "2026-01-04"})
+
+    def test_a_copied_note_does_not_move_a_topic(self):
+        """Themen auf und ab: Das Änderungsdatum der Datei zählt nicht, „datum“ im Kopf schon."""
+        N = lambda i, **k: dict({"id": "%s.md" % i, "k": "notiz", "t": str(i), "ku": "", "tags": ["beispielthema"], "kont": ["Anna Weber"], "d": "2026-01-10"}, **k)
+        dated = [N(i, d="2025-06-0%d" % (i + 1), fd="2025-06-0%d" % (i + 1)) for i in range(3)]
+        x = next(x for x in analyse.radar(dated + [N(i) for i in range(10, 30)], {}, self.HEUTE)["items"] if x["typ"] == "thema")
+        self.assertEqual((x["n"], x["r"], x["last"], sum(x["m"]), x["with"]), (3, 0, "2025-06-03", 3, [("person:Anna Weber", 23)]))
+        (self.v / "Kopie.md").write_text("---\ndatum: 2025-03-02\n---\nText", encoding="utf-8")
+        with mock.patch.dict(analyse._cache, {"key": None, "data": None}):
+            self.assertEqual([(n["d"], n.get("fd")) for n in analyse.build(self.v, {})["notes"]], [("2025-03-02", "2025-03-02")])
 
     def test_eintraege_im_workplace(self):
         c.WORKPLACE = True

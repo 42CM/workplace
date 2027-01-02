@@ -57,6 +57,7 @@ The rule covers names only. Interface texts are still needed in German and Engli
 | `vorschlag.py` | suggestion | suggestions that the user confirms |
 | `landmarks.py`, `web/landmarks.js` | moments (UI: „Momente“) | turning points found in the notes, and their pictures for the time travel |
 | `headline`, `reason` in `landmarks.py` | title, reason of a moment (UI: „Warum hier?“) | the sentence that names a moment, and why it was chosen |
+| `document_author.py`, `worked_on` in `bilanz.py` | who saved a document last, day of the last work on it | read out of the file itself, the date of the file does not count |
 | `document_peek.py` | look into a document (UI: „Warum hier?“, „Erste Seite“) | heading and first sentences of a file with a cryptic name, read only, nothing stored |
 | `unclear` in `landmarks.py` | unclear title | last check of a title from the AI, such a moment is not shown |
 | `goals_of` in `bilanz.py`, `web/goal-view.js` | goals (UI: „Ziel“, „Fernrohr“) | goals of a project, shown as islands behind the summit |
@@ -93,6 +94,7 @@ The rule covers names only. Interface texts are still needed in German and Engli
 | `web/files-page.js`, `fpMount` | folders, history and preview (UI: „Dateien“, „Projekte › Dokumente“) | the one view for finding files, used wherever files of a folder are shown |
 | `web/avatar-styles.js`, `avatar_style`, `porcelain`, `watercolor` | drawing style of the figures (UI: „Zeichenstil“, „Porzellan“, „Aquarell“) | how people, fox, owl and robot are drawn, with hand, party hat and sunglasses in the same style |
 | `web/radar-views.js`, `peopleCircle`, `customerTiles`, `customerWarmth`, `customerYear` | radar pictures (UI: „Radar › Beziehungen“, „Radar › Kunden“, „Verlauf über 12 Monate“) | the circle with four rings, the four tiles by weight and warmth, the list beside them and the year of a customer |
+| `web/effect-field.js`, `effortField`, `effortRows`, `projectResults`, `effortFindings`, `topicStrip` | effort and results (UI: „Insight › Einsatz und Ergebnis“) | every project as a point: effort in entries to the right, results upwards, the trail from the period before. Counted on display, never stored |
 | `frozen`, `written` in `filing.py` | files that stay as they are | an issued invoice, a sent offer, a file written from the database |
 | `web/folders.js`, `folMount` | folders of the vault as a tree (UI: „Alle Ordner“, „Anderer Ort …“) | the same tree for choosing, moving and browsing |
 | `web/document-order.js`, `docOrder`, `docOrderSet`, `docMenu`, `wpOrder` | order for a document (UI: „Dokument erstellen“) | the one window for every document made by the AI, from the menu (`docMenu`) or for the open project (`wpOrder`) |

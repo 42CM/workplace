@@ -271,6 +271,8 @@ def office_dateien(ordner: Path):
         tf.text = punkte[0]
         for x in punkte[1:]:
             tf.add_paragraph().text = x
+    pr.core_properties.last_modified_by = "Alex Beispiel"
+    pr.core_properties.modified = dt.datetime.now(dt.timezone.utc).replace(tzinfo=None)
     pr.save(str(ordner / "Teststand Folien.pptx"))
     d = Document()
     d.add_heading("Protokoll Beispiel", 0)
@@ -278,6 +280,8 @@ def office_dateien(ordner: Path):
         d.add_heading(titel, 1)
         for _ in range(9):
             d.add_paragraph("Am 10. Dezember haben sechs Abteilungen ihre Quellen vorgestellt. Ziel war ein gemeinsames Bild. " * 4)
+    d.core_properties.last_modified_by = "Alex Beispiel"
+    d.core_properties.modified = dt.datetime.now(dt.timezone.utc).replace(tzinfo=None)
     d.save(str(ordner / "Teststand Protokoll.docx"))
 
 
