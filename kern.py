@@ -85,7 +85,7 @@ FIELDS = {
                      ("art", "auswahl:" + "|".join(ARTEN), True, "Beziehung"), ("kurz", "text", False, "Kürzel"),
                      ("alias", "liste", False, "weitere Namen, mit ; getrennt"), ("region", "text", False, ""),
                      ("ort", "text", False, ""), ("adresse", "text", False, ""), ("website", "text", False, ""),
-                     ("telefon", "text", False, ""), ("email", "email", False, ""), ("kundenstatus", "auswahl:aktiv|nebenprojekt|ruht|ehemalig", False, ""),
+                     ("telefon", "text", False, ""), ("email", "email", False, ""), ("kundenstatus", "auswahl:aktiv|nebenprojekt|ruht|ehemalig", False, ""), ("tags", "liste", False, "Tags, mit ; getrennt"),
                      ("wiedervorlage", "datumzeit", False, ""), ("notiz", "text", False, "")],
     "person": [("id", "id", False, "feste ID, leer = neu"), ("name", "text", True, "Vorname Nachname, eindeutig"),
                ("organisation", "verweis:organisation", False, "Name der Organisation"), ("funktion", "text", False, ""),
@@ -112,7 +112,7 @@ LABELS = {"id": "ID", "name": "Name", "art": "Beziehung", "kurz": "Kürzel", "al
           "notiz_pfad": "Projektnotiz", "titel": "Titel", "beginn": "Beginn", "ende": "Ende", "projekt": "Projekt", "teilnehmende": "Teilnehmende",
           "kalender_id": "Kalender-ID", "nr": "Nr.", "weitere": "Weitere Organisationen", "weitere_projekte": "Weitere Projekte", "text": "Aufgabe", "frist": "Frist", "geplant": "Geplant für",
           "macht": "Macht", "bekommt": "Bekommt", "betrifft": "Betrifft", "spalte": "Spalte", "kundenstatus": "Kundenstatus", "wiedervorlage": "Wiedervorlage", "mitbringen": "Ich bringe ein",
-          "erwarten": "Ich erwarte", "hinweise": "Hinweise für die Vorbereitung"}
+          "erwarten": "Ich erwarte", "hinweise": "Hinweise für die Vorbereitung", "tags": "Tags"}
 MEHRZEILIG = ("notiz", "adresse", "mitbringen", "erwarten", "hinweise")
 ART_LABELS = {"kunde": "Kunde", "interessent": "Interessent", "partner": "Partner", "netzwerk": "Netzwerk", "kontakt": "Kontakt", "intern": "Eigene Organisation"}
 
@@ -162,6 +162,12 @@ def clean_line(s, n=300):
 
 def clean_text(s, n=200000):
     return str(s if s is not None else "").replace("\r", "").strip()[:n]
+
+
+def tag(s):
+    """A tag as Obsidian writes it: small letters, no hash, words joined by a hyphen. Empty if nothing useful is left."""
+    s = re.sub(r"[^\w/-]", "", re.sub(r"\s+", "-", str(s if s is not None else "").strip().lstrip("#").strip())).strip("-/_").lower()[:40]
+    return s if len(s) >= 2 and not s.isdigit() else ""
 
 
 def as_list(v):
@@ -536,6 +542,27 @@ class Kern:
     def aliases(self, rid):
         return [r["name"] for r in self.db.execute("SELECT name FROM alias WHERE ref_id = ? AND kind = 'name' ORDER BY name", (rid,))]
 
+    def tags(self, rid, refused=0):
+        return [r["tag"] for r in self.db.execute("SELECT tag FROM organisation_tag WHERE organisation_id = ? AND refused = ? ORDER BY tag", (rid, refused))]
+
+    def _put_tags(self, rid, add=(), drop=()):
+        for L, refused in ((drop, 1), (add, 0)):
+            for t in L:
+                self.db.execute("INSERT INTO organisation_tag (organisation_id, tag, refused) VALUES (?,?,?) ON CONFLICT (organisation_id, tag) DO UPDATE SET refused = excluded.refused", (rid, t, refused))
+
+    def change_tags(self, rid, add=(), drop=()):
+        """Give an organisation tags and take some away. drop also refuses a suggestion. Gives the number in the log for undo."""
+        add, drop = ([t for t in dict.fromkeys(tag(x) for x in L) if t] for L in (add, drop))
+        if not add and not drop:
+            raise KernFehler("Ein Tag braucht mindestens zwei Zeichen, darunter einen Buchstaben.")
+        with _lock, self._tx():
+            old = self._snapshot("organisation", rid)
+            if not old or old["geloescht"]:
+                raise KernFehler("Organisation nicht gefunden")
+            self._put_tags(rid, add, drop)
+            self._log("organisation", rid, "geändert", "Tags von %s" % old["name"], old, self._snapshot("organisation", rid))
+            return self.db.execute("SELECT max(nr) FROM protokoll").fetchone()[0]
+
     def name_of(self, typ, rid, deleted=False):
         r = self.get(typ, rid) if rid else None
         return (r["titel"] if typ == "termin" else r["name"]) if r and (deleted or not r["geloescht"]) else ""
@@ -586,6 +613,8 @@ class Kern:
         for f, kind, _, _ in FIELDS[typ]:
             if f == "alias":
                 out[f] = self.aliases(row["id"])
+            elif f == "tags":
+                out[f] = self.tags(row["id"])
             elif f == "organisation":
                 out[f] = self.name_of("organisation", row.get("organisation_id"))
             elif f == "weitere":
@@ -708,6 +737,8 @@ class Kern:
                 links = [self._ref("person", x, f) for x in as_list(v)]
             elif f == "alias":
                 al = [clean(x, 120) for x in as_list(v) if clean(x, 120)]
+            elif f == "tags":
+                cols[f] = [t for t in dict.fromkeys(tag(x) for y in as_list(v) for x in y.split(",")) if t]
             elif f == "erkennung":
                 cols[f] = "; ".join(clean(x, 80) for x in as_list(v))
             elif kind == "pfad":
@@ -755,6 +786,10 @@ class Kern:
         if not r:
             return None
         r["_alias"] = self.aliases(rid)
+        if typ == "organisation":
+            marks = {"set": self.tags(rid), "refused": self.tags(rid, 1)}
+            if any(marks.values()):         # entries of the log from before 2.40.0 do not know it
+                r["_tags"] = marks
         if typ == "person":
             r["_orgs"] = [dict(x) for x in self.db.execute("SELECT id, organisation_id, funktion, main, starts_on, ends_on FROM zugehoerig WHERE person_id = ? ORDER BY id", (rid,))]
         if typ == "projekt":
@@ -774,6 +809,10 @@ class Kern:
         self.db.execute("DELETE FROM alias WHERE ref_id = ?", (rid,))
         for a in snap.get("_alias") or []:
             self.db.execute("INSERT OR IGNORE INTO alias (name, typ, ref_id) VALUES (?,?,?)", (a, typ, rid))
+        if typ == "organisation":
+            self.db.execute("DELETE FROM organisation_tag WHERE organisation_id = ?", (rid,))
+            marks = snap.get("_tags") or {}
+            self._put_tags(rid, marks.get("set") or (), marks.get("refused") or ())
         if typ == "person":
             self.db.execute("DELETE FROM zugehoerig WHERE person_id = ?", (rid,))
             for x in snap.get("_orgs") or []:
@@ -820,7 +859,7 @@ class Kern:
                             continue
                         raise KernFehler("Bitte „%s“ ausfüllen" % LABELS.get(f, f))
             cols, al, links = self._validate(typ, data, rid)
-            more = {f: cols.pop(f) for f in READ_ONLY.get(typ, ()) + ("weitere_projekte",) if f in cols}      # they belong in other tables
+            more = {f: cols.pop(f) for f in READ_ONLY.get(typ, ()) + ("weitere_projekte", "tags") if f in cols}      # they belong in other tables
             if "notiz_pfad" in more:
                 cols["document_id"] = self.document(more.pop("notiz_pfad"))
             try:
@@ -838,6 +877,8 @@ class Kern:
                     self.db.execute("DELETE FROM alias WHERE ref_id = ? AND kind = 'name'", (rid,))
                     for a in al:
                         self.db.execute("INSERT OR IGNORE INTO alias (name, typ, ref_id) VALUES (?,?,?)", (a, typ, rid))
+                if "tags" in more:
+                    self._put_tags(rid, more["tags"], [t for t in self.tags(rid) if t not in more["tags"]])
                 if typ == "person":
                     self._employ(rid, more, links)
                 elif typ == "projekt":
@@ -1276,6 +1317,8 @@ class Kern:
             new = {f: w[f] for f in ORG_FILL if not str(b[f] or "").strip() and str(w[f] or "").strip()}
             if b["art"] == "kontakt" or (w["art"] == "kunde" and b["art"] == "interessent"):
                 new["art"] = w["art"]
+            marks = [x.get("_tags") or {"set": [], "refused": []} for x in (old_b, old_w)]
+            tags = {f: list(dict.fromkeys(marks[0][f] + marks[1][f])) for f in ("set", "refused")}          # a tag one of them has stays, _put_tags writes those last
             notes = [x.strip() for x in (b["notiz"], w["notiz"]) if x.strip()]
             if len(notes) == 2 and notes[1] in notes[0]:
                 notes.pop()
@@ -1297,7 +1340,7 @@ class Kern:
                 self.db.execute("DELETE FROM zugehoerig WHERE id = ?", (x["id"],))
                 self.db.execute("UPDATE zugehoerig SET funktion = ?, main = ? WHERE id = ?", (after["funktion"], after["main"], y["id"]))
             self._restore("organisation", dict(old_w, geloescht=now(), geaendert=now(), _alias=[]))
-            self._restore("organisation", dict(old_b, _alias=[n for n in dict.fromkeys(old_b["_alias"] + [b["name"], w["name"]] + old_w["_alias"]) if fold(n) != fold(name)], **new))
+            self._restore("organisation", dict(old_b, _tags=tags, _alias=[n for n in dict.fromkeys(old_b["_alias"] + [b["name"], w["name"]] + old_w["_alias"]) if fold(n) != fold(name)], **new))
             src, dst = self._logo(w["id"]), self._logo(b["id"])
             if src.is_file() and not dst.exists():
                 moved["logo"] = hashlib.sha256(src.read_bytes()).hexdigest()
@@ -1519,6 +1562,8 @@ class Kern:
             v = self.view("organisation", r)
             fm = ["typ: organisation", "nr: " + v["nr"], "id: " + r["id"], "art: " + v["art"], "kurz: " + q(v["kurz"]), "aliases: " + json.dumps(v["alias"], ensure_ascii=False)]
             fm += ["%s: %s" % (k, q(v[k])) for k in ("region", "ort", "adresse", "website", "telefon", "email")]
+            if v["tags"]:        # only if there are any, other files stay as they are
+                fm.append("tags: " + json.dumps(v["tags"], ensure_ascii=False))
             want["Organisationen/%s.md" % safe_file(r["name"])] = (r["id"], fm, r["name"], v["notiz"])
         for r in self.rows("person"):
             v = self.view("person", r)

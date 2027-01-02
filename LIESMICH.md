@@ -39,6 +39,19 @@ work/place ist aufgeräumt: Alter Code, den keine Funktion mehr nutzt, ist entfe
 - **Vorlagen:** Bei den Projektvorlagen stehen die Knöpfe zum Öffnen und Hinzufügen wieder rechts neben dem Namen.
 - **Papierkorb:** „Protokoll ansehen“ öffnet jetzt auch dann, wenn der Name der gelöschten Aufgabe ein # enthält.
 
+## Neu in 2.40.0
+
+Die Tags bei Kunden und Organisationen gehören jetzt dir: Du vergibst und entfernst sie selbst, work/place schlägt nur noch vor. Die Handy-App sieht aus wie am PC.
+
+- **Tags bearbeiten:** Auf der Kundenseite und auf der Karte einer Organisation fügst du mit „+ Tag“ Tags hinzu, getippt oder eingesprochen. ✕ entfernt einen Tag, „Rückgängig“ holt ihn zurück.
+- **Vorschläge aus Notizen:** Tags aus deinen Projekten und Notizen stehen umrandet daneben. Ein Klick übernimmt sie, ✕ lehnt sie ab. Was du ablehnst oder entfernst, kommt nicht wieder.
+- **Nach Tags suchen:** Die Suche unter „Kontakte“ findet Kunden und Organisationen auch über ihre Tags.
+- **Handy-App im neuen Aussehen:** Glas, Schrift und Hintergrund sind wie am PC, hell oder dunkel nach der Einstellung deines Handys. Alle Knöpfe und Inhalte sind geblieben.
+- **Verlauf je Kunde am Handy:** Die Kundenseite zeigt die Erwähnungen in deinen Notizen über 12 Monate.
+- **Handy-App erneuern:** Erstelle unter Einstellungen › Handy das Webspace-Paket neu und lade es hoch, dann gelten beide Neuerungen am Handy.
+- **Stunden einsprechen ohne Arbeitspakete:** In einem Projekt ohne Arbeitspakete und Kategorien ging der gesprochene Satz verloren. Er bleibt jetzt stehen, bis du eine Kategorie angelegt hast.
+- **Einmalig:** Beim ersten Start bekommt die Datenbank für die Tags eine neue Tabelle, vorher entsteht eine Sicherungskopie. Bisher angezeigte Tags erscheinen danach als Vorschläge.
+
 ## Neu in 2.39.0
 
 work/place hat ein neues Aussehen, fasst dir die News zusammen und zeigt mit Foresight, wo du, deine Kunden und die Forschung bei einem Thema stehen.

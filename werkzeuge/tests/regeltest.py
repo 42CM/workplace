@@ -25,6 +25,7 @@ os.environ.setdefault("BRIEFING_DATA", tempfile.mkdtemp(prefix="wp-regeltest-"))
 os.environ.setdefault("WORKPLACE_DATA", os.environ["BRIEFING_DATA"])
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 import appearance  # noqa: E402
+import analyse  # noqa: E402
 import aufgaben  # noqa: E402
 import beispiel  # noqa: E402
 import bilanz  # noqa: E402
@@ -867,10 +868,13 @@ class ClientTags(Basis):
                                          "last_talk": None, "mtime": day, "tags": [tag], "slides": []}
         d = {"today": day, "projects": [row("Strategie", A, "web-app"), row("Leitbild", B, "beteiligung")], "contacts": [], "todos": []}
         ks = [{"name": "Stadt Musterstadt", "projects": ["Strategie"]}, {"name": "Landkreis Beispiel", "projects": ["Leitbild"]}]
-        return [k["tags"] for k in neu.kunden_details(ks, d, {"vault_path": str(self.v)})]
+        neu.kunden_details(ks, d, {"vault_path": str(self.v)})
+        self.hints = [k.get("tag_hints") for k in ks]
+        return [k["tags"] for k in ks]
 
     def test_only_own_sections_with_database(self):
-        self.assertEqual(self.tags(True), [["web-app", "smart-city"], ["beteiligung", "vergaberecht"]])
+        self.assertEqual(self.tags(True), [[], []])           # found tags are suggestions only
+        self.assertEqual(self.hints, [["smart-city"], ["vergaberecht"]])
 
     def test_only_own_sections_without_database(self):
         self.assertEqual(self.tags(False), [["web-app", "smart-city"], ["beteiligung", "vergaberecht"]])
@@ -1018,6 +1022,28 @@ class InboxDateien(Basis):
 
 
 class Handy(unittest.TestCase):
+    def test_client_year_comes_from_the_analysis(self):
+        data = {"radar": {"items": [{"typ": "person", "name": "Stadt Musterstadt", "m": [9]}, {"typ": "kunde", "name": "Stadt Musterstadt (Kreis)", "m": [0, 2, 5]}]}}
+        year = lambda name: analyse.client_year(data, name)
+        self.assertEqual((year("Stadt Musterstadt"), year("Gemeinde Probe"), analyse.client_year(None, "x")), ([0, 2, 5], [], []))
+        K = {"kunden": [{"name": "Stadt Musterstadt"}, {"name": "Gemeinde Probe"}]}
+        now = dt.datetime(2026, 12, 31, 9)
+        self.assertEqual([k["year"] for k in unterwegs._kunden(K, now, {}, year)], [[0, 2, 5], []])
+        self.assertEqual([k["year"] for k in unterwegs._kunden(K, now, {})], [[], []])      # Auswertung noch nicht gerechnet
+
+    def test_phone_files_are_complete_and_the_same(self):
+        """Alles, was die Handy-App lädt, steht im Webspace-Paket und im Vorrat ohne Netz. Bilder und Schrift sind dieselben wie am PC."""
+        phone, web = (Path(unterwegs.__file__).parent / x for x in ("unterwegs", "web"))
+        css, js = (phone / "app.css").read_text(encoding="utf-8"), (phone / "app.js").read_text(encoding="utf-8")
+        used = set(re.findall(r"url\(([^#)]+)\)", css))
+        self.assertEqual(len(used), 4)
+        self.assertLessEqual(used, set(unterwegs.WEB_DATEIEN))
+        for name in used:
+            self.assertIn('"%s"' % name, (phone / "sw.js").read_text(encoding="utf-8"))
+            self.assertEqual((phone / name).read_bytes(), (web / ("glass" if name.endswith(".jpg") else "vendor/fonts") / name).read_bytes(), name)
+        self.assertNotRegex(js, r"\sstyle=")      # die Regeln des Webspace verbieten eigene Stile im Text
+        self.assertGreaterEqual(min(float(x) for x in re.findall(r"font(?:-size)?:[^;}]*?([\d.]+)px", css)), 12)
+
     def test_notiz_zum_projekt(self):
         key = b"k" * 32
         try:
@@ -1697,6 +1723,66 @@ class Datenbank(Basis):
         self.assertEqual(server.meldungen_aktuell([{"title": "Sicherung fertig"}], {}, jetzt), [{"title": "Sicherung fertig"}])
 
 
+class OrganisationTags(Datenbank):
+    """2.40.0: The user gives the tags. Found tags are suggestions, and a refused one does not come back."""
+    def found(self):
+        self.k.mirror(trash=lambda p, label: None)
+        ix = daten.Index(self.v)
+        return neu.organisation_tags(ix, ix.org_view("Organisationen/Stadt Musterstadt.md"), set())
+
+    def last(self):
+        return self.k.db.execute("SELECT max(nr) FROM protokoll").fetchone()[0]
+
+    def test_words_become_tags(self):
+        for text, tag in (("#Smart City", "smart-city"), ("  Förderung ", "förderung"), ("a", ""), ("2026", ""), ("it/netz", "it/netz"), ("x; y", "x-y")):
+            self.assertEqual(K.tag(text), tag)
+
+    def test_suggestion_accept_refuse_undo(self):
+        self.notiz("Tage/2026/2026-12/2026-12-10.md", "---\ntyp: daily\ndatum: 2026-12-10\n---\n# Tag\n\n## [[Stadt Musterstadt]]\n\nZu #Smart-City und #vergaberecht\n")
+        self.assertEqual(self.found(), {"tags": [], "tag_hints": ["smart-city", "vergaberecht"]})
+        self.k.change_tags(self.org, ["Smart City"], ["vergaberecht"])
+        self.assertEqual(self.found(), {"tags": ["smart-city"], "tag_hints": []})
+        self.k.undo(self.k.change_tags(self.org, [], ["smart-city"]))
+        self.assertEqual(self.found(), {"tags": ["smart-city"], "tag_hints": []})
+        self.k.change_tags(self.org, [], ["smart-city"])
+        self.assertEqual(self.found(), {"tags": [], "tag_hints": []})
+        with self.assertRaises(K.KernFehler):
+            self.k.change_tags(self.org, ["#"])
+
+    def test_form_replaces_the_list(self):
+        self.k.save("organisation", {"tags": "Akquise, Smart City; #web-app"}, self.org)
+        self.assertEqual(self.k.tags(self.org), ["akquise", "smart-city", "web-app"])
+        self.k.save("organisation", {"tags": "akquise"}, self.org)
+        self.assertEqual((self.k.tags(self.org), self.k.tags(self.org, 1)), (["akquise"], ["smart-city", "web-app"]))
+        self.k.save("organisation", {"ort": "Nordstadt"}, self.org)
+        self.assertEqual(self.k.tags(self.org), ["akquise"])
+
+    def test_a_change_of_the_file_changes_nothing(self):
+        self.k.change_tags(self.org, ["akquise"])
+        self.found()
+        f = self.v / "Organisationen/Stadt Musterstadt.md"
+        self.assertIn('tags: ["akquise"]', f.read_text(encoding="utf-8"))
+        f.write_text(f.read_text(encoding="utf-8").replace("akquise", "fremd"), encoding="utf-8")
+        self.assertEqual(daten.organisation_tags(self.v)[self.org], {"set": ["akquise"], "refused": []})
+        self.k.adopt()
+        self.assertEqual(self.found()["tags"], ["akquise"])
+
+    def test_merge_keeps_tags_and_goes_back(self):
+        other = self.k.find("Landkreis Beispiel", "organisation")[1]["id"]
+        self.k.change_tags(self.org, ["akquise"], ["netz"])
+        self.k.change_tags(other, ["netz"], ["alt"])
+        kept = self.k.merge_orgs("Stadt Musterstadt", "Landkreis Beispiel")
+        self.assertEqual((self.k.tags(kept), self.k.tags(kept, 1)), (["akquise", "netz"], ["alt"]))
+        self.k.undo(self.last())
+        self.assertEqual((self.k.tags(self.org), self.k.tags(self.org, 1), self.k.tags(other), self.k.tags(other, 1)), (["akquise"], ["netz"], ["netz"], ["alt"]))
+
+    def test_undo_of_an_entry_from_before_the_tags(self):
+        self.k.save("organisation", {"ort": "Nordstadt"}, self.org)
+        self.assertNotIn("_tags", self.k.db.execute("SELECT nachher FROM protokoll ORDER BY nr DESC").fetchone()[0])
+        self.k.undo(self.last())
+        self.assertEqual(self.k.get("organisation", self.org)["ort"], "")
+
+
 class ProjectPlan(Basis):
     """2.1.16: project management. All fields in the database, readable copy in the project folder, undo for every step."""
     PLAN = A + "/Projektplan Strategie.md"
@@ -2352,7 +2438,7 @@ class NotesChangeNothing(ProjectPlan):
     """Fixed rule from 2.12.0: a change of a note, a file name or a folder outside work/place never changes the database. It only leads to a suggestion or a notice.
     These cases must not be weakened."""
     MAIN = A + "/! Strategie.md"
-    TABLES = ("person", "organisation", "projekt", "termin", "aufgabe", "task_person", "zugehoerig", "team_member", "project_plan", "current_state", "topic", "source", "study", "finding", "topic_event")
+    TABLES = ("person", "organisation", "projekt", "termin", "aufgabe", "task_person", "zugehoerig", "team_member", "project_plan", "current_state", "topic", "source", "study", "finding", "topic_event", "organisation_tag")
 
     def setUp(self):
         super().setUp()

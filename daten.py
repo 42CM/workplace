@@ -64,6 +64,23 @@ def project_records(root):
         return {}
 
 
+def organisation_tags(root):
+    """{id of an organisation: {"set": [...], "refused": [...]}} as the database holds them. The line in the file is only an output."""
+    f, out = Path(root) / "System" / "kern.db", {}
+    if not f.is_file():
+        return out
+    try:
+        db = sqlite3.connect(f.as_uri() + "?mode=ro", uri=True, timeout=5)
+        try:
+            for org, t, refused in db.execute("SELECT organisation_id, tag, refused FROM organisation_tag ORDER BY tag"):
+                out.setdefault(org, {"set": [], "refused": []})["refused" if refused else "set"].append(t)
+        finally:
+            db.close()
+    except (sqlite3.Error, ValueError):
+        return {}
+    return out
+
+
 def _infer_typ(rel, stem):
     """Bisheriger Vault: Notizen haben meist kein typ-Feld. Aus dem Ort ableiten, damit Dailies und Gespräche zählen."""
     if rel.startswith(DAILY + "/") and re.match(r"^\d{4}-\d{2}-\d{2}$", stem):
@@ -205,6 +222,7 @@ class Index:
         self.issues = []
         self.stems = None     # Dateinamen ohne Endung, erst beim ersten Verweis im Text
         self.kal = []         # Kalendertermine mit Zuordnung aus der Datenbank (haben keine eigene Datei)
+        self.tags = organisation_tags(self.root)
         self._load()
         self._resolve()
         self.kal_laden()
@@ -827,7 +845,7 @@ class Index:
         return max((d for d in [self.items[x].get("letzter") for x in o["personen"]] + [o["eintrag"]] if d), default="")
 
     def orgs(self):
-        return sorted((dict(self.org_fields(o["rel"]), personen=len(o["personen"]), projekte=len(o["projekte"]), letzter=self.org_letzter(o["rel"]))
+        return sorted((dict(self.org_fields(o["rel"]), personen=len(o["personen"]), projekte=len(o["projekte"]), letzter=self.org_letzter(o["rel"]), tags=(self.tags.get(str(o["fm"].get("id") or "")) or {}).get("set") or [])
                        for o in self.items.values() if o["typ"] == "organisation"),
                       key=lambda x: x["name"].casefold())
 
