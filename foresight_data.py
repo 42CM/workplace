@@ -294,6 +294,13 @@ def extend(k, items):
             else:
                 rid = put({"name": x.get("name"), "parent_id": x.get("parent_id"), "words": joined(x, "words"), "research_words": joined(x, "research_words")})
             for s in x.get("subs") or ():
+                have = next((h for h in rows(k, "topic") if h["id"] == s.get("id") and h["parent_id"] == rid), None)
+                if s.get("id") and not have:
+                    raise k.Error("Das Unterthema gibt es nicht mehr. Bitte neu laden.")
+                if have:                                 # a subtopic that had no words yet
+                    old = {"words": words(have["words"]) or ([have["name"]] if s.get("words") else []), "research_words": words(have["research_words"])}
+                    put({f: joined(s, f, old[f]) for f in old}, have["id"])
+                    continue
                 put({"name": s.get("name"), "parent_id": rid, "words": joined(s, "words", [s.get("name") or ""]) if s.get("words") else "", "research_words": joined(s, "research_words")})
             ids.append(rid)
     return ids, out

@@ -481,6 +481,26 @@ class Data(unittest.TestCase):
         D.extend(self.k, [dict(found[ship], id=ship)])
         self.assertEqual(W.open_parts(self.k, found), {})                 # taken: nothing is proposed twice
 
+    def test_ai_completes_subtopics_without_words(self):
+        """An old subtopic gets the words it lacks. What already stands there stays, and the way back takes only the new words."""
+        top = D.save(self.k, "topic", {"name": "Schifffahrt", "words": "Reederei"})
+        bare, half = D.save(self.k, "topic", {"name": "Autonome Schiffe", "parent_id": top}), D.save(self.k, "topic", {"name": "Lotsen", "parent_id": top, "words": "Lotsen; Lotsenboot"})
+        D.save(self.k, "topic", {"name": "Werften", "parent_id": top, "words": "Werft", "research_words": "shipyard"})
+        o = W.complete_order(self.k, [top])
+        self.assertEqual(o["topics"][0]["thin"], ["Autonome Schiffe", "Lotsen"])
+        say = {"1": {"begriffe": [], "englisch": [], "unterthemen": [{"name": "autonome schiffe", "begriffe": ["Fernsteuerung"], "englisch": ["autonomous ships"]}, {"name": "Lotsen", "begriffe": ["Anderes"], "englisch": ["pilotage"]}, {"name": "Werften", "begriffe": ["Dock"]}]}}
+        found = W.complete_parse("BEGRIFFE: " + json.dumps(say), o)
+        left = W.open_parts(self.k, found)[top]["subs"]
+        self.assertEqual(left, [{"id": bare, "name": "Autonome Schiffe", "words": ["Fernsteuerung"], "research_words": ["autonomous ships"]}, {"id": half, "name": "Lotsen", "words": [], "research_words": ["pilotage"]}])
+        now = lambda: {t["name"]: (t["words"], t["research_words"]) for t in D.rows(self.k, "topic") if t["parent_id"] == top}
+        before = now()
+        ids, back = D.extend(self.k, [{"id": top, "subs": left}])
+        self.assertEqual(now(), {"Autonome Schiffe": ("Autonome Schiffe; Fernsteuerung", "autonomous ships"), "Lotsen": ("Lotsen; Lotsenboot", "pilotage"), "Werften": ("Werft", "shipyard")})
+        self.assertEqual(W.open_parts(self.k, found), {})
+        D.take_back(self.k, back)
+        self.assertEqual(now(), before)
+        self.assertRaises(self.k.Error, D.extend, self.k, [{"id": top, "subs": [{"id": top, "words": ["x"]}]}])
+
     def test_ai_proposes_topics_from_frequent_words(self):
         """Single words only, no client, and a topic needs one of them."""
         files = {CITY + "P%d/2026-0%d-01 Notiz.md" % (i, i): "Das Fördermittelmanagement mit Musterstadt und Geheimniskram%s" % ("" if i == 1 else "x") for i in range(1, 4)}
