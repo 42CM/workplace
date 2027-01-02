@@ -41,6 +41,7 @@ Die Tags bei Kunden und Organisationen gehören jetzt dir: Du vergibst und entfe
 - **Handy-App im neuen Aussehen:** Glas, Schrift und Hintergrund sind wie am PC, hell oder dunkel nach der Einstellung deines Handys. Alle Knöpfe und Inhalte sind geblieben.
 - **Verlauf je Kunde am Handy:** Die Kundenseite zeigt die Erwähnungen in deinen Notizen über 12 Monate.
 - **Handy-App erneuern:** Erstelle unter Einstellungen › Handy das Webspace-Paket neu und lade es hoch, dann gelten beide Neuerungen am Handy.
+- **Stunden einsprechen ohne Arbeitspakete:** In einem Projekt ohne Arbeitspakete und Kategorien ging der gesprochene Satz verloren. Er bleibt jetzt stehen, bis du eine Kategorie angelegt hast.
 - **Einmalig:** Beim ersten Start bekommt die Datenbank für die Tags eine neue Tabelle, vorher entsteht eine Sicherungskopie. Bisher angezeigte Tags erscheinen danach als Vorschläge.
 
 ## Neu in 2.39.0
