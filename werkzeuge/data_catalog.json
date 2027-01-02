@@ -1,7 +1,7 @@
 {
  "about": "Datenkatalog von work/place: jede Angabe mit Bedeutung und einzigem Ort. Geprüft von werkzeuge/catalog_check.py. Änderungen nur mit Freigabe des Inhabers.",
  "baseline": {"version": "2.6.0", "fields": 498},
- "approval": {"date": "2027-01-01", "what": "2.39.0: Foresight mit den Tabellen topic, source, study, finding, topic_study_off, topic_event und forecast, Einstellungen foresight, foresight_folders_off und foresight_next_search (wöchentliche Suche nach Studien). Umzug der Quellen: Die Listen in Quellen.md und Veranstaltungen.md sind nur noch Ausgabe. Zusammenfassung der News (news-summary.json) im Zwischenspeicher data. Neues Aussehen: Einstellungen glass_background, glass_strength, glass_mode, icon_set und avatar_style, eigenes Bild background.jpg", "fingerprint": "796e49848e1681bb"},
+ "approval": {"date": "2027-01-01", "what": "2.40.0: Feste Tags bei Kunden und Organisationen mit der Tabelle organisation_tag, in Notizen gefundene Tags sind nur Vorschläge", "fingerprint": "0ef1229466e56d60"},
  "tables": {
   "absence": {
    "name": "Abwesenheit",
@@ -878,6 +878,14 @@
     "deleted": {"meaning": "gelöscht am", "kind": "technical", "plan": "keep", "since": "2.39.0"}
    }
   },
+  "organisation_tag": {
+   "name": "Tag einer Organisation",
+   "fields": {
+    "organisation_id": {"meaning": "Organisation mit diesem Tag", "kind": "link", "plan": "keep", "since": "2.40.0"},
+    "tag": {"meaning": "vergebener oder abgelehnter Tag", "kind": "fact", "plan": "keep", "since": "2.40.0", "differs": "ordnet ein, alias.name ist dagegen ein weiterer Name und führt zum Eintrag"},
+    "refused": {"meaning": "vom Nutzer entfernt oder abgelehnt", "kind": "fact", "plan": "keep", "since": "2.40.0", "differs": "gilt für einen Tag einer Organisation, damit er nicht wieder vorgeschlagen wird"}
+   }
+  },
   "topic_study_off": {
    "name": "Abgewählte Quelle",
    "fields": {
@@ -1024,7 +1032,7 @@
   "consistency.py": ["*"],
   "events_posts.py": ["*", "post_image", "protokoll"],
   "invoices.py": ["invoice"],
-  "kern.py": ["*", "alias", "aufgabe", "document", "meeting_project", "meta", "person", "projekt", "protokoll", "spiegel", "team_member", "teilnahme", "termin", "zugehoerig"],
+  "kern.py": ["*", "alias", "aufgabe", "document", "meeting_project", "meta", "organisation_tag", "person", "projekt", "protokoll", "spiegel", "team_member", "teilnahme", "termin", "zugehoerig"],
   "landmarks.py": ["landmark"],
   "privacy.py": ["*", "aufgabe", "person", "protokoll"],
   "project_basics.py": ["strand"],

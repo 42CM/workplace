@@ -1338,7 +1338,7 @@ def wp_kunde_new(vault, cfg, name, f=None):
 def wp_org_save(vault, cfg, name, f, create=False):
     if kern_on(vault):
         def act(k):
-            d = {kk: v for kk, v in f.items() if kk in ("art", "kurz", "region", "ort", "adresse", "website", "telefon", "email", "notiz", "alias", "kundenstatus", "wiedervorlage")}
+            d = {kk: v for kk, v in f.items() if kk in ("art", "kurz", "region", "ort", "adresse", "website", "telefon", "email", "notiz", "alias", "kundenstatus", "wiedervorlage", "tags")}
             if create:
                 d["name"] = re.sub(r"\s+", " ", str(name or "")).strip()   # Prüfung macht die Datenbank (Punkt am Ende bleibt)
                 rid = k.save("organisation", d)

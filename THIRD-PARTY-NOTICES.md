@@ -6,7 +6,7 @@
 |---|---|---|---|
 | Umrisse der Bundesländer (Map of Germany, Victor Cazanave, svg-maps), auf die Flächen gekürzt und gerundet | `web/vendor/deutschland.js` | CC-BY-4.0 | `web/vendor/LIZENZ-Deutschlandkarte.txt` |
 | Three.js r160 (three.js authors), unverändert; zeichnet Zeitreise und Projektweg | `web/vendor/three.min.js` | MIT | `web/vendor/LIZENZ-three.txt` |
-| Urbanist (The Urbanist Project Authors), unveränderte Schriftdateien mit lateinischen Zeichen | `web/vendor/fonts/` | OFL-1.1 | `web/vendor/LIZENZ-Urbanist.txt` |
+| Urbanist (The Urbanist Project Authors), unveränderte Schriftdateien mit lateinischen Zeichen | `web/vendor/fonts/`, `unterwegs/` | OFL-1.1 | `web/vendor/LIZENZ-Urbanist.txt` |
 | Orte und Postleitzahlen in Deutschland (GeoNames, geonames.org), ausgewählt, gerundet und zusammengefasst mit `werkzeuge/build_places.py` | `web/places.json` | CC-BY-4.0 | https://creativecommons.org/licenses/by/4.0/ |
 | Fluent Emoji | `web/bilder/` | MIT | `web/bilder/LIZENZ-Fluent-Emoji.txt` |
 

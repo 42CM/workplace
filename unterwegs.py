@@ -37,7 +37,8 @@ ALPHA = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"      # 32 Zeichen, ohne 0/O und 1/I
 PBKDF2_ITER = 210_000
 KOPPELN_MIN = 15
 WEB_DATEIEN = ("index.html", "app.js", "app.css", "sw.js", "manifest.webmanifest", "api.php", "robots.txt",
-               "icon-192.png", "icon-512.png", "apple-touch-icon.png", "daten/.htaccess")
+               "icon-192.png", "icon-512.png", "apple-touch-icon.png", "morning.jpg", "night.jpg",
+               "urbanist-latin-wght-normal.woff2", "urbanist-latin-ext-wght-normal.woff2", "daten/.htaccess")
 
 
 def b64u(b: bytes) -> str:
@@ -385,8 +386,8 @@ def _tage(data, now, zusall, prep_on):
     return out
 
 
-def _kunden(data, now, kunde_status):
-    """Alle Kunden, die nicht ruhen. Projekte, Verlauf und Kontaktdaten stehen nur einmal im Paket, das Handy verweist über den Namen darauf."""
+def _kunden(data, now, kunde_status, client_year=None):
+    """Alle Kunden, die nicht ruhen. client_year(Name) liefert die Erwähnungen je Monat, ältester zuerst. Projekte, Verlauf und Kontaktdaten stehen nur einmal im Paket, das Handy verweist über den Namen darauf."""
     today = now.date()
     out = []
     for k in data.get("kunden") or []:
@@ -401,7 +402,8 @@ def _kunden(data, now, kunde_status):
                     "projekte": len(k.get("proj") or []),          # nur für Handy-Apps, die noch nicht auf 2.30.0 sind
                     "zusagen": [{"text": _kurz(z.get("text"), 90), "mine": bool(z.get("mine")), "person": _kurz(z.get("person"), 40),
                                  "faellig": z.get("due") or ""} for z in zus][:6], "zusagen_n": len(zus),
-                    "personen": [_kurz(p.get("name"), 60) for p in staff if p.get("status") != "ehemalig"][:12]})
+                    "personen": [_kurz(p.get("name"), 60) for p in staff if p.get("status") != "ehemalig"][:12],
+                    "year": (client_year(str(k.get("name") or "")) if client_year else None) or []})
     return out[:200]
 
 
@@ -523,7 +525,7 @@ def _horizon(data, now):
                         "link": _http(e.get("link"))} for e in evs[:EVENT_MAX]]}
 
 
-def spiegel(data, vorschlaege, ampel, log, jobs, now, vorname="", hint=None, kunde_status=None, fertig=None, prep_on=True, personen=None, projects=()):
+def spiegel(data, vorschlaege, ampel, log, jobs, now, vorname="", hint=None, kunde_status=None, fertig=None, prep_on=True, personen=None, projects=(), client_year=None):
     """Tagesansicht fürs Handy: Tag, Woche, Termin-Details, Projekte (fertig aus project_card), Kunden. Keine Gesprächsnotizen, keine Dokumente,
     im Verlauf nur Titel und Datum; von der Terminvorbereitung nur eine Kurzfassung (abschaltbar)."""
     data = data or {}
@@ -566,7 +568,7 @@ def spiegel(data, vorschlaege, ampel, log, jobs, now, vorname="", hint=None, kun
             "wichtig": wichtig, "horizont": _horizon(data, now),
             "laeuft": [_kurz(j, 80) for j in (jobs or [])][:3],
             "fertig": [{"at": x.get("at"), "text": _kurz(x.get("text"), 100)} for x in (fertig or [])][:5],
-            "tage": _tage(data, now, data.get("zusall") or [], prep_on), "kunden": _kunden(data, now, kunde_status),
+            "tage": _tage(data, now, data.get("zusall") or [], prep_on), "kunden": _kunden(data, now, kunde_status, client_year),
             "projekte": list(projects), "personen": _personen(personen, data.get("zusall") or []), "personen_an": personen is not None, "hinweis": _hinweis(hint, today), "vorbereitung_an": bool(prep_on),
             "log": [{"at": x.get("at"), "text": _kurz(x.get("text"), 120)} for x in (log or [])][:6]}
 
