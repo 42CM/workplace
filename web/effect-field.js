@@ -30,7 +30,7 @@ function fieldSide(s, rows, F){ const sel = rows.find(x => x.i === FIELD.sel), a
   if(F.grow) L.push(art("Auf gutem Weg", `${esc(F.grow.p.n)}: Einsatz und Ergebnisse sind gewachsen, von ${F.grow.n0} auf ${F.grow.n} Einträge und von ${F.grow.r0} auf ${resultsN(F.grow.r)}.`));
   if(!L.length) L.push(art(F.R < 3 ? "Noch zu wenige Ergebnisse" : "Nichts fällt aus dem Rahmen", F.R < 3 ? "Ab drei Ergebnissen vergleicht work/place deine Projekte. Trage erreichte Meilensteine im Projekt ein und halte Entscheidungen in deinen Notizen fest." : "Kein Projekt weicht deutlich von deinem Durchschnitt ab."));
   return L.join("") + `<p class="mute small">Ein Klick auf ein Projekt zeigt, was dahintersteht.</p>` }
- const plan = (s.B.plans || {})[sel.i], tags = bilZaehl((AN.notes || []).filter(n => n.fd && n.d >= s.ab && (n.pj || []).includes(sel.p.n)).flatMap(n => n.tags || []), x => x).slice(0, 5);
+ const plan = (s.B.plans || {})[sel.i], tags = bilZaehl((AN.notes || []).filter(n => n.fd && n.d >= s.ab && (n.pj || []).includes(sel.p.n)).flatMap(n => n.tags || []).filter(t => !(AN.name_tags || []).includes(t)), x => x).slice(0, 5);
  const all = FIELD.all ? sel.L : sel.L.slice(0, 6);
  return `<article><h3 class="effn">${esc(sel.p.n)}<button class="ibtn" data-act="fieldPick" data-arg="${sel.i}" title="Zurück zur Übersicht" aria-label="Zurück zur Übersicht">×</button></h3>${sel.p.k ? `<p>${esc(sel.p.k)}</p>` : ""}
   <dl><dt>Einträge</dt><dd>${sel.n}</dd><dt>Ergebnisse</dt><dd>${sel.r}</dd>${sel.n ? `<dt>Ergebnisse je zehn Einträge</dt><dd>${perTen(sel)}</dd>` : ""}${sel.n0 != null ? `<dt>Einträge ${bilVor()}</dt><dd>${sel.n0}</dd><dt>Ergebnisse ${bilVor()}</dt><dd>${sel.r0}</dd>` : ""}</dl>

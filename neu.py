@@ -877,7 +877,11 @@ def heat52(today, heat):
             B.setdefault(tl, [0] * 52)[bi[w]] += 1
             N.setdefault(tl, []).append(x["date"])
             BN.setdefault(tl, {}).setdefault(bi[w], []).append({"d": x["date"], "p": x.get("path", ""), "t": (x.get("title") or "")[:90]})
-    ahead = {r["tag"]: r["a"] for r in heat.get("rows", [])}
+    ix = c.LAST.get("ix") if c.WORKPLACE else None
+    orgs = ix.orgs() if ix else [{"name": p["kunde"]} for p in c.LAST.get("projects") or [] if p.get("kunde")]
+    names = kern.name_tags(set(B) | {r["tag"] for r in heat.get("rows", [])}, orgs, [p["name"] for p in ix.people()] if ix else ())      # wie in analyse.py: Namen sind kein Thema
+    B = {t: v for t, v in B.items() if t not in names}
+    ahead = {r["tag"]: r["a"] for r in heat.get("rows", []) if r["tag"] not in names}
     ahead_ev = {r["tag"]: r.get("ae") or [] for r in heat.get("rows", [])}
     tags = sorted(set(B) | set(ahead), key=lambda t: -(sum(B.get(t, [0] * 52)[-13:]) * 2 + sum(B.get(t, [0] * 52)) + sum(ahead.get(t, [0]) * 2)))[:24]
     return {"back": ["%d/%02d" % (w[0] % 100, w[1]) for w in back], "ahead": heat.get("ahead", []),

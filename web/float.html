@@ -62,7 +62,7 @@ html.dark{filter:invert(.9) hue-rotate(180deg)}html.dark body{background:#fff}ht
   <span class="ib"><button id="bMic" title="Einsprechen (Strg+Alt+Leertaste)" onclick="fl('rec')"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
   <button id="bDnd" title="Nicht stören" onclick="event.stopPropagation();$('#set').classList.remove('on');$('#dndm').classList.toggle('on');sizeNow()"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></svg></button>
   <button id="bCmp" title="Verkleinern" onclick="setCompact(!cmp)"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M5 12h14"/></svg></button>
-  <button title="Spickzettel einstellen" onclick="event.stopPropagation();$('#dndm').classList.remove('on');if($('#set').classList.toggle('on'))load()"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg></button>
+  <button title="Spickzettel einstellen" onclick="event.stopPropagation();$('#dndm').classList.remove('on');if($('#set').classList.toggle('on'))load();sizeNow()"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg></button>
   <button title="Ausblenden (Strg+Alt+H)" onclick="app('toggle_float')"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button></span></div>
  <div class="set" id="set" onclick="event.stopPropagation()">
   <h6>Deckkraft <span id="opv">82 %</span><span class="ok" id="setok" role="status"></span></h6><input type="range" id="op" min="35" max="100" value="82" aria-label="Deckkraft"><div class="ope"><span>durchsichtig</span><span>deckend</span></div><small>Beim Darüberfahren wird es voll sichtbar.</small>
@@ -131,8 +131,11 @@ for(const [id, k] of [["f_share", "float_hide_share"], ["f_meet", "float_hide_me
 const menuZu = () => { const auf = $("#set.on,#dndm.on"); $("#set").classList.remove("on"); $("#dndm").classList.remove("on"); if(auf) sizeNow() };
 document.addEventListener("click", menuZu);
 document.addEventListener("keydown", e => { if(e.key === "Escape") menuZu() });
-async function dnd(m){ $("#dndm").classList.remove("on"); try { await API("/api/dnd", {mode: m}); load() } catch(e){} }
-let szT = null, lastH = 0; window.sizeNow = () => { lastH = 0; sizeSoon(); setTimeout(() => { lastH = 0; sizeSoon() }, 400) }; function sizeSoon(){ clearTimeout(szT); szT = setTimeout(() => { const h = Math.ceil($("#fw").scrollHeight); if(h > 30 && Math.abs(h - lastH) > 1){ lastH = h; app("float_size", {w: 340, h, iw: innerWidth, ih: innerHeight}) } }, 60) }
+async function dnd(m){ menuZu(); try { await API("/api/dnd", {mode: m}); load() } catch(e){} }
+let szT = null, lastH = 0; window.sizeNow = () => { lastH = 0; sizeSoon(); setTimeout(() => { lastH = 0; sizeSoon() }, 400) }; 
+/* An open menu lies on top of the content. The note grows with it, otherwise a short note cuts the menu off. */
+function fitMenu(){ const m = $(".set.on"); $("#fw").style.minHeight = m ? m.offsetTop + m.offsetHeight + 12 + "px" : "" }
+function sizeSoon(){ fitMenu(); clearTimeout(szT); szT = setTimeout(() => { const h = Math.ceil($("#fw").scrollHeight); if(h > 30 && Math.abs(h - lastH) > 1){ lastH = h; app("float_size", {w: 340, h, iw: innerWidth, ih: innerHeight}) } }, 60) }
 /* Darüberfahren prüft die App selbst (app.py hover_watch), so wirkt es auch ohne vorherigen Klick */
 /* Aufnahme */
 let recTarget = "auto", recMeta = {};

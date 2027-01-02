@@ -1972,6 +1972,29 @@ def org_words(name):
     return tuple(w for w in words if w not in ORG_KINDS and w not in ORG_FILLERS), kinds
 
 
+def _joined(s):
+    """Letters and digits only, umlauts written out: „Region-Musterstadt“ and „regionmusterstadt“ are the same."""
+    s = fold(s)
+    for a, b in (("ä", "ae"), ("ö", "oe"), ("ü", "ue"), ("ß", "ss")):
+        s = s.replace(a, b)
+    return re.sub(r"[^a-z0-9]+", "", s)
+
+
+def name_tags(tags, orgs, people=()):
+    """Which of the tags only name an organisation or a person? They are no topic. orgs: [{name, kurz, alias}], people: full names.
+    „Landkreis Musterberg-Beispielau“ also stands for „musterberg“, a name without a kind of municipality only counts as a whole."""
+    names = {_joined(p) for p in people if len(str(p).split()) > 1}
+    for o in orgs:
+        names.add(_joined(o.get("kurz") or ""))
+        for n in [o.get("name") or ""] + list(o.get("alias") or []):
+            words, _ = org_words(n)
+            names |= {_joined(n), "".join(words)}
+            if fold(n).split(" ")[0] in ORG_KINDS:
+                names |= {w for w in words if len(w) >= 4}
+    names.discard("")
+    return {t for t in tags if _joined(t) in names or "".join(org_words(t)[0]) in names}
+
+
 def org_names_alike(a, b):
     """Do two names mean the same organisation? The same words, one word with a slip of the pen, or one name that holds all of a long other one.
     Stadt, Landkreis and Region of the same name are different organisations."""
