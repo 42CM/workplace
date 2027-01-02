@@ -36,7 +36,7 @@ import run as fields  # noqa: E402
 IDLE, STAND_SILENT, START_LIMIT, MAX_RESTARTS = 600, 120, 90, 8          # seconds, seconds, seconds, times
 PLAIN = ("regeltest", "modeltest", "billingtest", "flowtest", "storagetest", "filestest", "foresighttest", "sourcetest", "sharedtest", "catalogtest", "upgradetest", "importtest", "calendartest", "mailtest", "contactstest", "conversationtest", "contactssynctest", "orglogotest", "linktest", "nighttest")
 WITH_STAND = ("rueckfalltest", "aufgabentest", "seitentest", "zahlentest", "quellentest", "zeitreisetest", "journeytest", "foresightpagetest", "praesentationstest", "projecttest", "projectdesktest", "projectfilltest", "projectboardtest", "projectlinktest",
-              "projectoffertest", "projectbillingtest", "controllingtest", "projectpicturetest", "todaytest", "todaylinktest", "selecttest", "taskordertest", "checkbatchtest", "crosstest", "dictationtest", "zoomtest", "inboxtest", "contactsimporttest", "contactscloudtest", "tagtest")
+              "projectoffertest", "projectbillingtest", "controllingtest", "projectpicturetest", "todaytest", "todaylinktest", "selecttest", "taskordertest", "checkbatchtest", "crosstest", "dictationtest", "zoomtest", "inboxtest", "contactsimporttest", "contactscloudtest", "tagtest", "gapnotestest")
 CLICK = {"settings": ["--seite", "einstellungen"], "manual": ["--seite", "handbuch"], "projects": ["--seite", "wp,board"], "today": ["--seite", "heute,eingang,woche,tage"],
          "contacts": ["--seite", "kontakte,kunden"], "rest": ["--ohne", "einstellungen,handbuch,wp,board,heute,eingang,woche,tage,kontakte,kunden"]}
 

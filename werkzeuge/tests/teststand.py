@@ -103,6 +103,23 @@ if "STAMMDATEN:" in auftrag:      # Kontakte im Internet prüfen: feste Funde f�
                                            "organisation": q("Netzwerk Fremdquelle", "https://www.linkedin.com/in/x")}})
     print("Ich habe gesucht.")
     print("STAMMDATEN: " + json.dumps({"organisationen": O, "personen": P}, ensure_ascii=False)); sys.exit(0)
+if "ERGAENZT:" in auftrag:      # Angaben aus eigenen Notizen: erste Stelle als Beleg, dazu Falsches, das die App aussortieren muss
+    out = {}
+    for teil in re.split("(?m)^### id ", auftrag.split("## Einträge")[1].split("## Schon vergebene Tags")[0])[1:]:
+        i, want = teil.split(":")[0], teil.split("Gesucht: ")[1].splitlines()[0].split(", ")
+        rows = [l[2:] for l in teil.splitlines() if l.startswith("- ")]
+        proof, a = " ".join(rows[-1].split()[:6]) if rows else "", {}
+        if "tags" in want:
+            a["tags"] = {"wert": ["Breitband", "smart-city", "projekt"], "beleg": proof}
+        if "art" in want:
+            a["art"] = {"wert": "kunde", "beleg": proof}
+        if "email" in want:
+            a["email"] = {"wert": "erfunden@example.org", "beleg": proof}
+        for l in rows:
+            if l.startswith("Mögliche Beteiligte: "):
+                a["beteiligte"] = {"wert": [l.split(": ", 1)[1].split("; ")[0], "Erfundene Person"], "beleg": proof}
+        out[i] = a
+    print("ERGAENZT: " + json.dumps(out, ensure_ascii=False)); sys.exit(0)
 if "EINSORTIERT:" in auftrag:      # Dateien aus der Inbox: Zuordnung allein nach dem ausgelesenen Inhalt, damit der Test merkt, wenn eine Dateiart nicht lesbar ist
     if "TESTABBRUCH" in auftrag:
         print("Testabbruch"); sys.exit(1)
